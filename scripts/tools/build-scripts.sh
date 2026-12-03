@@ -26,28 +26,27 @@ lf() { tr -d '\r' < "$1"; }
 conf=../droptrace.conf
 [ -f "$conf" ] || fail "$conf is missing"
 lf "$conf" | grep -qx 'EOF' && fail "$conf has a line that's just EOF, which would end the bash heredoc"
-lf "$conf" | grep -q "^'@" && fail "$conf has a line starting with '@, which would end the PowerShell here-string"
 LC_ALL=C grep -q '[^[:print:][:space:]]' "$conf" && fail "$conf has non-ASCII characters (Windows PowerShell 5.1 misreads them)"
 
 # Put the config into each engine's default-config block.
 #   bash:        the heredoc after "default_config() {" ... cat <<'EOF' ... EOF
 #   PowerShell:  the here-string after "function Get-DefaultConfig {" ... (@' ... '@)
-sync_conf() {   # sync_conf <engine> <start line> <open line> <close line prefix> <output>
-  awk -v conf="$conf" -v start="$2" -v open="$3" -v closer="$4" '
+# For PowerShell (quote=1) each line becomes '...' with ' doubled, in an @( ) list.
+sync_conf() {   # sync_conf <engine> <start line> <open line> <close line prefix> <output> [quote]
+  awk -v conf="$conf" -v start="$2" -v open="$3" -v closer="$4" -v quote="${6:-0}" '
     { sub(/\r$/, "") }
     state == 0 && $0 == start { state = 1 }
-    state == 1 && $0 == open { print; while ((getline line < conf) > 0) { sub(/\r$/, "", line); print line } state = 2; next }
+    state == 1 && $0 == open { print; while ((getline line < conf) > 0) { sub(/\r$/, "", line); if (quote) { gsub(/\047/, "\047\047", line); line = "        \047" line "\047" } print line } state = 2; next }
     state == 2 { if (index($0, closer) == 1) { state = 3; print } next }
     { print }
     END { if (state != 3) { print "build-scripts: no default-config block found" > "/dev/stderr"; exit 1 } }
   ' "$1" > "$5"
 }
 sync_conf engine/droptrace.sh "default_config() {" "  cat <<'EOF'" "EOF" "$out_dir/droptrace.sh"
-sync_conf engine/DropTrace.ps1 "function Get-DefaultConfig {" "    (@'" "'@)" "$out_dir/DropTrace.ps1"
+sync_conf engine/DropTrace.ps1 "function Get-DefaultConfig {" "    @(" "    ) -join" "$out_dir/DropTrace.ps1" 1
 
 # Things that would break the embedding, or Windows PowerShell 5.1
-grep -q "^'@" <(sed -n "/^function Get-DefaultConfig/,/^}/!p" "$out_dir/DropTrace.ps1") &&
-  fail "engine/DropTrace.ps1 has a line starting with '@ outside the config, which ends the embedded here-string"
+grep -q "^'@" "$out_dir/DropTrace.ps1" && fail "engine/DropTrace.ps1 has a line starting with '@, which ends the embedded here-string"
 grep -qx 'DROPTRACE_ENGINE_END' "$out_dir/droptrace.sh" && fail "engine/droptrace.sh contains the embedding delimiter line"
 for f in "$out_dir/DropTrace.ps1" install-windows.ps1 rmm/windows/*.ps1 tools/templates/*.in; do
   LC_ALL=C grep -q '[^[:print:][:space:]]' "$f" && fail "$f has non-ASCII characters (Windows PowerShell 5.1 misreads them)"

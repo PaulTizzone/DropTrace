@@ -545,23 +545,38 @@ func TestExampleConfigUpToDate(t *testing.T) {
 // word for word, and every setting they read is one the programs know.
 func TestScriptsShareTheConfig(t *testing.T) {
 	want := strings.ReplaceAll(defaultConfigText(nil), "\r\n", "\n")
-	for _, f := range []struct{ path, open, close string }{
-		{"../../scripts/engine/droptrace.sh", "  cat <<'EOF'\n", "\nEOF\n"},
-		{"../../scripts/engine/DropTrace.ps1", "    (@'\n", "\n'@)"},
-	} {
-		b, err := os.ReadFile(f.path)
+	block := func(path, open, close string) string {
+		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		s := strings.ReplaceAll(string(b), "\r\n", "\n")
-		i := strings.Index(s, f.open)
-		j := strings.Index(s[i+len(f.open):], f.close)
-		if i < 0 || j < 0 {
-			t.Fatalf("%s: no default config block", f.path)
+		i := strings.Index(s, open)
+		if i < 0 {
+			t.Fatalf("%s: no default config block", path)
 		}
-		if got := s[i+len(f.open):i+len(f.open)+j] + "\n"; got != want {
-			t.Errorf("%s: the default config differs from droptrace.conf: run scripts/tools/build-scripts.sh", f.path)
+		s = s[i+len(open):]
+		j := strings.Index(s, close)
+		if j < 0 {
+			t.Fatalf("%s: no default config block", path)
 		}
+		return s[:j]
+	}
+	// bash: a heredoc.
+	if got := block("../../scripts/engine/droptrace.sh", "  cat <<'EOF'\n", "\nEOF\n") + "\n"; got != want {
+		t.Error("droptrace.sh: the default config differs from droptrace.conf: run scripts/tools/build-scripts.sh")
+	}
+	// PowerShell: a list of '...' lines, with ' doubled.
+	var lines []string
+	for _, l := range strings.Split(block("../../scripts/engine/DropTrace.ps1", "    @(\n", "\n    ) -join"), "\n") {
+		l = strings.TrimSpace(l)
+		if len(l) < 2 || l[0] != '\'' || l[len(l)-1] != '\'' {
+			t.Fatalf("DropTrace.ps1: config line isn't quoted: %q", l)
+		}
+		lines = append(lines, strings.ReplaceAll(l[1:len(l)-1], "''", "'"))
+	}
+	if got := strings.Join(lines, "\n") + "\n"; got != want {
+		t.Error("DropTrace.ps1: the default config differs from droptrace.conf: run scripts/tools/build-scripts.sh")
 	}
 	b, _ := os.ReadFile("../../scripts/engine/droptrace.sh")
 	m := regexp.MustCompile(`(?m)^SETTING_KEYS="([A-Z_ ]+)"`).FindSubmatch(b)
