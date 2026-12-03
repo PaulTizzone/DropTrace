@@ -1,0 +1,69 @@
+<#
+.SYNOPSIS
+  Builds droptrace for one architecture: both programs, the MSI
+  and a portable ZIP. GitHub Actions runs this for each release; it also
+  works on any Windows PC with Go and the .NET SDK installed.
+.EXAMPLE
+  .\packaging\windows\build.ps1 -Version v1.0.0 -Arch x64
+  .\packaging\windows\build.ps1 -Version v1.0.0 -Arch arm64
+#>
+param(
+    [string] $Version = 'v0.0.0-dev',
+    [ValidateSet('x64', 'arm64')] [string] $Arch = 'x64',
+    [string] $OutDir = 'dist'
+)
+$ErrorActionPreference = 'Stop'
+Set-Location (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)   # the repo root
+
+$goarch = @{ x64 = 'amd64'; arm64 = 'arm64' }[$Arch]
+$bin = Join-Path $OutDir "bin-$Arch"
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+
+# The MSI's version must be numbers only: v0.2.1 -> 0.2.1
+$msiVersion = ($Version.TrimStart('v') -split '[-+]')[0]
+if ($msiVersion -notmatch '^\d+\.\d+\.\d+$') { $msiVersion = '0.0.0' }
+
+Write-Host "Building $Version for $Arch"
+$env:GOOS = 'windows'; $env:GOARCH = $goarch; $env:CGO_ENABLED = '0'
+$ld = "-s -w -X main.version=$Version"
+go build -trimpath -ldflags "$ld" -o "$bin\droptrace.exe" ./cmd/droptrace
+if ($LASTEXITCODE) { throw 'go build (service) failed' }
+# The tray app is the same program built as a Windows app (no console window)
+# that opens the tray by default.
+go build -trimpath -ldflags "$ld -H=windowsgui -X main.defaultCommand=tray" -o "$bin\droptrace-gui.exe" ./cmd/droptrace
+if ($LASTEXITCODE) { throw 'go build (tray) failed' }
+Remove-Item Env:GOOS, Env:GOARCH
+
+# The icon, drawn by the program itself.
+go run ./cmd/droptrace icon --out "$OutDir\app.ico"
+if ($LASTEXITCODE) { throw 'making the icon failed' }
+
+# WebView2Loader.dll: Microsoft's small redistributable loader for WebView2,
+# from the official NuGet package.
+$nuget = Join-Path $OutDir 'webview2-nuget'
+if (-not (Test-Path "$nuget\runtimes")) {
+    Write-Host 'Downloading the WebView2 SDK package from nuget.org'
+    $zip = Join-Path $OutDir 'webview2.zip'
+    Invoke-WebRequest -UseBasicParsing 'https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2' -OutFile $zip
+    Expand-Archive -Force $zip $nuget
+}
+Copy-Item -Force "$nuget\runtimes\win-$Arch\native\WebView2Loader.dll" $bin
+
+Set-Content -Encoding ASCII "$bin\installed-by-msi.txt" "Installed by the DropTrace MSI. Remove it in Apps & features."
+Copy-Item -Force LICENSE "$bin\LICENSE.txt"
+Copy-Item -Force droptrace.conf "$bin\droptrace.conf.example"
+
+$msi = Join-Path $OutDir "DropTrace-$Version-$Arch.msi"
+wix build packaging\windows\droptrace.wxs -arch $Arch -ext WixToolset.Util.wixext `
+    -d "Version=$msiVersion" -d "BinDir=$bin" -d "IconFile=$OutDir\app.ico" -o $msi
+if ($LASTEXITCODE) { throw 'wix build failed' }
+
+# Portable ZIP: the two programs and the loader, for use without installing.
+$zipOut = Join-Path $OutDir "DropTrace-$Version-$Arch.zip"
+$stage = Join-Path $OutDir "zip-$Arch"
+New-Item -ItemType Directory -Force -Path $stage | Out-Null
+Copy-Item -Force "$bin\droptrace.exe", "$bin\droptrace-gui.exe", "$bin\WebView2Loader.dll", "$bin\LICENSE.txt", "$bin\droptrace.conf.example" $stage
+Compress-Archive -Force -Path "$stage\*" -DestinationPath $zipOut
+# A bare copy of the program too, for scripts that only need the CLI.
+Copy-Item -Force "$bin\droptrace.exe" (Join-Path $OutDir "droptrace-cli-windows-$goarch.exe")
+Write-Host "Built $msi and $zipOut"

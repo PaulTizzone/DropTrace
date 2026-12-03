@@ -1,0 +1,43 @@
+//go:build !windows && !linux
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+)
+
+// macOS and anything else. The program builds and its shared code runs (so
+// `run` and the tests work), but installing it as a service isn't done yet:
+// on macOS, use the scripts (scripts/macos), which install a launchd service.
+
+var platformCommands = map[string]func(cfgPath string, opts []string) int{}
+
+const platformUsage = `  (On this system the program runs in the foreground only. To run DropTrace
+   as a service on macOS, use the scripts: see docs/scripts.md.)
+`
+
+func init() {
+	for _, c := range []string{"install", "uninstall", "start", "stop", "restart", "service-control", "apply-config", "set"} {
+		name := c
+		platformCommands[c] = func(string, []string) int {
+			fmt.Fprintf(os.Stderr, "%s: %q isn't available on this system yet; use the scripts (see docs/scripts.md)\n", progName, name)
+			return 1
+		}
+	}
+}
+
+func serviceStateText() string { return "not installed" }
+
+func logError(text string) { fmt.Fprintln(os.Stderr, progName+": error: "+text) }
+func logInfo(text string)  { fmt.Fprintln(os.Stderr, progName+": "+text) }
+func logWarn(text string)  { fmt.Fprintln(os.Stderr, progName+": warning: "+text) }
+
+func startPlatformWatchers(ctx context.Context, m *Monitor, cfg *Config) {}
+
+func clockStatus() (int, string) { return -1, "" }
+
+func platformAdapters() []adapterInfo { return listAdapters() }
+
+func runWarning() string { return "" }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=DropTrace
+Comment=DropTrace tray icon
+Exec=/usr/local/bin/droptrace-gui --background
+Icon=droptrace
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

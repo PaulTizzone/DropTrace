@@ -1,0 +1,32 @@
+# Code signing
+
+Releases are **not code-signed yet**. Windows shows a SmartScreen warning
+("Windows protected your PC") for an unsigned program downloaded in a browser:
+choose **More info → Run anyway**. Installs pushed by an RMM agent (NinjaOne and
+others) aren't affected, because SmartScreen only checks files downloaded in a
+browser. Check any download against `SHA256SUMS` in the release.
+
+## What signing would and wouldn't do
+
+- It shows a named publisher instead of "Unknown publisher" in the UAC prompt,
+  and fewer EDR/antivirus tools look twice at a new service that sends pings.
+- It does **not** make SmartScreen go quiet straight away. Since 2024 even EV
+  certificates start with no reputation; it builds up as more people download
+  the signed files.
+
+## The plan
+
+1. **SignPath Foundation** (free for open-source projects). The Unlicense is
+   OSI-approved, and the builds already happen in GitHub Actions from the public
+   source, which SignPath requires. Their other conditions: a manual approval
+   for every release, MFA on the GitHub and SignPath accounts, a code signing
+   policy section on the README, and an existing release to apply with.
+   Apply at https://signpath.org once v0.1.0 is out.
+2. When approved, add the signing step in `.github/workflows/release.yml` (the
+   placeholder step marks the spot) and set the repository variable
+   `SIGNING_ENABLED=true`. Sign the two `.exe` files before `wix build` (`WebView2Loader.dll`
+   is already signed by Microsoft), then sign the MSIs.
+3. Alternatives if SignPath isn't a fit: Microsoft Artifact Signing (formerly
+   Trusted Signing, about US$10/month; open to Australian organisations since
+   July 2026, individuals not confirmed), or a traditional certificate on a
+   hardware token or cloud HSM.

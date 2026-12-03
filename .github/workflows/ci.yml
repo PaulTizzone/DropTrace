@@ -1,0 +1,131 @@
+name: CI
+
+# Every push to main and every pull request: tests, every edition builds,
+# the scripts parse and still match droptrace.conf, the MSI builds.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go (tests, vet, every CLI and server build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      # Win32 calls pass system pointers around as uintptr, which vet's
+      # unsafeptr check can't tell apart from mistakes, so it's off for Windows.
+      - name: Vet (every edition and OS)
+        run: |
+          go vet ./...
+          go vet -tags web ./...
+          go vet -tags preview ./...
+          GOOS=windows GOARCH=amd64 go vet -unsafeptr=false ./...
+          GOOS=windows GOARCH=arm64 go vet -unsafeptr=false ./...
+          GOOS=darwin go vet ./...
+      - name: Test (CLI and server)
+        run: |
+          go test -race ./...
+          go test -race -tags web ./...
+      - name: The example config is the program's own
+        run: |
+          go run ./cmd/droptrace default-config --out /tmp/droptrace.conf
+          diff -u droptrace.conf /tmp/droptrace.conf
+      - name: Build every CLI and server program
+        run: sh build.sh --all
+
+  gui-linux:
+    name: Linux desktop app (GTK)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install GTK, WebKitGTK and AppIndicator development packages
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+      - name: Vet and build
+        run: |
+          go vet -tags gui ./...
+          sh build.sh gui
+          ./dist/droptrace-gui version
+
+  scripts:
+    name: Scripts (Linux and macOS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax
+        run: |
+          for f in install.sh build.sh scripts/*.sh scripts/rmm/linux-macos/*.sh scripts/tools/*.sh; do sh -n "$f" 2>/dev/null || bash -n "$f"; done
+          bash -n scripts/engine/droptrace.sh
+      - name: Generated scripts are up to date
+        run: bash scripts/tools/build-scripts.sh --check
+      - name: The engine reads the shared config
+        run: |
+          sudo apt-get install -y -qq iputils-ping traceroute
+          DT_CONFIG=droptrace.conf DT_LOG_DIR=/tmp/dt bash scripts/engine/droptrace.sh check
+          bash scripts/engine/droptrace.sh default-config | diff -u droptrace.conf -
+
+  windows:
+    name: Windows (tests, PowerShell scripts, MSI)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Test on Windows
+        run: go test ./...
+      - name: Check every PowerShell script parses
+        shell: pwsh
+        run: |
+          $bad = 0
+          $files = Get-ChildItem -Recurse -Include *.ps1 -Path scripts, packaging
+          foreach ($f in $files) {
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs) | Out-Null
+            if ($errs) { $errs | ForEach-Object { Write-Host "$($f.Name): $_" }; $bad++ }
+          }
+          if ($bad) { exit 1 }
+      - name: The PowerShell engine reads the shared config (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $env:DT_CONFIG = "$PWD\droptrace.conf"
+          $env:DT_LOG_DIR = "$env:TEMP\dt"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\engine\DropTrace.ps1 check
+          if ($LASTEXITCODE) { exit 1 }
+          $made = (powershell -NoProfile -ExecutionPolicy Bypass -File scripts\engine\DropTrace.ps1 default-config) -join "`n"
+          $want = ((Get-Content droptrace.conf) -join "`n")
+          if ($made -ne $want) { Write-Host 'The PowerShell engine writes a different default config'; exit 1 }
+      - name: Install WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.Util.wixext/5.0.2
+      - name: Build the x64 MSI
+        shell: pwsh
+        run: ./packaging/windows/build.ps1 -Version v0.0.0-ci -Arch x64
+      - name: Smoke test the program
+        shell: pwsh
+        run: |
+          $exe = 'dist/bin-x64/droptrace.exe'
+          & $exe version
+          & $exe default-config --out "$env:TEMP\dt.conf"
+          & $exe --config "$env:TEMP\dt.conf" check
+          # Exit code 1 is fine here (no service installed); a crash isn't.
+          & $exe --config "$env:TEMP\dt.conf" status; if ($LASTEXITCODE -gt 2) { exit 1 } else { exit 0 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-build-x64
+          path: |
+            dist/*.msi
+            dist/*.zip
+          retention-days: 7

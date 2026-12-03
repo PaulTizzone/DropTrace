@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DropTrace</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 18h5l3-8 5 14 3-6h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" class="brand-bg"/><path d="M5 18h5l3-8 5 14 3-6h6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div>
+      <div class="brand-name">DropTrace</div>
+      <div class="brand-host" id="host">connecting…</div>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <a href="#overview" data-tab="overview">Overview</a>
+    <a href="#details" data-tab="details">Details</a>
+    <a href="#logs" data-tab="logs">Logs</a>
+    <a href="#export" data-tab="export">Export</a>
+    <a href="#settings" data-tab="settings">Settings</a>
+  </nav>
+  <div class="top-right">
+    <span class="pill" id="live-pill"><span class="dot"></span><span id="live-text">Loading</span></span>
+    <button class="icon-btn" id="theme-btn" title="Switch light / dark" aria-label="Switch light or dark theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+<!-- ============ OVERVIEW ============ -->
+<section id="tab-overview" class="tab">
+  <div class="banner" id="banner">
+    <div class="banner-icon" id="banner-icon"></div>
+    <div class="banner-body">
+      <div class="banner-title" id="banner-title">Checking the connection…</div>
+      <div class="banner-sub" id="banner-sub"></div>
+    </div>
+    <div class="banner-side" id="banner-side"></div>
+  </div>
+
+  <div class="tiles" id="ov-tiles"></div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Live path</h2>
+      <span class="muted small">Pinged every second · last 2 minutes</span>
+    </div>
+    <div class="path" id="path"></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><h2>Latency · last 24 hours</h2><span class="muted small" id="ov-lat-note"></span></div>
+      <div class="chart" id="ov-lat"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Packet loss · last 24 hours</h2><span class="muted small">while connected</span></div>
+      <div class="chart" id="ov-loss"></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><h2>Recent events</h2><a href="#details" class="small">All events →</a></div>
+      <div id="ov-events" class="events"></div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h2>Checks</h2><span class="muted small">latest results</span></div>
+        <div id="ov-checks"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>This monitor</h2></div>
+        <div id="ov-monitor" class="kv"></div>
+        <div id="ov-notes"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DETAILS ============ -->
+<section id="tab-details" class="tab" hidden>
+  <div class="toolbar">
+    <div class="seg" id="range-seg">
+      <button data-range="1h">1h</button><button data-range="6h">6h</button><button data-range="24h">24h</button>
+      <button data-range="7d">7d</button><button data-range="30d">30d</button><button data-range="90d">90d</button>
+      <button data-range="custom">Custom</button>
+    </div>
+    <div class="custom" id="custom-range" hidden>
+      <label>From <input type="date" id="cr-from"></label>
+      <label>To <input type="date" id="cr-to"></label>
+      <button class="btn" id="cr-go">Show</button>
+    </div>
+    <div class="grow"></div>
+    <span class="muted small" id="range-label"></span>
+    <a class="btn primary" id="dl-pdf-top" href="#">Download PDF</a>
+  </div>
+
+  <div class="tiles" id="dt-tiles"></div>
+
+  <div class="card" id="verdict-card">
+    <div class="card-head"><h2>Where the dropouts happened</h2></div>
+    <div id="verdicts"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Latency</h2><span class="muted small">average across internet targets · red = no target answering · dashed = degraded threshold</span></div>
+    <div class="chart tall" id="dt-lat"></div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><h2>Packet loss</h2><span class="muted small">while connected</span></div>
+      <div class="chart" id="dt-loss"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Jitter</h2></div>
+      <div class="chart" id="dt-jit"></div>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><h2>Downtime</h2><span class="muted small">seconds with no target answering</span></div>
+      <div class="chart" id="dt-down"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>DNS lookups and TCP connections</h2><span class="muted small">time taken</span></div>
+      <div class="chart" id="dt-dns"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Each probe: latency</h2><span class="muted small">your router, the route hops and each target</span></div>
+    <div class="chart tall" id="dt-probes"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Each probe: packet loss</h2><span class="muted small">includes dropouts</span></div>
+    <div class="chart" id="dt-probes-loss"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Probes</h2></div>
+    <div class="table-wrap" id="dt-probe-table"></div>
+    <p class="muted small">Many ISP routers give pings aimed at themselves a low priority, so some loss on a middle hop is normal when the hops after it are fine.</p>
+  </div>
+  <div class="card" id="days-card">
+    <div class="card-head"><h2>By day</h2></div>
+    <div class="chart short" id="dt-days-chart"></div>
+    <div class="table-wrap" id="dt-days"></div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <h2>Events</h2>
+      <select id="ev-filter" aria-label="Filter events">
+        <option value="">All events</option>
+        <option value="dropout">Dropouts</option>
+        <option value="degraded">Degraded</option>
+        <option value="ipv6">IPv6 dropouts</option>
+        <option value="dns">DNS</option>
+        <option value="tcp">TCP</option>
+        <option value="target">Single targets</option>
+        <option value="gateway">Router</option>
+        <option value="public_ip">Public IP changes</option>
+        <option value="route">Route changes</option>
+        <option value="adapter">Adapters and Wi-Fi</option>
+        <option value="sleep">Sleep</option>
+        <option value="other">Monitor and other</option>
+      </select>
+    </div>
+    <div id="dt-events" class="events"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Traceroutes</h2><span class="muted small">newest first</span></div>
+    <div id="dt-traces"></div>
+  </div>
+  <div class="card" id="gaps-card" hidden>
+    <div class="card-head"><h2>No data</h2><span class="muted small">the monitor wasn't running, or the computer was asleep</span></div>
+    <div id="dt-gaps"></div>
+  </div>
+</section>
+
+<!-- ============ LOGS ============ -->
+<section id="tab-logs" class="tab" hidden>
+  <div class="toolbar">
+    <div class="seg" id="log-range-seg">
+      <button data-range="1h">1h</button><button data-range="6h">6h</button><button data-range="24h">24h</button>
+      <button data-range="7d">7d</button><button data-range="30d">30d</button>
+    </div>
+    <select id="log-kind" aria-label="Which lines">
+      <option value="events">Events only</option>
+      <option value="dropouts">Dropouts</option>
+      <option value="missed">Missed pings</option>
+      <option value="traceroute">Traceroutes</option>
+      <option value="summary">Per-minute summaries</option>
+      <option value="dns">DNS</option>
+      <option value="tcp">TCP</option>
+      <option value="adapter">Adapters, Wi-Fi and sleep</option>
+      <option value="all">Everything</option>
+    </select>
+    <input type="search" id="log-q" placeholder="Search…" aria-label="Search the log">
+    <div class="grow"></div>
+    <a class="btn" id="log-dl" href="#">Download these lines</a>
+  </div>
+  <div class="card log-card">
+    <div class="muted small" id="log-info"></div>
+    <pre class="log" id="log-out"></pre>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section id="tab-settings" class="tab" hidden>
+  <div id="settings-root"><div class="empty-note">Loading the settings…</div></div>
+</section>
+
+<!-- ============ EXPORT ============ -->
+<section id="tab-export" class="tab" hidden>
+  <div class="card">
+    <div class="card-head"><h2>Download a report</h2></div>
+    <p class="muted">Pick a period, then save. Everything comes straight from this computer's logs; nothing is uploaded anywhere.</p>
+    <div class="toolbar">
+      <div class="seg" id="ex-range-seg">
+        <button data-range="today">Today</button><button data-range="yesterday">Yesterday</button><button data-range="24h">24h</button>
+        <button data-range="7d">7 days</button><button data-range="30d">30 days</button><button data-range="90d">90 days</button>
+        <button data-range="custom">Custom</button>
+      </div>
+      <div class="custom" id="ex-custom" hidden>
+        <label>From <input type="date" id="ex-from"></label>
+        <label>To <input type="date" id="ex-to"></label>
+      </div>
+    </div>
+    <div class="export-grid">
+      <a class="export" id="ex-pdf" href="#">
+        <span class="ex-icon pdf">PDF</span>
+        <span><b>Report (PDF)</b><br><span class="muted small">Summary, charts, every dropout and where it happened. Best for sending to your ISP.</span></span>
+      </a>
+      <a class="export" id="ex-zip" href="#">
+        <span class="ex-icon zip">ZIP</span>
+        <span><b>Evidence pack (ZIP)</b><br><span class="muted small">The PDF, a text summary, and the full logs and data for each day.</span></span>
+      </a>
+      <a class="export" id="ex-sum" href="#">
+        <span class="ex-icon txt">TXT</span>
+        <span><b>Summary (TXT)</b><br><span class="muted small">The report as plain text, easy to paste into an email or support chat.</span></span>
+      </a>
+      <a class="export" id="ex-log" href="#">
+        <span class="ex-icon log">LOG</span>
+        <span><b>Full log (.log)</b><br><span class="muted small">Every line logged in the period, with timestamps.</span></span>
+      </a>
+      <a class="export" id="ex-evlog" href="#">
+        <span class="ex-icon log">LOG</span>
+        <span><b>Events log (.txt)</b><br><span class="muted small">Just dropouts, verdicts and other events, without the per-second detail.</span></span>
+      </a>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Tips for ISP evidence</h2></div>
+    <ul class="tips">
+      <li>Let it run for a few days first, so the pattern is clear.</li>
+      <li>Send the PDF. It says where each dropout happened, which is what a technician needs.</li>
+      <li>If you can, run it on a wired computer. On Wi-Fi it still works, but Wi-Fi drops show up as "Local network", which isn't the ISP's fault.</li>
+      <li>Make sure this computer's traffic uses the connection you're complaining about (not a VPN or a backup 4G/5G link).</li>
+      <li>Keep the computer's clock synced. The Overview page warns you if it isn't.</li>
+      <li>A computer that sleeps isn't monitored while asleep. For round-the-clock evidence, set it not to sleep, or use an always-on PC or server.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<div class="tooltip" id="tooltip" hidden></div>
+<footer class="foot muted small">
+  <span id="foot-ver"></span> · <span id="foot-note"></span>
+</footer>
+<script src="/static/bridge.js"></script>
+<script src="/static/app.js"></script>
+<script src="/static/settings.js"></script>
+</body>
+</html>

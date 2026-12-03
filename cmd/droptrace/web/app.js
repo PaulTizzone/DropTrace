@@ -1,0 +1,893 @@
+/* DropTrace dashboard. Plain JavaScript, no libraries, so it works when the
+   internet is down. One page for every edition: the server edition serves it
+   over HTTP (read-only, no Settings tab); the desktop apps show it in their
+   own window and talk to the program through bridge.js, with no web server. */
+"use strict";
+
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
+const SVGNS = "http://www.w3.org/2000/svg";
+
+function el(tag, attrs, ...kids) {
+  const svgTags = ["svg", "path", "line", "rect", "g", "text", "circle", "polyline"];
+  const n = svgTags.includes(tag) ? document.createElementNS(SVGNS, tag) : document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "text") n.textContent = v;
+      else if (k === "html") n.innerHTML = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? "" : v);
+    }
+  }
+  for (const k of kids.flat()) {
+    if (k === null || k === undefined || k === false) continue;
+    n.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return n;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+/* ---------- formatting ---------- */
+
+function fmtDur(sec) {
+  sec = Math.round(sec || 0);
+  if (sec < 60) return sec + "s";
+  if (sec < 3600) return Math.floor(sec / 60) + "m " + (sec % 60) + "s";
+  if (sec < 86400) return Math.floor(sec / 3600) + "h " + Math.floor((sec % 3600) / 60) + "m";
+  return Math.floor(sec / 86400) + "d " + Math.floor((sec % 86400) / 3600) + "h";
+}
+function fmtMs(v) {
+  if (v === null || v === undefined || isNaN(v)) return "–";
+  return v >= 100 ? Math.round(v).toString() : v.toFixed(1);
+}
+function fmtPct(v, d = 2) { return (v || 0).toFixed(d) + "%"; }
+const pad = n => String(n).padStart(2, "0");
+function fmtClock(t) { const d = new Date(t * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function fmtClockS(t) { const d = new Date(t * 1000); return fmtClock(t) + ":" + pad(d.getSeconds()); }
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function fmtDay(t) { const d = new Date(t * 1000); return d.getDate() + " " + MONTHS[d.getMonth()]; }
+function fmtWhen(t) {
+  const d = new Date(t * 1000), now = new Date();
+  const same = d.toDateString() === now.toDateString();
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (same) return "Today " + fmtClockS(t);
+  if (d.toDateString() === y.toDateString()) return "Yesterday " + fmtClockS(t);
+  return fmtDay(t) + " " + fmtClockS(t);
+}
+function isoDay(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+
+const LAYERS = {
+  lan: { name: "Local network", color: "var(--layer-lan)", text: "Your router stopped answering too, or this computer's Wi-Fi or adapter dropped." },
+  line: { name: "Router to ISP", color: "var(--layer-line)", text: "Your router answered, the ISP's first hop didn't: usually the line or NBN connection." },
+  isp: { name: "Inside the ISP", color: "var(--layer-isp)", text: "The ISP's first hops answered, but nothing beyond them did." },
+  icmp: { name: "Pings only", color: "var(--layer-icmp)", text: "Pings failed but TCP connections still worked." },
+  unknown: { name: "Unknown", color: "var(--layer-unknown)", text: "Not enough data to place it." },
+  ongoing: { name: "Still going", color: "var(--bad)", text: "" },
+};
+
+/* ---------- data ---------- */
+
+async function api(path) {
+  return NT.get(path);
+}
+
+const state = {
+  status: null,
+  statusAt: 0,
+  ovReport: null,
+  dt: { range: "24h" },
+  dtReport: null,
+  log: { range: "24h" },
+  ex: { range: "7d" },
+};
+
+function rangeQS(r) {
+  if (r.range === "custom") return "from=" + encodeURIComponent(r.from) + "&to=" + encodeURIComponent(r.to);
+  return "range=" + r.range;
+}
+
+/* ---------- theme ---------- */
+
+function getStored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function setStored(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } }
+function applyTheme(t) {
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+}
+applyTheme(getStored("nt-theme"));
+$("#theme-btn").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme
+    ? document.documentElement.dataset.theme === "dark"
+    : matchMedia("(prefers-color-scheme: dark)").matches;
+  const next = dark ? "light" : "dark";
+  applyTheme(next);
+  setStored("nt-theme", next);
+  rerenderCharts();
+});
+
+/* ---------- tabs ---------- */
+
+const TABS = ["overview", "details", "logs", "export", "settings"];
+function currentTab() {
+  const h = location.hash.replace("#", "") || window.NT_START_TAB || "";
+  return TABS.includes(h) ? h : "overview";
+}
+function showTab() {
+  const t = currentTab();
+  $$(".tab").forEach(s => (s.hidden = s.id !== "tab-" + t));
+  $$(".tabs a").forEach(a => a.classList.toggle("active", a.dataset.tab === t));
+  if (t === "overview") loadOverview();
+  if (t === "details") loadDetails();
+  if (t === "logs") loadLogs();
+  if (t === "export") updateExportLinks();
+  if (t === "settings" && window.loadSettings) window.loadSettings();
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", showTab);
+// The tray menu's "Settings" while the window is already open.
+document.addEventListener("nt-tab", e => { if (TABS.includes(e.detail)) location.hash = e.detail; });
+
+/* ---------- tooltip ---------- */
+
+const tip = $("#tooltip");
+function showTip(x, y, node) {
+  tip.replaceChildren(node);
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  let left = x + 14, top = y + 14;
+  if (left + r.width > innerWidth - 8) left = x - r.width - 14;
+  if (top + r.height > innerHeight - 8) top = y - r.height - 14;
+  tip.style.left = Math.max(8, left) + "px";
+  tip.style.top = Math.max(8, top) + "px";
+}
+function hideTip() { tip.hidden = true; }
+
+/* ---------- charts ---------- */
+
+const charts = new Map(); // container -> render function, re-run on resize/theme
+const ro = new ResizeObserver(entries => {
+  for (const e of entries) { const fn = charts.get(e.target); if (fn) fn(); }
+});
+function registerChart(box, fn) {
+  if (!charts.has(box)) ro.observe(box);
+  charts.set(box, fn);
+  fn();
+}
+function rerenderCharts() { for (const fn of charts.values()) fn(); }
+
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const raw = v / 4, e = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * e >= raw) return +(m * e * 4).toPrecision(6);
+  return 40 * e;
+}
+function durAxis(v) {
+  if (v < 60) return Math.round(v) + "s";
+  if (v < 3600) return +(v / 60).toFixed(1) + "m";
+  return +(v / 3600).toFixed(1) + "h";
+}
+function axisFmt(v) {
+  if (v === Math.trunc(v)) return String(v);
+  return v < 1 ? v.toFixed(2) : v.toFixed(1);
+}
+function timeLabel(t, span) {
+  return span > 36 * 3600 ? fmtDay(t) : fmtClock(t);
+}
+
+/* lineChart: opts = {times, step, series:[{name,color,values}], down, threshold, unit, fmt, empty} */
+function lineChart(box, opts) {
+  registerChart(box, () => drawLine(box, opts));
+}
+
+function drawLine(box, o) {
+  box.replaceChildren();
+  const multi = o.series.length > 1;
+  let host = box;
+  if (multi) {
+    const wrap = el("div", { class: "chart-wrap" });
+    const legend = el("div", { class: "legend" }, o.series.map(s => el("span", null, el("i", { style: "background:" + s.color }), s.name)));
+    host = el("div", { class: "chart-area" });
+    wrap.append(legend, host);
+    box.append(wrap);
+  }
+  const W = Math.max(200, host.clientWidth), H = Math.max(80, host.clientHeight);
+  const m = { l: 40, r: 8, t: 8, b: 22 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const n = o.times.length;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label || "chart" });
+  host.append(svg);
+  const anyData = o.series.some(s => s.values.some(v => v !== null && v !== undefined));
+  if (!n || !anyData) {
+    svg.append(el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "empty", text: o.empty || "No data for this period yet" }));
+    return;
+  }
+  let max = 0;
+  for (const s of o.series) for (const v of s.values) if (v > max) max = v;
+  if (o.threshold > max) max = o.threshold * 1.1;
+  if (o.minMax && max < o.minMax) max = o.minMax;
+  max = niceMax(max);
+  const x = i => m.l + (n === 1 ? pw / 2 : (i * pw) / (n - 1));
+  const y = v => m.t + ph - (Math.min(v, max) / max) * ph;
+  const bw = pw / Math.max(1, n - 1);
+
+  // downtime bands
+  if (o.down) {
+    const g = el("g");
+    o.down.forEach((d, i) => {
+      if (d > 0) g.append(el("rect", { class: "down", x: x(i) - bw / 2, y: m.t, width: Math.max(bw, 2), height: ph }));
+    });
+    svg.append(g);
+  }
+  // grid + y axis
+  const grid = el("g", { class: "grid" }), axis = el("g", { class: "axis" });
+  for (let i = 0; i <= 4; i++) {
+    const v = (max * i) / 4, gy = y(v);
+    grid.append(el("line", { x1: m.l, x2: W - m.r, y1: gy, y2: gy }));
+    axis.append(el("text", { x: m.l - 6, y: gy + 3.5, "text-anchor": "end", text: axisFmt(v) + (i === 4 && o.unit ? " " + o.unit : "") }));
+  }
+  const span = o.times[n - 1] - o.times[0];
+  const ticks = Math.max(2, Math.min(6, Math.floor(pw / 110)));
+  for (let k = 0; k <= ticks; k++) {
+    const i = Math.round((k * (n - 1)) / ticks);
+    const anchor = k === 0 ? "start" : k === ticks ? "end" : "middle";
+    axis.append(el("text", { x: x(i), y: H - 6, "text-anchor": anchor, text: timeLabel(o.times[i], span) }));
+  }
+  svg.append(grid, axis);
+  if (o.threshold > 0) svg.append(el("line", { class: "thresh", x1: m.l, x2: W - m.r, y1: y(o.threshold), y2: y(o.threshold) }));
+  // series
+  for (const s of o.series) {
+    let d = "", pen = false;
+    s.values.forEach((v, i) => {
+      if (v === null || v === undefined) { pen = false; return; }
+      d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1);
+      pen = true;
+    });
+    // single isolated points need a dot to be visible
+    s.values.forEach((v, i) => {
+      const prev = s.values[i - 1], next = s.values[i + 1];
+      if (v !== null && v !== undefined && (prev === null || prev === undefined) && (next === null || next === undefined))
+        svg.append(el("circle", { cx: x(i), cy: y(v), r: 2, fill: s.color }));
+    });
+    svg.append(el("path", { class: "series", d, stroke: s.color }));
+  }
+  // hover layer
+  const cross = el("line", { class: "cross", y1: m.t, y2: m.t + ph, visibility: "hidden" });
+  const dots = o.series.map(s => el("circle", { r: 4, fill: s.color, stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }));
+  svg.append(cross, ...dots);
+  const hit = el("rect", { x: m.l, y: 0, width: pw, height: H, fill: "transparent" });
+  svg.append(hit);
+  const move = ev => {
+    const r = svg.getBoundingClientRect();
+    const px = ((ev.clientX - r.left) / r.width) * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / pw) * (n - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    const body = el("div");
+    const t0 = o.times[i], t1 = t0 + (o.step || 60);
+    body.append(el("div", { class: "tt-time", text: (span > 36 * 3600 ? fmtDay(t0) + " " : "") + fmtClock(t0) + "–" + fmtClock(t1) }));
+    o.series.forEach((s, k) => {
+      const v = s.values[i];
+      if (v === null || v === undefined) { dots[k].setAttribute("visibility", "hidden"); return; }
+      dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); dots[k].setAttribute("visibility", "visible");
+      body.append(el("div", { class: "tt-row" }, el("span", null, el("i", { style: "background:" + s.color }), s.name), el("b", { text: (o.fmt || fmtMs)(v) + " " + (o.unit || "") })));
+    });
+    if (o.extra) { const e = o.extra(i); if (e) body.append(e); }
+    if (o.down && o.down[i] > 0) body.append(el("div", { class: "tt-bad", text: "No target answering for " + fmtDur(o.down[i]) }));
+    showTip(ev.clientX, ev.clientY, body);
+  };
+  hit.addEventListener("mousemove", move);
+  hit.addEventListener("mouseleave", () => { cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); hideTip(); });
+}
+
+/* barChart: opts = {labels, values, color, unit, fmt, tipLabel} */
+function barChart(box, o) {
+  registerChart(box, () => {
+    box.replaceChildren();
+    const W = Math.max(200, box.clientWidth), H = Math.max(80, box.clientHeight);
+    const m = { l: 40, r: 8, t: 8, b: 22 };
+    const pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const n = o.values.length;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label || "bar chart" });
+    box.append(svg);
+    const max = niceMax(Math.max(...o.values, o.minMax || 0));
+    if (!n || o.values.every(v => !v)) {
+      svg.append(el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "empty", text: o.empty || "Nothing in this period" }));
+    }
+    const grid = el("g", { class: "grid" }), axis = el("g", { class: "axis" });
+    for (let i = 0; i <= 4; i++) {
+      const v = (max * i) / 4, gy = m.t + ph - (v / max) * ph;
+      grid.append(el("line", { x1: m.l, x2: W - m.r, y1: gy, y2: gy }));
+      axis.append(el("text", { x: m.l - 6, y: gy + 3.5, "text-anchor": "end", text: (o.axisFmt || axisFmt)(v) }));
+    }
+    svg.append(grid, axis);
+    const slot = pw / Math.max(1, n);
+    const bw = Math.max(1, Math.min(28, slot - 2));
+    const every = Math.ceil(n / Math.max(2, Math.floor(pw / 70)));
+    o.values.forEach((v, i) => {
+      const cx = m.l + slot * i + slot / 2;
+      if (i % every === 0) axis.append(el("text", { x: cx, y: H - 6, "text-anchor": "middle", text: o.labels[i] }));
+      if (!v) return;
+      const h = Math.max(2, (v / max) * ph);
+      const r = Math.min(4, bw / 2);
+      const x0 = cx - bw / 2, y0 = m.t + ph - h;
+      const d = `M${x0} ${m.t + ph}V${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}H${x0 + bw - r}Q${x0 + bw} ${y0} ${x0 + bw} ${y0 + r}V${m.t + ph}Z`;
+      svg.append(el("path", { d, fill: o.color }));
+    });
+    const hit = el("rect", { x: m.l, y: 0, width: pw, height: H, fill: "transparent" });
+    svg.append(hit);
+    hit.addEventListener("mousemove", ev => {
+      const r = svg.getBoundingClientRect();
+      const px = ((ev.clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(n - 1, Math.floor((px - m.l) / slot)));
+      showTip(ev.clientX, ev.clientY, el("div", null, el("div", { class: "tt-time", text: o.tipLabels ? o.tipLabels[i] : o.labels[i] }),
+        el("div", { class: "tt-row" }, el("span", { text: o.name }), el("b", { text: (o.fmt || String)(o.values[i]) }))));
+    });
+    hit.addEventListener("mouseleave", hideTip);
+  });
+}
+
+function sparkline(values) {
+  const W = 120, H = 26;
+  const svg = el("svg", { class: "spark", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" });
+  if (!values || !values.length) return svg;
+  const ok = values.filter(v => v >= 0);
+  const max = Math.max(1, ...ok) * 1.15;
+  const n = 120, off = n - values.length, step = W / (n - 1);
+  let d = "", pen = false;
+  values.forEach((v, i) => {
+    const x = (off + i) * step;
+    if (v < 0) {
+      pen = false;
+      svg.append(el("rect", { x: x - 0.6, y: 0, width: 1.6, height: H, fill: "var(--bad)", opacity: 0.75 }));
+      return;
+    }
+    d += (pen ? "L" : "M") + x.toFixed(1) + " " + (H - 2 - (v / max) * (H - 4)).toFixed(1);
+    pen = true;
+  });
+  svg.append(el("path", { d, fill: "none", stroke: "var(--accent)", "stroke-width": 1.4, "vector-effect": "non-scaling-stroke" }));
+  return svg;
+}
+
+/* ---------- shared pieces ---------- */
+
+const ICONS = {
+  ok: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>',
+  warn: '<svg viewBox="0 0 24 24"><path d="M12 4v10M12 18.5v.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24"><path d="M4 12h15M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+function tile(label, value, unit, sub, status) {
+  const lab = el("div", { class: "tile-label" });
+  if (status) lab.append(el("span", { class: "status-dot " + (status === "bad" ? "bad" : status === "idle" ? "idle" : "") }));
+  lab.append(label);
+  return el("div", { class: "tile" }, lab,
+    el("div", { class: "tile-value" }, value, unit ? el("small", { text: unit }) : null),
+    el("div", { class: "tile-sub", text: sub || " " }));
+}
+
+function eventColor(e) {
+  if (e.type === "dropout") return LAYERS[e.layer || "ongoing"].color;
+  return {
+    ipv6: "var(--series-7)", degraded: "var(--series-4)", dns: "var(--series-3)", dns_system: "var(--series-3)", tcp: "var(--series-2)",
+    target: "var(--series-5)", gateway: "var(--layer-lan)", public_ip: "var(--series-1)", route: "var(--series-1)",
+    adapter: "var(--layer-lan)", wifi: "var(--layer-lan)", sleep: "var(--text-3)",
+    cleanup: "var(--text-3)", monitor: "var(--text-3)", clock: "var(--series-4)", cgnat: "var(--text-3)",
+  }[e.type] || "var(--text-3)";
+}
+
+function hopsTable(hops) {
+  const g = el("div", { class: "hops" });
+  for (const h of hops) {
+    g.append(el("span", { text: String(h.ttl).padStart(2, " ") }));
+    if (!h.ip) { g.append(el("span", { class: "silent", text: "*" }), el("span", { class: "silent", text: "no answer" })); continue; }
+    g.append(el("span", { text: h.ip }), el("span", { text: fmtMs(h.rtt) + " ms" + (h.reached ? "  ✓ target" : h.unreach ? "  unreachable" : "") }));
+  }
+  return g;
+}
+
+function eventRow(e, nowSec) {
+  const live = !e.end && e.type !== "monitor" && e.start;
+  const start = e.start || e.u;
+  const dur = e.end ? (e.dur || e.end - e.start) : e.start ? (nowSec || Date.now() / 1000) - e.start : 0;
+  let title = e.title || e.type;
+  const titleEl = el("div", { class: "ev-title" }, title, live ? el("span", { class: "badge live", text: "NOW" }) : null,
+    e.type === "dropout" && e.layer ? el("span", { class: "badge", text: LAYERS[e.layer].name }) : null,
+    e.reason === "during-dropout" ? el("span", { class: "badge", text: "during a dropout" }) : null);
+  const meta = el("div", { class: "ev-meta", text: fmtWhen(start) + (e.end ? " → " + fmtClockS(e.end) : "") + (e.detail && e.type !== "dropout" ? " · " + e.detail : "") });
+  const body = el("div", null, titleEl, meta);
+  if (e.verdict && e.reason !== "during-dropout") body.append(el("div", { class: "ev-verdict", text: e.verdict }));
+  if (e.hops && e.hops.length) {
+    const d = el("details", null, el("summary", { text: e.type === "dropout" ? "Traceroute taken during the dropout" : "Traceroute" }), hopsTable(e.hops));
+    body.append(d);
+  }
+  const side = el("div", { class: "ev-side" });
+  if (e.start) side.append(el("b", { text: fmtDur(dur) }), live ? "so far" : "long");
+  return el("div", { class: "ev" }, el("div", { class: "ev-bar", style: "background:" + eventColor(e) }), body, side);
+}
+
+/* ---------- overview ---------- */
+
+async function refreshStatus() {
+  try {
+    const s = await api("/api/status");
+    state.status = s;
+    state.statusAt = Date.now();
+    renderStatus();
+  } catch (e) {
+    const pill = $("#live-pill");
+    pill.className = "pill stale";
+    $("#live-text").textContent = "Can't reach the monitor";
+  }
+}
+
+// notRecording says why there's no live data, or "" when the service is recording.
+function notRecording(s) {
+  if (s.service && s.service !== "running" && s.service !== "starting") return s.service === "not installed" ? "Not installed" : "Service " + s.service;
+  if (s.asleep) return "Paused (asleep)";
+  if (s.stale) return "Not recording";
+  return "";
+}
+
+function renderStatus() {
+  const s = state.status;
+  if (!s) return;
+  $("#host").textContent = s.host + " · " + s.tz;
+  $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
+  const server = s.edition === "server";
+  $("#foot-note").textContent = server ? "Read-only page with no login: keep it on your own network."
+    : "Reads this computer's logs directly: nothing is served on the network or uploaded.";
+  const setTab = document.querySelector('[data-tab="settings"]');
+  if (setTab) setTab.hidden = server;
+  if (server && currentTab() === "settings") location.hash = "overview";
+  const pill = $("#live-pill");
+  const off = notRecording(s);
+  pill.className = "pill " + (off ? "stale" : s.internet.down ? "down" : "up");
+  $("#live-text").textContent = off || (s.internet.down ? "DOWN " + fmtDur(s.now - s.internet.since) : s.waking ? "Reconnecting" : "Connected");
+  document.title = (!off && s.internet.down ? "● DOWN · " : "") + "DropTrace · " + s.host;
+  if (currentTab() === "overview") renderOverview();
+}
+
+function serviceButton(action, label) {
+  return el("button", { class: "btn primary", onclick: async ev => {
+    ev.target.disabled = true;
+    try {
+      const r = await NT.native("service", { action });
+      if (r.ok) toast("Service " + (r.service || "updated"), "good");
+      else if (r.error) toast(r.error, "bad");
+    } catch (e) { toast(e.message, "bad"); }
+    ev.target.disabled = false;
+    refreshStatus();
+  } }, label);
+}
+
+function renderBanner(s) {
+  const b = $("#banner");
+  const off = notRecording(s);
+  if (off) {
+    let title = "Monitoring is stopped", sub = "The DropTrace service isn't running, so nothing is being recorded. The history below is still here.", side = [];
+    if (s.service === "not installed") {
+      title = "The monitoring service isn't installed";
+      sub = (s.os === "windows" ? "Install DropTrace with its installer (MSI) to start recording."
+        : "Install the DropTrace service to start recording (sudo droptrace install).") + " This window can still show logs that are already here.";
+    } else if (s.asleep) {
+      title = "Paused while the computer was asleep";
+      sub = "Monitoring carries on by itself when the computer wakes up.";
+    } else if (s.service === "running") {
+      title = "Waiting for the monitoring service";
+      sub = "The service is running but hasn't reported in yet. If this lasts more than a minute, " +
+        (s.os === "windows" ? "check the Application event log for droptrace." : "check its log: journalctl -u droptrace");
+    } else if (NT.inApp) {
+      side = [serviceButton("start", "Start the service")];
+    }
+    b.className = "banner warn";
+    $("#banner-icon").innerHTML = ICONS.warn;
+    $("#banner-title").textContent = title;
+    $("#banner-sub").textContent = sub;
+    $("#banner-side").replaceChildren(...side);
+    return;
+  }
+  const targets = s.probes.filter(p => p.kind === "target");
+  const answering = targets.filter(p => p.ok).length;
+  const live = targets.filter(p => p.ok);
+  const avg = live.length ? live.reduce((a, p) => a + p.rtt, 0) / live.length : null;
+  const deg = (s.ongoing || []).find(e => e.type === "degraded");
+  const other = (s.ongoing || []).filter(e => !["dropout", "degraded"].includes(e.type));
+  let cls = "up", icon = ICONS.ok, title = "Internet is up", sub = `${answering} of ${targets.length} targets answering · ${fmtMs(avg)} ms average right now`;
+  if (s.internet.down) {
+    cls = "down"; icon = ICONS.down;
+    title = "Internet is down";
+    sub = `No target has answered since ${fmtClockS(s.internet.since)} (${fmtDur(s.now - s.internet.since)}). The verdict appears when it comes back.`;
+  } else if (deg) {
+    cls = "warn"; icon = ICONS.warn;
+    title = "Connection degraded";
+    sub = deg.detail + " · for " + fmtDur(deg.dur);
+  } else if (other.length) {
+    cls = "warn"; icon = ICONS.warn;
+    title = "Internet is up, with a problem";
+    sub = other.map(e => e.title).join(" · ");
+  }
+  if (s.waking) { cls = "warn"; icon = ICONS.warn; title = "Reconnecting after waking up"; sub = "Missed pings aren't counted until the network is back (up to a minute)."; }
+  if (s.clock === 0) sub += " · ⚠ clock not synced";
+  b.className = "banner " + cls;
+  $("#banner-icon").innerHTML = icon;
+  $("#banner-title").textContent = title;
+  $("#banner-sub").textContent = sub;
+  const side = $("#banner-side");
+  side.replaceChildren(
+    el("div", null, el("b", { text: String(s.today.dropouts) }), " ", s.today.dropouts === 1 ? "dropout today" : "dropouts today"),
+    el("div", { text: "Monitoring for " + fmtDur(s.uptime_sec) }));
+}
+
+function renderPath(s) {
+  const path = $("#path");
+  path.replaceChildren();
+  const node = (kind, name, ip, p) => {
+    const bad = p && p.ip && !p.ok;
+    const n = el("div", { class: "node" + (bad ? " bad" : "") + (p && !p.ip ? " silent" : "") },
+      el("div", { class: "node-kind", text: kind }),
+      el("div", { class: "node-name", title: name }, p ? el("span", { class: "status-dot " + (!p.ip ? "idle" : p.ok ? "" : "bad") }) : null, name),
+      el("div", { class: "node-ip", text: ip || " " }));
+    if (p && p.ip) {
+      n.append(el("div", { class: "node-stats" },
+        el("span", { class: "node-rtt" }, p.ok ? fmtMs(p.rtt) : "–", el("small", { text: p.ok ? " ms" : " no reply" })),
+        el("span", { class: "node-loss", text: fmtPct(p.loss60, 0) + " loss · 1 min" })), sparkline(p.spark));
+    } else if (p) {
+      n.append(el("div", { class: "node-loss", text: "Doesn't answer traceroute" }));
+    }
+    return n;
+  };
+  const arrow = () => el("div", { class: "link", html: ICONS.arrow });
+  const pc = node("This computer", s.host, s.wifi ? (s.wifi.connected ? "Wi-Fi" + (s.wifi.ssid ? " · " + s.wifi.ssid : "") : "Wi-Fi disconnected") : "", null);
+  if (s.wifi && s.wifi.connected && s.wifi.quality) pc.append(el("div", { class: "node-stats" }, el("span", { class: "node-loss", text: "signal " + s.wifi.quality + "%" })));
+  path.append(pc);
+  const gw = s.probes.find(p => p.kind === "gateway");
+  if (gw) { path.append(arrow(), node("Your router", "Router", gw.ip, gw)); }
+  for (const h of s.probes.filter(p => p.kind === "hop")) {
+    if (gw && h.ip === gw.ip) continue;
+    path.append(arrow(), node("Hop " + h.ttl + (h.label ? " · " + h.label : ""), h.ip ? (h.label === "CGNAT" ? "ISP (CGNAT)" : "ISP router") : "Silent hop", h.ip, h));
+  }
+  const col = el("div", { class: "targets" });
+  for (const t of s.probes.filter(p => p.kind === "target" || p.kind === "target6")) {
+    col.append(node(t.kind === "target6" ? "IPv6 target" : "Internet target", t.label || t.ip, t.ip, t));
+  }
+  path.append(arrow(), col);
+}
+
+function renderChecks(s) {
+  const box = $("#ov-checks");
+  box.replaceChildren();
+  const group = (title, rows) => {
+    const g = el("div", { class: "check-group" }, el("div", { class: "check-head", text: title }));
+    rows.forEach(r => g.append(r));
+    box.append(g);
+  };
+  const row = (ok, label, val) => el("div", { class: "check" }, el("span", null, el("span", { class: "status-dot " + (ok ? "" : "bad") }), label), el("span", { class: "val", text: val }));
+  if (s.dns && s.dns.length) group("DNS", s.dns.map(c => row(c.ok, c.label, c.ok ? fmtMs(c.ms) + " ms" : c.err)));
+  if (s.tcp && s.tcp.length) group("TCP connections", s.tcp.map(c => row(c.ok, c.label, c.ok ? fmtMs(c.ms) + " ms" : c.err)));
+  const ipRows = [];
+  if (s.public_ip) ipRows.push(el("div", { class: "check" }, el("span", { text: "Public IP" }), el("span", { class: "val mono", text: s.public_ip })));
+  if (s.cgnat) ipRows.push(el("div", { class: "check" }, el("span", { text: "CGNAT" }), el("span", { class: "val", text: "likely · " + s.cgnat })));
+  if (ipRows.length) group("Public address", ipRows);
+  if (!box.children.length) box.append(el("div", { class: "empty-note", text: "The first checks run within 30 seconds of starting." }));
+}
+
+function renderMonitor(s) {
+  const kv = $("#ov-monitor");
+  kv.replaceChildren();
+  const add = (k, v) => kv.append(el("div", { class: "k", text: k }), el("div", { class: "v" }, v));
+  add("Service", s.service || "unknown");
+  if (!s.stale) add("Running for", fmtDur(s.uptime_sec));
+  add("Clock", s.clock === 1 ? "synchronised" : s.clock === 0 ? el("span", { style: "color:var(--bad);font-weight:600", text: "NOT synchronised" }) : "unknown");
+  if (s.wifi) add("Wi-Fi", s.wifi.connected ? (s.wifi.ssid || "connected") + (s.wifi.quality ? " · signal " + s.wifi.quality + "%" : "") : "disconnected");
+  const c = s.cleanup || {};
+  if (c.disk_total) add("Logs", `${humanBytes(c.log_bytes)} · disk ${humanBytes(c.disk_free)} free`);
+  const st = s.settings || {};
+  if (st.keep_days !== undefined) {
+    let keep = st.keep_days === "0" ? "forever" : st.keep_days + " days";
+    keep += " · until free space < " + st.disk_min_free;
+    if (st.max_log_size) keep += " · max " + st.max_log_size;
+    add("Keeps logs", keep);
+    add("Dropout after", st.drop_after + " missed pings in a row");
+    add("Hops watched", st.hop_count === "0" ? "off" : st.hop_count);
+  }
+  if (s.metrics) add("Prometheus", el("a", { href: "/metrics", text: "/metrics" }));
+  if (s.alerts) add("Alerts", s.alerts.enabled ? `${s.alerts.format} · ${s.alerts.sent} sent${s.alerts.queued ? " · " + s.alerts.queued + " waiting" : ""}` : "off");
+  const notes = [];
+  if (c.warn) notes.push(el("div", { class: "note bad", text: c.warn }));
+  if (s.clock === 0) notes.push(el("div", { class: "note warn", text: (s.os === "windows"
+    ? "Turn on time sync (Settings > Time & language > Sync now, or w32tm /resync as administrator), so the timestamps can be trusted as evidence." + (s.clock_why ? " Windows Time says: " + s.clock_why + "." : "")
+    : "Turn on time sync (NTP) for this machine or its host, e.g. sudo timedatectl set-ntp true, so the timestamps can be trusted as evidence.") }));
+  if (s.wifi) notes.push(el("div", { class: "note", text: "This computer uses Wi-Fi. Wi-Fi drops are recorded and show as \"Local network\" dropouts, so they aren't blamed on the ISP." }));
+  $("#ov-notes").replaceChildren(...notes);
+}
+
+function humanBytes(b) {
+  if (!b) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+  return (i ? b.toFixed(1) : b) + " " + u[i];
+}
+
+function renderOverview() {
+  const s = state.status;
+  if (s && s.stale) {
+    renderBanner(s);
+    renderMonitor(s);
+    $("#path").replaceChildren(el("div", { class: "empty-note", text: "The live path appears while the service is recording." }));
+    $("#ov-checks").replaceChildren(el("div", { class: "empty-note", text: "No live checks while the service isn't recording." }));
+    $("#ov-events").replaceChildren(el("div", { class: "empty-note", text: "See the Details tab for past events." }));
+  } else if (s) {
+    renderBanner(s);
+    renderPath(s);
+    renderChecks(s);
+    renderMonitor(s);
+    const evs = [...(s.ongoing || []), ...(s.recent || []).filter(e => e.type !== "monitor")]
+      .filter((e, i, a) => a.findIndex(x => x.id && x.id === e.id) === i || !e.id).slice(0, 8);
+    const box = $("#ov-events");
+    box.replaceChildren(...(evs.length ? evs.map(e => eventRow(e, s.now)) : [el("div", { class: "empty-note", text: "Nothing has happened since the monitor started. That's good." })]));
+  }
+  const r = state.ovReport;
+  if (r) {
+    const t = r.totals;
+    $("#ov-tiles").replaceChildren(
+      tile("Uptime · 24h", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", "of " + fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
+      tile("Dropouts · 24h", String(t.dropouts), "", t.dropouts ? "longest " + fmtDur(t.longest_sec) : "none", t.dropouts ? "bad" : "ok"),
+      tile("Time down · 24h", fmtDur(t.down_sec), "", t.ipv6_dropouts ? t.ipv6_dropouts + " IPv6 dropouts" : "all targets unreachable"),
+      tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
+      tile("Packet loss", fmtPct(t.avg_loss), "", "while connected"),
+      tile("Jitter", fmtMs(t.avg_jitter), "ms", t.degraded_min ? t.degraded_min + " min degraded" : "no degraded minutes"));
+    const times = r.series.map(p => p.t);
+    const down = r.series.map(p => p.down);
+    lineChart($("#ov-lat"), { times, step: r.step, unit: "ms", down, threshold: r.thresholds.latency,
+      series: [{ name: "Latency", color: "var(--series-1)", values: r.series.map(p => (p.has && p.lat > 0 ? p.lat : null)) }] });
+    lineChart($("#ov-loss"), { times, step: r.step, unit: "%", down, threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2),
+      series: [{ name: "Loss", color: "var(--series-2)", values: r.series.map(p => (p.has ? p.loss : null)) }] });
+    $("#ov-lat-note").textContent = "red = dropout";
+  }
+}
+
+async function loadOverview() {
+  renderOverview();
+  try {
+    state.ovReport = await api("/api/report?range=24h");
+    renderOverview();
+  } catch (e) { /* the status pill shows connection problems */ }
+}
+
+/* ---------- details ---------- */
+
+function setSeg(seg, value) { $$("button", seg).forEach(b => b.classList.toggle("active", b.dataset.range === value)); }
+
+function initRangeSeg(seg, holder, onChange, customBox) {
+  setSeg(seg, holder.range);
+  seg.addEventListener("click", ev => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    setSeg(seg, b.dataset.range);
+    if (customBox) customBox.hidden = b.dataset.range !== "custom";
+    if (b.dataset.range === "custom") { holder.pendingCustom = true; return; }
+    holder.range = b.dataset.range;
+    onChange();
+  });
+}
+
+function defaultDates(fromEl, toEl) {
+  const today = new Date(), week = new Date(); week.setDate(today.getDate() - 6);
+  if (!fromEl.value) fromEl.value = isoDay(week);
+  if (!toEl.value) toEl.value = isoDay(today);
+}
+
+async function loadDetails() {
+  const qs = rangeQS(state.dt);
+  $("#dl-pdf-top").href = "/export/report.pdf?" + qs;
+  try {
+    const r = await api("/api/report?" + qs);
+    state.dtReport = r;
+    renderDetails();
+  } catch (e) {
+    $("#range-label").textContent = "Couldn't load: " + e.message;
+  }
+}
+
+const PROBE_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)", "var(--series-7)", "var(--series-8)"];
+
+function renderDetails() {
+  const r = state.dtReport;
+  if (!r) return;
+  const t = r.totals;
+  $("#range-label").textContent = fmtWhen(r.from) + " → " + fmtWhen(Math.min(r.to, r.generated));
+  $("#dt-tiles").replaceChildren(
+    tile("Uptime", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
+    tile("Dropouts", String(t.dropouts), "", t.ipv6_dropouts ? "+ " + t.ipv6_dropouts + " IPv6" : "all targets unreachable", t.dropouts ? "bad" : "ok"),
+    tile("Time down", fmtDur(t.down_sec), "", "longest " + fmtDur(t.longest_sec)),
+    tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
+    tile("Packet loss", fmtPct(t.avg_loss), "", "while connected"),
+    tile("Jitter", fmtMs(t.avg_jitter), "ms", "average"),
+    tile("Degraded", String(t.degraded_min), "min", t.degraded + (t.degraded === 1 ? " period" : " periods")),
+    tile("DNS", fmtMs(t.dns_avg_ms), "ms", t.dns_outages + " outages · " + fmtPct(t.dns_fail_pct, 1) + " failed"),
+    tile("TCP connect", fmtMs(t.tcp_avg_ms), "ms", t.tcp_outages + " outages"),
+    tile("Public IP changes", String(t.ip_changes), "", t.ip_changes ? "the line re-connected" : "none"),
+    tile("Router outages", String(t.gateway_downs), "", "times it stopped answering"),
+    tile("No data", fmtDur(t.no_data_sec), "", t.no_data_sec ? "monitor wasn't running" : "monitored the whole time"));
+
+  // verdicts
+  const vc = $("#verdict-card");
+  vc.hidden = !t.dropouts;
+  if (t.dropouts) {
+    const total = Object.values(t.verdicts).reduce((a, b) => a + b, 0);
+    const bar = el("div", { class: "vbar" }), leg = el("div", { class: "vlegend" });
+    for (const k of ["lan", "line", "isp", "icmp", "unknown", "ongoing"]) {
+      const n = t.verdicts[k];
+      if (!n) continue;
+      bar.append(el("span", { style: `width:${(n * 100) / total}%;background:${LAYERS[k].color}`, title: LAYERS[k].name + ": " + n }));
+      leg.append(el("span", null, el("i", { style: "background:" + LAYERS[k].color }), el("b", { text: n }), " " + LAYERS[k].name));
+    }
+    const explain = el("div", { class: "vexplain" });
+    for (const k of ["lan", "line", "isp", "icmp"]) if (t.verdicts[k]) explain.append(el("div", null, el("b", { text: LAYERS[k].name + ": " }), LAYERS[k].text));
+    $("#verdicts").replaceChildren(bar, leg, explain);
+  }
+
+  const times = r.series.map(p => p.t);
+  const down = r.series.map(p => p.down);
+  const nz = v => (v > 0 ? v : null);
+  const lat = [{ name: "IPv4", color: "var(--series-1)", values: r.series.map(p => (p.has ? nz(p.lat) : null)) }];
+  if (r.series.some(p => p.lat6 > 0)) lat.push({ name: "IPv6", color: "var(--series-7)", values: r.series.map(p => nz(p.lat6)) });
+  lineChart($("#dt-lat"), { times, step: r.step, unit: "ms", down, threshold: r.thresholds.latency, series: lat,
+    extra: i => { const p = r.series[i]; return p.has && p.lmax ? el("div", { class: "tt-row" }, el("span", { text: "min / max" }), el("span", { text: fmtMs(p.lmin) + " / " + fmtMs(p.lmax) + " ms" })) : null; } });
+  const loss = [{ name: "IPv4", color: "var(--series-2)", values: r.series.map(p => (p.has ? p.loss : null)) }];
+  if (r.series.some(p => p.lat6 > 0)) loss.push({ name: "IPv6", color: "var(--series-7)", values: r.series.map(p => (p.lat6 > 0 || p.loss6 > 0 ? p.loss6 : null)) });
+  lineChart($("#dt-loss"), { times, step: r.step, unit: "%", down, threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2), series: loss });
+  lineChart($("#dt-jit"), { times, step: r.step, unit: "ms", down, threshold: r.thresholds.jitter,
+    series: [{ name: "Jitter", color: "var(--series-7)", values: r.series.map(p => (p.has && p.lat > 0 ? p.jit : null)) }] });
+  barChart($("#dt-down"), { labels: times.map(x => timeLabel(x, r.to - r.from)), tipLabels: times.map(x => fmtWhen(x)), values: down,
+    color: "var(--bad)", name: "Down", fmt: v => fmtDur(v), axisFmt: durAxis, minMax: 10, empty: "No downtime in this period" });
+  lineChart($("#dt-dns"), { times, step: r.step, unit: "ms", series: [
+    { name: "DNS lookup", color: "var(--series-3)", values: r.series.map(p => nz(p.dns)) },
+    { name: "TCP connect", color: "var(--series-2)", values: r.series.map(p => nz(p.tcp)) }],
+    extra: i => { const p = r.series[i]; return p.dnsf || p.tcpf ? el("div", { class: "tt-bad", text: `Failed: DNS ${fmtPct(p.dnsf || 0, 0)} · TCP ${fmtPct(p.tcpf || 0, 0)}` }) : null; } });
+
+  // per probe (fixed colour order follows the probe order, never re-cycled)
+  const probes = r.probes.filter(p => r.probe_series[p.key]).slice(0, 8);
+  lineChart($("#dt-probes"), { times, step: r.step, unit: "ms", down,
+    series: probes.map((p, i) => ({ name: p.name, color: PROBE_COLORS[i], values: r.probe_series[p.key].map(x => (x.h && x.a > 0 ? x.a : null)) })) });
+  lineChart($("#dt-probes-loss"), { times, step: r.step, unit: "%", minMax: 1, fmt: v => v.toFixed(1),
+    series: probes.map((p, i) => ({ name: p.name, color: PROBE_COLORS[i], values: r.probe_series[p.key].map(x => (x.h ? x.l : null)) })) });
+  const kindName = { gateway: "Your router", hop: "Route hop", target: "Internet target", target6: "IPv6 target" };
+  $("#dt-probe-table").replaceChildren(table(["Probe", "Type", "Latency", "Loss", "Jitter", "Pings"], r.probes.map(p => [
+    p.name, kindName[p.kind] || p.kind, num(fmtMs(p.avg) + " ms"), num(fmtPct(p.loss)), num(fmtMs(p.jit) + " ms"), num(p.sent.toLocaleString())])));
+
+  // days
+  const dc = $("#days-card");
+  dc.hidden = r.days.length < 2;
+  if (r.days.length > 1) {
+    barChart($("#dt-days-chart"), { labels: r.days.map(d => fmtDay(new Date(d.day + "T12:00:00").getTime() / 1000)), values: r.days.map(d => d.down_sec),
+      color: "var(--bad)", name: "Time down", fmt: v => fmtDur(v), axisFmt: durAxis, minMax: 60, empty: "No downtime on any day" });
+    $("#dt-days").replaceChildren(table(["Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"], r.days.slice().reverse().map(d =>
+      d.monitored_sec ? [d.day, num(d.dropouts), num(fmtDur(d.down_sec)), num(d.uptime_pct.toFixed(3) + "%"), num(fmtMs(d.avg_latency) + " ms"), num(fmtPct(d.loss)), num(fmtMs(d.jitter) + " ms"), num(d.degraded_min + " min")]
+        : [d.day, num("no data"), "", "", "", "", "", ""])));
+  }
+  renderDetailEvents();
+
+  // traces
+  const tr = $("#dt-traces");
+  tr.replaceChildren();
+  const traces = (r.traces || []).slice().reverse().slice(0, 60);
+  if (!traces.length) tr.append(el("div", { class: "empty-note", text: "No traceroutes in this period." }));
+  for (const x of traces) {
+    tr.append(el("details", { class: "trace" },
+      el("summary", null, el("b", { text: fmtWhen(x.u) }), el("span", { class: "badge", text: x.reason }), el("span", { class: "muted small", text: "to " + x.target + " · " + x.detail })),
+      hopsTable(x.hops || [])));
+  }
+  const gc = $("#gaps-card");
+  gc.hidden = !(r.gaps && r.gaps.length);
+  if (r.gaps && r.gaps.length) $("#dt-gaps").replaceChildren(table(["From", "To", "Length", "Why"], r.gaps.map(g => [fmtWhen(g.start), fmtWhen(g.end), num(fmtDur(g.end - g.start)), g.why === "asleep" ? "computer asleep" : "monitor not running"])));
+}
+
+function num(v) { return { num: true, v: String(v) }; }
+function table(head, rows) {
+  const t = el("table");
+  t.append(el("thead", null, el("tr", null, head.map((h, i) => el("th", { class: rows[0] && rows[0][i] && rows[0][i].num ? "num" : null, text: h })))));
+  const tb = el("tbody");
+  for (const r of rows) tb.append(el("tr", null, r.map(c => (c && c.num ? el("td", { class: "num", text: c.v }) : el("td", { text: c === undefined ? "" : String(c) })))));
+  t.append(tb);
+  return t;
+}
+
+function renderDetailEvents() {
+  const r = state.dtReport;
+  if (!r) return;
+  const f = $("#ev-filter").value;
+  const known = ["dropout", "degraded", "ipv6", "dns", "dns_system", "tcp", "target", "gateway", "public_ip", "route", "adapter", "wifi", "sleep"];
+  let evs = (r.events || []).slice().reverse();
+  if (f === "dns") evs = evs.filter(e => e.type === "dns" || e.type === "dns_system");
+  else if (f === "adapter") evs = evs.filter(e => e.type === "adapter" || e.type === "wifi");
+  else if (f === "other") evs = evs.filter(e => !known.includes(e.type));
+  else if (f) evs = evs.filter(e => e.type === f);
+  const box = $("#dt-events");
+  const shown = evs.slice(0, 300);
+  box.replaceChildren(...(shown.length ? shown.map(e => eventRow(e, r.generated)) : [el("div", { class: "empty-note", text: "No events of this kind in this period." })]));
+  if (evs.length > shown.length) box.append(el("div", { class: "empty-note", text: `Showing the newest 300 of ${evs.length}. The PDF and logs have them all.` }));
+}
+
+/* ---------- logs ---------- */
+
+let logTimer = null;
+function logQS() {
+  return rangeQS(state.log) + "&kind=" + encodeURIComponent($("#log-kind").value) + "&q=" + encodeURIComponent($("#log-q").value.trim());
+}
+async function loadLogs() {
+  const qs = logQS();
+  $("#log-dl").href = "/export/log.txt?format=txt&" + qs;
+  $("#log-info").textContent = "Loading…";
+  try {
+    const r = await api("/api/logs?limit=3000&" + qs);
+    const out = $("#log-out");
+    out.innerHTML = (r.lines || []).map(l => colorLine(l.text)).join("\n") || '<span class="l-dim">Nothing matches in this period.</span>';
+    $("#log-info").textContent = (r.truncated ? "Showing the newest " : "") + r.total + (r.total === 1 ? " entry" : " entries") + (r.truncated ? ". Download to get them all." : "");
+    out.scrollTop = out.scrollHeight;
+  } catch (e) {
+    $("#log-info").textContent = "Couldn't load the log: " + e.message;
+  }
+}
+function colorLine(t) {
+  const s = esc(t);
+  if (/CONNECTION RESTORED|IPV6 RESTORED| ENDED \(|GATEWAY UP|TARGET UP|DEGRADED END|ADAPTER UP|WIFI CONNECTED/.test(t)) return '<span class="l-good">' + s + "</span>";
+  if (/DROPOUT DETECTED|GATEWAY DOWN|DNS OUTAGE|TCP FAILING|SYSTEM DNS FAILING|\*\*\* DEGRADED|TARGET DOWN|ADAPTER DOWN|WIFI DISCONNECTED/.test(t)) return '<span class="l-bad">' + s + "</span>";
+  if (/VERDICT|PUBLIC IP CHANGED|ROUTE CHANGED|CGNAT|WARNING|CLEANUP/.test(t)) return '<span class="l-warn">' + s + "</span>";
+  if (/MONITOR (STARTED|STOPPED)|SYSTEM (SLEEP|RESUMED)/.test(t)) return '<span class="l-info">' + s + "</span>";
+  if (/SUMMARY/.test(t)) return '<span class="l-dim">' + s + "</span>";
+  return s;
+}
+
+/* ---------- export ---------- */
+
+function exportQS() {
+  if (state.ex.range === "custom") {
+    defaultDates($("#ex-from"), $("#ex-to"));
+    return "from=" + $("#ex-from").value + "&to=" + $("#ex-to").value;
+  }
+  return "range=" + state.ex.range;
+}
+function updateExportLinks() {
+  const qs = exportQS();
+  $("#ex-pdf").href = "/export/report.pdf?" + qs;
+  $("#ex-zip").href = "/export/logs.zip?" + qs;
+  $("#ex-sum").href = "/export/summary.txt?" + qs;
+  $("#ex-log").href = "/export/log.txt?" + qs;
+  $("#ex-evlog").href = "/export/log.txt?format=txt&kind=events&" + qs;
+}
+
+/* ---------- start ---------- */
+
+initRangeSeg($("#range-seg"), state.dt, loadDetails, $("#custom-range"));
+$("#cr-go").addEventListener("click", () => {
+  const f = $("#cr-from").value, t = $("#cr-to").value;
+  if (!f || !t) return;
+  state.dt.range = "custom"; state.dt.from = f; state.dt.to = t;
+  loadDetails();
+});
+$("#range-seg").addEventListener("click", () => { if ($("#range-seg .active").dataset.range === "custom") defaultDates($("#cr-from"), $("#cr-to")); });
+$("#ev-filter").addEventListener("change", renderDetailEvents);
+initRangeSeg($("#log-range-seg"), state.log, loadLogs);
+$("#log-kind").addEventListener("change", loadLogs);
+$("#log-q").addEventListener("input", () => { clearTimeout(logTimer); logTimer = setTimeout(loadLogs, 350); });
+initRangeSeg($("#ex-range-seg"), state.ex, updateExportLinks, $("#ex-custom"));
+$("#ex-range-seg").addEventListener("click", () => { if (state.ex.range !== "custom" && $("#ex-range-seg .active").dataset.range === "custom") { state.ex.range = "custom"; updateExportLinks(); } });
+$("#ex-from").addEventListener("change", updateExportLinks);
+$("#ex-to").addEventListener("change", updateExportLinks);
+
+showTab();
+refreshStatus();
+setInterval(refreshStatus, 5000);
+setInterval(() => {
+  if (document.hidden) return;
+  const t = currentTab();
+  if (t === "overview") loadOverview();
+  if (t === "details" && state.dt.range !== "custom") loadDetails();
+}, 60000);
+setInterval(() => { if (state.statusAt && Date.now() - state.statusAt > 20000) { $("#live-pill").className = "pill stale"; $("#live-text").textContent = "Not answering"; } }, 5000);

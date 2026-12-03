@@ -1,0 +1,7 @@
+# Shell scripts and configs need Unix line endings to run on Linux and macOS
+*.sh   text eol=lf
+*.conf text eol=lf
+*.in   text eol=lf
+# Windows scripts get Windows line endings, so older Notepad versions show them properly
+*.ps1  text eol=crlf
+*.cmd  text eol=crlf

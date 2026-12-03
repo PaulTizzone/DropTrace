@@ -1,0 +1,10 @@
+.git
+.github
+dist
+*.zip
+*.pdf
+Dockerfile
+docker-compose.yml
+scripts
+docs
+packaging

@@ -1,0 +1,440 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// One dashboard, three ways to see it. This handler serves the page and its
+// API (status, report, logs, exports, settings) and every edition uses it:
+//   - the server edition serves it over HTTP, read-only, with live data
+//     straight from the running monitor (web_server.go)
+//   - the Windows desktop app passes each request from its WebView2 window to
+//     this handler inside its own process (webview_windows.go)
+//   - the Linux desktop app does the same from its WebKitGTK window (gui_linux.go)
+// The desktop apps listen on nothing: they read the log folder and the status
+// file the service keeps up to date.
+
+//go:embed web
+var webFiles embed.FS
+
+// previewService stands in for the service's state in the test preview.
+var previewService string
+
+type app struct {
+	cfgPath string
+
+	mu     sync.Mutex
+	cfg    *Config
+	cfgErr error
+	cfgMod time.Time
+	store  *Store
+	cache  map[string]cachedReport
+
+	native http.Handler // things only the desktop app can do: dialogs, elevation, service control
+
+	mon      *Monitor // the running monitor, when this process is the service (server edition)
+	readOnly bool     // no Settings page at all (the server's web page)
+}
+
+type cachedReport struct {
+	at  time.Time
+	rep *Report
+}
+
+func newApp(cfgPath string) *app {
+	return &app{cfgPath: cfgPath, cache: map[string]cachedReport{}}
+}
+
+// config returns the current settings, re-reading the file when it changes,
+// so the window follows edits made by the Settings page, scripts or Notepad.
+func (a *app) config() (*Config, *Store) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var mod time.Time
+	if fi, err := os.Stat(a.cfgPath); err == nil {
+		mod = fi.ModTime()
+	}
+	if a.mon != nil {
+		// Serving the running monitor: show the settings it's actually using.
+		if a.cfg == nil {
+			a.cfg, a.store = a.mon.cfg, a.mon.store
+		}
+		return a.cfg, a.store
+	}
+	if a.cfg == nil || !mod.Equal(a.cfgMod) {
+		cfg, _, err := LoadConfig(a.cfgPath)
+		if cfg == nil {
+			cfg, _ = buildConfig(nil, true)
+		}
+		applyTimezone(cfg)
+		a.cfg, a.cfgErr, a.cfgMod = cfg, err, mod
+		a.store = &Store{dir: cfg.LogDir} // read-only use: never opened for writing
+		a.cache = map[string]cachedReport{}
+	}
+	return a.cfg, a.store
+}
+
+// live is the running monitor's own state (server), or else the service's
+// status file (desktop apps).
+func (a *app) live() (*StatusSnapshot, LiveView) {
+	if a.mon != nil {
+		s := a.mon.Snapshot()
+		s.Service = "running"
+		return &s, a.mon
+	}
+	cfg, _ := a.config()
+	s, fresh := readStatus(cfg.LogDir)
+	if s == nil {
+		host, _ := os.Hostname()
+		zone, _ := time.Now().Zone()
+		s = &StatusSnapshot{Version: version, Host: host, Now: time.Now().Unix(), TZ: zone, Clock: -1, Stale: true, Settings: map[string]string{}, OS: runtime.GOOS}
+		return s, nil
+	}
+	if !fresh {
+		s.Stale = true
+		return s, nil
+	}
+	return s, statusLive{s}
+}
+
+func (a *app) routes() http.Handler {
+	mux := http.NewServeMux()
+	sub, _ := fs.Sub(webFiles, "web")
+	static := http.FileServer(http.FS(sub))
+	mux.HandleFunc("/", func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" && r.URL.Path != "/index.html" {
+			http.NotFound(rw, r)
+			return
+		}
+		b, _ := webFiles.ReadFile("web/index.html")
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		rw.Header().Set("Cache-Control", "no-cache")
+		rw.Write(b)
+	})
+	mux.Handle("/static/", http.StripPrefix("/static/", static))
+	mux.HandleFunc("/api/status", func(rw http.ResponseWriter, r *http.Request) {
+		s, live := a.live()
+		if a.mon == nil { // the server reports on itself; the desktop app asks the system
+			s.Service = serviceStateText()
+		}
+		if previewService != "" {
+			s.Service = previewService
+		}
+		if s.Stale {
+			// Old live data would be misleading: keep who and where, drop the rest.
+			s.Probes, s.Ongoing, s.DNS, s.TCP = nil, nil, nil, nil
+			s.Internet = GroupLive{}
+		}
+		now := time.Now()
+		if rep := a.report(startOfDay(now), now, 20*time.Second, live); rep != nil {
+			s.Today = DaySoFar{Dropouts: rep.Totals.Dropouts, DownSec: rep.Totals.DownSec, UptimePct: rep.Totals.UptimePct}
+		}
+		writeJSON(rw, s)
+	})
+	mux.HandleFunc("/api/report", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		_, live := a.live()
+		writeJSON(rw, a.report(from, to, 15*time.Second, live))
+	})
+	mux.HandleFunc("/api/logs", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		_, store := a.config()
+		limit := 2000
+		if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 && l <= 20000 {
+			limit = l
+		}
+		match := logMatcher(r.URL.Query().Get("kind"), r.URL.Query().Get("q"))
+		// Newest entries are the most useful when there are too many, so read
+		// everything that matches and keep the last ones.
+		entries, _ := store.ReadLog(from, to, match, 0)
+		truncated := false
+		if len(entries) > limit {
+			entries, truncated = entries[len(entries)-limit:], true
+		}
+		type line struct {
+			T    int64  `json:"t"`
+			Text string `json:"text"`
+		}
+		out := struct {
+			Lines     []line `json:"lines"`
+			Total     int    `json:"total"`
+			Truncated bool   `json:"truncated"`
+		}{Truncated: truncated}
+		for _, e := range entries {
+			out.Lines = append(out.Lines, line{e.T.Unix(), e.Text})
+		}
+		out.Total = len(out.Lines)
+		writeJSON(rw, out)
+	})
+	mux.HandleFunc("/export/report.pdf", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		cfg, store := a.config()
+		_, live := a.live()
+		rep := buildReport(cfg, store, from, to, live)
+		rw.Header().Set("Content-Type", "application/pdf")
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("report", from, to)+`.pdf"`)
+		rw.Write(renderPDF(rep))
+	})
+	mux.HandleFunc("/export/log.txt", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		_, store := a.config()
+		match := logMatcher(r.URL.Query().Get("kind"), r.URL.Query().Get("q"))
+		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		ext := "log"
+		if r.URL.Query().Get("format") == "txt" {
+			ext = "txt"
+		}
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("log", from, to)+"."+ext+`"`)
+		writeLogText(rw, store, from, to, match)
+	})
+	mux.HandleFunc("/export/summary.txt", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		cfg, store := a.config()
+		_, live := a.live()
+		rep := buildReport(cfg, store, from, to, live)
+		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("summary", from, to)+`.txt"`)
+		rw.Write([]byte(summaryText(rep)))
+	})
+	mux.HandleFunc("/export/logs.zip", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		cfg, store := a.config()
+		_, live := a.live()
+		rep := buildReport(cfg, store, from, to, live)
+		rw.Header().Set("Content-Type", "application/zip")
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("evidence", from, to)+`.zip"`)
+		writeZip(rw, cfg, store, rep)
+	})
+	if a.readOnly {
+		return mux
+	}
+	mux.HandleFunc("/app/settings", a.settingsGet)
+	mux.HandleFunc("/app/settings/check", a.settingsCheck)
+	if a.native != nil {
+		mux.Handle("/app/native/", a.native)
+	}
+	return mux
+}
+
+func writeJSON(rw http.ResponseWriter, v any) {
+	rw.Header().Set("Content-Type", "application/json")
+	rw.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(rw).Encode(v)
+}
+
+func (a *app) report(from, to time.Time, ttl time.Duration, live LiveView) *Report {
+	cfg, store := a.config()
+	key := fmt.Sprint(from.Unix(), "-", to.Unix()/15)
+	a.mu.Lock()
+	c, ok := a.cache[key]
+	a.mu.Unlock()
+	if ok && time.Since(c.at) < ttl {
+		return c.rep
+	}
+	rep := buildReport(cfg, store, from, to, live)
+	a.mu.Lock()
+	if len(a.cache) > 20 {
+		a.cache = map[string]cachedReport{}
+	}
+	a.cache[key] = cachedReport{time.Now(), rep}
+	a.mu.Unlock()
+	return rep
+}
+
+// bundledPage is the dashboard as one HTML document with the stylesheet and
+// scripts inlined, for the window to show without fetching anything.
+func bundledPage() string {
+	html, _ := webFiles.ReadFile("web/index.html")
+	css, _ := webFiles.ReadFile("web/app.css")
+	page := string(html)
+	page = strings.Replace(page, `<link rel="stylesheet" href="/static/app.css">`, "<style>\n"+string(css)+"\n</style>", 1)
+	for _, js := range []string{"bridge.js", "app.js", "settings.js"} {
+		b, _ := webFiles.ReadFile("web/" + js)
+		tag := `<script src="/static/` + js + `"></script>`
+		// A literal </script> inside a script would end it early.
+		page = strings.Replace(page, tag, "<script>\n"+strings.ReplaceAll(string(b), "</script", `<\/script`)+"\n</script>", 1)
+	}
+	return page
+}
+
+// serveInProcess runs one request through the handler and returns the result,
+// the way the window's bridge does. No network is involved.
+func serveInProcess(h http.Handler, method, path string, body []byte) (status int, header http.Header, out []byte) {
+	req, err := http.NewRequest(method, "http://app"+path, bytes.NewReader(body))
+	if err != nil {
+		return 400, http.Header{}, []byte(err.Error())
+	}
+	if len(body) > 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := &recorder{header: http.Header{}, status: 200}
+	h.ServeHTTP(rec, req)
+	return rec.status, rec.header, rec.buf.Bytes()
+}
+
+// recorder is a minimal http.ResponseWriter that keeps the response in memory.
+type recorder struct {
+	header http.Header
+	status int
+	wrote  bool
+	buf    bytes.Buffer
+}
+
+func (r *recorder) Header() http.Header { return r.header }
+func (r *recorder) WriteHeader(code int) {
+	if !r.wrote {
+		r.status, r.wrote = code, true
+	}
+}
+func (r *recorder) Write(b []byte) (int, error) {
+	r.wrote = true
+	return r.buf.Write(b)
+}
+
+// parseRange reads ?range=24h|7d|today|yesterday|... or ?from=&to= (unix seconds or YYYY-MM-DD).
+func parseRange(r *http.Request) (time.Time, time.Time, error) {
+	q := r.URL.Query()
+	now := time.Now()
+	if fs, ts := q.Get("from"), q.Get("to"); fs != "" {
+		from, err := parseWhen(fs, false)
+		if err != nil {
+			return now, now, err
+		}
+		to := now
+		if ts != "" {
+			if to, err = parseWhen(ts, true); err != nil {
+				return now, now, err
+			}
+		}
+		if !to.After(from) {
+			return now, now, fmt.Errorf("the end must be after the start")
+		}
+		return from, to, nil
+	}
+	switch rg := q.Get("range"); rg {
+	case "", "24h":
+		return now.Add(-24 * time.Hour), now, nil
+	case "1h":
+		return now.Add(-time.Hour), now, nil
+	case "6h":
+		return now.Add(-6 * time.Hour), now, nil
+	case "today":
+		return startOfDay(now), now, nil
+	case "yesterday":
+		s := startOfDay(now)
+		return s.AddDate(0, 0, -1), s, nil
+	default:
+		if strings.HasSuffix(rg, "d") {
+			n, err := strconv.Atoi(strings.TrimSuffix(rg, "d"))
+			if err == nil && n > 0 && n <= 3660 {
+				return startOfDay(now).AddDate(0, 0, -(n - 1)), now, nil
+			}
+		}
+		return now, now, fmt.Errorf("unknown range %q", rg)
+	}
+}
+
+func parseWhen(s string, end bool) (time.Time, error) {
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return time.Unix(n, 0), nil
+	}
+	if t, err := time.ParseInLocation(dayFormat, s, time.Local); err == nil {
+		if end {
+			return t.AddDate(0, 0, 1), nil
+		}
+		return t, nil
+	}
+	if t, err := time.ParseInLocation("2006-01-02T15:04", s, time.Local); err == nil {
+		return t, nil
+	}
+	return time.Time{}, fmt.Errorf("can't read the time %q (use YYYY-MM-DD or unix seconds)", s)
+}
+
+func exportName(what string, from, to time.Time) string {
+	f, t := from.Format(dayFormat), to.Add(-time.Second).Format(dayFormat)
+	if f == t {
+		return "droptrace-" + what + "-" + f
+	}
+	return "droptrace-" + what + "-" + f + "-to-" + t
+}
+
+// logMatcher filters log entries by kind and free text.
+func logMatcher(kind, q string) func(string) bool {
+	q = strings.ToLower(strings.TrimSpace(q))
+	var kinds []string
+	switch kind {
+	case "", "all":
+	case "events":
+		kinds = []string{"***", "VERDICT", "TARGET ", "GATEWAY", "DEGRADED", "RESTORED", "ENDED", "PUBLIC IP", "ROUTE", "CGNAT", "MONITOR", "CLEANUP", "WARNING", "DNS FAIL", "TCP FAIL", "FAILING", "ADAPTER", "WIFI", "SYSTEM SLEEP", "SYSTEM RESUMED"}
+	case "dropouts":
+		kinds = []string{"DROPOUT", "CONNECTION RESTORED", "IPV6 RESTORED", "VERDICT"}
+	case "missed":
+		kinds = []string{"MISSED", "TARGET DOWN", "TARGET UP"}
+	case "summary":
+		kinds = []string{"SUMMARY"}
+	case "traceroute":
+		kinds = []string{"TRACEROUTE"}
+	case "dns":
+		kinds = []string{"DNS"}
+	case "tcp":
+		kinds = []string{"TCP"}
+	case "adapter":
+		kinds = []string{"ADAPTER", "WIFI", "SYSTEM SLEEP", "SYSTEM RESUMED"}
+	default:
+		kinds = []string{strings.ToUpper(kind)}
+	}
+	return func(text string) bool {
+		if len(kinds) > 0 {
+			body := text
+			if len(body) > 28 {
+				body = body[28:]
+			}
+			hit := false
+			for _, k := range kinds {
+				if strings.Contains(body, k) {
+					hit = true
+					break
+				}
+			}
+			if !hit {
+				return false
+			}
+		}
+		return q == "" || strings.Contains(strings.ToLower(text), q)
+	}
+}

@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=DropTrace
+GenericName=Internet dropout monitor
+Comment=Logs internet dropouts as evidence for your ISP
+Exec=/usr/local/bin/droptrace-gui
+Icon=droptrace
+Terminal=false
+Categories=Network;Monitor;
+Keywords=internet;dropout;nbn;isp;ping;traceroute;
+StartupNotify=true
+StartupWMClass=droptrace-gui
+Actions=settings;
+
+[Desktop Action settings]
+Name=Settings
+Exec=/usr/local/bin/droptrace-gui --settings

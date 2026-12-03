@@ -1,0 +1,153 @@
+name: Release
+
+# Builds every edition and attaches them all to one GitHub release, which the
+# installers and the update checks download from. Either of these starts it:
+#   - publishing a release on GitHub's website (Releases > Draft a new release,
+#     with a new tag like v1.0.0)
+#   - pushing a tag:  git tag v1.0.0 && git push origin v1.0.0
+# The Docker image is published by docker.yml from the same tag.
+# Releases are never marked pre-release: the installers and update checks use "latest".
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+# Publishing a release on the website also creates its tag, which fires both
+# events; run once per tag, and upload with --clobber so a second run is harmless.
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || github.ref_name }}
+
+jobs:
+  cli-server:
+    name: CLI and server (Linux, every CPU) and scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Test
+        run: go test ./... && go test -tags web ./...
+      - name: Build
+        run: VERSION="$TAG" sh build.sh --all
+      - name: Scripts ZIP (stamped with the version)
+        run: |
+          sed -i "s/^DT_VERSION=\"dev\"/DT_VERSION=\"$TAG\"/" scripts/engine/droptrace.sh
+          sed -i "s/^\$DtVersion  = 'dev'/\$DtVersion  = '$TAG'/" scripts/engine/DropTrace.ps1
+          bash scripts/tools/build-scripts.sh
+          mkdir -p stage/droptrace-scripts
+          cp -r scripts/* droptrace.conf LICENSE stage/droptrace-scripts/
+          rm -rf stage/droptrace-scripts/tools
+          (cd stage && zip -qr "../dist/droptrace-scripts-$TAG.zip" droptrace-scripts)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/droptrace-cli-linux-*
+            dist/droptrace-server-linux-*
+            dist/droptrace-scripts-*.zip
+
+  gui-linux:
+    name: Linux desktop app (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    # Built on the oldest supported Ubuntu, so it runs on newer distros too.
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+      - name: Build
+        run: |
+          VERSION="$TAG" sh build.sh gui
+          mv dist/droptrace-gui "dist/droptrace-gui-linux-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-linux-${{ matrix.arch }}
+          path: dist/droptrace-gui-linux-*
+
+  windows:
+    name: Windows (CLI, desktop app, MSI)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Test
+        run: go test ./...
+      - name: Install WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.Util.wixext/5.0.2
+      - name: Build x64 and ARM64
+        shell: pwsh
+        run: |
+          ./packaging/windows/build.ps1 -Version $env:TAG -Arch x64
+          ./packaging/windows/build.ps1 -Version $env:TAG -Arch arm64
+          Copy-Item packaging/windows/DropTrace-RMM.ps1, packaging/windows/install.ps1 dist/
+
+      # Code signing isn't set up yet, so releases are unsigned (see
+      # docs/SIGNING.md). When it is, set the repository variable
+      # SIGNING_ENABLED=true and replace this step with the signing service's
+      # action, signing the .exe files before the MSIs are built and the MSIs after.
+      - name: Sign (not set up yet)
+        if: ${{ vars.SIGNING_ENABLED == 'true' }}
+        shell: pwsh
+        run: |
+          Write-Host 'SIGNING_ENABLED is true, but no signing step has been added yet. See docs/SIGNING.md.'
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/*.msi
+            dist/*.zip
+            dist/droptrace-cli-windows-*.exe
+            dist/*.ps1
+
+  publish:
+    name: Publish the release
+    needs: [cli-server, gui-linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cp install.sh droptrace.conf out/
+          cd out && sha256sum * | sort -k2 > SHA256SUMS && cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --title "$TAG" --generate-notes
+          fi

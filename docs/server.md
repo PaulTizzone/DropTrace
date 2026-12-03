@@ -1,0 +1,114 @@
+# Server edition (Linux)
+
+The server edition sits on its own small server (a Proxmox container, a VM, a Raspberry Pi or any Linux machine) and runs all the time. Instead of reading log files, you open the server's address in any browser: a dashboard with graphs, every dropout with a verdict on **where** it happened, and one-click downloads of a PDF report, the logs or a ZIP of everything.
+
+It's one program with no dependencies (no `ping`, `traceroute` or libraries), so the same file runs on any distro. It's also a [Docker image](docker.md).
+
+## Install
+
+As root, on the server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
+```
+
+Then open **`http://<server's IP>/`**. That's it: it's running, and it starts by itself at boot.
+
+The installer downloads the right program for the CPU (amd64, arm64, armv7, armv6, 386 or riscv64), checks it against the release's `SHA256SUMS`, copies it to `/usr/local/bin/droptrace` and sets it up as a service. Run it again at any time to update.
+
+**With your own settings straight away** (anything from [Configuration](configuration.md)):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server WEB_PORT=8080 "TARGETS=1.1.1.1 Cloudflare, 8.8.8.8 Google"
+```
+
+**From source** (needs [Go](https://go.dev/dl/) 1.22 or newer, only on the machine you build on):
+
+```bash
+git clone https://github.com/PaulTizzone/droptrace.git
+cd droptrace && sudo ./install.sh --from-source --server
+```
+
+**Without the installer:** download `droptrace-server-linux-<cpu>` from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest), then `chmod +x` it and run `sudo ./droptrace-server-linux-amd64 install` (the same thing the installer does).
+
+> [!NOTE]
+> The one-line installer downloads from the latest GitHub release. Until the first release is published, install from source.
+
+## What it checks
+
+Every second it pings:
+
+- **Several internet targets** (Google, Cloudflare and Quad9 by default). A dropout is only declared when **all** of them stop answering at once, so one provider having a bad moment can't look like your connection failing.
+- **Your router**, so a fault in your home network can be told apart from an internet fault.
+- **The first few hops of the route** (3 by default), found automatically by traceroute. This is how a dropout is placed between your router and the ISP, or inside the ISP's network.
+
+And on top of that:
+
+- **Traceroutes** every 5 minutes, at the start of every dropout and when it ends. It logs when the route changes.
+- **DNS lookups** every 30 seconds, through your normal DNS server and through public ones.
+- **TCP connections** every 30 seconds, which show whether real traffic works when pings don't (some networks deprioritise pings).
+- **Your public IP** every 5 minutes. A change usually means the connection re-authenticated: the line dropped, even if pings barely blipped.
+- **IPv6**, automatically, if the machine has a public IPv6 address.
+- **Degraded connections**: minutes with high packet loss, latency or jitter, even when the connection never fully drops.
+- **CGNAT**: it notes when the route shows you're behind carrier-grade NAT.
+- **Its own health**: it logs when it starts and stops, so a gap in the data isn't mistaken for uptime, and warns if the clock isn't synced.
+
+The desktop apps check exactly the same things (they're the same program).
+
+### Where did it break?
+
+Each dropout gets a verdict, worked out from what was still answering while every internet target was silent:
+
+| Verdict | What it means |
+|---|---|
+| **Local network** | Your router stopped answering too (or, on a desktop, this computer's Wi-Fi or adapter dropped). The problem is in your home. |
+| **Router to ISP** | Your router kept answering, but the ISP's first hop didn't. Usually the NBN connection, the line, or the ISP's access equipment. |
+| **Inside the ISP** | The ISP's first hops kept answering, but nothing beyond them did. |
+| **Pings only** | Pings failed but TCP connections still worked, so real traffic was probably fine. |
+
+Hops that never answer pings (many ISP routers ignore them) are left out of the verdict, so they can't cause a false result.
+
+## The web page
+
+Plain HTTP with no login, on port 80 by default (`WEB_PORT`). It loads nothing from outside, so it works during a dropout. What's on it, and the downloads: [Dashboard, exports and alerts](dashboard.md).
+
+It's **read-only**: it has no Settings tab, and nothing on it can change or delete anything. Change settings in `/etc/droptrace.conf` (or with `sudo droptrace set KEY=value`), then `sudo droptrace restart`.
+
+## Security
+
+The page has **no login**, by design. Anyone who can reach it can see your connection history, your public IP and your network layout, and download the logs. Keep it on your own network:
+
+- **Never forward a port to it** from the internet.
+- Set `WEB_BIND` to one IP to limit it to one network, or put it behind a reverse proxy with authentication (HAProxy, nginx, Caddy...) if you need it from elsewhere.
+- It only answers `GET` requests.
+
+Outgoing connections: the public IP check (api.ipify.org or icanhazip.com; `PUBLIC_IP_CHECK="off"` stops it), and your webhook if you set one.
+
+## Supported systems
+
+It needs root, or the `CAP_NET_RAW` capability, to send pings (the service runs as root). The installer sets it up with whichever init system the machine uses:
+
+| Init system | Distros |
+|---|---|
+| systemd | Debian, Ubuntu, Mint, Raspberry Pi OS, Fedora, RHEL, Rocky, AlmaLinux, Arch, Manjaro, EndeavourOS, CachyOS, openSUSE and most others |
+| OpenRC | Alpine, Gentoo, Artix (OpenRC) |
+| runit | Void, Artix (runit) |
+| SysV init | Devuan, Slackware and other `/etc/init.d` systems |
+
+Anything else can run `droptrace run` from its own startup scripts, or use [Docker](docker.md). **Proxmox LXC containers** (privileged or unprivileged) and **VMs** should work as they are.
+
+## Troubleshooting
+
+**"can't open a raw ICMP socket".** It needs root, or `CAP_NET_RAW`, to send pings. The service runs as root; if you run it by hand, use `sudo`.
+
+**The page doesn't load.** Run `droptrace status`. If something else already uses port 80, set `WEB_PORT` to another port (e.g. `8080`) and restart. Check the firewall allows that port.
+
+**The service won't start.** Run `droptrace check` to see what's wrong with the config, then look at the service's output: `journalctl -u droptrace -n 50` (systemd) or `/var/log/droptrace.service.log` (OpenRC and SysV).
+
+**Every dropout says "Unknown".** Router monitoring is off, or your router doesn't answer pings. Check `GATEWAY` with `droptrace check`.
+
+**A hop shows lots of loss but the internet is fine.** Many ISP routers give pings aimed at themselves a low priority. That's normal when the hops after it are fine, and the verdicts ignore such hops.
+
+**Timestamps are in the wrong time zone.** Set `TIMEZONE`, e.g. `TIMEZONE="Australia/Sydney"`, then restart.
+
+**DNS checks always fail.** Your network may block DNS to outside servers. Set `DNS_SERVERS="system"`.

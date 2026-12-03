@@ -1,0 +1,426 @@
+package main
+
+import (
+	"bufio"
+	"compress/gzip"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Each day gets two files in LOG_DIR:
+//   droptrace-YYYY-MM-DD.log    the human-readable log (same format as droptrace)
+//   droptrace-YYYY-MM-DD.jsonl  one JSON record per minute and per event, for the web page
+// Finished days are gzipped (.log.gz, .jsonl.gz).
+
+const filePrefix = "droptrace-"
+
+// Stat is one probe's numbers for one minute.
+type Stat struct {
+	Name string  `json:"n,omitempty"`
+	Sent int     `json:"s"`
+	Recv int     `json:"r"`
+	Min  float64 `json:"mn,omitempty"`
+	Avg  float64 `json:"av,omitempty"`
+	Max  float64 `json:"mx,omitempty"`
+	Jit  float64 `json:"j,omitempty"`
+}
+
+func (s Stat) Loss() float64 { return pct(s.Sent-s.Recv, s.Sent) }
+
+type CheckStat struct {
+	N  int     `json:"n"`
+	OK int     `json:"ok"`
+	Ms float64 `json:"ms,omitempty"`
+}
+
+// Rec is one line of a .jsonl file: a minute ("m") or an event ("e").
+type Rec struct {
+	K string `json:"k"`
+	U int64  `json:"u"` // minute start, or when the event was written
+
+	// minute records
+	P     map[string]Stat `json:"p,omitempty"`
+	I     *Stat           `json:"i,omitempty"` // internet, all IPv4 targets combined
+	I6    *Stat           `json:"i6,omitempty"`
+	DNS   *CheckStat      `json:"dns,omitempty"`
+	TCP   *CheckStat      `json:"tcp,omitempty"`
+	Down  int             `json:"down,omitempty"`  // seconds of internet dropout in this minute
+	Down6 int             `json:"down6,omitempty"` // seconds of IPv6 dropout
+	Deg   string          `json:"deg,omitempty"`   // why the minute counted as degraded
+	Wifi  *WifiStat       `json:"wifi,omitempty"`  // Windows only: Wi-Fi signal this minute
+
+	// event records
+	ID      string  `json:"id,omitempty"`
+	Type    string  `json:"type,omitempty"`
+	Start   int64   `json:"start,omitempty"`
+	End     int64   `json:"end,omitempty"`
+	Dur     float64 `json:"dur,omitempty"`
+	Title   string  `json:"title,omitempty"`
+	Detail  string  `json:"detail,omitempty"`
+	Layer   string  `json:"layer,omitempty"`
+	Verdict string  `json:"verdict,omitempty"`
+	Target  string  `json:"target,omitempty"`
+	Reason  string  `json:"reason,omitempty"`
+	Hops    []Hop   `json:"hops,omitempty"`
+	TraceID string  `json:"trace,omitempty"` // a trace event linked to this event
+}
+
+// WifiStat is the Wi-Fi signal over a minute, when the internet goes over Wi-Fi.
+type WifiStat struct {
+	Name string `json:"n"`             // adapter name, e.g. Wi-Fi
+	Q    int    `json:"q"`             // average signal quality, 0-100 %
+	Min  int    `json:"mn"`            // lowest signal quality seen
+	Off  int    `json:"off,omitempty"` // seconds the Wi-Fi was disconnected
+}
+
+type Store struct {
+	dir    string
+	mu     sync.Mutex
+	day    string
+	logF   *os.File
+	dataF  *os.File
+	logBuf *bufio.Writer
+}
+
+func NewStore(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	return &Store{dir: dir}, nil
+}
+
+func (s *Store) open(t time.Time) error {
+	day := t.Format(dayFormat)
+	if day == s.day && s.logF != nil {
+		return nil
+	}
+	s.closeFiles()
+	var err error
+	s.logF, err = os.OpenFile(filepath.Join(s.dir, filePrefix+day+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	s.dataF, err = os.OpenFile(filepath.Join(s.dir, filePrefix+day+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		s.logF.Close()
+		s.logF = nil
+		return err
+	}
+	s.day = day
+	return nil
+}
+
+func (s *Store) closeFiles() {
+	if s.logF != nil {
+		s.logF.Close()
+		s.logF = nil
+	}
+	if s.dataF != nil {
+		s.dataF.Close()
+		s.dataF = nil
+	}
+}
+
+func (s *Store) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closeFiles()
+}
+
+// Log writes "[timestamp] text" (text may have extra indented lines) to the day of t.
+func (s *Store) Log(t time.Time, text string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.open(t); err != nil {
+		return
+	}
+	s.logF.WriteString("[" + t.Format(tsFormat) + "] " + text + "\n")
+}
+
+func (s *Store) Data(t time.Time, r Rec) {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.open(t); err != nil {
+		return
+	}
+	s.dataF.Write(append(b, '\n'))
+}
+
+// DayFile is one day's set of files.
+type DayFile struct {
+	Day   string
+	Files []string // full paths
+	Size  int64
+}
+
+// Days lists the days that have files, oldest first.
+func (s *Store) Days() []DayFile {
+	return listDays(s.dir)
+}
+
+func listDays(dir string) []DayFile {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	m := map[string]*DayFile{}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, filePrefix) || e.IsDir() {
+			continue
+		}
+		rest := strings.TrimPrefix(name, filePrefix)
+		if len(rest) < 10 {
+			continue
+		}
+		day := rest[:10]
+		if _, err := time.Parse(dayFormat, day); err != nil {
+			continue
+		}
+		ext := rest[10:]
+		switch ext {
+		case ".log", ".log.gz", ".jsonl", ".jsonl.gz":
+		default:
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		d := m[day]
+		if d == nil {
+			d = &DayFile{Day: day}
+			m[day] = d
+		}
+		d.Files = append(d.Files, filepath.Join(dir, name))
+		d.Size += info.Size()
+	}
+	out := make([]DayFile, 0, len(m))
+	for _, d := range m {
+		sort.Strings(d.Files)
+		out = append(out, *d)
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].Day < out[b].Day })
+	return out
+}
+
+// openMaybeGz opens base or base.gz, whichever exists.
+func openMaybeGz(base string) (io.ReadCloser, error) {
+	if f, err := os.Open(base); err == nil {
+		return f, nil
+	}
+	f, err := os.Open(base + ".gz")
+	if err != nil {
+		return nil, err
+	}
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{gz, f}, nil
+}
+
+// daysBetween lists the day names from..to inclusive, in the local time zone.
+func daysBetween(from, to time.Time) []string {
+	var out []string
+	d := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.Local)
+	for !d.After(to) && len(out) < 3700 {
+		out = append(out, d.Format(dayFormat))
+		d = d.AddDate(0, 0, 1)
+	}
+	return out
+}
+
+// ReadRecs returns minute records in [from, to) and events that overlap it.
+// The day after the range is read too, since a dropout that crosses midnight
+// is written when it ends.
+func (s *Store) ReadRecs(from, to time.Time, live bool) (mins []Rec, events []Rec) {
+	f, t := from.Unix(), to.Unix()
+	starts := map[string]Rec{}
+	ended := map[string]bool{}
+	var lastStart int64
+	for _, day := range daysBetween(from, to.Add(24*time.Hour)) {
+		rc, err := openMaybeGz(filepath.Join(s.dir, filePrefix+day+".jsonl"))
+		if err != nil {
+			continue
+		}
+		sc := bufio.NewScanner(rc)
+		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			var r Rec
+			if json.Unmarshal(sc.Bytes(), &r) != nil {
+				continue
+			}
+			if r.K == "m" {
+				if r.U >= f && r.U < t {
+					mins = append(mins, r)
+				}
+				continue
+			}
+			start, end := r.Start, r.End
+			if start == 0 {
+				start = r.U
+			}
+			if end == 0 {
+				end = start
+			}
+			if r.Type == "monitor" && r.Title == "Monitor started" && r.U > lastStart {
+				lastStart = r.U
+			}
+			if strings.HasSuffix(r.Type, "_start") {
+				starts[r.ID] = r
+				continue
+			}
+			if r.ID != "" {
+				ended[r.ID] = true
+			}
+			if end >= f && start < t {
+				events = append(events, r)
+			}
+		}
+		rc.Close()
+	}
+	// Events that started but never got an end record (still going, or the
+	// monitor was killed) are shown as open.
+	for id, r := range starts {
+		if ended[id] || r.Start >= t {
+			continue
+		}
+		r.Type = strings.TrimSuffix(r.Type, "_start")
+		r.End = 0
+		if r.Start < lastStart {
+			// The monitor stopped (or crashed) before this ended, so the end isn't known.
+			r.End, r.Dur = r.Start, 0
+			r.Detail = "the monitor stopped before it ended, so how long it lasted isn't known"
+			if r.Type == "dropout" || r.Type == "ipv6" {
+				r.Layer = "unknown"
+				r.Verdict = "The monitor stopped before this ended, so its length and cause aren't known."
+			}
+		} else if live {
+			continue // the running monitor reports its own open events
+		}
+		events = append(events, r)
+	}
+	sort.Slice(mins, func(a, b int) bool { return mins[a].U < mins[b].U })
+	sort.Slice(events, func(a, b int) bool { return evStart(events[a]) < evStart(events[b]) })
+	return mins, events
+}
+
+func evStart(r Rec) int64 {
+	if r.Start != 0 {
+		return r.Start
+	}
+	return r.U
+}
+
+// LogEntry is one log line plus any indented lines under it (a traceroute).
+type LogEntry struct {
+	T    time.Time
+	Text string
+}
+
+// ReadLog returns log entries in [from, to). match filters on the entry text.
+func (s *Store) ReadLog(from, to time.Time, match func(string) bool, limit int) (out []LogEntry, truncated bool) {
+	for _, day := range daysBetween(from, to) {
+		rc, err := openMaybeGz(filepath.Join(s.dir, filePrefix+day+".log"))
+		if err != nil {
+			continue
+		}
+		sc := bufio.NewScanner(rc)
+		sc.Buffer(make([]byte, 64*1024), 1024*1024)
+		var cur *LogEntry
+		flush := func() {
+			if cur == nil {
+				return
+			}
+			if !cur.T.Before(from) && cur.T.Before(to) && (match == nil || match(cur.Text)) {
+				if limit > 0 && len(out) >= limit {
+					truncated = true
+				} else {
+					out = append(out, *cur)
+				}
+			}
+			cur = nil
+		}
+		for sc.Scan() {
+			line := sc.Text()
+			if strings.HasPrefix(line, "[") && len(line) > 27 && line[26] == ']' {
+				flush()
+				t, err := time.Parse(tsFormat, line[1:26])
+				if err != nil {
+					continue
+				}
+				cur = &LogEntry{T: t, Text: line}
+			} else if cur != nil {
+				cur.Text += "\n" + line
+			}
+		}
+		flush()
+		rc.Close()
+	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].T.Before(out[b].T) })
+	return out, truncated
+}
+
+// CompressOld gzips finished days' files.
+func (s *Store) CompressOld(today string) {
+	for _, d := range s.Days() {
+		if d.Day >= today {
+			continue
+		}
+		for _, f := range d.Files {
+			if strings.HasSuffix(f, ".gz") {
+				continue
+			}
+			if _, err := os.Stat(f + ".gz"); err == nil {
+				os.Remove(f) // a previous run was interrupted after compressing
+				continue
+			}
+			gzipFile(f)
+		}
+	}
+}
+
+func gzipFile(path string) error {
+	in, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".gz.tmp"
+	out, err := os.Create(tmp)
+	if err != nil {
+		in.Close()
+		return err
+	}
+	gz := gzip.NewWriter(out)
+	if _, err = io.Copy(gz, in); err == nil {
+		err = gz.Close()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	// Windows can't delete or rename a file that's still open, so close it first.
+	in.Close()
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path+".gz"); err != nil {
+		return err
+	}
+	return os.Remove(path)
+}

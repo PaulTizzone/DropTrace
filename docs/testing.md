@@ -1,0 +1,39 @@
+# Testing status
+
+DropTrace was written, and its three predecessors merged, in a sandboxed Linux environment. Nothing has run on a real network, a real desktop, or Windows yet. Expect bugs, and try it somewhere that doesn't matter first. Updated as each one is tried:
+
+| Where | Status |
+|---|---|
+| Debian / Ubuntu (systemd) | Not tested yet |
+| Fedora / RHEL / Rocky / AlmaLinux (systemd) | Not tested yet |
+| Arch / Manjaro / CachyOS (systemd) | Not tested yet |
+| openSUSE (systemd) | Not tested yet |
+| Alpine (OpenRC), Void (runit) | Not tested yet |
+| Devuan and other SysV systems | Sandbox only (install, status, uninstall) |
+| Proxmox LXC container, virtual machine | Not tested yet |
+| Docker (host networking) | Not tested yet (built by CI) |
+| Server web page in browsers | Sandbox only (served and answered; not viewed in a browser yet) |
+| Linux desktop app: KDE, GNOME, XFCE, Cinnamon | Not tested yet: **never run**, only type-checked (see below) |
+| Windows 10 / 11, Windows Server | Not tested yet (cross-compiled; CI runs Windows tests and builds the MSI) |
+| Windows tray app, WebView2 window, UAC | Not tested yet |
+| MSI install, upgrade, uninstall | Not tested yet |
+| Scripts: Linux | Sandbox only, with stand-in `ping` and `traceroute` |
+| Scripts: macOS, Windows | Not tested yet |
+| RMM scripts (NinjaOne and others) | Not tested yet |
+| PDF report in viewers | Not tested yet |
+| Webhooks: Discord, Slack, ntfy, Gotify | Generic JSON only, to a local test server |
+
+## What was checked in the sandbox
+
+- The Go tests for the shared code (config, dropouts and verdicts, sleep and Wi-Fi verdicts, cleanup, PDF, webhooks, the status file, the config writer), for the CLI and server builds.
+- Every CLI and server build for Linux (six CPUs) and Windows (x64, ARM64), and the macOS build, compile and pass `go vet`.
+- The server edition ran: its page and API answered, Settings was absent, `/metrics` and the PDF export worked, and logs were written as `droptrace-YYYY-MM-DD.log`. (Pings failed, as the sandbox blocks them.)
+- `install.sh --from-source --server` installed and uninstalled cleanly (as a SysV service, since the sandbox has no systemd).
+- `droptrace desktop-install` and `desktop-uninstall` wrote and removed the menu entry, autostart, polkit policy and icons.
+- The Linux desktop app's logic (the page bridge, Save As, Settings, refusing invalid settings) passed its tests with a stand-in for GTK. **Its GTK code was only type-checked**, against hand-written declarations of the GTK, WebKitGTK and AppIndicator functions it uses, because the sandbox has no GTK. CI builds it against the real libraries.
+- The bash engine read a config written by the program, honoured `DT_` variables and `KEEP_DAYS=0`, wrote the same config as the program (byte for byte), and logged with stand-in tools; the program then exported those logs.
+- The PowerShell scripts weren't run or parsed (no PowerShell in the sandbox); CI parses them and runs the engine's `check` in Windows PowerShell 5.1.
+
+## macOS
+
+The scripts support macOS (bash and launchd). The programs build for macOS, and `droptrace run` should work there as root, but installing them as a service, the interface option, and a desktop app aren't done yet. The plan when it's picked up: a launchd service in `platform_darwin.go`, and the same dashboard window through WebKit.

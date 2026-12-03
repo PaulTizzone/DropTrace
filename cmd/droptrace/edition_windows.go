@@ -1,0 +1,26 @@
+package main
+
+// On Windows the desktop app (tray icon, dashboard window, Settings page) is
+// plain Go calling Windows directly, so it's part of every build: the MSI
+// ships droptrace.exe (CLI and service) and droptrace-gui.exe (the same
+// program built as a windowed app that opens the tray). The CLI release is
+// droptrace.exe on its own.
+
+const hasGUI = true
+
+const platformUsage = `  install [KEY=value ...] [--no-tray]
+                      Install as a Windows service that starts at boot, without
+                      the MSI (run as administrator). Settings given here are
+                      saved to the config, e.g. install "TARGETS=1.1.1.1 Cloudflare".
+                      The MSI installer is the recommended way to install.
+  uninstall [--purge] Remove what install did. --purge also deletes the config
+                      and logs. (Installed with the MSI? Use Apps & features.)
+  start | stop | restart
+                      Control the service (as administrator).
+  set KEY=value [KEY=value ...]
+                      Change settings (as administrator) and restart the service.
+                      Only those lines of the config change.
+  tray                Open the desktop app (droptrace-gui.exe does this by itself).
+`
+
+func runWarning() string { return "" }

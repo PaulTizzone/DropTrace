@@ -1,0 +1,172 @@
+# Windows: desktop app and CLI
+
+> [!NOTE]
+> **Releases aren't code-signed yet**, so Windows may show a SmartScreen warning for a downloaded installer: choose **More info → Run anyway**. Installs pushed by an RMM agent aren't affected. See [Code signing](#code-signing-and-smartscreen).
+
+On Windows, DropTrace is:
+
+- **A Windows service** (`droptrace`) that does the monitoring, all the time, from boot, whether anyone's signed in or not.
+- **A tray icon** that shows how the connection is doing and opens the **dashboard**: graphs, every dropout with a verdict on **where** it happened, the logs, and exports to PDF, ZIP or text. It's the same dashboard as the server edition's web page, in its own window.
+- **A Settings page** that changes everything in the same plain config file every edition and the scripts use. Saving asks for an administrator (UAC).
+- **No web server, no open ports.** The window reads the logs on this computer directly.
+- **An MSI installer** that installs and removes cleanly through Windows, with options for silent installs, and **one copy-and-paste script** for NinjaOne and other RMM tools.
+
+It runs on Windows 10, Windows 11 and Windows Server 2016 or later, on x64 and ARM64.
+
+## Install
+
+**Desktop app (recommended):** run the MSI for your computer from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest):
+
+- `DropTrace-vX.Y.Z-x64.msi` for most PCs and servers
+- `DropTrace-vX.Y.Z-arm64.msi` for Windows on ARM (Surface Pro X, Snapdragon laptops)
+
+When it finishes, the dashboard opens. The service is running and starts by itself at boot, and the tray icon starts when anyone signs in.
+
+**Or in PowerShell, as administrator**, which picks the right MSI and checks it against the published checksum:
+
+```powershell
+irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1 | iex
+```
+
+**Silently, with your own settings** (any setting from [Configuration](configuration.md), plus the [installer options](#installer-options)):
+
+```powershell
+msiexec /i DropTrace-v1.0.0-x64.msi /qn TARGETS="1.1.1.1 Cloudflare, 8.8.8.8 Google" WEBHOOK_URL="https://ntfy.sh/your-topic"
+```
+
+**CLI only:** download `droptrace-cli-windows-amd64.exe` (or `-arm64.exe`), rename it `droptrace.exe`, and in an administrator PowerShell run `.\droptrace.exe install`. That installs the service with no tray icon or window; everything else is the [`droptrace` command](commands.md). The MSI is still the tidier way on most machines (use `TRAY=0` for no tray icon).
+
+**Portable:** `DropTrace-vX.Y.Z-x64.zip` has both programs and the WebView2 loader, to run without installing.
+
+The dashboard window uses the **Microsoft Edge WebView2 Runtime**, which comes with Windows 11 and up-to-date Windows 10. On Windows Server 2016 and 2019 it usually isn't there: `install.ps1` and the RMM script install it, and the tray app offers to if it's missing. The service doesn't need it.
+
+## The tray icon and dashboard
+
+The icon by the clock is a pulse line that changes **shape** as well as colour:
+
+| Icon | Means |
+|---|---|
+| <img src="icons/up.svg" width="24" alt=""> | Green, a normal pulse: connected |
+| <img src="icons/degraded.svg" width="24" alt=""> | Amber, a jagged pulse: degraded (high loss, latency or jitter) |
+| <img src="icons/down.svg" width="24" alt=""> | Red, a flat line: the internet is down right now |
+| <img src="icons/stopped.svg" width="24" alt=""> | Grey, dots: the service is stopped, the computer was asleep, or there's no data yet |
+
+Hover for the details (latency, Wi-Fi signal, how long it's been down). When a dropout of 10 seconds or more ends, a Windows notification says how long it lasted.
+
+**Click** the icon to open the dashboard. **Right-click** for: **Open dashboard**, **Settings**, **Quick export** (a PDF of the last 24 hours, or an evidence ZIP of the last 7 days), **Open logs folder**, the **service** state with **Start / Stop / Restart** (these ask for an administrator), **Install update** (when [update checks](updating.md) are on), **About** and **Exit** (closes only the tray app; the service keeps monitoring).
+
+What's on the dashboard: [Dashboard, exports and alerts](dashboard.md). Light and dark follow Windows. Only one tray app runs per person: starting it again just brings up the dashboard.
+
+## Settings
+
+The Settings tab changes the config file one section at a time: **Targets**, **Router & route**, **Checks**, **Thresholds**, **Alerts**, **Storage**, **Advanced** and **Updates**. Lists have **+ Add** and **×** buttons, on/off settings have switches, and most rows have a **Test** button: ping a target or your router, look a name up through a DNS server, open a TCP connection, ask a public IP service, or send a test alert. Every setting has **Reset to default**.
+
+Changes are checked as you type, with the same rules the service uses, and every problem is shown next to the setting it's about. A bar at the bottom counts unsaved changes, with **Discard** and **Save**.
+
+**Anyone can look and try changes; saving needs an administrator.** Save shows Windows' UAC prompt. A short-lived helper then writes the config and restarts the service. The tray app itself never has administrator rights.
+
+**Saving only changes the lines for the settings you changed.** Comments, the order of settings, settings only other editions use (like `WEB_PORT`) and the line endings are all kept, so a config shared with a server or edited by a script stays the way it was. **View config file** opens it in Notepad. Nothing is kept in the registry.
+
+## Installer options
+
+The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
+
+| Option | Default | What it does |
+|---|---|---|
+| Any config setting, e.g. `TARGETS`, `WEBHOOK_URL`, `KEEP_DAYS`, `LOG_DIR` | | Written to the config. **New installs only**: an existing config is never overwritten (use the Settings page, `droptrace set`, or the RMM script's `SetConfig` to change it). |
+| `CONFIG_FILE` | | A prepared config file to copy in, e.g. `\\server\share\droptrace.conf`. New installs only; settings on the command line are applied on top. |
+| `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). The Start menu shortcut is still there. |
+| `SERVICE_ACCOUNT` | `LocalService` | `LocalSystem` runs the service as SYSTEM instead. LocalService is the safer choice. |
+| `START_SERVICE` | `1` | `0` installs without starting the service. |
+| `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs. |
+
+If the settings given to the installer have problems, the install stops and rolls back; the MSI log says why (`msiexec /i ... /l*v install.log`).
+
+```powershell
+# A headless server: no tray icon, alerts to ntfy, keep 6 months of logs
+msiexec /i DropTrace-v1.0.0-x64.msi /qn TRAY=0 WEBHOOK_URL="https://ntfy.sh/acme-office" KEEP_DAYS=180
+
+# Use a standard config from a file share
+msiexec /i DropTrace-v1.0.0-x64.msi /qn CONFIG_FILE="\\fileserver\it\droptrace.conf"
+
+# Uninstall and delete everything
+msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1
+```
+
+## RMM script (NinjaOne and others)
+
+[`DropTrace-RMM.ps1`](../packaging/windows/DropTrace-RMM.ps1) (also attached to every release) is one self-contained script for the desktop app: paste the whole file in as a single script in your RMM. Choose what it does with `-Action`, or in NinjaOne with a script variable called **Action** (a drop-down works well). Every parameter can also be a NinjaOne script variable with the same name. It relaunches itself as 64-bit PowerShell when a 32-bit agent starts it.
+
+| Action | What it does |
+|---|---|
+| `Install` / `Upgrade` | Downloads the latest MSI for the device, checks it against `SHA256SUMS`, installs the WebView2 Runtime if the tray app will need it, and installs. `-Settings` apply to a new config only. |
+| `Repair` | Reinstalls the installed version. |
+| `Uninstall` | Removes it. `-Purge` also deletes the config and logs. |
+| `Status` | Service state, the connection right now, today's dropouts. `-NinjaField` writes a one-line summary to a NinjaOne text custom field. |
+| `HealthCheck` | Like Status, but exits 1 if anything's wrong: service not running, not recording, settings problems, clock not synced, low disk. Good for a NinjaOne condition. |
+| `Start`, `Stop`, `Restart` | Control the service. |
+| `DumpLogs` | Saves the last `-Days` days (default 7) as a ZIP (PDF report, logs and data) to `-OutputPath` (default `C:\ProgramData\DropTrace\exports`). |
+| `SetConfig` | Changes settings: `-Settings "KEY=value; KEY=value"`. Only those lines of the config change, and the service restarts. |
+| `GetConfig` | Shows every setting and where it came from. |
+| `TestWebhook` | Sends a test alert. |
+| `Version` | The installed version and the latest release. |
+
+Other parameters: `-NoTray`, `-ServiceAccount LocalSystem`, `-MsiSource \\server\share\file.msi` (install from your own copy instead of GitHub) and `-ReleaseTag v1.0.0`.
+
+**Exit codes:** `0` OK, `1` a problem was found (use it as an alert condition), `2` the action failed or DropTrace isn't installed.
+
+```powershell
+.\DropTrace-RMM.ps1 -Action Install -NoTray -Settings "WEBHOOK_URL=https://ntfy.sh/acme; KEEP_DAYS=180"
+.\DropTrace-RMM.ps1 -Action HealthCheck -NinjaField dropTraceStatus
+.\DropTrace-RMM.ps1 -Action DumpLogs -Days 30
+.\DropTrace-RMM.ps1 -Action SetConfig -Settings "HOP_COUNT=4; DEGRADED_LATENCY=200"
+```
+
+For machines where you'd rather install nothing but a script, the [scripts edition](scripts.md) has its own RMM scripts. Use one or the other on a machine, not both: the scripts refuse to start while the program's service is installed.
+
+## Windows extras
+
+The Windows edition also records things only Windows reports to it:
+
+- **Wi-Fi and adapter drops**: when the adapter carrying the internet goes down, or the Wi-Fi disconnects, it's logged, and a dropout during it gets the **Local network** verdict rather than being blamed on the ISP. The Wi-Fi signal is charted.
+- **Sleep**: time asleep isn't counted as up or down, and after waking it waits up to a minute for the network to come back before counting misses.
+- **The Windows event log**: start, stop, settings changes and problems go to **Application**, source `droptrace`.
+
+## Supported systems
+
+| | |
+|---|---|
+| **Windows** | Windows 10 (1709 or later, 22H2 recommended), Windows 11, Windows Server 2016, 2019, 2022 and 2025 |
+| **CPUs** | x64 and ARM64 |
+| **Server Core** | The service, commands and RMM script work; there's no tray icon or dashboard window. Use `droptrace collect` or the RMM script's `DumpLogs` for reports. |
+
+Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
+
+## Security and permissions
+
+- **Nothing listens on the network.** There's no web server and no open port.
+- **The service runs as LocalService**, a low-privilege built-in account, not SYSTEM. Pinging through Windows' own ping API (the one `ping.exe` uses) needs no special rights. `SERVICE_ACCOUNT=LocalSystem` is there if something needs it (for example, if the Wi-Fi signal doesn't show up).
+- **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators can change everything; the service can read the config and write the logs; users can read both but change nothing.
+- **Only administrators can change settings.** Anything that changes the system (saving settings, the service, cleanup, installing an update) goes through UAC to a short-lived helper.
+- **Anyone who can sign in can see the connection history** in the dashboard. On a server, `TRAY=0` leaves the tray icon off.
+- **Outgoing connections**: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, and GitHub only if update checks are on.
+
+## Code signing and SmartScreen
+
+Releases aren't code-signed yet. Downloaded in a browser, the installer may get a SmartScreen warning: choose **More info → Run anyway**, and check the download against `SHA256SUMS` if you like. RMM installs aren't affected, since SmartScreen only checks browser downloads. Some antivirus and EDR tools may look twice at a new, unsigned service that sends pings. The plan for free signing is in [SIGNING.md](SIGNING.md).
+
+## Troubleshooting
+
+**The service won't start.** Run `droptrace check`. The reason is also in **Event Viewer → Windows Logs → Application**, source `droptrace`.
+
+**The tray icon is grey.** Hover over it for why: the service is stopped (right-click → Start service), the computer just woke up, or it's waiting for the service's first report.
+
+**The dashboard says it needs WebView2.** Let it install the WebView2 Runtime, or get the "Evergreen Bootstrapper" from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+**Saving settings says "cancelled".** The UAC prompt was closed or answered No.
+
+**No Wi-Fi signal shows.** Some systems don't let LocalService ask the Wi-Fi service for details. Wi-Fi drops are still caught. For the signal too, reinstall with `SERVICE_ACCOUNT=LocalSystem`.
+
+**Antivirus or EDR quarantines it.** Check the file against `SHA256SUMS` and allow it, or build it yourself.
+
+More in the [server troubleshooting](server.md#troubleshooting), which applies to every edition.

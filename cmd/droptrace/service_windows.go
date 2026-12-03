@@ -1,0 +1,944 @@
+package main
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+// The Windows service, and the commands that install, control and configure
+// it. The MSI installer (installer/) does the same install steps through
+// Windows Installer, calling msi-configure and msi-purge for the parts
+// Windows Installer can't do by itself (writing the config, folder permissions).
+
+var platformCommands = map[string]func(cfgPath string, opts []string) int{
+	"service":         cmdService,
+	"install":         cmdInstall,
+	"uninstall":       cmdUninstall,
+	"start":           func(_ string, _ []string) int { return cmdServiceControl("start") },
+	"stop":            func(_ string, _ []string) int { return cmdServiceControl("stop") },
+	"restart":         func(_ string, _ []string) int { return cmdServiceControl("restart") },
+	"on":              func(_ string, _ []string) int { return cmdServiceControl("start") }, // the scripts' words
+	"off":             func(_ string, _ []string) int { return cmdServiceControl("stop") },
+	"service-control": func(_ string, o []string) int { return cmdServiceControl(strings.Join(o, "")) },
+	"apply-config":    cmdApplyConfig,
+	"set":             cmdSet,
+	"msi-configure":   cmdMSIConfigure,
+	"msi-purge":       cmdMSIPurge,
+	"tray":            cmdTray,
+}
+
+const trayExeName = "droptrace-gui.exe"
+
+func programDir() string {
+	pf := os.Getenv("ProgramW6432") // the real Program Files, even from a 32-bit parent
+	if pf == "" {
+		pf = os.Getenv("ProgramFiles")
+	}
+	if pf == "" {
+		pf = `C:\Program Files`
+	}
+	return filepath.Join(pf, "DropTrace")
+}
+
+func needAdmin(what string) bool {
+	if isElevated() {
+		return true
+	}
+	fmt.Fprintf(os.Stderr, "%s: %s needs administrator rights. Open PowerShell or Command Prompt with \"Run as administrator\" and try again.\n", progName, what)
+	return false
+}
+
+// ---- running as a service ----
+
+var svcState struct {
+	sync.Mutex
+	handle  uintptr
+	status  serviceStatus
+	stop    chan struct{}
+	cfgPath string
+	runner  *runner
+}
+
+const (
+	svcCtrlStop         = 1
+	svcCtrlInterrogate  = 4
+	svcCtrlShutdown     = 5
+	svcCtrlPowerEvent   = 13
+	svcAcceptStop       = 0x1
+	svcAcceptShutdown   = 0x4
+	svcAcceptPower      = 0x40
+	pbtAPMSuspend       = 4
+	pbtAPMResumeSuspend = 7
+	pbtAPMResumeAuto    = 18
+)
+
+type serviceTableEntry struct {
+	name *uint16
+	proc uintptr
+}
+
+var (
+	serviceMainCallback = syscall.NewCallback(serviceMain)
+	ctlHandlerCallback  = syscall.NewCallback(serviceCtlHandler)
+)
+
+// cmdService is what the Service Control Manager runs.
+func cmdService(cfgPath string, _ []string) int {
+	svcState.cfgPath = cfgPath
+	svcState.stop = make(chan struct{})
+	table := []serviceTableEntry{{u16(svcName), serviceMainCallback}, {nil, 0}}
+	r, _, err := procStartServiceCtrlDispatcherW.Call(uintptr(unsafe.Pointer(&table[0])))
+	if r == 0 {
+		fmt.Fprintf(os.Stderr, "%s: the service command is for Windows to run, not for typing in (%v). Use `run` to try it in this window.\n", progName, err)
+		return 1
+	}
+	return 0
+}
+
+func setServiceState(state, accepts, exitCode uint32) {
+	svcState.Lock()
+	defer svcState.Unlock()
+	svcState.status = serviceStatus{ServiceType: 0x10, CurrentState: state, ControlsAccepted: accepts}
+	if exitCode != 0 {
+		svcState.status.Win32ExitCode = 1066 // ERROR_SERVICE_SPECIFIC_ERROR
+		svcState.status.ServiceSpecificExitCode = exitCode
+	}
+	if state == svcStartPending || state == svcStopPending {
+		svcState.status.WaitHint = 10000
+		svcState.status.CheckPoint++
+	}
+	procSetServiceStatus.Call(svcState.handle, uintptr(unsafe.Pointer(&svcState.status)))
+}
+
+func serviceMain(argc uint32, argv uintptr) uintptr {
+	h, _, _ := procRegisterServiceCtrlHandlerExW.Call(uintptr(unsafe.Pointer(u16(svcName))), ctlHandlerCallback, 0)
+	if h == 0 {
+		return 0
+	}
+	svcState.handle = h
+	setServiceState(svcStartPending, 0, 0)
+
+	cfg, warnings, err := LoadConfig(svcState.cfgPath)
+	if err != nil {
+		logError("The service can't start because the settings have problems:\n" + err.Error() + "\n\nFix them in the tray app's Settings page, or in " + svcState.cfgPath)
+		setServiceState(svcStopped, 0, 1)
+		return 0
+	}
+	applyTimezone(cfg)
+	r, err := startMonitor(cfg)
+	if err != nil {
+		logError("The service can't start: " + err.Error())
+		setServiceState(svcStopped, 0, 2)
+		return 0
+	}
+	svcState.Lock()
+	svcState.runner = r
+	svcState.Unlock()
+	for _, w := range warnings {
+		r.store.Log(time.Now(), "WARNING config: "+w)
+	}
+	logInfo(fmt.Sprintf("DropTrace %s started. Logging to %s.", version, cfg.LogDir))
+	setServiceState(svcRunning, svcAcceptStop|svcAcceptShutdown|svcAcceptPower, 0)
+
+	<-svcState.stop
+	setServiceState(svcStopPending, 0, 0)
+	r.stop()
+	logInfo("DropTrace stopped.")
+	setServiceState(svcStopped, 0, 0)
+	return 0
+}
+
+func serviceCtlHandler(ctl, evType, evData, ctx uintptr) uintptr {
+	switch ctl {
+	case svcCtrlStop, svcCtrlShutdown:
+		svcState.Lock()
+		select {
+		case <-svcState.stop:
+		default:
+			close(svcState.stop)
+		}
+		svcState.Unlock()
+	case svcCtrlPowerEvent:
+		svcState.Lock()
+		r := svcState.runner
+		svcState.Unlock()
+		if r != nil {
+			switch evType {
+			case pbtAPMSuspend:
+				r.mon.Suspend(time.Now())
+			case pbtAPMResumeAuto, pbtAPMResumeSuspend:
+				r.mon.Resume(time.Now())
+			}
+		}
+	case svcCtrlInterrogate:
+		svcState.Lock()
+		procSetServiceStatus.Call(svcState.handle, uintptr(unsafe.Pointer(&svcState.status)))
+		svcState.Unlock()
+	}
+	return 0 // NO_ERROR
+}
+
+// ---- service control (start, stop, restart) ----
+
+func openService(access uint32) (scm, svc uintptr, err error) {
+	scm, _, err = procOpenSCManagerW.Call(0, 0, 0x0001|0x0002) // CONNECT | CREATE_SERVICE
+	if scm == 0 {
+		return 0, 0, err
+	}
+	svc, _, err = procOpenServiceW.Call(scm, uintptr(unsafe.Pointer(u16(svcName))), uintptr(access))
+	if svc == 0 {
+		procCloseServiceHandle.Call(scm)
+		return 0, 0, err
+	}
+	return scm, svc, nil
+}
+
+func closeService(scm, svc uintptr) {
+	procCloseServiceHandle.Call(svc)
+	procCloseServiceHandle.Call(scm)
+}
+
+func startService() error {
+	scm, svc, err := openService(0x0010 | 0x0004) // SERVICE_START | QUERY_STATUS
+	if err != nil {
+		return err
+	}
+	defer closeService(scm, svc)
+	if r, _, err := procStartServiceW.Call(svc, 0, 0); r == 0 {
+		if e, ok := err.(syscall.Errno); ok && e == 1056 { // already running
+			return nil
+		}
+		return err
+	}
+	return waitService(svc, svcRunning, 20*time.Second)
+}
+
+func stopService() error {
+	scm, svc, err := openService(0x0020 | 0x0004) // SERVICE_STOP | QUERY_STATUS
+	if err != nil {
+		if e, ok := err.(syscall.Errno); ok && e == errServiceNotExist {
+			return nil
+		}
+		return err
+	}
+	defer closeService(scm, svc)
+	var st serviceStatus
+	if r, _, err := procControlService.Call(svc, svcCtrlStop, uintptr(unsafe.Pointer(&st))); r == 0 {
+		if e, ok := err.(syscall.Errno); ok && e == 1062 { // not running
+			return nil
+		}
+		return err
+	}
+	return waitService(svc, svcStopped, 20*time.Second)
+}
+
+func waitService(svc uintptr, want uint32, max time.Duration) error {
+	deadline := time.Now().Add(max)
+	for time.Now().Before(deadline) {
+		var st serviceStatus
+		if r, _, err := procQueryServiceStatus.Call(svc, uintptr(unsafe.Pointer(&st))); r == 0 {
+			return err
+		}
+		if st.CurrentState == want {
+			return nil
+		}
+		if want == svcRunning && st.CurrentState == svcStopped {
+			return errors.New("it stopped straight away; see the Application event log (source droptrace) for why")
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return errors.New("timed out waiting for the service")
+}
+
+func cmdServiceControl(what string) int {
+	if !needAdmin("controlling the service") {
+		return 1
+	}
+	var err error
+	switch what {
+	case "start":
+		err = startService()
+	case "stop":
+		err = stopService()
+	case "restart":
+		if err = stopService(); err == nil {
+			err = startService()
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "use start, stop or restart")
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: couldn't %s the service: %v\n", progName, what, err)
+		return 1
+	}
+	fmt.Printf("Service: %s\n", serviceStateText())
+	return 0
+}
+
+// ---- folders and permissions ----
+
+// Who can do what in C:\ProgramData\droptrace:
+//
+//	SYSTEM and Administrators: everything
+//	LocalService (the service): read the config; change the logs
+//	Users: read everything (the tray app shows the logs and the config)
+//
+// Nobody else can change the settings: that's why saving in the tray app
+// asks for an administrator through UAC.
+const (
+	sddlDataDir = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)(A;OICI;0x1200a9;;;BU)"
+	sddlLogDir  = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)"
+)
+
+var procLocalFree = modKernel32.NewProc("LocalFree")
+
+func setFolderSDDL(dir, sddl string) error {
+	var sd uintptr
+	r, _, err := procConvertStringSecurityDescriptorToSecurityDescriptorW.Call(uintptr(unsafe.Pointer(u16(sddl))), 1, uintptr(unsafe.Pointer(&sd)), 0)
+	if r == 0 {
+		return err
+	}
+	defer procLocalFree.Call(sd)
+	var present, defaulted int32
+	var dacl uintptr
+	if r, _, err := procGetSecurityDescriptorDacl.Call(sd, uintptr(unsafe.Pointer(&present)), uintptr(unsafe.Pointer(&dacl)), uintptr(unsafe.Pointer(&defaulted))); r == 0 {
+		return err
+	}
+	// SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION
+	if r, _, _ := procSetNamedSecurityInfoW.Call(uintptr(unsafe.Pointer(u16(dir))), 1, 0x4|0x80000000, 0, 0, dacl, 0); r != 0 {
+		return syscall.Errno(r)
+	}
+	return nil
+}
+
+// prepareFolders creates the data and log folders with the right permissions.
+// A custom LOG_DIR elsewhere only gets LocalService write access added, so the
+// permissions of a folder that's shared with other things aren't replaced.
+func prepareFolders(cfg *Config) error {
+	if err := os.MkdirAll(dataDir(), 0o755); err != nil {
+		return err
+	}
+	if err := setFolderSDDL(dataDir(), sddlDataDir); err != nil {
+		return fmt.Errorf("setting permissions on %s: %v", dataDir(), err)
+	}
+	if cfg == nil {
+		return nil
+	}
+	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
+		return err
+	}
+	inside, _ := filepath.Rel(dataDir(), cfg.LogDir)
+	if inside != "" && !strings.HasPrefix(inside, "..") && !filepath.IsAbs(inside) {
+		if err := setFolderSDDL(cfg.LogDir, sddlLogDir); err != nil {
+			return fmt.Errorf("setting permissions on %s: %v", cfg.LogDir, err)
+		}
+		return nil
+	}
+	// LocalService is S-1-5-19.
+	out, err := hiddenCommand("icacls", cfg.LogDir, "/grant", "*S-1-5-19:(OI)(CI)M").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("giving the service access to %s: %v %s", cfg.LogDir, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func hiddenCommand(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	return cmd
+}
+
+// ---- registry: only for things Windows itself needs ----
+// (The event log source, the service, PATH and the Apps & features entry.
+// Settings never go in the registry.)
+
+const (
+	hkeyLocalMachine = 0x80000002
+	regSZ            = 1
+	regExpandSZ      = 2
+	regDWORD         = 4
+)
+
+func regSet(path, name string, typ uint32, value any) error {
+	var key syscall.Handle
+	if r, _, _ := procRegCreateKeyExW.Call(hkeyLocalMachine, uintptr(unsafe.Pointer(u16(path))), 0, 0, 0,
+		0x20006|0x0100, 0, uintptr(unsafe.Pointer(&key)), 0); r != 0 { // KEY_WRITE | KEY_WOW64_64KEY
+		return syscall.Errno(r)
+	}
+	defer syscall.RegCloseKey(key)
+	var data []byte
+	switch v := value.(type) {
+	case string:
+		u := syscall.StringToUTF16(v)
+		data = unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), len(u)*2)
+	case uint32:
+		data = []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)}
+	}
+	if r, _, _ := procRegSetValueExW.Call(uintptr(key), uintptr(unsafe.Pointer(u16(name))), 0, uintptr(typ), uintptr(unsafe.Pointer(&data[0])), uintptr(len(data))); r != 0 {
+		return syscall.Errno(r)
+	}
+	return nil
+}
+
+func regGetString(path, name string) (string, error) {
+	var key syscall.Handle
+	if err := syscall.RegOpenKeyEx(hkeyLocalMachine, u16(path), 0, syscall.KEY_READ|0x0100, &key); err != nil {
+		return "", err
+	}
+	defer syscall.RegCloseKey(key)
+	var typ, n uint32
+	if err := syscall.RegQueryValueEx(key, u16(name), nil, &typ, nil, &n); err != nil {
+		return "", err
+	}
+	buf := make([]uint16, n/2+1)
+	if err := syscall.RegQueryValueEx(key, u16(name), nil, &typ, (*byte)(unsafe.Pointer(&buf[0])), &n); err != nil {
+		return "", err
+	}
+	return syscall.UTF16ToString(buf), nil
+}
+
+func regDeleteTree(path string) {
+	procRegDeleteTreeW.Call(hkeyLocalMachine, uintptr(unsafe.Pointer(u16(path))))
+	var key syscall.Handle
+	// RegDeleteTree leaves the key itself; remove it through its parent.
+	parent, leaf := filepath.Split(path)
+	if syscall.RegOpenKeyEx(hkeyLocalMachine, u16(strings.TrimRight(parent, `\`)), 0, 0x20006|0x0100, &key) == nil {
+		procRegDeleteTreeW.Call(uintptr(key), uintptr(unsafe.Pointer(u16(leaf))))
+		syscall.RegCloseKey(key)
+	}
+}
+
+const (
+	eventSourceKey = `SYSTEM\CurrentControlSet\Services\EventLog\Application\` + progName
+	uninstallKey   = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\` + progName
+	envKey         = `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+	eventMsgFile   = `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll`
+)
+
+func registerEventSource() {
+	regSet(eventSourceKey, "EventMessageFile", regExpandSZ, eventMsgFile)
+	regSet(eventSourceKey, "TypesSupported", regDWORD, uint32(7))
+}
+
+func addToPath(dir string) {
+	cur, _ := regGetString(envKey, "Path")
+	for _, p := range strings.Split(cur, ";") {
+		if strings.EqualFold(strings.TrimRight(p, `\`), strings.TrimRight(dir, `\`)) {
+			return
+		}
+	}
+	if cur != "" && !strings.HasSuffix(cur, ";") {
+		cur += ";"
+	}
+	regSet(envKey, "Path", regExpandSZ, cur+dir)
+	broadcastEnvChange()
+}
+
+func removeFromPath(dir string) {
+	cur, err := regGetString(envKey, "Path")
+	if err != nil {
+		return
+	}
+	var keep []string
+	for _, p := range strings.Split(cur, ";") {
+		if p != "" && !strings.EqualFold(strings.TrimRight(p, `\`), strings.TrimRight(dir, `\`)) {
+			keep = append(keep, p)
+		}
+	}
+	regSet(envKey, "Path", regExpandSZ, strings.Join(keep, ";"))
+	broadcastEnvChange()
+}
+
+func broadcastEnvChange() {
+	var res uintptr
+	procSendMessageTimeoutW := modUser32.NewProc("SendMessageTimeoutW")
+	procSendMessageTimeoutW.Call(0xffff, 0x001A, 0, uintptr(unsafe.Pointer(u16("Environment"))), 0x0002, 3000, uintptr(unsafe.Pointer(&res)))
+}
+
+// ---- shortcuts ----
+
+func startupShortcut() string {
+	return filepath.Join(os.Getenv("ProgramData"), `Microsoft\Windows\Start Menu\Programs\StartUp`, "DropTrace.lnk")
+}
+
+func startMenuShortcut() string {
+	return filepath.Join(os.Getenv("ProgramData"), `Microsoft\Windows\Start Menu\Programs`, "DropTrace.lnk")
+}
+
+func makeShortcut(lnk, target string) error {
+	ps := fmt.Sprintf(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%s');$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.Description='DropTrace: internet dropout monitor';$s.Save()`,
+		strings.ReplaceAll(lnk, "'", "''"), strings.ReplaceAll(target, "'", "''"), strings.ReplaceAll(filepath.Dir(target), "'", "''"))
+	return hiddenCommand("powershell", "-NoProfile", "-NonInteractive", "-Command", ps).Run()
+}
+
+// ---- install and uninstall without the MSI ----
+
+func installedByMSI() bool {
+	_, err := os.Stat(filepath.Join(programDir(), "installed-by-msi.txt"))
+	return err == nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst + ".new")
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return replaceFile(dst+".new", dst)
+}
+
+func cmdInstall(cfgPath string, opts []string) int {
+	if !needAdmin("install") {
+		return 1
+	}
+	if installedByMSI() {
+		fmt.Println("DropTrace was installed with the MSI installer. To change it, run the MSI again (or use Apps & features).")
+		return 1
+	}
+	overrides := map[string]string{}
+	tray := true
+	for _, o := range opts {
+		if o == "--no-tray" {
+			tray = false
+			continue
+		}
+		k, v, ok := strings.Cut(o, "=")
+		k = strings.ToUpper(strings.TrimSpace(k))
+		if !ok || !isKnownKey(k) {
+			fmt.Fprintf(os.Stderr, "%s: %q isn't KEY=value with a known setting\n", progName, o)
+			return 1
+		}
+		overrides[k] = v
+	}
+	self, _ := os.Executable()
+	dir := programDir()
+	fmt.Println("Installing to", dir)
+	stopService()
+	killTray()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, "can't create", dir, err)
+		return 1
+	}
+	exe := filepath.Join(dir, progName+".exe")
+	for _, f := range []string{progName + ".exe", trayExeName, "WebView2Loader.dll"} {
+		src := filepath.Join(filepath.Dir(self), f)
+		if _, err := os.Stat(src); err != nil {
+			if f == progName+".exe" {
+				src = self
+			} else {
+				continue
+			}
+		}
+		if !strings.EqualFold(src, filepath.Join(dir, f)) {
+			if err := copyFile(src, filepath.Join(dir, f)); err != nil {
+				fmt.Fprintln(os.Stderr, "copying", f, "failed:", err)
+				return 1
+			}
+		}
+	}
+	if code := configure(cfgPath, overrides, ""); code != 0 {
+		return code
+	}
+	registerEventSource()
+	if err := createOrUpdateService(exe, "NT AUTHORITY\\LocalService"); err != nil {
+		fmt.Fprintln(os.Stderr, "creating the service failed:", err)
+		return 1
+	}
+	addToPath(dir)
+	regSet(uninstallKey, "DisplayName", regSZ, "DropTrace")
+	regSet(uninstallKey, "DisplayVersion", regSZ, version)
+	regSet(uninstallKey, "Publisher", regSZ, "DropTrace (github.com/PaulTizzone)")
+	regSet(uninstallKey, "InstallLocation", regSZ, dir)
+	regSet(uninstallKey, "UninstallString", regSZ, `"`+exe+`" uninstall`)
+	regSet(uninstallKey, "DisplayIcon", regSZ, filepath.Join(dir, trayExeName))
+	regSet(uninstallKey, "NoModify", regDWORD, uint32(1))
+	regSet(uninstallKey, "NoRepair", regDWORD, uint32(1))
+	trayExe := filepath.Join(dir, trayExeName)
+	if _, err := os.Stat(trayExe); err == nil {
+		makeShortcut(startMenuShortcut(), trayExe)
+		if tray {
+			makeShortcut(startupShortcut(), trayExe)
+		}
+	}
+	if err := startService(); err != nil {
+		fmt.Fprintln(os.Stderr, "the service didn't start:", err)
+		return 1
+	}
+	fmt.Println("Installed and running. Open \"DropTrace\" from the Start menu to see the dashboard.")
+	return 0
+}
+
+func createOrUpdateService(exe, account string) error {
+	scm, _, err := procOpenSCManagerW.Call(0, 0, 0xF003F) // SC_MANAGER_ALL_ACCESS
+	if scm == 0 {
+		return err
+	}
+	defer procCloseServiceHandle.Call(scm)
+	bin := `"` + exe + `" service`
+	deps := append(syscall.StringToUTF16("Tcpip"), 0) // a double-NUL-terminated list
+	svc, _, _ := procOpenServiceW.Call(scm, uintptr(unsafe.Pointer(u16(svcName))), 0xF01FF)
+	if svc == 0 {
+		svc, _, err = procCreateServiceW.Call(scm, uintptr(unsafe.Pointer(u16(svcName))), uintptr(unsafe.Pointer(u16(svcDisplayName))),
+			0xF01FF, 0x10, 2, 1, // SERVICE_ALL_ACCESS, WIN32_OWN_PROCESS, AUTO_START, ERROR_NORMAL
+			uintptr(unsafe.Pointer(u16(bin))), 0, 0, uintptr(unsafe.Pointer(&deps[0])),
+			uintptr(unsafe.Pointer(u16(account))), uintptr(unsafe.Pointer(u16(""))))
+		if svc == 0 {
+			return err
+		}
+	}
+	defer procCloseServiceHandle.Call(svc)
+	setServiceExtras(svc)
+	return nil
+}
+
+// setServiceExtras sets the description and "restart on failure".
+func setServiceExtras(svc uintptr) {
+	desc := struct{ d *uint16 }{u16(svcDescription)}
+	procChangeServiceConfig2W.Call(svc, 1, uintptr(unsafe.Pointer(&desc))) // SERVICE_CONFIG_DESCRIPTION
+	type scAction struct{ Type, Delay uint32 }
+	actions := []scAction{{1, 10000}, {1, 30000}, {1, 60000}} // restart after 10s, 30s, 60s
+	fa := struct {
+		ResetPeriod uint32
+		RebootMsg   *uint16
+		Command     *uint16
+		Count       uint32
+		Actions     *scAction
+	}{ResetPeriod: 86400, Count: uint32(len(actions)), Actions: &actions[0]}
+	procChangeServiceConfig2W.Call(svc, 2, uintptr(unsafe.Pointer(&fa))) // SERVICE_CONFIG_FAILURE_ACTIONS
+}
+
+func deleteService() error {
+	scm, svc, err := openService(0x00010000) // DELETE
+	if err != nil {
+		if e, ok := err.(syscall.Errno); ok && e == errServiceNotExist {
+			return nil
+		}
+		return err
+	}
+	defer closeService(scm, svc)
+	if r, _, err := procDeleteService.Call(svc); r == 0 {
+		return err
+	}
+	return nil
+}
+
+func cmdUninstall(cfgPath string, opts []string) int {
+	if !needAdmin("uninstall") {
+		return 1
+	}
+	purge := len(opts) > 0 && opts[0] == "--purge"
+	if installedByMSI() {
+		fmt.Println("DropTrace was installed with the MSI installer: remove it in Apps & features, or with msiexec /x.")
+		return 1
+	}
+	stopService()
+	if err := deleteService(); err != nil {
+		fmt.Fprintln(os.Stderr, "removing the service failed:", err)
+	}
+	killTray()
+	os.Remove(startupShortcut())
+	os.Remove(startMenuShortcut())
+	regDeleteTree(eventSourceKey)
+	regDeleteTree(uninstallKey)
+	dir := programDir()
+	removeFromPath(dir)
+	if purge {
+		purgeData()
+		fmt.Println("Deleted the config and logs.")
+	} else {
+		fmt.Printf("Kept the config and logs in %s (uninstall --purge deletes them).\n", dataDir())
+	}
+	// This program may be running from the folder being removed, so the
+	// folder is deleted a moment after it exits.
+	if self, _ := os.Executable(); strings.HasPrefix(strings.ToLower(self), strings.ToLower(dir)) {
+		cmd := hiddenCommand("cmd.exe")
+		cmd.SysProcAttr.CmdLine = `cmd.exe /c "ping -n 3 127.0.0.1 >nul & rmdir /s /q "` + dir + `""`
+		cmd.Start()
+	} else {
+		os.RemoveAll(dir)
+	}
+	fmt.Println("Uninstalled.")
+	return 0
+}
+
+// purgeData deletes the config, logs and each user's window cache.
+func purgeData() {
+	if cfg, _, _ := LoadConfig(defaultConfigPath()); cfg != nil && cfg.LogDir != "" {
+		inside, _ := filepath.Rel(dataDir(), cfg.LogDir)
+		if strings.HasPrefix(inside, "..") {
+			// A custom log folder: delete only our own files from it.
+			for _, d := range listDays(cfg.LogDir) {
+				for _, f := range d.Files {
+					os.Remove(f)
+				}
+			}
+			os.Remove(statusPath(cfg.LogDir))
+			os.Remove(filepath.Join(cfg.LogDir, ".state.json"))
+			os.Remove(cfg.LogDir) // only if it's now empty
+		}
+	}
+	os.RemoveAll(dataDir())
+	users := filepath.Join(os.Getenv("SystemDrive")+`\`, "Users")
+	if entries, err := os.ReadDir(users); err == nil {
+		for _, e := range entries {
+			os.RemoveAll(filepath.Join(users, e.Name(), `AppData\Local`, progName))
+		}
+	}
+}
+
+// killTray closes every user's tray app, so its files can be replaced or removed.
+func killTray() {
+	type processEntry struct {
+		Size            uint32
+		Usage           uint32
+		ProcessID       uint32
+		DefaultHeapID   uintptr
+		ModuleID        uint32
+		Threads         uint32
+		ParentProcessID uint32
+		PriClassBase    int32
+		Flags           uint32
+		ExeFile         [260]uint16
+	}
+	snap, _, _ := procCreateToolhelp32Snapshot.Call(0x2, 0) // TH32CS_SNAPPROCESS
+	if snap == uintptr(syscall.InvalidHandle) {
+		return
+	}
+	defer syscall.CloseHandle(syscall.Handle(snap))
+	var pe processEntry
+	pe.Size = uint32(unsafe.Sizeof(pe))
+	for r, _, _ := procProcess32FirstW.Call(snap, uintptr(unsafe.Pointer(&pe))); r != 0; r, _, _ = procProcess32NextW.Call(snap, uintptr(unsafe.Pointer(&pe))) {
+		if strings.EqualFold(syscall.UTF16ToString(pe.ExeFile[:]), trayExeName) && pe.ProcessID != uint32(os.Getpid()) {
+			if h, err := syscall.OpenProcess(0x0001, false, pe.ProcessID); err == nil { // PROCESS_TERMINATE
+				procTerminateProcess.Call(uintptr(h), 0)
+				syscall.CloseHandle(h)
+			}
+		}
+	}
+}
+
+// ---- configuring: shared by install, the MSI and the Settings page ----
+
+// configure writes the config (only if there isn't one yet: an existing
+// config is never overwritten) and sets up the folders and permissions.
+func configure(cfgPath string, overrides map[string]string, copyFrom string) int {
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
+		var text string
+		if copyFrom != "" {
+			b, err := os.ReadFile(copyFrom)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s: can't read CONFIG_FILE %s: %v\n", progName, copyFrom, err)
+				return 1
+			}
+			text = decodeText(b)
+			if len(overrides) > 0 {
+				text = updateConfigText(text, overrides)
+			}
+		} else {
+			text = defaultConfigText(overrides)
+		}
+		vals, _ := parseConfigText(text)
+		if _, err := buildConfig(vals, false); err != nil {
+			fmt.Fprintf(os.Stderr, "%s: the settings have problems, so nothing was written:\n%s\n", progName, indent(err.Error()))
+			return 2
+		}
+		if err := os.WriteFile(cfgPath, []byte(text), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "writing the config failed:", err)
+			return 1
+		}
+		fmt.Println("Wrote", cfgPath)
+	} else if len(overrides) > 0 || copyFrom != "" {
+		fmt.Printf("Kept the existing %s (settings given on install only apply to a new config; use the tray app's Settings, or the RMM script's SetConfig, to change it).\n", cfgPath)
+	}
+	cfg, _, err := LoadConfig(cfgPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: the existing config has problems:\n%s\n", indent(err.Error()))
+	}
+	if cfg != nil && err == nil {
+		if e := prepareFolders(cfg); e != nil {
+			fmt.Fprintln(os.Stderr, "warning:", e)
+		}
+	} else if e := prepareFolders(nil); e != nil {
+		fmt.Fprintln(os.Stderr, "warning:", e)
+	}
+	return 0
+}
+
+// cmdMSIConfigure is the MSI's custom action, run as SYSTEM after the files
+// and the service are in place. Its arguments are the MSI properties as
+// KEY=value; empty ones were not given.
+func cmdMSIConfigure(cfgPath string, opts []string) int {
+	overrides := map[string]string{}
+	copyFrom, start := "", true
+	for _, o := range opts {
+		k, v, _ := strings.Cut(o, "=")
+		k = strings.ToUpper(strings.TrimSpace(k))
+		v = strings.TrimSpace(v)
+		switch {
+		case v == "":
+			continue
+		case k == "CONFIG_FILE":
+			copyFrom = v
+		case k == "START_SERVICE":
+			start = v != "0"
+		case isKnownKey(k):
+			overrides[k] = v
+		}
+	}
+	code := configure(cfgPath, overrides, copyFrom)
+	if code != 0 {
+		logError("DropTrace install: the settings given to the installer have problems, so the install was rolled back. Check the MSI log for details.")
+		return code
+	}
+	registerEventSource()
+	if scm, svc, err := openService(0xF01FF); err == nil {
+		setServiceExtras(svc)
+		closeService(scm, svc)
+	}
+	if start {
+		if err := startService(); err != nil {
+			// Not fatal: the install itself worked. The event log says why.
+			fmt.Fprintln(os.Stderr, "the service didn't start:", err)
+			logWarn("DropTrace was installed but the service didn't start: " + err.Error())
+		}
+	}
+	logInfo("DropTrace " + version + " installed.")
+	return 0
+}
+
+func cmdMSIPurge(_ string, _ []string) int {
+	purgeData()
+	return 0
+}
+
+// ---- the Settings page's elevated helper ----
+
+// apply-config exit codes, which the tray app turns into messages.
+const (
+	applyOK          = 0
+	applyInvalid     = 2
+	applyWriteFailed = 3
+	applyNoRestart   = 4
+)
+
+// cmdSet changes settings from the command line (scripts, the RMM script):
+//
+//	droptrace set "TARGETS=1.1.1.1 Cloudflare" KEEP_DAYS=30
+//
+// Same checks and same careful file edit as the Settings page, then a restart.
+func cmdSet(cfgPath string, opts []string) int {
+	if !needAdmin("changing settings") {
+		return 1
+	}
+	changes := map[string]string{}
+	for _, o := range opts {
+		k, v, ok := strings.Cut(o, "=")
+		k = strings.ToUpper(strings.TrimSpace(k))
+		if !ok || !isKnownKey(k) {
+			fmt.Fprintf(os.Stderr, "%s: %q isn't KEY=value with a known setting (see default-config)\n", progName, o)
+			return applyInvalid
+		}
+		changes[k] = strings.TrimSpace(v)
+	}
+	if len(changes) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: set KEY=value [KEY=value ...]")
+		return applyInvalid
+	}
+	b, _ := json.Marshal(changes)
+	code := cmdApplyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)})
+	switch code {
+	case applyOK:
+		fmt.Println("Saved. Service:", serviceStateText())
+	case applyInvalid:
+		cur, _, _ := fileValues(cfgPath)
+		if _, err := buildConfig(mergeValues(cur, changes), false); err != nil {
+			fmt.Fprintf(os.Stderr, "Not saved, the settings have problems:\n%s\n", indent(err.Error()))
+		}
+	case applyNoRestart:
+		fmt.Println("Saved, but the service didn't restart (see the Application event log).")
+	default:
+		fmt.Fprintln(os.Stderr, "Not saved: writing the config failed (see the Application event log).")
+	}
+	return code
+}
+
+// cmdApplyConfig runs elevated (UAC) from the Settings page. The changes come
+// on the command line, not in a file, because the elevated helper may run as
+// a different user (an administrator's credentials typed into UAC) who can't
+// read the person's temp folder.
+func cmdApplyConfig(cfgPath string, opts []string) int {
+	if len(opts) < 1 {
+		return applyInvalid
+	}
+	b, err := base64.RawURLEncoding.DecodeString(opts[0])
+	if err != nil {
+		return applyInvalid
+	}
+	var changes map[string]string
+	if json.Unmarshal(b, &changes) != nil {
+		return applyInvalid
+	}
+	for k := range changes {
+		if !isKnownKey(k) {
+			delete(changes, k)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+		logError("Settings weren't saved: " + err.Error())
+		return applyWriteFailed
+	}
+	if err := applySettings(cfgPath, changes); err != nil {
+		logError("Settings weren't saved: " + err.Error())
+		if strings.Contains(err.Error(), ": ") && !os.IsPermission(err) {
+			return applyInvalid
+		}
+		return applyWriteFailed
+	}
+	var keys []string
+	for k := range changes {
+		keys = append(keys, k)
+	}
+	logInfo("Settings changed in the tray app: " + strings.Join(keys, ", "))
+	if cfg, _, err := LoadConfig(cfgPath); err == nil {
+		if e := prepareFolders(cfg); e != nil {
+			logWarn(e.Error())
+		}
+	}
+	if st, _ := queryServiceState(); st == svcRunning || st == svcStartPending {
+		if err := stopService(); err == nil {
+			err = startService()
+			if err != nil {
+				logError("Settings were saved, but the service didn't restart: " + err.Error())
+				return applyNoRestart
+			}
+		}
+	}
+	return applyOK
+}

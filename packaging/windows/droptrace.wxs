@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  droptrace MSI (WiX Toolset v5). Built by GitHub Actions on
+  Windows; see .github/workflows/release.yml and packaging/windows/build.ps1.
+
+  Install quietly with settings, e.g.:
+    msiexec /i DropTrace-v0.1.0-x64.msi /qn TARGETS="1.1.1.1 Cloudflare" WEBHOOK_URL="https://ntfy.sh/topic"
+
+  Properties:
+    Any config key (TARGETS, WEBHOOK_URL, KEEP_DAYS, LOG_DIR, ...)
+                     written to a NEW config only; an existing config is kept
+    CONFIG_FILE      a prepared config file to copy in (new installs only)
+    TRAY=1|0         start the tray app at sign-in for everyone (default 1)
+    SERVICE_ACCOUNT  LocalService (default) or LocalSystem
+    START_SERVICE=1|0  start the service when installed (default 1)
+    PURGE=1          on uninstall, also delete the config and logs
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="DropTrace" Manufacturer="DropTrace (github.com/PaulTizzone)" Version="$(Version)"
+           UpgradeCode="0d00930a-d590-4e20-b136-ee0003fa2052" Scope="perMachine" InstallerVersion="500" Compressed="yes">
+    <SummaryInformation Description="DropTrace: logs internet dropouts as evidence for your ISP" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of DropTrace is already installed." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" />
+    <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="DropTrace needs 64-bit Windows 10 or Windows Server 2016 or later." />
+
+    <Icon Id="AppIcon" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/PaulTizzone/droptrace" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/PaulTizzone/droptrace" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- Install options (public, so msiexec can set them) -->
+    <Property Id="TRAY" Value="1" Secure="yes" />
+    <Property Id="START_SERVICE" Value="1" Secure="yes" />
+    <Property Id="SERVICE_ACCOUNT" Value="LocalService" Secure="yes" />
+    <Property Id="PURGE" Secure="yes" />
+    <Property Id="CONFIG_FILE" Secure="yes" />
+    <!-- Settings: the same keys as the config file -->
+    <Property Id="TARGETS" Secure="yes" />
+    <Property Id="IPV6" Secure="yes" />
+    <Property Id="TARGETS6" Secure="yes" />
+    <Property Id="GATEWAY" Secure="yes" />
+    <Property Id="HOP_COUNT" Secure="yes" />
+    <Property Id="INTERFACE" Secure="yes" />
+    <Property Id="DROP_AFTER" Secure="yes" />
+    <Property Id="TRACE_EVERY" Secure="yes" />
+    <Property Id="TRACE_MAX_HOPS" Secure="yes" />
+    <Property Id="DNS_CHECK_NAMES" Secure="yes" />
+    <Property Id="DNS_SERVERS" Secure="yes" />
+    <Property Id="DNS_EVERY" Secure="yes" />
+    <Property Id="TCP_CHECKS" Secure="yes" />
+    <Property Id="TCP_EVERY" Secure="yes" />
+    <Property Id="PUBLIC_IP_CHECK" Secure="yes" />
+    <Property Id="PUBLIC_IP_URLS" Secure="yes" />
+    <Property Id="PUBLIC_IP_EVERY" Secure="yes" />
+    <Property Id="DEGRADED_LOSS" Secure="yes" />
+    <Property Id="DEGRADED_LATENCY" Secure="yes" />
+    <Property Id="DEGRADED_JITTER" Secure="yes" />
+    <Property Id="WEBHOOK_URL" Secure="yes" />
+    <Property Id="WEBHOOK_FORMAT" Secure="yes" />
+    <Property Id="WEBHOOK_EVENTS" Secure="yes" />
+    <Property Id="LOG_DIR" Secure="yes" />
+    <Property Id="KEEP_DAYS" Secure="yes" />
+    <Property Id="DISK_MIN_FREE" Secure="yes" />
+    <Property Id="MAX_LOG_SIZE" Secure="yes" />
+    <Property Id="TIMEZONE" Secure="yes" />
+    <Property Id="UPDATE_CHECK" Secure="yes" />
+
+    <SetProperty Action="SetAccountLocalService" Id="SVCACCOUNT" Value="NT AUTHORITY\LocalService" Before="InstallInitialize" Sequence="execute" Condition="SERVICE_ACCOUNT &lt;&gt; &quot;LocalSystem&quot;" />
+    <SetProperty Action="SetAccountLocalSystem" Id="SVCACCOUNT" Value="LocalSystem" Before="InstallInitialize" Sequence="execute" Condition="SERVICE_ACCOUNT = &quot;LocalSystem&quot;" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="DropTrace">
+
+        <Component Id="ServiceExe" Guid="*">
+          <File Id="NtExe" Source="$(BinDir)\droptrace.exe" KeyPath="yes" />
+          <ServiceInstall Name="droptrace" DisplayName="DropTrace" Type="ownProcess" Start="auto" ErrorControl="normal"
+                          Account="[SVCACCOUNT]" Arguments="service" Vital="yes"
+                          Description="Logs internet dropouts as evidence for your ISP: pings internet targets, your router and the ISP's routers every second and works out where each dropout happened. https://github.com/PaulTizzone/droptrace">
+            <ServiceDependency Id="Tcpip" />
+          </ServiceInstall>
+          <!-- Started by the Configure action once the config is in place. -->
+          <ServiceControl Id="ServiceControl" Name="droptrace" Stop="both" Remove="uninstall" Wait="yes" />
+        </Component>
+
+        <Component Id="TrayExe" Guid="*">
+          <File Id="TrayExeFile" Source="$(BinDir)\droptrace-gui.exe" KeyPath="yes">
+            <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="DropTrace" Description="Internet dropout monitor: dashboard and settings"
+                      WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" Advertise="no" />
+          </File>
+        </Component>
+
+        <Component Id="WebView2Loader" Guid="*">
+          <File Id="WebView2LoaderDll" Source="$(BinDir)\WebView2Loader.dll" KeyPath="yes" />
+        </Component>
+
+        <Component Id="Marker" Guid="*">
+          <!-- Tells the program it was installed by this MSI, so its own install/uninstall commands step aside. -->
+          <File Id="MarkerFile" Source="$(BinDir)\installed-by-msi.txt" KeyPath="yes" />
+        </Component>
+        <Component Id="License" Guid="*">
+          <File Id="LicenseFile" Source="$(BinDir)\LICENSE.txt" KeyPath="yes" />
+        </Component>
+        <Component Id="ExampleConfig" Guid="*">
+          <File Id="ExampleConfigFile" Source="$(BinDir)\droptrace.conf.example" KeyPath="yes" />
+        </Component>
+
+        <Component Id="PathEntry" Guid="554DC063-3EAC-4C07-9F01-6FE815DC14D3">
+          <Environment Id="PathAdd" Name="PATH" Value="[INSTALLFOLDER]" Permanent="no" Part="last" Action="set" System="yes" />
+          <CreateFolder />
+        </Component>
+
+        <Component Id="EventSource" Guid="*">
+          <!-- So Event Viewer shows the service's messages properly (Windows' own registration, not settings). -->
+          <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\droptrace">
+            <RegistryValue Name="EventMessageFile" Type="expandable" Value="%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll" KeyPath="yes" />
+            <RegistryValue Name="TypesSupported" Type="integer" Value="7" />
+          </RegistryKey>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="StartupFolder">
+      <Component Id="StartupShortcut" Guid="*" Condition="TRAY = 1">
+        <Shortcut Id="TrayAtSignIn" Name="DropTrace" Target="[INSTALLFOLDER]droptrace-gui.exe" Arguments="--background"
+                  WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" Description="DropTrace tray icon" />
+        <!-- Windows Installer needs a key path for a shortcut-only component; this value is only that bookkeeping. -->
+        <RegistryValue Root="HKLM" Key="Software\DropTrace\Installer" Name="StartupShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="DropTrace" Level="1">
+      <ComponentRef Id="ServiceExe" />
+      <ComponentRef Id="TrayExe" />
+      <ComponentRef Id="WebView2Loader" />
+      <ComponentRef Id="Marker" />
+      <ComponentRef Id="License" />
+      <ComponentRef Id="ExampleConfig" />
+      <ComponentRef Id="PathEntry" />
+      <ComponentRef Id="EventSource" />
+      <ComponentRef Id="StartupShortcut" />
+    </Feature>
+
+    <!-- Close everyone's tray app before files are replaced or removed. -->
+    <util:CloseApplication Id="CloseTray" Target="droptrace-gui.exe" CloseMessage="yes" TerminateProcess="0" RebootPrompt="no" Timeout="3" />
+
+    <!-- Write the config (new installs only), set folder permissions, start the service. -->
+    <CustomAction Id="Configure" FileRef="NtExe" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="msi-configure &quot;CONFIG_FILE=[CONFIG_FILE]&quot; &quot;START_SERVICE=[START_SERVICE]&quot; &quot;TARGETS=[TARGETS]&quot; &quot;IPV6=[IPV6]&quot; &quot;TARGETS6=[TARGETS6]&quot; &quot;GATEWAY=[GATEWAY]&quot; &quot;HOP_COUNT=[HOP_COUNT]&quot; &quot;INTERFACE=[INTERFACE]&quot; &quot;DROP_AFTER=[DROP_AFTER]&quot; &quot;TRACE_EVERY=[TRACE_EVERY]&quot; &quot;TRACE_MAX_HOPS=[TRACE_MAX_HOPS]&quot; &quot;DNS_CHECK_NAMES=[DNS_CHECK_NAMES]&quot; &quot;DNS_SERVERS=[DNS_SERVERS]&quot; &quot;DNS_EVERY=[DNS_EVERY]&quot; &quot;TCP_CHECKS=[TCP_CHECKS]&quot; &quot;TCP_EVERY=[TCP_EVERY]&quot; &quot;PUBLIC_IP_CHECK=[PUBLIC_IP_CHECK]&quot; &quot;PUBLIC_IP_URLS=[PUBLIC_IP_URLS]&quot; &quot;PUBLIC_IP_EVERY=[PUBLIC_IP_EVERY]&quot; &quot;DEGRADED_LOSS=[DEGRADED_LOSS]&quot; &quot;DEGRADED_LATENCY=[DEGRADED_LATENCY]&quot; &quot;DEGRADED_JITTER=[DEGRADED_JITTER]&quot; &quot;WEBHOOK_URL=[WEBHOOK_URL]&quot; &quot;WEBHOOK_FORMAT=[WEBHOOK_FORMAT]&quot; &quot;WEBHOOK_EVENTS=[WEBHOOK_EVENTS]&quot; &quot;LOG_DIR=[LOG_DIR]&quot; &quot;KEEP_DAYS=[KEEP_DAYS]&quot; &quot;DISK_MIN_FREE=[DISK_MIN_FREE]&quot; &quot;MAX_LOG_SIZE=[MAX_LOG_SIZE]&quot; &quot;TIMEZONE=[TIMEZONE]&quot; &quot;UPDATE_CHECK=[UPDATE_CHECK]&quot;" />
+    <!-- Uninstall with PURGE=1: delete the config and logs too. -->
+    <CustomAction Id="Purge" FileRef="NtExe" Execute="deferred" Impersonate="no" Return="ignore" ExeCommand="msi-purge" />
+    <!-- After an interactive install, open the dashboard for the person installing. -->
+    <CustomAction Id="LaunchTray" FileRef="TrayExeFile" Execute="immediate" Impersonate="yes" Return="asyncNoWait" ExeCommand="--open" />
+
+    <InstallExecuteSequence>
+      <Custom Action="Configure" After="InstallServices" Condition="NOT REMOVE" />
+      <Custom Action="Purge" Before="RemoveFiles" Condition="REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND PURGE = &quot;1&quot;" />
+      <Custom Action="LaunchTray" After="InstallFinalize" Condition="NOT REMOVE AND TRAY = 1 AND UILevel &gt;= 3" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

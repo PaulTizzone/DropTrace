@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+#
+# DropTrace server edition as a container: the monitor plus its read-only
+# web page. The program is one static file, so
+# the image is just that file plus CA certificates (for HTTPS webhooks and the
+# public IP check): about 8 MB.
+#
+# Run it with host networking (see docker-compose.yml), so it sees your real
+# router and route rather than Docker's internal network.
+
+# Build on the build machine's own CPU and cross-compile for the target, which
+# is much faster than emulating ARM.
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
+RUN apk add --no-cache ca-certificates
+WORKDIR /src
+COPY . .
+ARG TARGETOS TARGETARCH TARGETVARIANT
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} \
+    go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -tags web -o /out/droptrace ./cmd/droptrace \
+ && mkdir -p /out/data /out/config
+
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /out/droptrace /droptrace
+COPY --from=build /out/data /data
+COPY --from=build /out/config /config
+
+# Logs and report data go to /data (mount a volume there to keep them).
+# An optional config file can be mounted at /config/droptrace.conf (the same
+# file every DropTrace edition uses), but DT_ environment variables are the
+# usual way to set things in Docker. They win over the file.
+ENV DT_LOG_DIR=/data \
+    DT_CONFIG=/config/droptrace.conf \
+    PATH=/
+VOLUME /data
+EXPOSE 80
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["/droptrace", "healthcheck"]
+
+ENTRYPOINT ["/droptrace"]
+CMD ["run"]

@@ -1,0 +1,49 @@
+# DropTrace (server edition) with Docker Compose.
+#
+#   1. Copy this file to a folder on the machine that will run it.
+#   2. Change the settings below if you want to (every setting is optional).
+#   3. Start it:            docker compose up -d
+#   4. Open the report:     http://<this machine's IP>/   (or the WEB_PORT you set)
+#
+# Update:   docker compose pull && docker compose up -d
+# Status:   docker exec droptrace droptrace status
+
+services:
+  droptrace:
+    image: ghcr.io/paultizzone/droptrace:latest
+    container_name: droptrace
+    restart: unless-stopped
+
+    # Host networking is needed: it lets the container see your real router and
+    # the real route to the internet. With Docker's default (bridge) networking,
+    # it would find Docker's internal gateway instead of your router, every
+    # traceroute would get an extra hop, and the verdicts would be wrong.
+    # (Because of this there's no "ports:" section: the page uses the host's port.)
+    network_mode: host
+
+    # Pinging needs raw sockets. Docker allows this by default; it's listed so it
+    # keeps working if your Docker setup drops capabilities.
+    cap_add:
+      - NET_RAW
+
+    volumes:
+      # Logs and report data. Keep this so history survives updates.
+      - ./data:/data
+      # Optional: a config file instead of (or as well as) the settings below.
+      # - ./droptrace.conf:/config/droptrace.conf:ro
+
+    environment:
+      # Your time zone, so timestamps match your clock.
+      TZ: Australia/Sydney
+
+      # Port for the report page. Change it if something on the host already uses 80.
+      DT_WEB_PORT: "80"
+
+      # Any setting in droptrace.conf works here as DT_<SETTING>. Some common ones:
+      # DT_TARGETS: "8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9"
+      # DT_GATEWAY: "auto"
+      # DT_HOP_COUNT: "3"
+      # DT_KEEP_DAYS: "90"
+      # DT_DISK_MIN_FREE: "10%"
+      # DT_WEBHOOK_URL: "https://ntfy.sh/your-secret-topic"
+      # DT_METRICS: "on"

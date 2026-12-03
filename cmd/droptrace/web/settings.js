@@ -1,0 +1,524 @@
+/* DropTrace Settings page (desktop apps only; the server's page has none).
+   Edits the same KEY="value" config file every edition and the scripts use.
+   Anyone can look and try changes; saving asks for an administrator (UAC on
+   Windows, the polkit prompt on Linux), so only an administrator can change
+   what the service does. Every change is checked with the service's own
+   rules before it's saved. */
+"use strict";
+
+(function () {
+  const root = () => document.getElementById("settings-root");
+
+  /* What each setting looks like on the page. Help text comes from the
+     program, so it matches the config file's comments. */
+  const SECTIONS = [
+    { id: "targets", title: "Targets", intro: "What gets pinged every second to tell whether the internet is up. A dropout is only recorded when every target stops answering at once, so use a few independent ones.",
+      fields: [
+        { key: "TARGETS", label: "Internet targets", type: "targets", v6: false },
+        { key: "IPV6", label: "IPv6 testing", type: "seg", options: [["auto", "Automatic"], ["on", "On"], ["off", "Off"]] },
+        { key: "TARGETS6", label: "IPv6 targets", type: "targets", v6: true, showIf: v => v.IPV6 !== "off" },
+        { key: "DROP_AFTER", label: "Missed pings before a dropout", type: "number", min: 1, max: 60, unit: "in a row" },
+      ] },
+    { id: "route", title: "Router & route", intro: "Pinging your router and the ISP's first routers is how the program tells where a dropout happened.",
+      fields: [
+        { key: "GATEWAY", label: "Your router", type: "gateway" },
+        { key: "HOP_COUNT", label: "Route hops to watch", type: "slider", min: 0, max: 10, zero: "Off" },
+        { key: "TRACE_EVERY", label: "Traceroute every", type: "seconds", min: 30, max: 86400 },
+        { key: "TRACE_MAX_HOPS", label: "Traceroute max hops", type: "number", min: 1, max: 64, unit: "hops" },
+      ] },
+    { id: "checks", title: "Checks", intro: "DNS lookups, TCP connections and your public IP catch problems pings can't see.",
+      fields: [
+        { key: "DNS_EVERY", label: "DNS checks", type: "every", min: 5, max: 86400 },
+        { key: "DNS_CHECK_NAMES", label: "Names to look up", type: "list", placeholder: "example.com", showIf: v => v.DNS_EVERY !== "0" },
+        { key: "DNS_SERVERS", label: "DNS servers to ask", type: "dns", showIf: v => v.DNS_EVERY !== "0" },
+        { key: "TCP_EVERY", label: "TCP checks", type: "every", min: 5, max: 86400 },
+        { key: "TCP_CHECKS", label: "Connect to", type: "list", placeholder: "1.1.1.1:443", test: "tcp", showIf: v => v.TCP_EVERY !== "0" },
+        { key: "PUBLIC_IP_CHECK", label: "Public IP check", type: "toggle" },
+        { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
+        { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
+      ] },
+    { id: "thresholds", title: "Thresholds", intro: "A minute counts as degraded when any of these is reached while the connection is up.",
+      fields: [
+        { key: "DEGRADED_LOSS", label: "Packet loss", type: "threshold", unit: "%", step: 0.5, def: "2" },
+        { key: "DEGRADED_LATENCY", label: "Average latency", type: "threshold", unit: "ms", step: 10, def: "150" },
+        { key: "DEGRADED_JITTER", label: "Jitter", type: "threshold", unit: "ms", step: 5, def: "50" },
+      ] },
+    { id: "alerts", title: "Alerts", intro: "Send a message when something happens. Alerts wait in a queue during a dropout and go out when the internet is back.",
+      fields: [
+        { key: "WEBHOOK_URL", label: "Webhook URL", type: "webhook", placeholder: "https://ntfy.sh/your-topic" },
+        { key: "WEBHOOK_FORMAT", label: "Format", type: "select", options: [["auto", "Work it out from the URL"], ["discord", "Discord"], ["slack", "Slack"], ["ntfy", "ntfy"], ["gotify", "Gotify"], ["json", "Plain JSON"]], showIf: v => v.WEBHOOK_URL !== "" },
+        { key: "WEBHOOK_EVENTS", label: "Alert on", type: "events", showIf: v => v.WEBHOOK_URL !== "" },
+      ] },
+    { id: "storage", title: "Storage", intro: "Logs are kept as one pair of files per day. Today's are never deleted.",
+      fields: [
+        { key: "LOG_DIR", label: "Log folder", type: "folder" },
+        { key: "KEEP_DAYS", label: "Keep logs for", type: "keep" },
+        { key: "DISK_MIN_FREE", label: "Keep the disk this free", type: "size", pct: true },
+        { key: "MAX_LOG_SIZE", label: "Most space logs may use", type: "size", pct: false },
+      ] },
+    { id: "advanced", title: "Advanced",
+      fields: [
+        { key: "INTERFACE", label: "Network adapter", type: "adapter" },
+        { key: "TIMEZONE", label: "Time zone for logs", type: "timezone" },
+      ] },
+    { id: "updates", title: "Updates",
+      fields: [
+        { key: "UPDATE_CHECK", label: "Check for updates", type: "toggle", note: "Once a day the desktop app asks GitHub for the latest release and offers to install it (with an administrator's OK). Off by default." },
+      ] },
+  ];
+
+  const EVENT_NAMES = {
+    dropout: "Internet dropouts", ipv6: "IPv6 dropouts", degraded: "Degraded connection", target: "A single target or the router down",
+    dns: "DNS outages", tcp: "TCP failures", public_ip: "Public IP changes", route: "Route changes", monitor: "Monitor started/stopped, clock",
+    cleanup: "Log cleanup", adapter: "Adapter or Wi-Fi down",
+  };
+
+  const S = { data: null, values: {}, errors: {}, checkTimer: null, checking: 0, changes: {}, format: "", outside: false, saving: false, rows: {} };
+
+  // List editors keep their rows (blank ones included) between redraws, for
+  // as long as the setting's value is what they last wrote.
+  function rowsFor(id, value, parse) {
+    const cur = S.rows[id];
+    if (cur && cur.ser === value) return cur;
+    S.rows[id] = { rows: parse(value), ser: value };
+    return S.rows[id];
+  }
+
+  /* ---------- helpers ---------- */
+
+  const h = (tag, attrs, ...kids) => el(tag, attrs, ...kids);
+  const split = s => (s || "").split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+  const join = a => a.map(x => x.trim()).filter(Boolean).join(", ");
+  function parseTargets(s) {
+    return split(s).map(item => {
+      const f = item.split(/\s+/);
+      return { ip: f[0].replace(/^\[|\]$/g, ""), label: f.slice(1).join(" ").replace(/^\(|\)$/g, "") };
+    });
+  }
+  const joinTargets = rows => rows.filter(r => r.ip.trim()).map(r => (r.ip.trim() + " " + r.label.trim()).trim()).join(", ");
+  const isIPv4 = s => /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(s);
+  const isIPv6 = s => s.includes(":") && /^[0-9a-fA-F:.]+$/.test(s);
+  function fmtSecs(v) {
+    const n = Number(v);
+    if (!n) return "";
+    if (n % 3600 === 0) return n / 3600 + (n === 3600 ? " hour" : " hours");
+    if (n % 60 === 0) return n / 60 + (n === 60 ? " minute" : " minutes");
+    return n + " seconds";
+  }
+  const helpFor = key => (S.data.help[key] || "").replace(/\n/g, " ");
+
+  function set(key, value, rerender) {
+    S.values[key] = value;
+    scheduleCheck();
+    if (rerender) render();
+    else updateFooter();
+  }
+
+  /* ---------- loading and checking ---------- */
+
+  async function load(quiet) {
+    try {
+      S.data = await NT.get("/app/settings");
+    } catch (e) {
+      root().replaceChildren(h("div", { class: "card" }, h("div", { class: "note bad", text: "Couldn't read the settings: " + e.message })));
+      return;
+    }
+    S.values = Object.assign({}, S.data.values);
+    S.errors = Object.assign({}, S.data.errors || {});
+    S.changes = {};
+    S.outside = false;
+    S.rows = {};
+    render();
+    if (!quiet && Object.keys(S.errors).length) toast("The config file has problems: they're marked below.", "bad");
+  }
+  window.loadSettings = () => { if (!S.data || !dirty()) load(); };
+  // The window may open straight onto Settings (the tray menu's "Settings"),
+  // before this script had loaded.
+  if (currentTab() === "settings") load();
+
+  function dirty() { return Object.keys(S.changes).length > 0; }
+
+  function scheduleCheck() {
+    clearTimeout(S.checkTimer);
+    S.checkTimer = setTimeout(check, 300);
+  }
+
+  async function check() {
+    const n = ++S.checking;
+    try {
+      const r = await NT.post("/app/settings/check", { values: S.values });
+      if (n !== S.checking) return;
+      S.errors = r.errors || {};
+      S.changes = r.changes || {};
+      S.format = r.webhook_format || "";
+      showErrors();
+      updateFooter();
+    } catch (e) { /* keep the last answer */ }
+  }
+
+  // Notice when the file is changed outside this window (a script, Notepad,
+  // or the Settings page in another session).
+  setInterval(async () => {
+    if (currentTab() !== "settings" || !S.data || S.saving || document.hidden) return;
+    try {
+      const d = await NT.get("/app/settings");
+      if (d.modified === S.data.modified) return;
+      if (!dirty()) { await load(true); toast("The config file changed outside this window, so the settings were reloaded."); }
+      else { S.outside = true; updateFooter(); }
+    } catch (e) { /* ignore */ }
+  }, 5000);
+
+  /* ---------- saving ---------- */
+
+  async function save() {
+    await check();
+    if (Object.keys(S.errors).length) { toast("Fix the marked settings first.", "bad"); jumpToFirstError(); return; }
+    if (!dirty()) { toast("Nothing has changed."); return; }
+    S.saving = true;
+    updateFooter();
+    try {
+      const r = await NT.native("save-settings", { values: S.values });
+      if (r.cancelled) toast("Not saved: the administrator prompt was cancelled.", "bad");
+      else if (r.errors) { S.errors = r.errors; showErrors(); toast("Fix the marked settings first.", "bad"); }
+      else if (r.error) toast(r.error, "bad");
+      else if (r.nothing) toast("Nothing has changed.");
+      else {
+        toast(r.warning || "Saved. The service restarted with the new settings.", r.warning ? "bad" : "good");
+        S.saving = false;
+        await load(true);
+        setTimeout(refreshStatus, 2500);
+      }
+    } catch (e) {
+      toast("Saving failed: " + e.message, "bad");
+    }
+    S.saving = false;
+    updateFooter();
+  }
+
+  /* ---------- the page ---------- */
+
+  function render() {
+    const d = S.data;
+    if (!d) return;
+    const scrollY = window.scrollY;
+    const nav = h("nav", { class: "set-nav" }, SECTIONS.map(s => h("a", { href: "#settings", "data-sec": s.id, onclick: e => { e.preventDefault(); document.getElementById("sec-" + s.id).scrollIntoView({ behavior: "smooth", block: "start" }); } }, s.title)));
+    const top = h("div", { class: "card set-intro" },
+      h("div", { class: "set-intro-row" },
+        h("div", null,
+          h("h2", { text: "Settings" }),
+          h("div", { class: "muted small" }, "Saved in ", h("span", { class: "mono", text: d.file }), d.exists ? "" : " (not created yet: the defaults are in use)")),
+        h("div", { class: "set-intro-btns" },
+          NT.inApp ? h("button", { class: "btn", onclick: () => NT.native("open-config").then(r => r.error && toast(r.error, "bad")) }, "View config file") : null)),
+      h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + "), then restarts the service with the new settings. Scripts and the RMM script can change the same file."),
+      (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; ")) : null,
+      d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null,
+      S.errors._ ? h("div", { class: "note bad", text: S.errors._ }) : null);
+    const body = h("div", { class: "set-body" }, top, SECTIONS.map(renderSection));
+    const footer = h("div", { class: "set-footer", id: "set-footer" });
+    root().replaceChildren(h("div", { class: "set-layout" }, nav, body), footer);
+    showErrors();
+    updateFooter();
+    window.scrollTo(0, scrollY);
+  }
+
+  function renderSection(sec) {
+    const fields = sec.fields.filter(f => !f.showIf || f.showIf(S.values));
+    return h("section", { class: "card set-sec", id: "sec-" + sec.id },
+      h("div", { class: "card-head" }, h("h2", { text: sec.title })),
+      sec.intro ? h("p", { class: "muted small set-sec-intro", text: sec.intro }) : null,
+      fields.map(renderField));
+  }
+
+  function renderField(f) {
+    const v = S.values[f.key] ?? "";
+    const def = S.data.defaults[f.key];
+    const control = (CONTROLS[f.type] || CONTROLS.text)(f, v);
+    const reset = v !== def ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
+    const env = S.data.env && S.data.env[f.key] !== undefined ? h("div", { class: "note warn small", text: "Overridden by NT_" + f.key + "=" + S.data.env[f.key] }) : null;
+    return h("div", { class: "set-field", "data-key": f.key },
+      h("div", { class: "set-label" },
+        h("label", { text: f.label }),
+        h("div", { class: "set-help small muted", text: f.note || helpFor(f.key) }),
+        reset),
+      h("div", { class: "set-control" }, control, env, h("div", { class: "set-error small", "data-err": f.key })));
+  }
+
+  function showErrors() {
+    document.querySelectorAll("[data-err]").forEach(e => {
+      const msg = S.errors[e.dataset.err];
+      e.textContent = msg || "";
+      e.closest(".set-field").classList.toggle("has-error", !!msg);
+    });
+  }
+
+  function jumpToFirstError() {
+    const f = document.querySelector(".set-field.has-error");
+    if (f) f.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function updateFooter() {
+    const f = document.getElementById("set-footer");
+    if (!f) return;
+    const n = Object.keys(S.changes).length;
+    const errs = Object.keys(S.errors).filter(k => k !== "_").length;
+    let msg = n ? n + (n === 1 ? " unsaved change" : " unsaved changes") : "No unsaved changes";
+    if (errs) msg += " · " + errs + (errs === 1 ? " setting needs fixing" : " settings need fixing");
+    f.classList.toggle("show", n > 0 || errs > 0 || S.outside);
+    f.replaceChildren(
+      h("div", { class: "set-footer-msg" },
+        S.outside ? h("b", { text: "The config file was changed outside this window. " }) : null,
+        h("span", { text: msg })),
+      h("div", { class: "set-footer-btns" },
+        h("button", { class: "btn", disabled: (!n && !S.outside) || S.saving, onclick: () => load(true) }, S.outside ? "Reload" : "Discard"),
+        h("button", { class: "btn primary", disabled: !n || errs > 0 || S.saving || !S.data.can_save, onclick: save },
+          h("span", { class: "shield", html: SHIELD }), S.saving ? "Saving…" : "Save")));
+  }
+
+  const SHIELD = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 2.5 3v4.3c0 3.4 2.3 6.2 5.5 7.2 3.2-1 5.5-3.8 5.5-7.2V3L8 1z" fill="#ffd24a" stroke="#7a5b00" stroke-width=".8"/><path d="M8 1v13.5c3.2-1 5.5-3.8 5.5-7.2V3L8 1z" fill="#3a7bd5"/></svg>';
+
+  /* ---------- tests (ping, DNS, TCP, webhook...) ---------- */
+
+  function testButton(what, args, label) {
+    const out = h("span", { class: "test-out small" });
+    const btn = h("button", { class: "btn small-btn", onclick: async () => {
+      if (!NT.inApp) { out.textContent = "Tests run in the app"; return; }
+      btn.disabled = true;
+      out.className = "test-out small";
+      out.textContent = "Testing…";
+      try {
+        const r = await NT.native("test-" + what, args());
+        out.className = "test-out small " + (r.ok ? "good" : "bad");
+        out.textContent = r.ok ? (r.ms !== undefined ? "✓ " + r.ms + " ms" : r.ip ? "✓ " + r.ip : "✓ Sent") : "✗ " + (r.error || "failed");
+      } catch (e) { out.className = "test-out small bad"; out.textContent = "✗ " + e.message; }
+      btn.disabled = false;
+    } }, label || "Test");
+    return h("span", { class: "test" }, btn, out);
+  }
+
+  /* ---------- controls ---------- */
+
+  function rowList(rows, makeRow, addLabel, onAdd) {
+    return h("div", { class: "rows" }, rows.map(makeRow), h("button", { class: "link-btn add", onclick: onAdd }, "+ " + addLabel));
+  }
+
+  function numberInput(value, attrs, onchange) {
+    const i = h("input", Object.assign({ type: "number", value, inputmode: "decimal" }, attrs));
+    i.addEventListener("input", () => onchange(i.value.trim()));
+    return i;
+  }
+
+  const CONTROLS = {
+    text(f, v) {
+      const i = h("input", { type: "text", value: v, placeholder: f.placeholder || "", class: "wide" });
+      i.addEventListener("input", () => set(f.key, i.value));
+      return i;
+    },
+
+    targets(f, v) {
+      const st = rowsFor(f.key, v, parseTargets);
+      const rows = st.rows;
+      if (!rows.length) rows.push({ ip: "", label: "" });
+      const commit = rerender => { st.ser = joinTargets(rows); set(f.key, st.ser, rerender); };
+      return rowList(rows, (r, i) => {
+        const ip = h("input", { type: "text", value: r.ip, placeholder: f.v6 ? "2606:4700:4700::1111" : "1.1.1.1", class: "ip", "aria-label": "IP address" });
+        const label = h("input", { type: "text", value: r.label, placeholder: "Label (optional)", class: "label", "aria-label": "Label" });
+        const mark = () => ip.classList.toggle("bad-input", ip.value.trim() !== "" && !(f.v6 ? isIPv6(ip.value.trim()) : isIPv4(ip.value.trim())));
+        ip.addEventListener("input", () => { r.ip = ip.value; mark(); commit(false); });
+        label.addEventListener("input", () => { r.label = label.value; commit(false); });
+        mark();
+        return h("div", { class: "row" }, ip, label, testButton("ping", () => ({ ip: ip.value.trim() })),
+          h("button", { class: "icon-x", title: "Remove", "aria-label": "Remove", onclick: () => { rows.splice(i, 1); commit(true); } }, "×"));
+      }, f.v6 ? "Add an IPv6 target" : "Add a target", () => { rows.push({ ip: "", label: "" }); render(); });
+    },
+
+    list(f, v) {
+      const st = rowsFor(f.key, v, split);
+      const items = st.rows;
+      if (!items.length) items.push("");
+      const commit = rerender => { st.ser = join(items); set(f.key, st.ser, rerender); };
+      return rowList(items, (it, i) => {
+        const inp = h("input", { type: "text", value: it, placeholder: f.placeholder || "", class: "wide" });
+        inp.addEventListener("input", () => { items[i] = inp.value; commit(false); });
+        let test = null;
+        if (f.test === "tcp") test = testButton("tcp", () => ({ hostport: inp.value.trim() }));
+        if (f.test === "publicip") test = testButton("publicip", () => ({ url: inp.value.trim() }));
+        return h("div", { class: "row" }, inp, test,
+          h("button", { class: "icon-x", title: "Remove", "aria-label": "Remove", onclick: () => { items.splice(i, 1); commit(true); } }, "×"));
+      }, "Add", () => { items.push(""); render(); });
+    },
+
+    dns(f, v) {
+      const hasSystem = split(v).some(x => x.toLowerCase() === "system");
+      const st = rowsFor(f.key, v, val => split(val).filter(x => x.toLowerCase() !== "system"));
+      const others = st.rows;
+      const commit = (sys, list, rerender) => { st.ser = join((sys ? ["system"] : []).concat(list)); set(f.key, st.ser, rerender); };
+      const sysToggle = toggle(hasSystem, on => commit(on, others, true));
+      if (!others.length) others.push("");
+      const name = () => split(S.values.DNS_CHECK_NAMES)[0] || "google.com";
+      return h("div", null,
+        h("div", { class: "row" }, sysToggle, h("span", { text: "This computer's own DNS servers" }),
+          testButton("dns", () => ({ server: "system", name: name() }))),
+        rowList(others, (it, i) => {
+          const inp = h("input", { type: "text", value: it, placeholder: "1.1.1.1", class: "ip" });
+          inp.addEventListener("input", () => { others[i] = inp.value; commit(hasSystem, others, false); });
+          return h("div", { class: "row" }, inp, testButton("dns", () => ({ server: inp.value.trim(), name: name() })),
+            h("button", { class: "icon-x", title: "Remove", "aria-label": "Remove", onclick: () => { others.splice(i, 1); commit(hasSystem, others, true); } }, "×"));
+        }, "Add a DNS server", () => { others.push(""); render(); }));
+    },
+
+    seg(f, v) {
+      return segmented(f.options, v, val => set(f.key, val, true));
+    },
+
+    select(f, v) {
+      const s = h("select", null, f.options.map(([val, label]) => h("option", { value: val, selected: val === v }, label)));
+      s.addEventListener("change", () => set(f.key, s.value, true));
+      const extra = f.key === "WEBHOOK_FORMAT" && v === "auto" && S.format ? h("span", { class: "small muted", text: " Detected: " + S.format }) : null;
+      return h("div", { class: "row" }, s, extra);
+    },
+
+    toggle(f, v) {
+      const on = ["on", "yes", "true", "1"].includes((v || "").toLowerCase());
+      return h("div", { class: "row" }, toggle(on, val => set(f.key, val ? "on" : "off", true)), h("span", { class: "muted", text: on ? "On" : "Off" }));
+    },
+
+    number(f, v) {
+      return h("div", { class: "row" }, numberInput(v, { min: f.min, max: f.max, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: f.unit || "" }));
+    },
+
+    slider(f, v) {
+      const out = h("output", { class: "slider-val", text: v === "0" && f.zero ? f.zero : v });
+      const r = h("input", { type: "range", min: f.min, max: f.max, step: 1, value: v });
+      r.addEventListener("input", () => { out.textContent = r.value === "0" && f.zero ? f.zero : r.value; set(f.key, r.value); });
+      return h("div", { class: "row" }, r, out);
+    },
+
+    seconds(f, v) {
+      const hint = h("span", { class: "muted", text: "seconds" + (fmtSecs(v) && Number(v) >= 60 ? " (" + fmtSecs(v) + ")" : "") });
+      return h("div", { class: "row" }, numberInput(v, { min: f.min, max: f.max, class: "num" }, val => {
+        hint.textContent = "seconds" + (fmtSecs(val) && Number(val) >= 60 ? " (" + fmtSecs(val) + ")" : "");
+        set(f.key, val);
+      }), hint);
+    },
+
+    every(f, v) {
+      const on = v !== "0" && v !== "";
+      const last = on ? v : (S.data.defaults[f.key] !== "0" ? S.data.defaults[f.key] : "30");
+      const parts = [toggle(on, val => set(f.key, val ? last : "0", true))];
+      if (on) parts.push(h("span", { class: "muted", text: "every" }), numberInput(v, { min: f.min, max: f.max, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: "seconds" }));
+      else parts.push(h("span", { class: "muted", text: "Off" }));
+      return h("div", { class: "row" }, parts);
+    },
+
+    threshold(f, v) {
+      const on = v !== "0" && v !== "";
+      const parts = [toggle(on, val => set(f.key, val ? f.def : "0", true))];
+      if (on) parts.push(h("span", { class: "muted", text: "at" }), numberInput(v, { min: 0, step: f.step, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: f.unit + " or more" }));
+      else parts.push(h("span", { class: "muted", text: "Not checked" }));
+      return h("div", { class: "row" }, parts);
+    },
+
+    gateway(f, v) {
+      const mode = v === "auto" || v === "off" ? v : "manual";
+      const detected = S.data.gateway ? "Found: " + S.data.gateway : "No router found right now";
+      const parts = [segmented([["auto", "Automatic"], ["manual", "Set by hand"], ["off", "Off"]], mode, m => set(f.key, m === "manual" ? (S.data.gateway || "192.168.1.1") : m, true))];
+      if (mode === "auto") parts.push(h("span", { class: "muted small", text: detected }));
+      if (mode === "manual") {
+        const ip = h("input", { type: "text", value: v, class: "ip" });
+        ip.addEventListener("input", () => set(f.key, ip.value.trim()));
+        parts.push(ip, testButton("ping", () => ({ ip: ip.value.trim() })));
+      }
+      if (mode === "off") parts.push(h("span", { class: "muted small", text: "Without it, a fault in your home network can't be told apart from the ISP's." }));
+      return h("div", { class: "row" }, parts);
+    },
+
+    webhook(f, v) {
+      const i = h("input", { type: "url", value: v, placeholder: f.placeholder, class: "wide" });
+      i.addEventListener("input", () => set(f.key, i.value.trim()));
+      i.addEventListener("change", () => render());
+      return h("div", null, h("div", { class: "row" }, i, v ? testButton("webhook", () => ({ url: i.value.trim(), format: S.values.WEBHOOK_FORMAT }), "Send test alert") : null),
+        h("div", { class: "small muted", text: "Works with Discord, Slack, ntfy, Gotify, or anything that accepts a JSON POST. Empty turns alerts off." }));
+    },
+
+    events(f, v) {
+      const kinds = S.data.webhook_kinds;
+      let chosen = split(v.toLowerCase());
+      if (chosen.includes("all")) chosen = kinds.slice();
+      const commit = () => set(f.key, chosen.length === kinds.length ? "all" : join(chosen), true);
+      return h("div", { class: "checks" }, kinds.map(k => {
+        const c = h("input", { type: "checkbox", checked: chosen.includes(k) });
+        c.addEventListener("change", () => { chosen = c.checked ? chosen.concat(k) : chosen.filter(x => x !== k); commit(); });
+        return h("label", { class: "check-item" }, c, EVENT_NAMES[k] || k);
+      }));
+    },
+
+    folder(f, v) {
+      const i = h("input", { type: "text", value: v, class: "wide mono", placeholder: S.data.log_dir_auto + "  (standard place)" });
+      i.addEventListener("input", () => set(f.key, i.value.trim()));
+      const browse = h("button", { class: "btn", onclick: async () => {
+        if (!NT.inApp) return;
+        const r = await NT.native("pick-folder", {});
+        if (r.path) set(f.key, r.path, true);
+      } }, "Browse…");
+      const open = h("button", { class: "btn", onclick: async () => { const r = await NT.native("open-folder", { path: S.data.values.LOG_DIR || S.data.log_dir_auto }); if (r.error) toast(r.error, "bad"); } }, "Open");
+      const usage = S.data.disk_total ? h("div", { class: "small muted", text: `Logs use ${humanBytes(S.data.log_bytes)}. The disk has ${humanBytes(S.data.disk_free)} free of ${humanBytes(S.data.disk_total)}.` }) : null;
+      const clean = h("button", { class: "btn", onclick: async () => {
+        const r = await NT.native("cleanup", {});
+        if (r.ok) { toast("Cleanup done.", "good"); load(true); } else if (r.cancelled) toast("Cleanup cancelled."); else toast("Cleanup failed.", "bad");
+      } }, h("span", { class: "shield", html: SHIELD }), "Run cleanup now");
+      return h("div", null, h("div", { class: "row" }, i, browse, open), usage, NT.inApp ? h("div", { class: "row" }, clean) : null,
+        h("div", { class: "small muted", text: "Pick a folder of its own: the service is given write access to it. Moving the folder doesn't move old logs." }));
+    },
+
+    keep(f, v) {
+      const forever = v === "0";
+      const parts = [segmented([["days", "Days"], ["forever", "Forever"]], forever ? "forever" : "days", m => set(f.key, m === "forever" ? "0" : "90", true))];
+      if (!forever) parts.push(numberInput(v, { min: 1, max: 36500, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: "days" }));
+      else parts.push(h("span", { class: "muted small", text: "Disk space limits below still apply." }));
+      return h("div", { class: "row" }, parts);
+    },
+
+    size(f, v) {
+      const val = (v || "0").trim();
+      const kind = val === "0" || val === "" ? "off" : val.endsWith("%") ? "pct" : "size";
+      const opts = f.pct ? [["pct", "% of disk"], ["size", "Size"], ["off", "Off"]] : [["size", "Size"], ["off", "No limit"]];
+      const parts = [segmented(opts, kind, m => set(f.key, m === "off" ? "0" : m === "pct" ? "10%" : (f.pct ? "2G" : "1G"), true))];
+      if (kind === "pct") parts.push(numberInput(val.replace("%", ""), { min: 0, max: 99, step: 1, class: "num" }, x => set(f.key, x + "%")), h("span", { class: "muted", text: "% free" }));
+      if (kind === "size") {
+        const i = h("input", { type: "text", value: val, class: "num", placeholder: "2G" });
+        i.addEventListener("input", () => set(f.key, i.value.trim()));
+        parts.push(i, h("span", { class: "muted small", text: "e.g. 500M, 2G" }));
+      }
+      return h("div", { class: "row" }, parts);
+    },
+
+    adapter(f, v) {
+      const s = h("select", null, h("option", { value: "", selected: v === "" }, "Automatic (whichever adapter the system uses)"),
+        (S.data.adapters || []).map(a => h("option", { value: a.name, selected: a.name === v },
+          a.name + (a.kind === "wifi" ? " · Wi-Fi" : a.kind === "ethernet" ? " · Ethernet" : "") + (a.up ? "" : " · disconnected"))));
+      if (v && !(S.data.adapters || []).some(a => a.name === v)) s.append(h("option", { value: v, selected: true }, v + " (not found)"));
+      s.addEventListener("change", () => set(f.key, s.value, true));
+      return s;
+    },
+
+    timezone(f, v) {
+      let zones = [];
+      try { zones = Intl.supportedValuesOf("timeZone"); } catch (e) { /* older engines */ }
+      const id = "tz-list";
+      const i = h("input", { type: "text", value: v, list: id, placeholder: "Use the system's time zone", class: "wide" });
+      i.addEventListener("input", () => set(f.key, i.value.trim()));
+      return h("div", null, i, h("datalist", { id }, zones.map(z => h("option", { value: z }))),
+        h("div", { class: "small muted", text: "Leave empty to use the system's own time zone. Names look like Australia/Sydney." }));
+    },
+  };
+
+  function toggle(on, onchange) {
+    const b = h("button", { class: "switch" + (on ? " on" : ""), role: "switch", "aria-checked": on ? "true" : "false" }, h("span", { class: "knob" }));
+    b.addEventListener("click", () => onchange(!on));
+    return b;
+  }
+
+  function segmented(options, value, onchange) {
+    return h("div", { class: "seg" }, options.map(([val, label]) => h("button", { class: val === value ? "active" : null, onclick: () => onchange(val) }, label)));
+  }
+})();

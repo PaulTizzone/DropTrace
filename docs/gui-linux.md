@@ -1,0 +1,85 @@
+# Desktop app (Linux)
+
+> [!WARNING]
+> The Linux desktop app is new. GitHub Actions builds it, but it hasn't been run on a real desktop yet. Please report how it goes, especially on GNOME.
+
+The desktop app is the [Windows desktop app](windows.md) for Linux:
+
+- **The `droptrace` service** does the monitoring, all the time, from boot, whether anyone's signed in or not. It's the same service the [CLI](commands.md) and [server](server.md) editions install.
+- **A tray icon** shows how the connection is doing at a glance, and opens the **dashboard**: graphs, every dropout with a verdict on where it happened, the logs, and exports. It's the server's web page, in its own window.
+- **A Settings page** changes everything in `/etc/droptrace.conf`. Saving asks for an administrator's password through your desktop's usual prompt (polkit).
+- **No web server, no open ports.** The window reads the logs on this computer directly.
+
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --gui
+```
+
+This installs the service (`/usr/local/bin/droptrace`) and the desktop app (`/usr/local/bin/droptrace-gui`), then runs `droptrace desktop-install`, which adds:
+
+| What | Where |
+|---|---|
+| Applications menu entry ("DropTrace", with a **Settings** action) | `/usr/share/applications/droptrace.desktop` |
+| Tray icon at sign-in, for everyone | `/etc/xdg/autostart/droptrace.desktop` |
+| The admin prompt for saving settings and controlling the service | `/usr/share/polkit-1/actions/io.github.paultizzone.droptrace.policy` |
+| Icons | `/usr/share/icons/hicolor/{scalable,48x48,128x128}/apps/droptrace.*` |
+
+Prebuilt for x86-64 and ARM64. On other CPUs, [build it yourself](building.md).
+
+### Libraries it needs
+
+GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator. Most desktops have the first two already. If any are missing, the installer stops and says so; install them, then run it again:
+
+| Distro | Command |
+|---|---|
+| Debian, Ubuntu, Mint, Pop!_OS | `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1` |
+| Fedora | `sudo dnf install gtk3 webkit2gtk4.1 libayatana-appindicator-gtk3` |
+| Arch, Manjaro, EndeavourOS, CachyOS | `sudo pacman -S gtk3 webkit2gtk-4.1 libayatana-appindicator` |
+| openSUSE | `sudo zypper install libgtk-3-0 libwebkit2gtk-4_1-0 libayatana-appindicator3-1` |
+
+Saving settings also needs `pkexec`, which comes with polkit (installed on practically every desktop).
+
+## Desktop environments
+
+The window works everywhere GTK does, on X11 and Wayland. The **tray icon** uses the standard StatusNotifierItem / AppIndicator protocol, which desktops support differently:
+
+| Desktop | Tray icon |
+|---|---|
+| **KDE Plasma** | Works as it is. |
+| **Cinnamon**, **MATE**, **Budgie**, **LXQt** | Works as it is. |
+| **XFCE** | Works with the **Status Tray Plugin** on the panel (Panel → Add New Items → Status Tray Plugin). Most distros' XFCE has it already. |
+| **GNOME** (Fedora, Arch, Debian, CachyOS GNOME...) | GNOME has no tray by default. Install the **AppIndicator and KStatusNotifierItem Support** extension: `gnome-shell-extension-appindicator` from your distro, or from extensions.gnome.org, then log out and in. |
+| **Ubuntu** (GNOME) | Works as it is: Ubuntu ships the AppIndicator extension. |
+| **Sway, Hyprland** and other compositors | Needs a bar with a tray, e.g. Waybar with its `tray` module. |
+
+**Without a tray**, the app still works: it opens the dashboard window when you start it, and closing the window quits it (with a tray, closing the window keeps the icon). The service keeps monitoring either way.
+
+## Using it
+
+**Click** the tray icon (or open **DropTrace** from the applications menu) for the menu:
+
+- **Open dashboard** and **Settings**
+- **Save PDF report, last 24 hours** and **Save evidence ZIP, last 7 days**, saved wherever you choose
+- **Open logs folder**
+- The **service** state, with **Start**, **Stop** or **Restart** (these ask for an administrator)
+- **Update available** (when [update checks](updating.md) are on and there's a new release)
+- **Quit**: closes only the app; the service keeps monitoring
+
+The icon's shape and colour show the state: green pulse for connected, amber jagged pulse for degraded, red flat line for down, grey dots for stopped or no data. The top line of the menu says it in words. When a dropout of 10 seconds or more ends, a desktop notification says how long it lasted (if `notify-send` is installed).
+
+Only one copy runs per person: starting it again just brings up the dashboard. `droptrace-gui --settings` opens straight on Settings; `--background` starts in the tray only (the autostart entry uses this).
+
+The dashboard and the Settings page are the same as on Windows: see [Dashboard, exports and alerts](dashboard.md) and [Windows: Settings](windows.md#settings).
+
+## Saving settings
+
+**Anyone can look and try changes; saving needs an administrator.** Save shows your desktop's password prompt (polkit). After an administrator's password, `droptrace-gui` runs once as root (through `pkexec`) to write only the lines you changed in `/etc/droptrace.conf` and restart the service. The app itself never runs as root. The same goes for starting and stopping the service and running a cleanup.
+
+The prompt is the policy `io.github.paultizzone.droptrace.admin`. Like any polkit action, an administrator can change who's allowed (e.g. no password for one user) with a rule in `/etc/polkit-1/rules.d/`.
+
+Without the app, the same change from a terminal is `sudo droptrace set KEY=value`.
+
+## Removing it
+
+`sudo droptrace desktop-uninstall` removes the desktop app and leaves the service running. `sudo droptrace uninstall` removes everything (the desktop app too); add `--purge` to delete the config and logs.

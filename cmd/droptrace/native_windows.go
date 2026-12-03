@@ -1,0 +1,473 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unicode/utf16"
+	"unsafe"
+)
+
+// What the dashboard page can ask the tray app for, beyond reading data:
+// the bridge from the page's postMessage to the in-process handler, file
+// dialogs, opening folders, Settings tests, and the UAC-elevated helper for
+// anything that changes the system.
+
+// handleBridgeMessage answers one message from the page (on a worker goroutine).
+func handleBridgeMessage(msg string) {
+	var req struct {
+		ID     int64  `json:"id"`
+		Op     string `json:"op"`
+		Method string `json:"method"`
+		Path   string `json:"path"`
+		Body   string `json:"body"`
+	}
+	if json.Unmarshal([]byte(msg), &req) != nil {
+		return
+	}
+	reply := map[string]any{"id": req.ID}
+	switch req.Op {
+	case "req":
+		if !strings.HasPrefix(req.Path, "/") {
+			reply["status"], reply["body"] = 400, "bad path"
+			break
+		}
+		method := req.Method
+		if method == "" {
+			method = "GET"
+		}
+		status, _, body := serveInProcess(tray.app.routes(), method, req.Path, []byte(req.Body))
+		reply["status"], reply["body"] = status, string(body)
+	case "save":
+		file, err := saveExport(req.Path, dash.hwnd)
+		switch {
+		case errors.Is(err, errCancelled):
+			reply["cancelled"] = true
+		case err != nil:
+			reply["error"] = err.Error()
+		default:
+			reply["ok"], reply["file"] = true, file
+		}
+	}
+	b, _ := json.Marshal(reply)
+	runOnUI(func() { postToPage(string(b)) })
+}
+
+// saveExport makes an export and asks where to save it.
+func saveExport(path string, owner uintptr) (string, error) {
+	if !strings.HasPrefix(path, "/export/") {
+		return "", errors.New("not an export")
+	}
+	status, hdr, body := serveInProcess(tray.app.routes(), "GET", path, nil)
+	if status != 200 {
+		return "", fmt.Errorf("%s", strings.TrimSpace(string(body)))
+	}
+	name := "droptrace-export"
+	if _, params, err := mime.ParseMediaType(hdr.Get("Content-Disposition")); err == nil && params["filename"] != "" {
+		name = params["filename"]
+	}
+	var file string
+	var ok bool
+	onUI(func() { file, ok = saveFileDialog(owner, name) })
+	if !ok {
+		return "", errCancelled
+	}
+	if err := os.WriteFile(file, body, 0o644); err != nil {
+		return "", err
+	}
+	return file, nil
+}
+
+var errCancelled = errors.New("cancelled")
+
+// ---- dialogs and shell ----
+
+type openFileName struct {
+	StructSize    uint32
+	Owner         uintptr
+	Instance      uintptr
+	Filter        *uint16
+	CustomFilter  *uint16
+	MaxCustFilter uint32
+	FilterIndex   uint32
+	File          *uint16
+	MaxFile       uint32
+	FileTitle     *uint16
+	MaxFileTitle  uint32
+	InitialDir    *uint16
+	Title         *uint16
+	Flags         uint32
+	FileOffset    uint16
+	FileExtension uint16
+	DefExt        *uint16
+	CustData      uintptr
+	FnHook        uintptr
+	TemplateName  *uint16
+	Reserved      uintptr
+	ReservedDW    uint32
+	FlagsEx       uint32
+}
+
+// saveFileDialog shows the standard Save As box. It runs on the window thread.
+func saveFileDialog(owner uintptr, suggested string) (string, bool) {
+	ext := strings.TrimPrefix(filepath.Ext(suggested), ".")
+	desc := map[string]string{"pdf": "PDF report", "zip": "ZIP archive", "txt": "Text file", "log": "Log file"}[ext]
+	if desc == "" {
+		desc = "File"
+	}
+	filter := utf16.Encode([]rune(desc + " (*." + ext + ")\x00*." + ext + "\x00All files (*.*)\x00*.*\x00\x00"))
+	buf := make([]uint16, 1024)
+	copy(buf, syscall.StringToUTF16(suggested))
+	home, _ := os.UserHomeDir()
+	dir := filepath.Join(home, "Downloads")
+	if _, err := os.Stat(dir); err != nil {
+		dir = home
+	}
+	ofn := openFileName{Owner: owner, Filter: &filter[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)),
+		InitialDir: u16(dir), Title: u16("Save export"), DefExt: u16(ext),
+		Flags: 0x2 | 0x800 | 0x8 | 0x80000} // OVERWRITEPROMPT | PATHMUSTEXIST | NOCHANGEDIR | EXPLORER
+	ofn.StructSize = uint32(unsafe.Sizeof(ofn))
+	r, _, _ := procGetSaveFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
+	if r == 0 {
+		return "", false
+	}
+	return syscall.UTF16ToString(buf), true
+}
+
+type browseInfo struct {
+	Owner       uintptr
+	Root        uintptr
+	DisplayName *uint16
+	Title       *uint16
+	Flags       uint32
+	Callback    uintptr
+	LParam      uintptr
+	Image       int32
+}
+
+func pickFolder(owner uintptr, title string) (string, bool) {
+	name := make([]uint16, 260)
+	bi := browseInfo{Owner: owner, DisplayName: &name[0], Title: u16(title), Flags: 0x1 | 0x40 | 0x10} // ONLY FS DIRS | NEW DIALOG | EDIT BOX
+	pidl, _, _ := procSHBrowseForFolderW.Call(uintptr(unsafe.Pointer(&bi)))
+	if pidl == 0 {
+		return "", false
+	}
+	defer procCoTaskMemFree.Call(pidl)
+	path := make([]uint16, 1024)
+	if r, _, _ := procSHGetPathFromIDListW.Call(pidl, uintptr(unsafe.Pointer(&path[0]))); r == 0 {
+		return "", false
+	}
+	return syscall.UTF16ToString(path), true
+}
+
+// shellOpen opens a folder, file or web address the normal way.
+func shellOpen(target string) {
+	procShellExecuteW.Call(0, uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(u16(target))), 0, 0, 1)
+}
+
+type shellExecuteInfo struct {
+	Size       uint32
+	Mask       uint32
+	Hwnd       uintptr
+	Verb       *uint16
+	File       *uint16
+	Parameters *uint16
+	Directory  *uint16
+	Show       int32
+	InstApp    uintptr
+	IDList     uintptr
+	Class      *uint16
+	KeyClass   uintptr
+	HotKey     uint32
+	Icon       uintptr
+	Process    uintptr
+}
+
+// runElevated runs a program through UAC ("runas"): an administrator clicks
+// Yes, or someone types an administrator's name and password. It waits for
+// the program and returns its exit code.
+func runElevated(exe string, args []string, withConfig bool) (int, error) {
+	var params []string
+	if withConfig {
+		params = append(params, "--config", `"`+tray.cfgPath+`"`)
+	}
+	for _, a := range args {
+		if strings.ContainsAny(a, " \t\"") {
+			a = `"` + strings.ReplaceAll(a, `"`, `\"`) + `"`
+		}
+		params = append(params, a)
+	}
+	sei := shellExecuteInfo{Mask: 0x40 | 0x100, Verb: u16("runas"), File: u16(exe), Parameters: u16(strings.Join(params, " ")), Show: 0} // NOCLOSEPROCESS | NOASYNC
+	sei.Hwnd = dash.hwnd
+	sei.Size = uint32(unsafe.Sizeof(sei))
+	if r, _, err := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&sei))); r == 0 {
+		if e, ok := err.(syscall.Errno); ok && e == 1223 { // ERROR_CANCELLED: No in the UAC prompt
+			return 0, errCancelled
+		}
+		return 0, err
+	}
+	if sei.Process == 0 {
+		return 0, nil
+	}
+	h := syscall.Handle(sei.Process)
+	defer syscall.CloseHandle(h)
+	syscall.WaitForSingleObject(h, syscall.INFINITE)
+	var code uint32
+	syscall.GetExitCodeProcess(h, &code)
+	return int(code), nil
+}
+
+// ---- the page's native requests: POST /app/native/<what> ----
+
+func nativeHandler() http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		what := strings.TrimPrefix(r.URL.Path, "/app/native/")
+		var in map[string]any
+		json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in)
+		str := func(k string) string { s, _ := in[k].(string); return s }
+		out := map[string]any{}
+		fail := func(err error) {
+			if errors.Is(err, errCancelled) {
+				out["cancelled"] = true
+			} else if err != nil {
+				out["error"] = err.Error()
+			}
+		}
+		switch what {
+		case "save-settings":
+			values := map[string]string{}
+			if m, ok := in["values"].(map[string]any); ok {
+				for k, v := range m {
+					if s, ok := v.(string); ok {
+						values[k] = s
+					}
+				}
+			}
+			cur, _, _ := fileValues(tray.cfgPath)
+			changes := settingsChanges(cur, values)
+			if len(changes) == 0 {
+				out["ok"], out["nothing"] = true, true
+				break
+			}
+			if _, err := buildConfig(mergeValues(cur, changes), false); err != nil {
+				out["errors"] = errorsByKey(err)
+				break
+			}
+			b, _ := json.Marshal(changes)
+			code, err := runElevated(trayExePath(), []string{"apply-config", base64.RawURLEncoding.EncodeToString(b)}, true)
+			if err != nil {
+				fail(err)
+				break
+			}
+			switch code {
+			case applyOK:
+				out["ok"] = true
+			case applyNoRestart:
+				out["ok"], out["warning"] = true, "Saved, but the service didn't restart. The Application event log has the details."
+			case applyInvalid:
+				out["error"] = "The settings were refused as invalid. Nothing was changed."
+			default:
+				out["error"] = fmt.Sprintf("Saving failed (code %d). The Application event log (source droptrace) has the details.", code)
+			}
+			out["changed"] = len(changes)
+		case "service":
+			action := str("action")
+			if action != "start" && action != "stop" && action != "restart" {
+				out["error"] = "unknown action"
+				break
+			}
+			code, err := runElevated(trayExePath(), []string{"service-control", action}, true)
+			fail(err)
+			if err == nil && code != 0 {
+				out["error"] = "The service didn't " + action + ". The Application event log (source droptrace) has the details."
+			}
+			out["ok"] = err == nil && code == 0
+			out["service"] = serviceStateText()
+		case "cleanup":
+			code, err := runElevated(trayExePath(), []string{"cleanup"}, true)
+			fail(err)
+			out["ok"] = err == nil && code == 0
+		case "pick-folder":
+			var p string
+			var ok bool
+			onUI(func() { p, ok = pickFolder(dash.hwnd, "Choose the folder for the logs") })
+			if ok {
+				out["path"] = p
+			} else {
+				out["cancelled"] = true
+			}
+		case "open-folder":
+			p := str("path")
+			if p == "" {
+				cfg, _ := tray.app.config()
+				p = cfg.LogDir
+			}
+			if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+				shellOpen(p)
+				out["ok"] = true
+			} else {
+				out["error"] = "That folder doesn't exist yet."
+			}
+		case "open-config":
+			if _, err := os.Stat(tray.cfgPath); err != nil {
+				out["error"] = "There's no config file yet: the defaults are in use."
+				break
+			}
+			// Notepad, so it opens as text whatever .conf is associated with.
+			procShellExecuteW.Call(0, uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(u16("notepad.exe"))), uintptr(unsafe.Pointer(u16(`"`+tray.cfgPath+`"`))), 0, 1)
+			out["ok"] = true
+		case "open-url":
+			u := str("url")
+			if strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") {
+				shellOpen(u)
+				out["ok"] = true
+			}
+		case "test-ping":
+			ip := net.ParseIP(strings.Trim(str("ip"), "[] "))
+			if ip == nil {
+				out["error"] = "not an IP address"
+				break
+			}
+			p, err := NewPinger("", ip.To4() == nil)
+			if err != nil {
+				fail(err)
+				break
+			}
+			best := -1.0
+			for i := 0; i < 3; i++ {
+				if r, ok, _ := p.Probe(ip, 0, 2*time.Second); ok && r.Kind == kindEcho {
+					ms := float64(r.RTT.Microseconds()) / 1000
+					if best < 0 || ms < best {
+						best = ms
+					}
+				}
+			}
+			if best >= 0 {
+				out["ok"], out["ms"] = true, round1(best)
+			} else {
+				out["error"] = "no reply"
+			}
+		case "test-dns":
+			server, name := str("server"), str("name")
+			if name == "" {
+				name = "google.com"
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			start := time.Now()
+			_, err := resolverFor(server).LookupIP(ctx, "ip4", name)
+			cancel()
+			if err != nil {
+				out["error"] = shortErr(err)
+			} else {
+				out["ok"], out["ms"] = true, round1(float64(time.Since(start).Microseconds())/1000)
+			}
+		case "test-tcp":
+			res := runTCPChecks([]string{str("hostport")}, "")
+			if res[0].OK {
+				out["ok"], out["ms"] = true, res[0].Ms
+			} else {
+				out["error"] = res[0].Err
+			}
+		case "test-webhook":
+			if err := sendTestAlert(str("url"), str("format")); err != nil {
+				out["error"] = err.Error()
+			} else {
+				out["ok"] = true
+			}
+		case "test-publicip":
+			ip, err := fetchPublicIP([]string{str("url")})
+			if err != nil {
+				out["error"] = shortErr(err)
+			} else {
+				out["ok"], out["ip"] = true, ip
+			}
+		case "update-check":
+			info, err := fetchLatestRelease()
+			if err != nil {
+				out["error"] = err.Error()
+				break
+			}
+			out["current"], out["latest"], out["url"] = version, info.Version, info.URL
+			out["available"] = newerVersion(info.Version, version) && info.MSI != ""
+			if out["available"] == true {
+				onUI(func() { tray.update = info })
+			}
+		case "update-install":
+			go installUpdate()
+			out["ok"] = true
+		default:
+			http.NotFound(rw, r)
+			return
+		}
+		writeJSON(rw, out)
+	})
+}
+
+// ---- updates ----
+
+// checkForUpdate asks GitHub for the latest release when UPDATE_CHECK is on,
+// and mentions a new version once.
+func checkForUpdate(force bool) {
+	cfg, _ := tray.app.config()
+	if !cfg.UpdateCheck && !force {
+		return
+	}
+	info, err := fetchLatestRelease()
+	if err != nil || !newerVersion(info.Version, version) || info.MSI == "" {
+		return
+	}
+	runOnUI(func() {
+		tray.update = info
+		if tray.updateSeen != info.Version {
+			tray.updateSeen = info.Version
+			notify("DropTrace "+info.Version+" is available", "Right-click the tray icon and choose Install update.")
+		}
+	})
+}
+
+func installUpdate() {
+	var info *releaseInfo
+	onUI(func() { info = tray.update })
+	if info == nil {
+		return
+	}
+	if messageBox(0, "Install DropTrace "+info.Version+"? (You have "+version+".)\n\nThe monitor pauses for a few seconds while it updates, and this window closes. Open DropTrace from the Start menu afterwards.", mbYesNo|mbIconInfo) != idYes {
+		return
+	}
+	dir, err := os.MkdirTemp("", "droptrace-update-")
+	if err != nil {
+		messageBox(0, "The update couldn't start: "+err.Error(), mbIconWarning)
+		return
+	}
+	msi := filepath.Join(dir, info.MSIName)
+	sums := filepath.Join(dir, "SHA256SUMS")
+	err = downloadFile(info.MSI, msi, 200<<20)
+	if err == nil {
+		err = downloadFile(info.Sums, sums, 1<<20)
+	}
+	if err == nil {
+		b, _ := os.ReadFile(sums)
+		err = checkSHA256(msi, info.MSIName, string(b))
+	}
+	if err != nil {
+		os.RemoveAll(dir)
+		messageBox(0, "The update wasn't installed: "+err.Error(), mbIconWarning)
+		return
+	}
+	sysdir := os.Getenv("SystemRoot") + `\System32\msiexec.exe`
+	if _, err := runElevated(sysdir, []string{"/i", msi, "/passive", "/norestart"}, false); err != nil && !errors.Is(err, errCancelled) {
+		messageBox(0, "The update didn't install: "+err.Error(), mbIconWarning)
+	}
+	os.RemoveAll(dir)
+}

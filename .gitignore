@@ -1,0 +1,8 @@
+dist/
+*.exe
+*.msi
+*.syso
+
+# go build ./cmd/droptrace leaves the program here
+/droptrace
+/droptrace-*

@@ -1,0 +1,482 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata" // so TIMEZONE works with IANA names on every Windows version
+)
+
+var version = "dev" // set at build time
+
+// previewCommand exists only in test builds (-tags preview): see preview.go.
+var previewCommand func(cfgPath string, opts []string) int
+
+// defaultCommand is what runs with no command given. The desktop app
+// (droptrace-gui) sets it to "tray" at build time.
+var defaultCommand = ""
+
+const progName = "droptrace"
+
+func usage() {
+	fmt.Printf(`%s %s (%s) - logs internet dropouts as evidence for your ISP
+
+Usage: %s <command> [options]
+
+  run                 Run the monitor in the foreground (Ctrl+C stops it). The
+                      service does the same thing in the background.
+%s  status              Is it running, and what's the connection doing right now.
+  check               Check the config and show every setting and where it came from.
+  collect [--days N] [--out FILE.zip]
+                      Save the last N days (default 7) as a ZIP: PDF report,
+                      logs and data. The same as the ZIP export on the dashboard.
+  cleanup             Run log cleanup now (it also runs by itself).
+  test-webhook        Send a test alert to WEBHOOK_URL.
+  healthcheck         Exit 0 if the monitor is running and recording.
+  default-config [--out FILE]
+                      Print (or save) a config file with every setting and its default.
+  version             Show the version and edition.
+
+Options for every command:
+  --config FILE       Use this config file (default %s,
+                      or the DT_CONFIG environment variable).
+
+Every setting can also come from an environment variable named DT_<KEY>.
+More: https://github.com/PaulTizzone/droptrace
+`, progName, version, edition(), progName, platformUsage, defaultConfigPath())
+}
+
+// edition names this build, as shown by `version` and on the dashboard.
+func edition() string {
+	switch {
+	case hasWebServer:
+		return "server"
+	case hasGUI && defaultCommand == "tray":
+		return "gui"
+	}
+	return "cli"
+}
+
+func die(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, progName+": "+format+"\n", a...)
+	logError(fmt.Sprintf(format, a...))
+	os.Exit(1)
+}
+
+func main() {
+	args := os.Args[1:]
+	cfgPath := defaultConfigPath()
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--config" && i+1 < len(args):
+			cfgPath = args[i+1]
+			i++
+		case strings.HasPrefix(a, "--config="):
+			cfgPath = strings.TrimPrefix(a, "--config=")
+		default:
+			rest = append(rest, a)
+		}
+	}
+	if len(rest) == 0 {
+		if defaultCommand != "" {
+			rest = []string{defaultCommand} // the tray build opens the tray app
+		} else {
+			usage()
+			os.Exit(0)
+		}
+	}
+	cmd, opts := rest[0], rest[1:]
+	if cmd == "preview" && previewCommand != nil {
+		os.Exit(previewCommand(cfgPath, opts))
+	}
+	if fn, ok := platformCommands[cmd]; ok {
+		os.Exit(fn(cfgPath, opts))
+	}
+	switch cmd {
+	case "run":
+		cmdRun(cfgPath)
+	case "status":
+		os.Exit(cmdStatus(cfgPath))
+	case "check":
+		os.Exit(cmdCheck(cfgPath))
+	case "collect":
+		cmdCollect(cfgPath, opts)
+	case "cleanup":
+		cmdCleanup(cfgPath)
+	case "test-webhook":
+		cmdTestWebhook(cfgPath)
+	case "healthcheck":
+		os.Exit(cmdHealthcheck(cfgPath))
+	case "icon":
+		os.Exit(cmdIcon(cfgPath, opts))
+	case "default-config":
+		// --out writes the file directly: PowerShell's > would save it as UTF-16.
+		if len(opts) == 2 && opts[0] == "--out" {
+			if err := os.WriteFile(opts[1], []byte(defaultConfigText(nil)), 0o644); err != nil {
+				die("%v", err)
+			}
+			return
+		}
+		fmt.Print(defaultConfigText(nil))
+	case "version", "--version", "-v":
+		fmt.Println(progName, version, edition(), runtime.GOOS+"/"+runtime.GOARCH)
+	case "help", "--help", "-h", "/?":
+		usage()
+	default:
+		fmt.Fprintf(os.Stderr, "%s: unknown command %q\n\n", progName, cmd)
+		usage()
+		os.Exit(1)
+	}
+}
+
+func mustConfig(path string) *Config {
+	cfg, warnings, err := LoadConfig(path)
+	for _, w := range warnings {
+		fmt.Fprintln(os.Stderr, "warning: "+w)
+	}
+	if err != nil {
+		die("the settings have problems:\n%s", indent(err.Error()))
+	}
+	applyTimezone(cfg)
+	return cfg
+}
+
+func applyTimezone(cfg *Config) {
+	if cfg.Timezone == "" {
+		return
+	}
+	if loc, err := time.LoadLocation(cfg.Timezone); err == nil {
+		time.Local = loc
+	}
+}
+
+func indent(s string) string {
+	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
+}
+
+// runner is one running monitor: what `run` and the service both start.
+type runner struct {
+	cfg    *Config
+	store  *Store
+	pinger *Pinger
+	mon    *Monitor
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func startMonitor(cfg *Config) (*runner, error) {
+	store, err := NewStore(cfg.LogDir)
+	if err != nil {
+		return nil, fmt.Errorf("can't use LOG_DIR %s: %v", cfg.LogDir, err)
+	}
+	want6 := cfg.IPv6 == "on" || (cfg.IPv6 == "auto" && hasGlobalIPv6())
+	pinger, err := NewPinger(cfg.Interface, want6)
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
+	notify := NewNotifier(cfg)
+	mon := NewMonitor(cfg, store, pinger, notify)
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &runner{cfg: cfg, store: store, pinger: pinger, mon: mon, cancel: cancel, done: make(chan struct{})}
+	go func() { mon.Run(ctx); close(r.done) }()
+	go mon.statusLoop(ctx)
+	startPlatformWatchers(ctx, mon, cfg)
+	return r, nil
+}
+
+// stop ends the monitor cleanly: open events are closed and logged.
+func (r *runner) stop() {
+	r.cancel()
+	select {
+	case <-r.done:
+	case <-time.After(5 * time.Second):
+	}
+	r.mon.writeFinalStatus()
+	r.pinger.Close()
+	r.store.Close()
+}
+
+func cmdRun(cfgPath string) {
+	cfg := mustConfig(cfgPath)
+	r, err := startMonitor(cfg)
+	if err != nil {
+		die("%v", err)
+	}
+	stopWeb, err := startWebServer(cfg, r)
+	if err != nil {
+		r.stop()
+		die("%v", err)
+	}
+	fmt.Printf("%s %s: logging to %s (Ctrl+C stops it)\n", progName, version, cfg.LogDir)
+	if w := runWarning(); w != "" {
+		fmt.Println("WARNING: " + w)
+		r.store.Log(time.Now(), "WARNING "+w)
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM) // SIGTERM: systemd, Docker
+	<-sig
+	fmt.Println("\nstopping...")
+	if stopWeb != nil {
+		stopWeb()
+	}
+	r.stop()
+}
+
+func cmdStatus(cfgPath string) int {
+	cfg := mustConfig(cfgPath)
+	state := serviceStateText()
+	fmt.Printf("Service:   %s\n", state)
+	st, fresh := readStatus(cfg.LogDir)
+	if st == nil || !fresh {
+		if st != nil && st.Asleep {
+			fmt.Println("Monitor:   paused while the computer was asleep")
+		} else {
+			fmt.Println("Monitor:   not recording right now (no recent status from the service)")
+		}
+		if state == "not installed" {
+			return 2
+		}
+		return 1
+	}
+	fmt.Printf("Monitor:   running for %s (version %s)\n", fmtDur(time.Duration(st.UptimeSec)*time.Second), st.Version)
+	conn := "UP"
+	if st.Internet.Down {
+		conn = "DOWN since " + time.Unix(st.Internet.Since, 0).Format("15:04:05")
+	} else if st.Waking {
+		conn = "waiting for the network after waking up"
+	}
+	fmt.Printf("Internet:  %s\n", conn)
+	for _, p := range st.Probes {
+		state := "ok"
+		if !p.OK {
+			state = "no reply"
+		}
+		rtt := ""
+		if p.OK {
+			rtt = fmtMs(p.RTT) + " ms"
+		}
+		fmt.Printf("  %-34s %-9s %s\n", p.Name, state, rtt)
+	}
+	if st.Wifi != nil {
+		w := "disconnected"
+		if st.Wifi.Connected {
+			w = fmt.Sprintf("%s, signal %d%%", st.Wifi.SSID, st.Wifi.Quality)
+		}
+		fmt.Printf("Wi-Fi:     %s (%s)\n", w, st.Wifi.Adapter)
+	}
+	store := &Store{dir: cfg.LogDir}
+	now := time.Now()
+	rep := buildReport(cfg, store, startOfDay(now), now, statusLive{st})
+	fmt.Printf("Today:     %s, %s down\n", plural("dropout", rep.Totals.Dropouts), fmtDur(time.Duration(rep.Totals.DownSec)*time.Second))
+	if st.PublicIP != "" {
+		fmt.Printf("Public IP: %s\n", st.PublicIP)
+	}
+	if st.Clock == 0 {
+		fmt.Printf("Clock:     NOT synchronised (%s)\n", st.ClockWhy)
+	}
+	return 0
+}
+
+func cmdCheck(cfgPath string) int {
+	cfg, warnings, err := LoadConfig(cfgPath)
+	if cfg != nil {
+		src := "no config file (defaults and environment only)"
+		if cfg.File != "" {
+			src = cfg.File
+		}
+		fmt.Printf("Config: %s\n\n", src)
+		fmt.Print(cfg.describe())
+		fmt.Println()
+	}
+	for _, w := range warnings {
+		fmt.Println("warning: " + w)
+	}
+	if err != nil {
+		fmt.Printf("Problems:\n%s\n", indent(err.Error()))
+		return 1
+	}
+	ok := true
+	p, perr := NewPinger(cfg.Interface, false)
+	if perr != nil {
+		fmt.Println("✗ Ping:", perr)
+		ok = false
+	} else {
+		r, got, _ := p.Probe(cfg.Targets[0].IP, 0, 2*time.Second)
+		p.Close()
+		if got && r.Kind == kindEcho {
+			fmt.Printf("✓ Ping works (%s answered in %s ms)\n", cfg.Targets[0].Name(), fmtMs(float64(r.RTT.Microseconds())/1000))
+		} else {
+			fmt.Printf("! Ping is available, but %s didn't answer just now\n", cfg.Targets[0].Name())
+		}
+	}
+	if cfg.Gateway == "auto" {
+		if gw := defaultGateway(cfg.Interface); gw != nil {
+			fmt.Println("✓ Router found:", gw)
+		} else {
+			fmt.Println("! No default gateway found, so router monitoring will wait until there is one")
+		}
+	}
+	switch {
+	case cfg.IPv6 == "off":
+		fmt.Println("- IPv6 testing is off")
+	case hasGlobalIPv6():
+		fmt.Println("✓ This machine has a public IPv6 address, so IPv6 will be tested")
+	case cfg.IPv6 == "on":
+		fmt.Println("! IPV6 is on but this machine has no public IPv6 address; IPv6 will show as down")
+	default:
+		fmt.Println("- No public IPv6 address, so IPv6 won't be tested (IPV6=auto)")
+	}
+	if fi, err := os.Stat(cfg.LogDir); err == nil && fi.IsDir() {
+		free, total, _ := diskSpace(cfg.LogDir)
+		fmt.Printf("✓ Log folder %s (%s free of %s)\n", cfg.LogDir, humanBytes(free), humanBytes(total))
+	} else {
+		fmt.Printf("- Log folder %s will be created when it starts\n", cfg.LogDir)
+	}
+	if cfg.WebhookURL != "" {
+		fmt.Printf("✓ Alerts go to %s (%s format)\n", redactURL(cfg.WebhookURL), NewNotifier(&Config{WebhookFormat: cfg.WebhookFormat}).format)
+	}
+	// The config is shared by every edition: say which settings this one skips.
+	unused := unusedKeys()
+	var keys []string
+	for _, d := range settingDefs {
+		if _, skip := unused[d.Key]; skip {
+			keys = append(keys, d.Key)
+		}
+	}
+	if len(keys) > 0 {
+		fmt.Printf("- Not used by this edition (%s), kept for the others:\n", edition())
+		for _, k := range keys {
+			fmt.Printf("    %-15s %s\n", k, unused[k])
+		}
+	}
+	if ok {
+		fmt.Println("\nSettings are OK.")
+		return 0
+	}
+	return 1
+}
+
+func parseDaysOut(opts []string, defDays int) (int, string) {
+	days, out := defDays, ""
+	for i := 0; i < len(opts); i++ {
+		switch {
+		case opts[i] == "--days" && i+1 < len(opts):
+			d, err := strconv.Atoi(opts[i+1])
+			if err != nil || d < 1 {
+				die("--days needs a number of 1 or more")
+			}
+			days = d
+			i++
+		case opts[i] == "--out" && i+1 < len(opts):
+			out = opts[i+1]
+			i++
+		default:
+			die("unknown option %q", opts[i])
+		}
+	}
+	return days, out
+}
+
+func cmdCollect(cfgPath string, opts []string) {
+	cfg := mustConfig(cfgPath)
+	days, out := parseDaysOut(opts, 7)
+	store := &Store{dir: cfg.LogDir} // reading only, so no admin rights needed
+	to := time.Now()
+	from := startOfDay(to).AddDate(0, 0, -(days - 1))
+	if out == "" {
+		out = fmt.Sprintf("droptrace-report-%s-to-%s.zip", from.Format(dayFormat), to.Format(dayFormat))
+	}
+	f, err := os.Create(out)
+	if err != nil {
+		die("can't create %s: %v", out, err)
+	}
+	var live LiveView
+	if st, fresh := readStatus(cfg.LogDir); fresh {
+		live = statusLive{st}
+	}
+	rep := buildReport(cfg, store, from, to, live)
+	if err := writeZip(f, cfg, store, rep); err != nil {
+		f.Close()
+		die("writing the ZIP failed: %v", err)
+	}
+	f.Close()
+	fmt.Printf("Last %s: %s, %s down, uptime %.3f%%\n", plural("day", days), plural("dropout", rep.Totals.Dropouts),
+		fmtDur(time.Duration(rep.Totals.DownSec)*time.Second), rep.Totals.UptimePct)
+	for _, e := range rep.Events {
+		if e.Type == "dropout" {
+			fmt.Printf("  %s  %-8s  %s\n", time.Unix(e.Start, 0).Format("2006-01-02 15:04:05"), fmtDur(time.Duration(e.Dur*float64(time.Second))), layerNames[e.Layer])
+		}
+	}
+	fmt.Println("Saved", out)
+}
+
+func startOfDay(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
+}
+
+func cmdCleanup(cfgPath string) {
+	cfg := mustConfig(cfgPath)
+	store, err := NewStore(cfg.LogDir)
+	if err != nil {
+		die("can't open LOG_DIR (run as administrator): %v", err)
+	}
+	defer store.Close()
+	now := time.Now()
+	store.CompressOld(now.Format(dayFormat))
+	r := runCleanupPass(cfg, store, now)
+	for _, l := range r.Log {
+		fmt.Println(l)
+		store.Log(now, l)
+	}
+	if len(r.Deleted) == 0 {
+		fmt.Println("Nothing needed deleting.")
+	}
+	fmt.Printf("Logs use %s. Disk: %s free of %s.\n", humanBytes(r.LogBytes), humanBytes(r.Free), humanBytes(r.Total))
+	if r.Warn != "" {
+		fmt.Println("Warning:", r.Warn)
+	}
+}
+
+func cmdTestWebhook(cfgPath string) {
+	cfg := mustConfig(cfgPath)
+	if cfg.WebhookURL == "" {
+		die("WEBHOOK_URL isn't set")
+	}
+	fmt.Printf("Sending a test alert to %s...\n", redactURL(cfg.WebhookURL))
+	if err := sendTestAlert(cfg.WebhookURL, cfg.WebhookFormat); err != nil {
+		die("it failed: %v", err)
+	}
+	fmt.Println("Sent.")
+}
+
+// sendTestAlert sends one test alert; the Settings page uses it too.
+func sendTestAlert(url, format string) error {
+	n := &Notifier{url: url, format: format}
+	n.host, _ = os.Hostname()
+	if n.format == "" || n.format == "auto" {
+		n.format = detectWebhookFormat(n.url)
+	}
+	return n.SendTest()
+}
+
+func cmdHealthcheck(cfgPath string) int {
+	cfg, _, err := LoadConfig(cfgPath)
+	if err != nil {
+		fmt.Println("config has problems")
+		return 1
+	}
+	if _, fresh := readStatus(cfg.LogDir); !fresh {
+		fmt.Println("the service isn't recording (no recent status)")
+		return 1
+	}
+	return 0
+}

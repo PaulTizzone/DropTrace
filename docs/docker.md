@@ -1,0 +1,45 @@
+# Docker
+
+The [server edition](server.md) as a container: `ghcr.io/paultizzone/droptrace`, for amd64, arm64 and armv7. It's about 8 MB: just the program and the CA certificates it needs for HTTPS.
+
+**It needs a Linux host and host networking.** With Docker's default (bridge) networking, the container would see Docker's internal gateway instead of your router, and every traceroute would start with an extra hop, so the verdicts would be wrong. Host networking lets it see your real network, exactly as it would running directly on the machine. If it notices it's on Docker's bridge network, it writes a warning to the log. (Docker Desktop on Windows and Mac doesn't give containers the real network even in host mode, so use a Linux machine or VM.)
+
+## Docker Compose (recommended)
+
+Download [docker-compose.yml](../docker-compose.yml) into an empty folder, change anything you want in its `environment:` section, then:
+
+```bash
+docker compose up -d
+```
+
+## Or plain `docker run`
+
+```bash
+docker run -d --name droptrace --restart unless-stopped \
+  --network host --cap-add NET_RAW \
+  -v "$PWD/data:/data" \
+  -e TZ=Australia/Sydney -e DT_WEB_PORT=80 \
+  ghcr.io/paultizzone/droptrace:latest
+```
+
+Then open `http://<host's IP>/`. With host networking the page is on the host's port directly (there's no `-p` mapping). If something on the host already uses port 80, set `DT_WEB_PORT` to another port.
+
+## Settings and data
+
+| | |
+|---|---|
+| Settings | Environment variables named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEBHOOK_URL` (every setting in [Configuration](configuration.md)). Or mount the same `droptrace.conf` every edition uses at `/config/droptrace.conf`. Environment variables win over the file. |
+| Time zone | `TZ`, e.g. `TZ=Australia/Sydney`. The image has the time zone data built in. |
+| Logs and data | `/data` (the image sets `DT_LOG_DIR=/data`). Mount a folder or volume there so the history survives updates. They're the same files every edition writes, so you can copy them to or from a server or desktop install. |
+| Health | Docker's health check runs `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |
+
+```bash
+docker exec droptrace droptrace status     # what it's doing right now
+docker exec droptrace droptrace check      # every setting and where it came from
+docker logs droptrace                      # its start-up messages
+docker compose pull && docker compose up -d   # update to the latest version
+```
+
+Image tags: `latest` (the newest release), the exact version (e.g. `1.0.0`), and the minor version (e.g. `1.0`, which follows bug-fix releases).
+
+The first time the image is published, GitHub makes the package private. Make it public once so anyone can pull it without logging in: on GitHub, **Packages → droptrace → Package settings → Change visibility → Public**.

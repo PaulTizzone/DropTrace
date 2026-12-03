@@ -1,0 +1,226 @@
+package main
+
+import (
+	"archive/zip"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Exports: a plain-text log, a plain-text summary, the PDF report, and a ZIP
+// with all of them plus the raw daily files.
+
+func writeLogText(w io.Writer, store *Store, from, to time.Time, match func(string) bool) {
+	fmt.Fprintf(w, "# droptrace log, %s to %s\n", from.Format("2006-01-02 15:04"), to.Format("2006-01-02 15:04"))
+	entries, _ := store.ReadLog(from, to, match, 0)
+	if len(entries) == 0 {
+		fmt.Fprintln(w, "# (nothing logged in this period)")
+	}
+	for _, e := range entries {
+		io.WriteString(w, e.Text+"\n")
+	}
+}
+
+func gapWhy(g Gap) string {
+	if g.Why == "asleep" {
+		return "computer asleep"
+	}
+	return "monitor not running"
+}
+
+func evDur(e Rec) string {
+	if e.End == 0 {
+		return "still going (" + fmtDur(time.Duration(e.Dur*float64(time.Second))) + " so far)"
+	}
+	return fmtDur(time.Duration(e.Dur * float64(time.Second)))
+}
+
+func summaryText(rep *Report) string {
+	var b strings.Builder
+	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
+	tt := rep.Totals
+	line := strings.Repeat("=", 72)
+	fmt.Fprintf(&b, "%s\nINTERNET CONNECTION REPORT\n%s\n\n", line, line)
+	fmt.Fprintf(&b, "Period:        %s to %s (%s)\n", from.Format("2006-01-02 15:04"), to.Format("2006-01-02 15:04"), rep.TZ)
+	fmt.Fprintf(&b, "Monitored by:  %s (droptrace %s)\n", rep.Host, rep.Version)
+	fmt.Fprintf(&b, "Targets:       %s\n", strings.Join(rep.Targets, ", "))
+	fmt.Fprintf(&b, "Generated:     %s\n\n", time.Unix(rep.Generated, 0).Format("2006-01-02 15:04:05"))
+
+	fmt.Fprintf(&b, "SUMMARY\n-------\n")
+	fmt.Fprintf(&b, "Uptime:                 %.3f%%\n", tt.UptimePct)
+	fmt.Fprintf(&b, "Internet dropouts:      %d\n", tt.Dropouts)
+	fmt.Fprintf(&b, "Total time down:        %s\n", fmtDur(time.Duration(tt.DownSec)*time.Second))
+	fmt.Fprintf(&b, "Longest dropout:        %s\n", fmtDur(time.Duration(tt.LongestSec)*time.Second))
+	fmt.Fprintf(&b, "Time monitored:         %s", fmtDur(time.Duration(tt.MonitoredSec)*time.Second))
+	if tt.NoDataSec > 0 {
+		fmt.Fprintf(&b, " (no data for %s: the monitor wasn't running, or the computer was asleep)", fmtDur(time.Duration(tt.NoDataSec)*time.Second))
+	}
+	fmt.Fprintf(&b, "\nLatency avg / p95:      %s / %s ms\n", fmtMs(tt.AvgLatency), fmtMs(tt.P95Latency))
+	fmt.Fprintf(&b, "Packet loss (while up): %.2f%%\n", tt.AvgLoss)
+	fmt.Fprintf(&b, "Jitter avg:             %s ms\n", fmtMs(tt.AvgJitter))
+	fmt.Fprintf(&b, "Degraded periods:       %d (%d minutes)\n", tt.Degraded, tt.DegradedMin)
+	if tt.IPv6Dropouts > 0 {
+		fmt.Fprintf(&b, "IPv6 dropouts:          %d (%s)\n", tt.IPv6Dropouts, fmtDur(time.Duration(tt.IPv6DownSec)*time.Second))
+	}
+	fmt.Fprintf(&b, "DNS outages:            %d\n", tt.DNSOutages)
+	fmt.Fprintf(&b, "TCP outages:            %d\n", tt.TCPOutages)
+	fmt.Fprintf(&b, "Public IP changes:      %d\n", tt.IPChanges)
+	fmt.Fprintf(&b, "Router stopped answering: %d times\n", tt.GatewayDowns)
+	if len(tt.Verdicts) > 0 {
+		fmt.Fprintf(&b, "\nWHERE THE DROPOUTS HAPPENED\n---------------------------\n")
+		for _, k := range []string{"lan", "line", "isp", "icmp", "unknown", "ongoing"} {
+			if n := tt.Verdicts[k]; n > 0 {
+				name := layerNames[k]
+				if k == "ongoing" {
+					name = "Still going"
+				}
+				fmt.Fprintf(&b, "%-26s %d\n", name+":", n)
+			}
+		}
+	}
+	if len(rep.Days) > 1 {
+		fmt.Fprintf(&b, "\nBY DAY\n------\n%-12s %8s %10s %9s %8s %7s %7s\n", "Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter")
+		for _, d := range rep.Days {
+			if d.MonitoredSec == 0 {
+				fmt.Fprintf(&b, "%-12s %8s\n", d.Day, "no data")
+				continue
+			}
+			fmt.Fprintf(&b, "%-12s %8d %10s %8.2f%% %6sms %6.2f%% %5sms\n", d.Day, d.Dropouts, fmtDur(time.Duration(d.DownSec)*time.Second),
+				d.UptimePct, fmtMs(d.AvgLatency), d.Loss, fmtMs(d.Jitter))
+		}
+	}
+	fmt.Fprintf(&b, "\nDROPOUTS\n--------\n")
+	n := 0
+	for _, e := range rep.Events {
+		if e.Type != "dropout" {
+			continue
+		}
+		n++
+		end := "now"
+		if e.End != 0 {
+			end = time.Unix(e.End, 0).Format("15:04:05")
+		}
+		fmt.Fprintf(&b, "\n#%d  %s to %s  (%s)\n", n, time.Unix(e.Start, 0).Format("2006-01-02 15:04:05"), end, evDur(e))
+		if e.Layer != "" {
+			fmt.Fprintf(&b, "    Where:   %s\n", layerNames[e.Layer])
+		}
+		if e.Verdict != "" {
+			fmt.Fprintf(&b, "    Verdict: %s\n", wrap(e.Verdict, 62, "             "))
+		}
+		if len(e.Hops) > 0 {
+			fmt.Fprintf(&b, "    Traceroute during the dropout:\n")
+			for _, h := range e.Hops {
+				if h.IP == "" {
+					fmt.Fprintf(&b, "      %2d  *\n", h.TTL)
+				} else {
+					fmt.Fprintf(&b, "      %2d  %-15s %s ms\n", h.TTL, h.IP, fmtMs(h.RTTms))
+				}
+			}
+		}
+	}
+	if n == 0 {
+		fmt.Fprintf(&b, "None in this period.\n")
+	}
+	fmt.Fprintf(&b, "\nOTHER EVENTS\n------------\n")
+	m := 0
+	for _, e := range rep.Events {
+		if e.Type == "dropout" || e.Type == "monitor" {
+			continue
+		}
+		m++
+		when := time.Unix(evStart(e), 0).Format("2006-01-02 15:04:05")
+		dur := ""
+		if e.Start != 0 {
+			dur = " (" + evDur(e) + ")"
+		}
+		fmt.Fprintf(&b, "%s  %s%s", when, e.Title, dur)
+		if e.Detail != "" {
+			fmt.Fprintf(&b, ": %s", e.Detail)
+		}
+		if e.Reason == "during-dropout" {
+			fmt.Fprintf(&b, " [during a dropout]")
+		}
+		b.WriteString("\n")
+	}
+	if m == 0 {
+		fmt.Fprintf(&b, "None in this period.\n")
+	}
+	if len(rep.Gaps) > 0 {
+		fmt.Fprintf(&b, "\nNO DATA (monitor not running, or the computer asleep)\n-----------------------------------------------------\n")
+		for _, g := range rep.Gaps {
+			fmt.Fprintf(&b, "%s to %s (%s) - %s\n", time.Unix(g.Start, 0).Format("2006-01-02 15:04"), time.Unix(g.End, 0).Format("2006-01-02 15:04"),
+				fmtDur(time.Duration(g.End-g.Start)*time.Second), gapWhy(g))
+		}
+	}
+	fmt.Fprintf(&b, "\nHow it's measured: every target is pinged every second. A dropout is declared\n"+
+		"when ALL internet targets miss %s pings in a row, and ends at the first reply.\n"+
+		"Your router and the first ISP hops are pinged too, which is how each dropout is\n"+
+		"placed: in your home network, between your router and the ISP, or inside the ISP.\n", "the configured number of")
+	return b.String()
+}
+
+func wrap(s string, width int, prefix string) string {
+	words := strings.Fields(s)
+	var b strings.Builder
+	n := 0
+	for i, w := range words {
+		if n > 0 && n+1+len(w) > width {
+			b.WriteString("\n" + prefix)
+			n = 0
+		} else if i > 0 {
+			b.WriteString(" ")
+			n++
+		}
+		b.WriteString(w)
+		n += len(w)
+	}
+	return b.String()
+}
+
+func writeZip(w io.Writer, cfg *Config, store *Store, rep *Report) error {
+	zw := zip.NewWriter(w)
+	add := func(name string, data []byte) error {
+		f, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: time.Now()})
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		return err
+	}
+	if err := add("report.pdf", renderPDF(rep)); err != nil {
+		return err
+	}
+	if err := add("summary.txt", []byte(summaryText(rep))); err != nil {
+		return err
+	}
+	readme := `This ZIP was made by droptrace.
+
+report.pdf     The report: summary, charts, and every dropout with where it happened
+summary.txt    The same summary as plain text
+logs/          The full log for each day (human-readable, one line per event)
+data/          The per-minute data behind the charts (JSON lines)
+
+Timestamps include the UTC offset, e.g. +1100.
+`
+	add("README.txt", []byte(readme))
+	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
+	for _, day := range daysBetween(from, to.Add(-time.Second)) {
+		for _, kind := range []struct{ ext, dir string }{{".log", "logs/"}, {".jsonl", "data/"}} {
+			rc, err := openMaybeGz(filepath.Join(store.dir, filePrefix+day+kind.ext))
+			if err != nil {
+				continue
+			}
+			f, err := zw.CreateHeader(&zip.FileHeader{Name: kind.dir + filePrefix + day + kind.ext, Method: zip.Deflate, Modified: time.Now()})
+			if err == nil {
+				_, err = io.Copy(f, rc)
+			}
+			rc.Close()
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return zw.Close()
+}

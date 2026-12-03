@@ -1,0 +1,291 @@
+//go:build !windows
+
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"sort"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// Raw-socket ping engine for Linux (and, later, macOS). Raw sockets need
+// root or the CAP_NET_RAW capability (which Docker and LXC containers give
+// root). Windows uses icmp_windows.go.
+
+type pendingKey struct {
+	v6  bool
+	seq uint16
+}
+
+type pendingProbe struct {
+	sent time.Time
+	ch   chan icmpReply
+}
+
+type Pinger struct {
+	conn4, conn6 *net.IPConn
+	id           uint16
+	sendMu       sync.Mutex
+	mu           sync.Mutex
+	seq          uint16
+	pending      map[pendingKey]*pendingProbe
+}
+
+var errNoRawSocket = errors.New("can't open a raw ICMP socket: run as root, or give the program the CAP_NET_RAW capability (in Docker, don't drop NET_RAW)")
+
+func NewPinger(iface string, want6 bool) (*Pinger, error) {
+	p := &Pinger{id: uint16(os.Getpid() & 0xffff), pending: map[pendingKey]*pendingProbe{}}
+	lc := net.ListenConfig{Control: func(network, address string, c syscall.RawConn) error {
+		if iface == "" {
+			return nil
+		}
+		var serr error
+		err := c.Control(func(fd uintptr) {
+			serr = bindToInterface(int(fd), iface)
+		})
+		if err != nil {
+			return err
+		}
+		return serr
+	}}
+	c4, err := lc.ListenPacket(context.Background(), "ip4:icmp", "0.0.0.0")
+	if err != nil {
+		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+			return nil, errNoRawSocket
+		}
+		return nil, fmt.Errorf("opening ICMP socket: %v", err)
+	}
+	p.conn4 = c4.(*net.IPConn)
+	go p.readLoop(p.conn4, false)
+	if want6 {
+		c6, err := lc.ListenPacket(context.Background(), "ip6:ipv6-icmp", "::")
+		if err == nil {
+			p.conn6 = c6.(*net.IPConn)
+			go p.readLoop(p.conn6, true)
+		}
+	}
+	return p, nil
+}
+
+func (p *Pinger) Has6() bool { return p.conn6 != nil }
+
+func (p *Pinger) Close() {
+	if p.conn4 != nil {
+		p.conn4.Close()
+	}
+	if p.conn6 != nil {
+		p.conn6.Close()
+	}
+}
+
+func icmpChecksum(b []byte) uint16 {
+	var sum uint32
+	for i := 0; i+1 < len(b); i += 2 {
+		sum += uint32(b[i])<<8 | uint32(b[i+1])
+	}
+	if len(b)%2 == 1 {
+		sum += uint32(b[len(b)-1]) << 8
+	}
+	for sum>>16 != 0 {
+		sum = (sum & 0xffff) + sum>>16
+	}
+	return ^uint16(sum)
+}
+
+// Probe sends one echo request to ip with the given TTL (0 = normal) and waits
+// up to timeout for any answer that matches it.
+func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bool, error) {
+	v6 := ip.To4() == nil
+	conn := p.conn4
+	if v6 {
+		conn = p.conn6
+	}
+	if conn == nil {
+		return icmpReply{}, false, errors.New("IPv6 isn't available on this machine")
+	}
+	pp := &pendingProbe{ch: make(chan icmpReply, 1)}
+	p.mu.Lock()
+	var key pendingKey
+	for i := 0; i < 65536; i++ { // find a free sequence number
+		p.seq++
+		key = pendingKey{v6, p.seq}
+		if _, used := p.pending[key]; !used {
+			break
+		}
+	}
+	p.pending[key] = pp
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(p.pending, key)
+		p.mu.Unlock()
+	}()
+
+	msg := make([]byte, 8+24)
+	if v6 {
+		msg[0] = 128
+	} else {
+		msg[0] = 8
+	}
+	binary.BigEndian.PutUint16(msg[4:], p.id)
+	binary.BigEndian.PutUint16(msg[6:], key.seq)
+	copy(msg[8:], "droptrace-probe-payload")
+	if !v6 { // the kernel fills in the ICMPv6 checksum itself
+		binary.BigEndian.PutUint16(msg[2:], icmpChecksum(msg))
+	}
+
+	p.sendMu.Lock()
+	if ttl > 0 {
+		setHopLimit(conn, v6, ttl)
+	}
+	pp.sent = time.Now()
+	_, err := conn.WriteTo(msg, &net.IPAddr{IP: ip})
+	if ttl > 0 {
+		setHopLimit(conn, v6, 64)
+	}
+	p.sendMu.Unlock()
+	if err != nil {
+		return icmpReply{}, false, err
+	}
+	select {
+	case r := <-pp.ch:
+		return r, true, nil
+	case <-time.After(timeout):
+		return icmpReply{}, false, nil
+	}
+}
+
+func setHopLimit(conn *net.IPConn, v6 bool, ttl int) {
+	rc, err := conn.SyscallConn()
+	if err != nil {
+		return
+	}
+	rc.Control(func(fd uintptr) {
+		if v6 {
+			syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IPV6, syscall.IPV6_UNICAST_HOPS, ttl)
+		} else {
+			syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_TTL, ttl)
+		}
+	})
+}
+
+func (p *Pinger) readLoop(conn *net.IPConn, v6 bool) {
+	buf := make([]byte, 1600)
+	for {
+		n, addr, err := conn.ReadFrom(buf)
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+			continue
+		}
+		now := time.Now()
+		b := buf[:n]
+		if len(b) < 8 {
+			continue
+		}
+		// On some systems the IPv4 header is still attached.
+		if !v6 && b[0]>>4 == 4 && len(b) >= 20 {
+			ihl := int(b[0]&0x0f) * 4
+			if len(b) >= ihl+8 {
+				b = b[ihl:]
+			}
+		}
+		typ := b[0]
+		var inner []byte
+		var kind replyKind
+		switch {
+		case !v6 && typ == 0, v6 && typ == 129:
+			inner, kind = b, kindEcho
+		case !v6 && typ == 11, v6 && typ == 3:
+			kind = kindTimeExceed
+		case !v6 && typ == 3, v6 && typ == 1:
+			kind = kindUnreachable
+		default:
+			continue
+		}
+		if kind != kindEcho { // the original packet's headers are quoted after 8 bytes
+			q := b[8:]
+			if v6 {
+				if len(q) < 48 {
+					continue
+				}
+				inner = q[40:]
+			} else {
+				if len(q) < 28 {
+					continue
+				}
+				ihl := int(q[0]&0x0f) * 4
+				if len(q) < ihl+8 {
+					continue
+				}
+				inner = q[ihl:]
+			}
+			if (v6 && inner[0] != 128) || (!v6 && inner[0] != 8) {
+				continue
+			}
+		}
+		if binary.BigEndian.Uint16(inner[4:]) != p.id {
+			continue
+		}
+		seq := binary.BigEndian.Uint16(inner[6:])
+		from := addr.(*net.IPAddr).IP
+		p.mu.Lock()
+		pp := p.pending[pendingKey{v6, seq}]
+		p.mu.Unlock()
+		if pp == nil {
+			continue
+		}
+		select {
+		case pp.ch <- icmpReply{From: from, RTT: now.Sub(pp.sent), Kind: kind}:
+		default:
+		}
+	}
+}
+
+// defaultGateway reads the IPv4 default route from /proc/net/route.
+func defaultGateway(iface string) net.IP {
+	data, err := os.ReadFile("/proc/net/route")
+	if err != nil {
+		return nil
+	}
+	type route struct {
+		gw     net.IP
+		metric int
+	}
+	var routes []route
+	for i, line := range splitLines(string(data)) {
+		if i == 0 {
+			continue
+		}
+		f := fieldsOf(line)
+		if len(f) < 8 || f[1] != "00000000" || f[7] != "00000000" {
+			continue
+		}
+		if iface != "" && f[0] != iface {
+			continue
+		}
+		var g uint32
+		if _, err := fmt.Sscanf(f[2], "%X", &g); err != nil || g == 0 {
+			continue
+		}
+		ip := make(net.IP, 4)
+		binary.LittleEndian.PutUint32(ip, g)
+		m := 0
+		fmt.Sscanf(f[6], "%d", &m)
+		routes = append(routes, route{ip, m})
+	}
+	sort.Slice(routes, func(a, b int) bool { return routes[a].metric < routes[b].metric })
+	if len(routes) == 0 {
+		return nil
+	}
+	return routes[0].gw
+}
