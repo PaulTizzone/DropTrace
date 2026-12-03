@@ -742,40 +742,53 @@ func killTray() {
 
 // ---- configuring: shared by install, the MSI and the Settings page ----
 
-// configure writes the config (only if there isn't one yet: an existing
-// config is never overwritten) and sets up the folders and permissions.
+// configure writes the config files (only the ones that aren't there yet:
+// an existing file is never overwritten) and sets up the folders and
+// permissions. copyFrom is a droptrace.conf to start from.
 func configure(cfgPath string, overrides map[string]string, copyFrom string) int {
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-		var text string
-		if copyFrom != "" {
-			b, err := os.ReadFile(copyFrom)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "%s: can't read CONFIG_FILE %s: %v\n", progName, copyFrom, err)
-				return 1
-			}
-			text = decodeText(b)
-			if len(overrides) > 0 {
-				text = updateConfigText(text, overrides)
-			}
-		} else {
-			text = defaultConfigText(overrides)
+	_, statErr := os.Stat(cfgPath)
+	fresh := os.IsNotExist(statErr)
+	existed := map[string]bool{}
+	for _, p := range configPaths(cfgPath) {
+		existed[p] = fileExists(p)
+	}
+	if fresh && copyFrom != "" {
+		b, err := os.ReadFile(copyFrom)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: can't read CONFIG_FILE %s: %v\n", progName, copyFrom, err)
+			return 1
 		}
-		vals, _ := parseConfigText(text)
-		if _, err := buildConfig(vals, false); err != nil {
-			fmt.Fprintf(os.Stderr, "%s: the settings have problems, so nothing was written:\n%s\n", progName, indent(err.Error()))
-			return 2
-		}
-		if err := os.WriteFile(cfgPath, []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(cfgPath, b, 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, "writing the config failed:", err)
 			return 1
 		}
-		fmt.Println("Wrote", cfgPath)
-	} else if len(overrides) > 0 || copyFrom != "" {
-		fmt.Printf("Kept the existing %s (settings given on install only apply to a new config; use the tray app's Settings, or the RMM script's SetConfig, to change it).\n", cfgPath)
+	}
+	changes := overrides
+	if !fresh {
+		changes = nil // settings given on install only apply to a new config
+		if len(overrides) > 0 || copyFrom != "" {
+			fmt.Printf("Kept the existing %s (settings given on install only apply to a new config; use the tray app's Settings, or the RMM script's SetConfig, to change it).\n", cfgPath)
+		}
+	}
+	err := saveConfigSet(cfgPath, changes, true)
+	if err == nil && fresh {
+		_, _, err = LoadConfig(cfgPath)
+	}
+	if err != nil && fresh {
+		for _, p := range configPaths(cfgPath) {
+			if !existed[p] {
+				os.Remove(p)
+			}
+		}
+		fmt.Fprintf(os.Stderr, "%s: the settings have problems, so nothing was written:\n%s\n", progName, indent(err.Error()))
+		return 2
+	}
+	if fresh {
+		fmt.Println("Wrote the config to", filepath.Dir(cfgPath))
 	}
 	cfg, _, err := LoadConfig(cfgPath)
 	if err != nil {

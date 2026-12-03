@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"time"
 )
@@ -63,3 +64,5 @@ func plural(word string, n int) string {
 	}
 	return fmt.Sprintf("%d %ss", n, word)
 }
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }

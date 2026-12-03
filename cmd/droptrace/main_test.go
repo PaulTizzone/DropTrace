@@ -55,7 +55,7 @@ NOT_A_SETTING="x"
 	if c.HopCount != 5 || c.TraceEvery != 10*time.Minute || c.KeepDays != 30 {
 		t.Errorf("got hop %d trace %v keep %d", c.HopCount, c.TraceEvery, c.KeepDays)
 	}
-	if c.Sources["KEEP_DAYS"] != "environment (DT_KEEP_DAYS)" || c.Sources["TRACE_EVERY"] != "config file" || c.Sources["DROP_AFTER"] != "default" {
+	if c.Sources["KEEP_DAYS"] != "environment (DT_KEEP_DAYS)" || c.Sources["TRACE_EVERY"] != "config file" || c.Sources["PING_EVERY"] != "default" {
 		t.Errorf("sources wrong: %v", c.Sources)
 	}
 }
@@ -63,12 +63,12 @@ NOT_A_SETTING="x"
 func TestConfigErrors(t *testing.T) {
 	t.Setenv("DT_TARGETS", "google.com")
 	t.Setenv("DT_DISK_MIN_FREE", "150%")
-	t.Setenv("DT_WEBHOOK_EVENTS", "dropout, nonsense")
+	t.Setenv("DT_EVENT_MY_RULE", "high | router | sometimes")
 	_, _, err := LoadConfig("")
 	if err == nil {
 		t.Fatal("expected errors")
 	}
-	for _, want := range []string{"TARGETS", "DISK_MIN_FREE", "WEBHOOK_EVENTS"} {
+	for _, want := range []string{"TARGETS", "DISK_MIN_FREE", "EVENT_MY_RULE"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error should mention %s: %v", want, err)
 		}
@@ -79,7 +79,7 @@ func TestDefaultConfigRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "nt.conf")
 	t.Setenv("DT_LOG_DIR", dir) // the default C:\ path can't be created away from Windows
-	text := defaultConfigText(map[string]string{"KEEP_DAYS": "30"})
+	text := defaultConfigText(fileCore, map[string]string{"KEEP_DAYS": "30"})
 	text = updateConfigText(text, map[string]string{"HOP_COUNT": "4"})
 	os.WriteFile(path, []byte(text), 0o644)
 	c, warn, err := LoadConfig(path)
@@ -153,9 +153,9 @@ func TestSharedConfigLoadsEverywhere(t *testing.T) {
 // order, unknown keys and line endings.
 func TestUpdateConfigTextKeepsEverythingElse(t *testing.T) {
 	in := "# My notes\r\n# about this box\r\nHOP_COUNT=\"3\"   # was 5\r\nCUSTOM_THING=\"keep\"\r\n\r\n  export KEEP_DAYS=90\r\nHOP_COUNT=\"9\"\r\n"
-	out := updateConfigText(in, map[string]string{"HOP_COUNT": "4", "KEEP_DAYS": "30", "WEBHOOK_URL": "https://ntfy.sh/x", "DROP_AFTER": "2"})
+	out := updateConfigText(in, map[string]string{"HOP_COUNT": "4", "KEEP_DAYS": "30", "TRACE_EVERY": "300", "PING_EVERY": "2"})
 	want := "# My notes\r\n# about this box\r\nHOP_COUNT=\"4\"\r\nCUSTOM_THING=\"keep\"\r\n\r\n  export KEEP_DAYS=\"30\"\r\n" +
-		"# HOP_COUNT=\"9\"   # (replaced by the line above)\r\nWEBHOOK_URL=\"https://ntfy.sh/x\"\r\n"
+		"# HOP_COUNT=\"9\"   # (replaced by the line above)\r\n"
 	if out != want {
 		t.Errorf("got:\n%q\nwant:\n%q", out, want)
 	}
@@ -179,7 +179,7 @@ func TestSettingsChangesAndApply(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "nt.conf")
 	t.Setenv("DT_LOG_DIR", dir)
-	os.WriteFile(path, []byte(updateConfigText(defaultConfigText(nil), map[string]string{"LOG_DIR": dir})), 0o644)
+	os.WriteFile(path, []byte(updateConfigText(defaultConfigText(fileCore, nil), map[string]string{"LOG_DIR": dir})), 0o644)
 	file, _, _ := fileValues(path)
 	vals := map[string]string{}
 	for k, v := range file {
@@ -531,20 +531,26 @@ func TestStartAlertDroppedWhenEndQueued(t *testing.T) {
 // The example config at the top of the repo must match what the program
 // writes (with Unix line endings; Git may check it out with either).
 func TestExampleConfigUpToDate(t *testing.T) {
-	b, err := os.ReadFile("../../droptrace.conf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := strings.ReplaceAll(defaultConfigText(nil), "\r\n", "\n")
-	if strings.ReplaceAll(string(b), "\r\n", "\n") != want {
-		t.Error("droptrace.conf is out of date: run  go run ./cmd/droptrace default-config --out droptrace.conf")
+	for _, f := range configFileNames {
+		b, err := os.ReadFile("../../" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.ReplaceAll(defaultConfigText(f, nil), "\r\n", "\n")
+		if strings.ReplaceAll(string(b), "\r\n", "\n") != want {
+			arg := strings.TrimSuffix(f, ".conf") + " "
+			if f == fileCore {
+				arg = ""
+			}
+			t.Errorf("%s is out of date: run  go run ./cmd/droptrace default-config %s--out %s", f, arg, f)
+		}
 	}
 }
 
 // The scripts use the same config file: their default config is droptrace.conf
 // word for word, and every setting they read is one the programs know.
 func TestScriptsShareTheConfig(t *testing.T) {
-	want := strings.ReplaceAll(defaultConfigText(nil), "\r\n", "\n")
+	want := strings.ReplaceAll(defaultConfigText(fileCore, nil), "\r\n", "\n")
 	block := func(path, open, close string) string {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -584,7 +590,7 @@ func TestScriptsShareTheConfig(t *testing.T) {
 		t.Fatal("SETTING_KEYS not found in droptrace.sh")
 	}
 	for _, k := range strings.Fields(string(m[1])) {
-		if !isKnownKey(k) {
+		if _, gone := removedKeys[k]; !isKnownKey(k) && !gone {
 			t.Errorf("the scripts read %s, which the programs don't know", k)
 		}
 	}

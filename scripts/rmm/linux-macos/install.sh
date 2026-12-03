@@ -622,12 +622,11 @@ default_config() {
 # DropTrace configuration
 #
 # One setting per line, as KEY="value". This file is read as data, never run.
-# Every edition of DropTrace reads this same file: the scripts, the CLI, the
-# server (web page and Docker) and the desktop app, on Linux, Windows and macOS.
-# Settings an edition has no use for are skipped there, never an error.
+# The event rules and alerts are in events.conf, and the service details for
+# the ISP report in report.conf, both beside this file.
 #
 # Every setting can also be set with an environment variable named DT_<KEY>,
-# e.g. DT_TARGETS="1.1.1.1 Cloudflare". Environment variables win over this file.
+# e.g. DT_TARGETS="1.1.1.1 Cloudflare". Environment variables win over files.
 #
 # After editing by hand, check it and restart the service (as root/administrator):
 #   droptrace check
@@ -636,22 +635,22 @@ default_config() {
 # ---- What to test ------------------------------------------------
 
 # Internet targets to ping, comma-separated, each an IP with an optional label.
-# An internet dropout is only declared when ALL of them stop answering at once.
-# Use IPs rather than hostnames, so a DNS fault can't look like a dropout.
+# The internet only counts as down when ALL of them stop answering (EVENT_DROPOUT
+# in events.conf says how long). Use IPs, so a DNS fault can't look like a dropout.
 TARGETS="8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9"
 
 # IPv6 testing: auto (test IPv6 if this machine has a public IPv6 address), on, or off.
 IPV6="auto"
 
-# IPv6 targets, used when IPv6 testing is on. An IPv6 dropout needs ALL of them to fail.
+# IPv6 targets, used when IPv6 testing is on. IPv6 is only down when ALL of them fail.
 TARGETS6="2001:4860:4860::8888 Google, 2606:4700:4700::1111 Cloudflare"
 
 # Your router: auto (detect the default gateway), an IP address, or off.
 # Pinging it is how a LAN fault is told apart from an internet fault.
 GATEWAY="auto"
 
-# How many hops along the route to ping every second, found automatically by
-# traceroute (hop 1 is usually your router). 0 turns hop monitoring off.
+# How many hops along the route to ping, found automatically by traceroute
+# (hop 1 is usually your router). 0 turns hop monitoring off.
 HOP_COUNT="3"
 
 # Network interface to test from: e.g. eth0 (Linux), en0 (macOS), or the adapter's
@@ -659,8 +658,28 @@ HOP_COUNT="3"
 # default route.
 INTERFACE=""
 
-# Missed pings in a row before a dropout (or a single target) is declared down.
-DROP_AFTER="2"
+# ---- Timing and thresholds ---------------------------------------
+
+# Seconds between pings to each target, the router and each hop (0.5 to 60).
+# Rules that count pings ("4 lost in a row") count these.
+PING_EVERY="2"
+
+# Seconds to wait for each reply before it counts as lost. No more than PING_EVERY.
+PING_TIMEOUT="1"
+
+# Latency (ms) that counts as high, used by rules that say LATENCY_HIGH. "auto"
+# works it out per target from the measured baseline (DYNAMIC_SETUP), or uses
+# 150 ms until there is one. A number always wins.
+LATENCY_HIGH="auto"
+
+# Latency (ms) that counts as severe, used by rules that say LATENCY_SEVERE.
+# "auto" works it out from the baseline, or uses 400 ms until there is one.
+LATENCY_SEVERE="auto"
+
+# on or off. When on, the first start measures the connection for about a minute
+# (only while it's healthy) and saves a baseline that "auto" thresholds use. It
+# never re-runs by itself: run "droptrace setup" (or Re-measure in the app) for that.
+DYNAMIC_SETUP="on"
 
 # ---- Traceroute --------------------------------------------------
 
@@ -707,18 +726,7 @@ PUBLIC_IP_URLS="https://api.ipify.org, https://icanhazip.com"
 # Seconds between public IP checks.
 PUBLIC_IP_EVERY="300"
 
-# ---- Degraded connection -----------------------------------------
-
-# Packet loss % in a minute that counts as degraded. 0 turns this check off.
-DEGRADED_LOSS="2"
-
-# Average latency (ms) in a minute that counts as degraded. 0 turns this check off.
-DEGRADED_LATENCY="150"
-
-# Jitter (ms) in a minute that counts as degraded. 0 turns this check off.
-DEGRADED_JITTER="50"
-
-# ---- Web page (server edition) -----------------------------------
+# ---- Web page ----------------------------------------------------
 
 # Port for the report page. 0 turns the web page off.
 WEB_PORT="80"
@@ -730,25 +738,12 @@ WEB_BIND="0.0.0.0"
 # on or off. Serves Prometheus metrics at http://<server>:<WEB_PORT>/metrics.
 METRICS="off"
 
-# ---- Alerts ------------------------------------------------------
-
-# Where to send alerts. Empty turns alerts off. Works with Discord, Slack, ntfy,
-# Gotify, or any service that accepts a JSON POST.
-WEBHOOK_URL=""
-
-# auto (worked out from the URL), discord, slack, ntfy, gotify or json.
-WEBHOOK_FORMAT="auto"
-
-# Which events to alert on: dropout, degraded, target, ipv6, dns, tcp, public_ip,
-# route, monitor, cleanup, adapter. "all" for everything.
-WEBHOOK_EVENTS="dropout, ipv6, dns, public_ip"
-
 # ---- Logs and cleanup --------------------------------------------
 
 # Where logs and report data go. Empty uses the standard place for this system:
-#   Linux:   /var/log/droptrace           (scripts run as a user: ~/.local/state/droptrace)
-#   Windows: C:\ProgramData\DropTrace\logs   (scripts run as a user: %LOCALAPPDATA%\DropTrace\logs)
-#   macOS:   /Library/Logs/DropTrace       (scripts run as a user: ~/Library/Logs/DropTrace)
+#   Linux:   /var/log/droptrace
+#   Windows: C:\ProgramData\DropTrace\logs
+#   macOS:   /Library/Logs/DropTrace
 #   Docker:  /data
 # Leave it empty if this file is shared between systems. %VARIABLES% work on Windows.
 LOG_DIR=""
@@ -768,8 +763,8 @@ TIMEZONE=""
 
 # ---- Updates -----------------------------------------------------
 
-# GUI edition only: on or off. When on, the desktop app checks GitHub once a day
-# for a new release and offers to install it. The service never goes online for this.
+# Desktop app only: on or off. When on, the app checks GitHub once a day for a
+# new release and offers to install it. The service never goes online for this.
 UPDATE_CHECK="off"
 EOF
 }

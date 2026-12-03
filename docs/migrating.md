@@ -13,7 +13,7 @@ The settings, log format and data files are the same, so your history carries ov
 | | Before | Now |
 |---|---|---|
 | Command and service | `network-trace`, `network-trace-linuxserver`, `network-trace-windows` | `droptrace` everywhere (`droptrace-gui` for the desktop app) |
-| Config | `/etc/network-trace.conf`, `/etc/network-trace-linuxserver.conf`, `C:\ProgramData\network-trace-windows\network-trace-windows.conf` | `/etc/droptrace.conf`, `C:\ProgramData\DropTrace\droptrace.conf` |
+| Config | `/etc/network-trace.conf`, `/etc/network-trace-linuxserver.conf`, `C:\ProgramData\network-trace-windows\network-trace-windows.conf` | `/etc/droptrace/droptrace.conf`, `C:\ProgramData\DropTrace\droptrace.conf` |
 | Logs | `network-trace-YYYY-MM-DD.log` in `/var/log/network-trace...` or `C:\ProgramData\network-trace-windows\logs` | `droptrace-YYYY-MM-DD.log` in `/var/log/droptrace` or `C:\ProgramData\DropTrace\logs` |
 | Environment variables | `NT_TARGETS`, `NT_CONFIG`... | `DT_TARGETS`, `DT_CONFIG`... |
 | Docker image | `ghcr.io/paultizzone/network-trace-linuxserver` | `ghcr.io/paultizzone/droptrace` |
@@ -28,8 +28,8 @@ sudo mkdir -p /var/log/droptrace
 cd /var/log/network-trace-linuxserver
 for f in network-trace-*; do sudo mv "$f" "/var/log/droptrace/droptrace-${f#network-trace-}"; done
 sudo mv .state.json /var/log/droptrace/ 2>/dev/null
-sudo cp /etc/network-trace-linuxserver.conf /etc/droptrace.conf
-sudo sed -i 's#^LOG_DIR=.*#LOG_DIR=""#' /etc/droptrace.conf   # use the standard place
+sudo mkdir -p /etc/droptrace && sudo cp /etc/network-trace-linuxserver.conf /etc/droptrace/droptrace.conf
+sudo sed -i 's#^LOG_DIR=.*#LOG_DIR=""#' /etc/droptrace/droptrace.conf   # use the standard place
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
 ```
 

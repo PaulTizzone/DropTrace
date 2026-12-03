@@ -255,8 +255,6 @@ func detectInit() string {
 	return "none"
 }
 
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
-
 func haveCmd(name string) bool { _, err := exec.LookPath(name); return err == nil }
 
 func runQuiet(name string, args ...string) error {
@@ -315,26 +313,15 @@ func cmdInstall(cfgPath string, opts []string) int {
 		}
 	}
 
-	// 2. The config (never overwritten; settings given here are saved into it)
-	text, err := os.ReadFile(cfgPath)
-	if err != nil {
-		say("Writing the config to %s", cfgPath)
-		text = []byte(defaultConfigText(overrides))
+	// 2. The config files (never overwritten; settings given here are saved into them)
+	if fileExists(cfgPath) {
+		say("Keeping your config in %s", filepath.Dir(cfgPath))
 	} else {
-		say("Keeping your config at %s", cfgPath)
-		text = []byte(updateConfigText(decodeText(text), overrides))
-	}
-	tmp := cfgPath + ".new"
-	if err := os.WriteFile(tmp, text, 0o644); err != nil {
-		die("can't write the config: %v", err)
+		say("Writing the config to %s", filepath.Dir(cfgPath))
 	}
 	os.Setenv(envPrefix+"CONFIG", "")
-	if _, _, err := LoadConfig(tmp); err != nil {
-		os.Remove(tmp)
+	if err := saveConfigSet(cfgPath, overrides, true); err != nil {
 		die("those settings have problems, so nothing was changed:\n%s", indent(err.Error()))
-	}
-	if err := os.Rename(tmp, cfgPath); err != nil {
-		die("can't save the config: %v", err)
 	}
 	cfg := mustConfig(cfgPath)
 	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
@@ -348,7 +335,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 
 	// 3. The service
 	cfgArg := ""
-	if cfgPath != "/etc/droptrace.conf" {
+	if cfgPath != "/etc/droptrace/"+fileCore {
 		cfgArg = " --config " + cfgPath
 	}
 	switch initSys {
@@ -664,14 +651,17 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	os.Remove(serviceLog)
 	if purge {
 		say("Deleting the config and logs")
-		os.Remove(cfgPath)
+		for _, p := range configPaths(cfgPath) {
+			os.Remove(p)
+		}
+		os.Remove(filepath.Dir(cfgPath)) // only if it's now empty
 		if logDir != "" && logDir != "/" && strings.Contains(strings.ToLower(logDir), "droptrace") {
 			os.RemoveAll(logDir)
 		} else if logDir != "" {
 			fmt.Printf("Not deleting %s automatically, since it doesn't look like it belongs only to DropTrace. Delete it yourself if it's safe.\n", logDir)
 		}
 	} else {
-		fmt.Printf("Kept your config (%s) and logs (%s). Add --purge to delete them.\n", cfgPath, logDir)
+		fmt.Printf("Kept your config (%s) and logs (%s). Add --purge to delete them.\n", filepath.Dir(cfgPath), logDir)
 	}
 	fmt.Println("Uninstalled.")
 	return 0

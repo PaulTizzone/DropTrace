@@ -15,105 +15,186 @@ import (
 
 // Every setting can be set three ways. The last one found wins:
 //  1. the built-in default
-//  2. the config file (KEY="value")
+//  2. the config files (KEY="value")
 //  3. an environment variable named DT_KEY (handy for Docker and RMM scripts)
 //
-// The config file is the only place settings are kept: nothing goes in the
-// registry. Every edition of DropTrace (scripts, CLI, server, GUI, on Linux,
-// Windows and macOS) reads the same keys with the same meanings, so one file
-// can be copied between them unchanged. A key that one edition has no use for
-// (WEB_PORT on Windows, TRACE_PROTOCOL in the programs) is simply not used
-// there: it's never an error. `check` lists which settings this edition skips.
+// Settings live in three files side by side (see configPaths):
+//
+//	droptrace.conf  the core: what to test, timing, thresholds, checks, storage
+//	events.conf     the event rules (EVENT_...) and where alerts go
+//	report.conf     optional service details printed on the ISP report
+//
+// Each key has a home file, which is where it's written. A key found in
+// another of the three files still counts, and is changed where it is.
+// Nothing goes in the registry. A key that this edition has no use for is
+// simply not used here: it's never an error. `check` lists which it skips.
 
 const envPrefix = "DT_"
+
+// The three config files.
+const (
+	fileCore   = "droptrace.conf"
+	fileEvents = "events.conf"
+	fileReport = "report.conf"
+)
+
+var configFileNames = []string{fileCore, fileEvents, fileReport}
 
 type settingDef struct {
 	Key     string
 	Default string
 	Section string
 	Help    string
+	File    string
 }
 
-var settingDefs = []settingDef{
+var settingDefs = append(coreDefs, append(eventDefs, reportDefs...)...)
+
+var coreDefs = withFile(fileCore, []settingDef{
 	// What to test
-	{"TARGETS", "8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9", "What to test",
-		"Internet targets to ping, comma-separated, each an IP with an optional label.\nAn internet dropout is only declared when ALL of them stop answering at once.\nUse IPs rather than hostnames, so a DNS fault can't look like a dropout."},
-	{"IPV6", "auto", "What to test",
-		"IPv6 testing: auto (test IPv6 if this machine has a public IPv6 address), on, or off."},
-	{"TARGETS6", "2001:4860:4860::8888 Google, 2606:4700:4700::1111 Cloudflare", "What to test",
-		"IPv6 targets, used when IPv6 testing is on. An IPv6 dropout needs ALL of them to fail."},
-	{"GATEWAY", "auto", "What to test",
-		"Your router: auto (detect the default gateway), an IP address, or off.\nPinging it is how a LAN fault is told apart from an internet fault."},
-	{"HOP_COUNT", "3", "What to test",
-		"How many hops along the route to ping every second, found automatically by\ntraceroute (hop 1 is usually your router). 0 turns hop monitoring off."},
-	{"INTERFACE", "", "What to test",
-		"Network interface to test from: e.g. eth0 (Linux), en0 (macOS), or the adapter's\nname in Network Connections, like Ethernet or Wi-Fi (Windows). Empty uses the\ndefault route."},
-	{"DROP_AFTER", "2", "What to test",
-		"Missed pings in a row before a dropout (or a single target) is declared down."},
+	{Key: "TARGETS", Default: "8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9", Section: "What to test",
+		Help: "Internet targets to ping, comma-separated, each an IP with an optional label.\nThe internet only counts as down when ALL of them stop answering (EVENT_DROPOUT\nin events.conf says how long). Use IPs, so a DNS fault can't look like a dropout."},
+	{Key: "IPV6", Default: "auto", Section: "What to test",
+		Help: "IPv6 testing: auto (test IPv6 if this machine has a public IPv6 address), on, or off."},
+	{Key: "TARGETS6", Default: "2001:4860:4860::8888 Google, 2606:4700:4700::1111 Cloudflare", Section: "What to test",
+		Help: "IPv6 targets, used when IPv6 testing is on. IPv6 is only down when ALL of them fail."},
+	{Key: "GATEWAY", Default: "auto", Section: "What to test",
+		Help: "Your router: auto (detect the default gateway), an IP address, or off.\nPinging it is how a LAN fault is told apart from an internet fault."},
+	{Key: "HOP_COUNT", Default: "3", Section: "What to test",
+		Help: "How many hops along the route to ping, found automatically by traceroute\n(hop 1 is usually your router). 0 turns hop monitoring off."},
+	{Key: "INTERFACE", Default: "", Section: "What to test",
+		Help: "Network interface to test from: e.g. eth0 (Linux), en0 (macOS), or the adapter's\nname in Network Connections, like Ethernet or Wi-Fi (Windows). Empty uses the\ndefault route."},
+
+	// Timing and thresholds
+	{Key: "PING_EVERY", Default: "2", Section: "Timing and thresholds",
+		Help: "Seconds between pings to each target, the router and each hop (0.5 to 60).\nRules that count pings (\"4 lost in a row\") count these."},
+	{Key: "PING_TIMEOUT", Default: "1", Section: "Timing and thresholds",
+		Help: "Seconds to wait for each reply before it counts as lost. No more than PING_EVERY."},
+	{Key: "LATENCY_HIGH", Default: "auto", Section: "Timing and thresholds",
+		Help: "Latency (ms) that counts as high, used by rules that say LATENCY_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n150 ms until there is one. A number always wins."},
+	{Key: "LATENCY_SEVERE", Default: "auto", Section: "Timing and thresholds",
+		Help: "Latency (ms) that counts as severe, used by rules that say LATENCY_SEVERE.\n\"auto\" works it out from the baseline, or uses 400 ms until there is one."},
+	{Key: "DYNAMIC_SETUP", Default: "on", Section: "Timing and thresholds",
+		Help: "on or off. When on, the first start measures the connection for about a minute\n(only while it's healthy) and saves a baseline that \"auto\" thresholds use. It\nnever re-runs by itself: run \"droptrace setup\" (or Re-measure in the app) for that."},
 
 	// Traceroute
-	{"TRACE_EVERY", "300", "Traceroute",
-		"Seconds between scheduled traceroutes. One also runs at the start and end of\nevery dropout. Scheduled ones also refresh the list of hops being pinged."},
-	{"TRACE_MAX_HOPS", "20", "Traceroute", "Maximum hops per traceroute."},
-	{"TRACE_PROTOCOL", "udp", "Traceroute",
-		"Scripts only: traceroute probe type, udp, icmp or tcp. If most hops show \"*\"\neven when the connection is fine, try icmp. The programs always use icmp."},
+	{Key: "TRACE_EVERY", Default: "300", Section: "Traceroute",
+		Help: "Seconds between scheduled traceroutes. One also runs at the start and end of\nevery dropout. Scheduled ones also refresh the list of hops being pinged."},
+	{Key: "TRACE_MAX_HOPS", Default: "20", Section: "Traceroute", Help: "Maximum hops per traceroute."},
+	{Key: "TRACE_PROTOCOL", Default: "udp", Section: "Traceroute",
+		Help: "Scripts only: traceroute probe type, udp, icmp or tcp. If most hops show \"*\"\neven when the connection is fine, try icmp. The programs always use icmp."},
 
 	// DNS and TCP
-	{"DNS_CHECK_NAMES", "google.com, cloudflare.com", "DNS and TCP checks",
-		"Names to look up. A DNS outage is only declared when ALL lookups fail."},
-	{"DNS_SERVERS", "system, 1.1.1.1, 8.8.8.8", "DNS and TCP checks",
-		"DNS servers to ask. \"system\" means this machine's own DNS servers (on Windows,\nasked directly so the DNS cache can't hide an outage). Asking public servers\ntoo shows whether only your usual DNS is at fault."},
-	{"DNS_EVERY", "30", "DNS and TCP checks", "Seconds between DNS checks. 0 turns them off."},
-	{"TCP_CHECKS", "1.1.1.1:443, 8.8.8.8:443", "DNS and TCP checks",
-		"host:port pairs to open a TCP connection to. These show whether real traffic\nworks when pings don't (some networks deprioritise pings)."},
-	{"TCP_EVERY", "30", "DNS and TCP checks", "Seconds between TCP checks. 0 turns them off."},
+	{Key: "DNS_CHECK_NAMES", Default: "google.com, cloudflare.com", Section: "DNS and TCP checks",
+		Help: "Names to look up. A DNS outage is only declared when ALL lookups fail."},
+	{Key: "DNS_SERVERS", Default: "system, 1.1.1.1, 8.8.8.8", Section: "DNS and TCP checks",
+		Help: "DNS servers to ask. \"system\" means this machine's own DNS servers (on Windows,\nasked directly so the DNS cache can't hide an outage). Asking public servers\ntoo shows whether only your usual DNS is at fault."},
+	{Key: "DNS_EVERY", Default: "30", Section: "DNS and TCP checks", Help: "Seconds between DNS checks. 0 turns them off."},
+	{Key: "TCP_CHECKS", Default: "1.1.1.1:443, 8.8.8.8:443", Section: "DNS and TCP checks",
+		Help: "host:port pairs to open a TCP connection to. These show whether real traffic\nworks when pings don't (some networks deprioritise pings)."},
+	{Key: "TCP_EVERY", Default: "30", Section: "DNS and TCP checks", Help: "Seconds between TCP checks. 0 turns them off."},
 
 	// Public IP
-	{"PUBLIC_IP_CHECK", "on", "Public IP",
-		"on or off. Asks an outside service for your public IP. A change usually means\nyour connection re-authenticated, which is a line drop even if pings barely blipped."},
-	{"PUBLIC_IP_URLS", "https://api.ipify.org, https://icanhazip.com", "Public IP",
-		"Services to ask, tried in order. Each must return just the IP as plain text."},
-	{"PUBLIC_IP_EVERY", "300", "Public IP", "Seconds between public IP checks."},
-
-	// Degraded
-	{"DEGRADED_LOSS", "2", "Degraded connection",
-		"Packet loss % in a minute that counts as degraded. 0 turns this check off."},
-	{"DEGRADED_LATENCY", "150", "Degraded connection",
-		"Average latency (ms) in a minute that counts as degraded. 0 turns this check off."},
-	{"DEGRADED_JITTER", "50", "Degraded connection",
-		"Jitter (ms) in a minute that counts as degraded. 0 turns this check off."},
+	{Key: "PUBLIC_IP_CHECK", Default: "on", Section: "Public IP",
+		Help: "on or off. Asks an outside service for your public IP. A change usually means\nyour connection re-authenticated, which is a line drop even if pings barely blipped."},
+	{Key: "PUBLIC_IP_URLS", Default: "https://api.ipify.org, https://icanhazip.com", Section: "Public IP",
+		Help: "Services to ask, tried in order. Each must return just the IP as plain text."},
+	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks."},
 
 	// Web page
-	{"WEB_PORT", "80", "Web page (server edition)",
-		"Port for the report page. 0 turns the web page off."},
-	{"WEB_BIND", "0.0.0.0", "Web page (server edition)",
-		"Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nThere is no login: keep this on a trusted network, never expose it to the internet."},
-	{"METRICS", "off", "Web page (server edition)",
-		"on or off. Serves Prometheus metrics at http://<server>:<WEB_PORT>/metrics."},
-
-	// Alerts
-	{"WEBHOOK_URL", "", "Alerts",
-		"Where to send alerts. Empty turns alerts off. Works with Discord, Slack, ntfy,\nGotify, or any service that accepts a JSON POST."},
-	{"WEBHOOK_FORMAT", "auto", "Alerts",
-		"auto (worked out from the URL), discord, slack, ntfy, gotify or json."},
-	{"WEBHOOK_EVENTS", "dropout, ipv6, dns, public_ip", "Alerts",
-		"Which events to alert on: dropout, degraded, target, ipv6, dns, tcp, public_ip,\nroute, monitor, cleanup, adapter. \"all\" for everything."},
+	{Key: "WEB_PORT", Default: "80", Section: "Web page",
+		Help: "Port for the report page. 0 turns the web page off."},
+	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
+		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nThere is no login: keep this on a trusted network, never expose it to the internet."},
+	{Key: "METRICS", Default: "off", Section: "Web page",
+		Help: "on or off. Serves Prometheus metrics at http://<server>:<WEB_PORT>/metrics."},
 
 	// Storage
-	{"LOG_DIR", "", "Logs and cleanup",
-		"Where logs and report data go. Empty uses the standard place for this system:\n  Linux:   /var/log/droptrace           (scripts run as a user: ~/.local/state/droptrace)\n  Windows: C:\\ProgramData\\DropTrace\\logs   (scripts run as a user: %LOCALAPPDATA%\\DropTrace\\logs)\n  macOS:   /Library/Logs/DropTrace       (scripts run as a user: ~/Library/Logs/DropTrace)\n  Docker:  /data\nLeave it empty if this file is shared between systems. %VARIABLES% work on Windows."},
-	{"KEEP_DAYS", "90", "Logs and cleanup",
-		"Delete days older than this. 0 keeps logs forever (disk space still applies)."},
-	{"DISK_MIN_FREE", "10%", "Logs and cleanup",
-		"Delete the oldest days when the disk's free space drops below this. A % of the\ndisk (\"10%\") or a size (\"500M\", \"2G\"). 0 turns this off. Today is never deleted."},
-	{"MAX_LOG_SIZE", "0", "Logs and cleanup",
-		"Most space the logs may use, e.g. \"1G\". Oldest days go first. 0 means no limit."},
-	{"TIMEZONE", "", "Logs and cleanup",
-		"Time zone for timestamps, e.g. Australia/Sydney. Empty uses the system's."},
+	{Key: "LOG_DIR", Default: "", Section: "Logs and cleanup",
+		Help: "Where logs and report data go. Empty uses the standard place for this system:\n  Linux:   /var/log/droptrace\n  Windows: C:\\ProgramData\\DropTrace\\logs\n  macOS:   /Library/Logs/DropTrace\n  Docker:  /data\nLeave it empty if this file is shared between systems. %VARIABLES% work on Windows."},
+	{Key: "KEEP_DAYS", Default: "90", Section: "Logs and cleanup",
+		Help: "Delete days older than this. 0 keeps logs forever (disk space still applies)."},
+	{Key: "DISK_MIN_FREE", Default: "10%", Section: "Logs and cleanup",
+		Help: "Delete the oldest days when the disk's free space drops below this. A % of the\ndisk (\"10%\") or a size (\"500M\", \"2G\"). 0 turns this off. Today is never deleted."},
+	{Key: "MAX_LOG_SIZE", Default: "0", Section: "Logs and cleanup",
+		Help: "Most space the logs may use, e.g. \"1G\". Oldest days go first. 0 means no limit."},
+	{Key: "TIMEZONE", Default: "", Section: "Logs and cleanup",
+		Help: "Time zone for timestamps, e.g. Australia/Sydney. Empty uses the system's."},
 
 	// Updates
-	{"UPDATE_CHECK", "off", "Updates",
-		"GUI edition only: on or off. When on, the desktop app checks GitHub once a day\nfor a new release and offers to install it. The service never goes online for this."},
+	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",
+		Help: "Desktop app only: on or off. When on, the app checks GitHub once a day for a\nnew release and offers to install it. The service never goes online for this."},
+})
+
+var eventDefs = withFile(fileEvents, append([]settingDef{
+	{Key: "NOTIFY_SEVERITY", Default: "medium", Section: "Alerts",
+		Help: "Desktop notifications from the app for events of this severity or worse:\ninfo, low, medium, high, critical, or off."},
+	{Key: "WEBHOOK_SEVERITY", Default: "high", Section: "Alerts",
+		Help: "Webhook alerts for events of this severity or worse: info, low, medium, high,\ncritical, or off. Alerts that can't be sent during a dropout go when it ends."},
+	{Key: "WEBHOOK_URL", Default: "", Section: "Alerts",
+		Help: "Where to send webhook alerts. Empty turns them off. Works with Discord, Slack,\nntfy, Gotify, or any service that accepts a JSON POST."},
+	{Key: "WEBHOOK_FORMAT", Default: "auto", Section: "Alerts",
+		Help: "auto (worked out from the URL), discord, slack, ntfy, gotify or json."},
+}, inSection("Event rules", defaultRuleDefs)...))
+
+// The rules shipped in events.conf, in order. Each is a normal setting with a
+// default, so a missing line means the default, and "off" turns one off.
+var defaultRuleDefs = []settingDef{
+	{Key: "EVENT_PACKET_LOST", Default: "low | any target | 1 lost", Help: "Any single ping lost."},
+	{Key: "EVENT_CONSECUTIVE_LOSS", Default: "medium | any target | 4 lost in a row", Help: "One target losing several pings in a row."},
+	{Key: "EVENT_LATENCY_SPIKE", Default: "low | any target | 1 reply over LATENCY_HIGH", Help: "A single slow reply."},
+	{Key: "EVENT_REPEATED_LATENCY_SPIKES", Default: "medium | any target | 4 replies over LATENCY_HIGH within 60s", Help: "Slow replies that keep coming."},
+	{Key: "EVENT_SEVERE_LATENCY", Default: "high | internet | latency over LATENCY_SEVERE for 2m", Help: "The connection as a whole very slow for a while."},
+	{Key: "EVENT_HEAVY_PACKET_LOSS", Default: "high | internet | loss over 10% for 5m", Help: "Sustained packet loss."},
+	{Key: "EVENT_HIGH_JITTER", Default: "low | internet | jitter over 30ms for 1m", Help: "Unsteady latency (bad for calls and games)."},
+	{Key: "EVENT_DROPOUT", Default: "high | all targets | 3 lost in a row",
+		Help: "A dropout: when the internet counts as down. This rule decides uptime, the\nreport's dropout list and the verdicts, so it can't be turned off."},
+	{Key: "EVENT_EXTENDED_OUTAGE", Default: "critical | all targets | down for 60s", Help: "A dropout that lasts."},
+	{Key: "EVENT_REPEATED_DROPOUTS", Default: "critical | internet | 3 dropouts within 1h", Help: "Dropouts that keep happening."},
+	{Key: "EVENT_ROUTER_UNREACHABLE", Default: "high | router | 3 lost in a row", Help: "Your router stopped answering (a LAN or Wi-Fi fault)."},
+	{Key: "EVENT_IPV6_DOWN", Default: "medium | ipv6 | 3 lost in a row", Help: "IPv6 stopped working while IPv4 may still work."},
+	{Key: "EVENT_DNS_OUTAGE", Default: "high | dns | all lookups fail", Help: "No DNS server answers."},
+	{Key: "EVENT_DNS_SERVER_FAILING", Default: "medium | dns | system fails", Help: "Your usual DNS fails while public ones work."},
+	{Key: "EVENT_TCP_FAILING", Default: "medium | tcp | any check fails", Help: "A TCP connection check failed."},
+	{Key: "EVENT_PUBLIC_IP_CHANGED", Default: "medium | public ip | changes", Help: "Your public IP changed (usually a re-authentication)."},
+	{Key: "EVENT_ROUTE_CHANGED", Default: "info | route | changes", Help: "The route to the internet changed."},
+	{Key: "EVENT_ADAPTER_DOWN", Default: "medium | adapter | goes down", Help: "Windows: the network adapter disconnected."},
+	{Key: "EVENT_CLOCK_NOT_SYNCED", Default: "low | system | clock not synced", Help: "The clock isn't synchronised, so times may be off."},
+	{Key: "EVENT_LOW_DISK_SPACE", Default: "medium | system | disk below DISK_MIN_FREE", Help: "Old logs are being deleted for space."},
+	{Key: "EVENT_MONITOR_STOPPED", Default: "info | system | monitor starts or stops", Help: "The monitor started or stopped."},
+}
+
+func inSection(section string, defs []settingDef) []settingDef {
+	for i := range defs {
+		defs[i].Section = section
+	}
+	return defs
+}
+
+var reportDefs = withFile(fileReport, []settingDef{
+	{Key: "CUSTOMER_NAME", Section: "Service details", Help: "The account holder's name."},
+	{Key: "ISP_NAME", Section: "Service details", Help: "Your internet provider."},
+	{Key: "SERVICE_ID", Section: "Service details", Help: "Your service or account number (on your bill)."},
+	{Key: "CONNECTION_TYPE", Section: "Service details",
+		Help: "How you're connected: FTTP, FTTC, FTTN, HFC, Fixed Wireless, Satellite, ADSL, 5G..."},
+})
+
+func withFile(file string, defs []settingDef) []settingDef {
+	for i := range defs {
+		defs[i].File = file
+	}
+	return defs
+}
+
+// removedKeys are settings from before v1.0, with what replaced them. `check`
+// and the Settings page point them out; they're otherwise ignored.
+var removedKeys = map[string]string{
+	"DROP_AFTER":       "EVENT_DROPOUT in events.conf decides when the internet counts as down",
+	"DEGRADED_LOSS":    "the EVENT_HEAVY_PACKET_LOSS rule in events.conf replaces it",
+	"DEGRADED_LATENCY": "LATENCY_HIGH and the latency rules in events.conf replace it",
+	"DEGRADED_JITTER":  "the EVENT_HIGH_JITTER rule in events.conf replaces it",
+	"WEBHOOK_EVENTS":   "WEBHOOK_SEVERITY in events.conf picks what to alert on",
+	"TARGET":           "use TARGETS (a list)",
 }
 
 // unusedKeys says which settings this build has no use for, and why. They're
@@ -128,7 +209,8 @@ func unusedKeys() map[string]string {
 		}
 	}
 	if !hasGUI {
-		out["UPDATE_CHECK"] = "only the GUI edition checks for updates"
+		out["UPDATE_CHECK"] = "only the desktop app checks for updates"
+		out["NOTIFY_SEVERITY"] = "only the desktop app shows notifications"
 	}
 	return out
 }
@@ -148,7 +230,8 @@ func (t Target) Name() string {
 type Config struct {
 	Raw     map[string]string
 	Sources map[string]string
-	File    string
+	File    string   // droptrace.conf, if it exists
+	Files   []string // every config file that was read
 
 	Targets       []Target
 	IPv6          string
@@ -156,7 +239,11 @@ type Config struct {
 	Gateway       string // "auto", "off" or an IP
 	HopCount      int
 	Interface     string
-	DropAfter     int
+	PingEvery     time.Duration
+	PingTimeout   time.Duration
+	LatencyHigh   float64 // ms; 0 means auto
+	LatencySevere float64 // ms; 0 means auto
+	DynamicSetup  bool
 	TraceEvery    time.Duration
 	TraceMaxHops  int
 	DNSNames      []string
@@ -167,22 +254,49 @@ type Config struct {
 	PublicIP      bool
 	PublicIPURLs  []string
 	PublicIPEvery time.Duration
-	DegLoss       float64
-	DegLatency    float64
-	DegJitter     float64
 	WebPort       int
 	WebBind       string
 	Metrics       bool
-	WebhookURL    string
-	WebhookFormat string
-	WebhookEvents map[string]bool
 	LogDir        string
 	KeepDays      int
 	DiskMinFree   SizeOrPct
 	MaxLogSize    int64
 	Timezone      string
 	UpdateCheck   bool
+
+	// events.conf
+	Rules           []Rule
+	NotifySeverity  Severity
+	WebhookSeverity Severity
+	WebhookURL      string
+	WebhookFormat   string
+
+	// report.conf
+	Service ServiceDetails
+
+	// Until the rules engine runs the monitor (v1 commit 4), the monitor's
+	// older logic is fed from the rules: see deriveInterim.
+	DropAfter     int
+	DegLoss       float64
+	DegLatency    float64
+	DegJitter     float64
+	WebhookEvents map[string]bool
 }
+
+// ServiceDetails are what report.conf says about the internet service.
+type ServiceDetails struct {
+	Customer   string
+	ISP        string
+	ServiceID  string
+	Connection string
+}
+
+// The latency limits used when LATENCY_HIGH / LATENCY_SEVERE are "auto" and
+// there's no baseline yet.
+const (
+	fallbackLatencyHigh   = 150.0
+	fallbackLatencySevere = 400.0
+)
 
 // SizeOrPct is either a percentage of the disk or a number of bytes.
 type SizeOrPct struct {
@@ -202,15 +316,15 @@ func (s SizeOrPct) String() string {
 	return "off"
 }
 
-// Where things live when nothing says otherwise. The scripts use the same
-// places (see scripts/), so a script and a program on one machine agree.
+// Where things live when nothing says otherwise. events.conf and report.conf
+// sit beside droptrace.conf, wherever that is.
 //
-//	          config                                        logs
-//	Linux     /etc/droptrace.conf                           /var/log/droptrace
-//	Windows   C:\ProgramData\DropTrace\droptrace.conf       C:\ProgramData\DropTrace\logs
-//	macOS     /Library/Application Support/DropTrace/...    /Library/Logs/DropTrace
+//	          config folder                                 logs
+//	Linux     /etc/droptrace/                               /var/log/droptrace
+//	Windows   C:\ProgramData\DropTrace\                    C:\ProgramData\DropTrace\logs
+//	macOS     /Library/Application Support/DropTrace/       /Library/Logs/DropTrace
 //
-// DT_CONFIG (or --config) picks another config file.
+// DT_CONFIG (or --config) picks another droptrace.conf.
 
 // dataDir is DropTrace's folder on Windows: C:\ProgramData\DropTrace.
 func dataDir() string {
@@ -227,11 +341,25 @@ func defaultConfigPath() string {
 	}
 	switch runtime.GOOS {
 	case "windows":
-		return filepath.Join(dataDir(), "droptrace.conf")
+		return filepath.Join(dataDir(), fileCore)
 	case "darwin":
-		return "/Library/Application Support/DropTrace/droptrace.conf"
+		return "/Library/Application Support/DropTrace/" + fileCore
 	}
-	return "/etc/droptrace.conf"
+	return "/etc/droptrace/" + fileCore
+}
+
+// configPaths gives the three config files that go with this droptrace.conf,
+// keyed by file name. An empty path means no files at all.
+func configPaths(main string) map[string]string {
+	if main == "" {
+		return map[string]string{}
+	}
+	dir := filepath.Dir(main)
+	return map[string]string{
+		fileCore:   main,
+		fileEvents: filepath.Join(dir, fileEvents),
+		fileReport: filepath.Join(dir, fileReport),
+	}
 }
 
 // defaultLogDir is where logs go when LOG_DIR is empty.
@@ -293,7 +421,8 @@ func parseConfigLine(line string) (key, val string, ok bool) {
 	return key, val, true
 }
 
-// readConfigFile reads KEY="value" lines. It is read as data, never run.
+// readConfigFile reads KEY="value" lines from one file. It is read as data,
+// never run.
 func readConfigFile(path string) (map[string]string, []string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -314,9 +443,8 @@ func parseConfigText(text string) (map[string]string, []string) {
 			}
 			continue
 		}
-		if key == "TARGET" {
-			// The old single-target setting from network-trace's scripts.
-			warnings = append(warnings, fmt.Sprintf("line %d: TARGET is the old name, ignored: use TARGETS (a list) instead", n+1))
+		if why, gone := removedKeys[key]; gone {
+			warnings = append(warnings, fmt.Sprintf("line %d: %s was removed in v1.0 and is ignored: %s", n+1, key, why))
 			continue
 		}
 		if !isKnownKey(key) {
@@ -328,7 +456,67 @@ func parseConfigText(text string) (map[string]string, []string) {
 	return vals, warnings
 }
 
+// configSet is what's in the config files right now: each file's text and
+// values, and the values all together (a later file wins over an earlier one).
+type configSet struct {
+	Paths    map[string]string // file name -> path
+	Text     map[string]string // file name -> text, for files that exist
+	Vals     map[string]map[string]string
+	All      map[string]string
+	Warnings []string
+}
+
+func (s *configSet) exists(file string) bool { _, ok := s.Text[file]; return ok }
+
+// readConfigSet reads droptrace.conf and the files beside it. Missing files
+// are fine; other read errors aren't.
+func readConfigSet(main string) (*configSet, error) {
+	s := &configSet{Paths: configPaths(main), Text: map[string]string{}, Vals: map[string]map[string]string{}, All: map[string]string{}}
+	for _, f := range configFileNames {
+		p, ok := s.Paths[f]
+		if !ok {
+			continue
+		}
+		raw, err := os.ReadFile(p)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return s, fmt.Errorf("can't read %s: %v", p, err)
+		}
+		text := decodeText(raw)
+		vals, w := parseConfigText(text)
+		s.Text[f], s.Vals[f] = text, vals
+		for _, x := range w {
+			s.Warnings = append(s.Warnings, p+": "+x)
+		}
+		for k, v := range vals {
+			if home := keyFile(k); home != f {
+				s.Warnings = append(s.Warnings, fmt.Sprintf("%s: %s belongs in %s, but is used from here", p, k, home))
+			}
+			s.All[k] = v
+		}
+	}
+	return s, nil
+}
+
+// keyFile is the file a key is written to.
+func keyFile(k string) string {
+	if isEventKey(k) {
+		return fileEvents
+	}
+	for _, d := range settingDefs {
+		if d.Key == k {
+			return d.File
+		}
+	}
+	return fileCore
+}
+
 func isKnownKey(k string) bool {
+	if isEventKey(k) {
+		return true
+	}
 	for _, d := range settingDefs {
 		if d.Key == k {
 			return true
@@ -346,28 +534,33 @@ func settingDefault(k string) string {
 	return ""
 }
 
-// LoadConfig merges defaults, the config file and NT_ environment variables,
-// then parses and checks the result. Problems are returned all together.
-func LoadConfig(path string) (*Config, []string, error) {
-	var file map[string]string
-	var warnings []string
-	if path != "" {
-		vals, w, err := readConfigFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			return nil, nil, fmt.Errorf("can't read %s: %v", path, err)
-		}
-		if err == nil {
-			file = vals
-		}
-		for _, x := range w {
-			warnings = append(warnings, path+": "+x)
+func hasDefault(k string) bool {
+	for _, d := range settingDefs {
+		if d.Key == k {
+			return true
 		}
 	}
-	c, err := buildConfig(file, true)
-	if file != nil {
+	return false
+}
+
+// LoadConfig merges defaults, the config files and DT_ environment
+// variables, then parses and checks the result. Problems are returned all
+// together.
+func LoadConfig(path string) (*Config, []string, error) {
+	set, err := readConfigSet(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := buildConfig(set.All, true)
+	if set.exists(fileCore) {
 		c.File = path
 	}
-	return c, warnings, err
+	for _, f := range configFileNames {
+		if set.exists(f) {
+			c.Files = append(c.Files, set.Paths[f])
+		}
+	}
+	return c, set.Warnings, err
 }
 
 // buildConfig makes a Config from defaults, file values and (optionally) the
@@ -386,11 +579,14 @@ func buildConfig(file map[string]string, env bool) (*Config, error) {
 		}
 	}
 	if env {
-		for _, d := range settingDefs {
-			if v, ok := os.LookupEnv(envPrefix + d.Key); ok {
-				c.Raw[d.Key] = v
-				c.Sources[d.Key] = "environment (" + envPrefix + d.Key + ")"
+		for _, kv := range os.Environ() {
+			k, v, _ := strings.Cut(kv, "=")
+			k, ok := strings.CutPrefix(strings.ToUpper(k), envPrefix) // Windows names ignore case
+			if !ok || k == "CONFIG" || !isKnownKey(k) {
+				continue
 			}
+			c.Raw[k] = v
+			c.Sources[k] = "environment (" + envPrefix + k + ")"
 		}
 	}
 	if errs := c.parse(); len(errs) > 0 {
@@ -443,14 +639,6 @@ func (c *Config) parse() []string {
 		}
 		return v
 	}
-	floatIn := func(key string) float64 {
-		v, err := strconv.ParseFloat(strings.TrimSpace(c.Raw[key]), 64)
-		if err != nil || v < 0 {
-			bad(key, fmt.Sprintf("must be a number of 0 or more (got %q)", c.Raw[key]))
-			return 0
-		}
-		return v
-	}
 	onOff := func(key string) bool {
 		switch strings.ToLower(strings.TrimSpace(c.Raw[key])) {
 		case "on", "yes", "true", "1":
@@ -463,6 +651,26 @@ func (c *Config) parse() []string {
 	}
 	secs := func(key string, min, max int) time.Duration {
 		return time.Duration(intIn(key, min, max)) * time.Second
+	}
+	secsF := func(key string, min, max float64) time.Duration {
+		v, err := strconv.ParseFloat(strings.TrimSpace(c.Raw[key]), 64)
+		if err != nil || v < min || v > max {
+			bad(key, fmt.Sprintf("must be a number of seconds from %s to %s (got %q)", fmtNum(min), fmtNum(max), c.Raw[key]))
+			return time.Duration(min * float64(time.Second))
+		}
+		return time.Duration(v * float64(time.Second))
+	}
+	autoMs := func(key string) float64 {
+		v := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(c.Raw[key]), "ms"))
+		if v == "auto" || v == "" {
+			return 0
+		}
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f <= 0 || f > 60000 {
+			bad(key, fmt.Sprintf("must be auto or a time in ms, like 150 (got %q)", c.Raw[key]))
+			return 0
+		}
+		return f
 	}
 
 	var err error
@@ -500,7 +708,17 @@ func (c *Config) parse() []string {
 			bad("INTERFACE", fmt.Sprintf("no network adapter called %q on this machine", c.Interface))
 		}
 	}
-	c.DropAfter = intIn("DROP_AFTER", 1, 60)
+	c.PingEvery = secsF("PING_EVERY", 0.5, 60)
+	c.PingTimeout = secsF("PING_TIMEOUT", 0.1, 60)
+	if c.PingTimeout > c.PingEvery {
+		bad("PING_TIMEOUT", "can't be longer than PING_EVERY")
+	}
+	c.LatencyHigh = autoMs("LATENCY_HIGH")
+	c.LatencySevere = autoMs("LATENCY_SEVERE")
+	if c.LatencyHigh > 0 && c.LatencySevere > 0 && c.LatencySevere <= c.LatencyHigh {
+		bad("LATENCY_SEVERE", "must be more than LATENCY_HIGH")
+	}
+	c.DynamicSetup = onOff("DYNAMIC_SETUP")
 	c.TraceEvery = secs("TRACE_EVERY", 30, 86400)
 	c.TraceMaxHops = intIn("TRACE_MAX_HOPS", 1, 64)
 	if c.HopCount > c.TraceMaxHops {
@@ -550,9 +768,6 @@ func (c *Config) parse() []string {
 		bad("PUBLIC_IP_URLS", "needs at least one URL while PUBLIC_IP_CHECK is on")
 	}
 	c.PublicIPEvery = secs("PUBLIC_IP_EVERY", 60, 86400)
-	c.DegLoss = floatIn("DEGRADED_LOSS")
-	c.DegLatency = floatIn("DEGRADED_LATENCY")
-	c.DegJitter = floatIn("DEGRADED_JITTER")
 	c.WebhookURL = strings.TrimSpace(c.Raw["WEBHOOK_URL"])
 	if c.WebhookURL != "" && !strings.HasPrefix(c.WebhookURL, "http://") && !strings.HasPrefix(c.WebhookURL, "https://") {
 		bad("WEBHOOK_URL", "must start with http:// or https://")
@@ -563,25 +778,30 @@ func (c *Config) parse() []string {
 	default:
 		bad("WEBHOOK_FORMAT", "must be auto, discord, slack, ntfy, gotify or json")
 	}
-	c.WebhookEvents = map[string]bool{}
-	for _, e := range splitList(strings.ToLower(c.Raw["WEBHOOK_EVENTS"])) {
-		if e == "all" {
-			for _, k := range webhookEventKinds {
-				c.WebhookEvents[k] = true
-			}
-			continue
+	sev := func(key string) Severity {
+		v, err := parseSeverity(c.Raw[key])
+		if err != nil {
+			bad(key, err.Error())
 		}
-		known := false
-		for _, k := range webhookEventKinds {
-			if k == e {
-				known = true
-			}
-		}
-		if !known {
-			bad("WEBHOOK_EVENTS", fmt.Sprintf("unknown event %q (choose from %s, or all)", e, strings.Join(webhookEventKinds, ", ")))
-		}
-		c.WebhookEvents[e] = true
+		return v
 	}
+	c.NotifySeverity = sev("NOTIFY_SEVERITY")
+	c.WebhookSeverity = sev("WEBHOOK_SEVERITY")
+	rules, ruleErrs := parseRules(c.Raw)
+	c.Rules = rules
+	for _, k := range sortedKeys(ruleErrs) {
+		bad(k, ruleErrs[k])
+	}
+	if ruleErrs["EVENT_DROPOUT"] == "" {
+		if d, ok := c.Rule("EVENT_DROPOUT"); !ok {
+			bad("EVENT_DROPOUT", "can't be off or empty: it decides when the internet counts as down")
+		} else if d.Cond.Kind != condLost || !d.Cond.InARow || (d.Watch.Kind != watchAllTargets && d.Watch.Kind != watchInternet) {
+			bad("EVENT_DROPOUT", "must be \"<severity> | all targets | N lost in a row\"")
+		}
+	}
+	c.Service = ServiceDetails{Customer: strings.TrimSpace(c.Raw["CUSTOMER_NAME"]), ISP: strings.TrimSpace(c.Raw["ISP_NAME"]),
+		ServiceID: strings.TrimSpace(c.Raw["SERVICE_ID"]), Connection: strings.TrimSpace(c.Raw["CONNECTION_TYPE"])}
+	c.deriveInterim()
 	c.LogDir = expandEnv(strings.TrimSpace(c.Raw["LOG_DIR"]))
 	if c.LogDir == "" {
 		c.LogDir = defaultLogDir()
@@ -710,28 +930,68 @@ func humanBytes(b int64) string {
 	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
-// defaultConfigText is the commented config file written on install. It's
-// the same text everywhere (and identical to droptrace.conf in the repo); on
-// Windows it gets CRLF line endings so Notepad on older Windows Server shows
-// it properly.
-func defaultConfigText(overrides map[string]string) string {
-	var b strings.Builder
-	b.WriteString(`# DropTrace configuration
+// configHeaders start each file defaultConfigText writes.
+var configHeaders = map[string]string{
+	fileCore: `# DropTrace configuration
 #
 # One setting per line, as KEY="value". This file is read as data, never run.
-# Every edition of DropTrace reads this same file: the scripts, the CLI, the
-# server (web page and Docker) and the desktop app, on Linux, Windows and macOS.
-# Settings an edition has no use for are skipped there, never an error.
+# The event rules and alerts are in events.conf, and the service details for
+# the ISP report in report.conf, both beside this file.
 #
 # Every setting can also be set with an environment variable named DT_<KEY>,
-# e.g. DT_TARGETS="1.1.1.1 Cloudflare". Environment variables win over this file.
+# e.g. DT_TARGETS="1.1.1.1 Cloudflare". Environment variables win over files.
 #
 # After editing by hand, check it and restart the service (as root/administrator):
 #   droptrace check
 #   droptrace restart
-`)
+`,
+	fileEvents: `# DropTrace events and alerts
+#
+# Each rule is one line:
+#
+#   EVENT_<NAME>="severity | watch | condition [| options]"
+#
+# The name becomes the title (EVENT_CONSECUTIVE_LOSS is "Consecutive loss").
+# Add your own with any name; set a rule's severity to "off" to turn it off.
+#
+# severity:  info, low, medium, high, critical, or off
+# watch:     any target, all targets, target <ip>, router, hop <n>, any hop,
+#            internet, ipv6, dns, tcp, public ip, route, adapter (Windows), system
+# condition: N lost [in a row | within <time>]
+#            N replies over <ms | LATENCY_HIGH | LATENCY_SEVERE> [in a row | within <time>]
+#            loss over X% for <time>
+#            latency over <ms | LATENCY_HIGH | LATENCY_SEVERE> for <time>
+#            jitter over <ms> for <time>
+#            down for <time>
+#            N dropouts within <time>
+#            fails, all lookups fail, system fails, any check fails, changes,
+#            goes down, clock not synced, disk below DISK_MIN_FREE,
+#            monitor starts or stops
+# options:   alert=always or alert=never (ignore the severity settings below),
+#            cooldown=<time> (quiet time before this rule shows or alerts again)
+#
+# Times look like 30s, 5m, 1h. Counted conditions count pings (one every
+# PING_EVERY seconds in droptrace.conf). Every event is logged, whatever its
+# severity; the severities below decide which ones alert.
+`,
+	fileReport: `# DropTrace service details
+#
+# Printed at the top of the ISP fault report. All optional.
+`,
+}
+
+// defaultConfigText is one of the commented config files written on install:
+// file is fileCore, fileEvents or fileReport. It's the same text everywhere
+// (and identical to the copies in the repo); on Windows it gets CRLF line
+// endings so Notepad on older Windows Server shows it properly.
+func defaultConfigText(file string, overrides map[string]string) string {
+	var b strings.Builder
+	b.WriteString(configHeaders[file])
 	section := ""
 	for _, d := range settingDefs {
+		if d.File != file {
+			continue
+		}
 		if d.Section != section {
 			section = d.Section
 			b.WriteString("\n# ---- " + section + " " + strings.Repeat("-", 60-len(section)) + "\n")
@@ -745,6 +1005,15 @@ func defaultConfigText(overrides map[string]string) string {
 			v = o
 		}
 		b.WriteString(d.Key + "=\"" + cleanValue(v) + "\"\n")
+	}
+	var extra []string
+	for _, k := range sortedKeys(overrides) {
+		if keyFile(k) == file && !hasDefault(k) && strings.TrimSpace(overrides[k]) != "" {
+			extra = append(extra, k+"=\""+cleanValue(overrides[k])+"\"")
+		}
+	}
+	if len(extra) > 0 {
+		b.WriteString("\n# ---- Your own rules " + strings.Repeat("-", 45) + "\n\n" + strings.Join(extra, "\n") + "\n")
 	}
 	if runtime.GOOS == "windows" {
 		return strings.ReplaceAll(b.String(), "\n", "\r\n")
@@ -763,7 +1032,8 @@ func cleanValue(v string) string {
 // everything else exactly as it was: comments, order, blank lines, unknown
 // settings and line endings. Only the lines for changed keys are rewritten.
 // A key not in the file is added at the end. A key set to its default that
-// isn't in the file is left out, so the file only holds what was chosen.
+// isn't in the file is left out, so the file only holds what was chosen. An
+// event rule of the person's own set to "" is removed.
 func updateConfigText(text string, changes map[string]string) string {
 	nl := "\n"
 	if strings.Contains(text, "\r\n") || text == "" {
@@ -788,8 +1058,12 @@ func updateConfigText(text string, changes map[string]string) string {
 		if done[key] {
 			continue // a second copy of the same key: handled below
 		}
-		lines[i] = indent + prefix + key + "=\"" + cleanValue(v) + "\""
 		done[key] = true
+		if removable(key, v) {
+			lines[i] = "\x00" // dropped below
+			continue
+		}
+		lines[i] = indent + prefix + key + "=\"" + cleanValue(v) + "\""
 	}
 	// When reading, the last copy of a key wins. If a changed key appeared more
 	// than once, comment out the later copies so the rewritten line counts.
@@ -800,10 +1074,20 @@ func updateConfigText(text string, changes map[string]string) string {
 			continue
 		}
 		seen[key]++
-		if seen[key] > 1 {
+		switch {
+		case seen[key] > 1 && removable(key, changes[key]):
+			lines[i] = "\x00"
+		case seen[key] > 1:
 			lines[i] = "# " + strings.TrimSpace(l) + "   # (replaced by the line above)"
 		}
 	}
+	kept := lines[:0]
+	for _, l := range lines {
+		if l != "\x00" {
+			kept = append(kept, l)
+		}
+	}
+	lines = kept
 	var add []string
 	for _, d := range settingDefs { // keep a stable, sensible order
 		v, change := changes[d.Key]
@@ -814,6 +1098,11 @@ func updateConfigText(text string, changes map[string]string) string {
 			continue
 		}
 		add = append(add, d.Key+"=\""+cleanValue(v)+"\"")
+	}
+	for _, k := range sortedKeys(changes) { // then the person's own rules
+		if !hasDefault(k) && !done[k] && !removable(k, changes[k]) {
+			add = append(add, k+"=\""+cleanValue(changes[k])+"\"")
+		}
 	}
 	out := strings.Join(lines, "\n")
 	if len(add) > 0 {
@@ -829,20 +1118,40 @@ func updateConfigText(text string, changes map[string]string) string {
 	return out
 }
 
+// removable says whether setting key to v takes its line out: only the
+// person's own rules can go; a built-in one is turned off instead.
+func removable(key, v string) bool {
+	return isEventKey(key) && !hasDefault(key) && strings.TrimSpace(v) == ""
+}
+
+// describe lists every setting with its value and where it came from,
+// grouped by file.
 func (c *Config) describe() string {
 	var b strings.Builder
+	keys := map[string][]string{}
 	width := 0
 	for _, d := range settingDefs {
-		if len(d.Key) > width {
-			width = len(d.Key)
+		keys[d.File] = append(keys[d.File], d.Key)
+	}
+	for _, k := range sortedKeys(c.Raw) {
+		if !hasDefault(k) {
+			keys[keyFile(k)] = append(keys[keyFile(k)], k)
 		}
 	}
-	for _, d := range settingDefs {
-		v := c.Raw[d.Key]
-		if d.Key == "WEBHOOK_URL" && v != "" {
-			v = redactURL(v)
+	for _, ks := range keys {
+		for _, k := range ks {
+			width = max(width, len(k))
 		}
-		fmt.Fprintf(&b, "  %-*s  %-46s  [%s]\n", width, d.Key, "\""+v+"\"", c.Sources[d.Key])
+	}
+	for _, f := range configFileNames {
+		fmt.Fprintf(&b, "  %s\n", f)
+		for _, k := range keys[f] {
+			v := c.Raw[k]
+			if k == "WEBHOOK_URL" && v != "" {
+				v = redactURL(v)
+			}
+			fmt.Fprintf(&b, "    %-*s  %-46s  [%s]\n", width, k, "\""+v+"\"", c.Sources[k])
+		}
 	}
 	return b.String()
 }

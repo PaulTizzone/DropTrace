@@ -27,8 +27,7 @@ func cmdPreview(_ string, opts []string) int {
 	dir, _ := os.MkdirTemp("", "nt-preview-")
 	logDir := filepath.Join(dir, "logs")
 	cfgPath := filepath.Join(dir, "droptrace.conf")
-	text := updateConfigText(defaultConfigText(nil), map[string]string{"LOG_DIR": logDir, "WEBHOOK_URL": "https://ntfy.sh/example-topic", "KEEP_DAYS": "60"})
-	os.WriteFile(cfgPath, []byte(text), 0o644)
+	saveConfigSet(cfgPath, map[string]string{"LOG_DIR": logDir, "WEBHOOK_URL": "https://ntfy.sh/example-topic", "KEEP_DAYS": "60"}, true)
 	cfg, _, err := LoadConfig(cfgPath)
 	if err != nil {
 		fmt.Println(err)

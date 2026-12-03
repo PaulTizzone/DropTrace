@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -24,56 +25,73 @@ type adapterInfo struct {
 }
 
 type settingsPayload struct {
-	File         string            `json:"file"`
-	Exists       bool              `json:"exists"`
-	Modified     int64             `json:"modified"`
-	Values       map[string]string `json:"values"`   // what the file says, or the default
-	InFile       map[string]bool   `json:"in_file"`  // keys set in the file
-	Defaults     map[string]string `json:"defaults"` //
-	Help         map[string]string `json:"help"`
-	Env          map[string]string `json:"env,omitempty"` // DT_ variables that override the file
-	Errors       map[string]string `json:"errors"`
-	Warnings     []string          `json:"warnings"`
-	Adapters     []adapterInfo     `json:"adapters"`
-	Gateway      string            `json:"gateway,omitempty"` // detected now
-	WebhookKinds []string          `json:"webhook_kinds"`
-	CanSave      bool              `json:"can_save"`
-	LogBytes     int64             `json:"log_bytes"`
-	DiskFree     int64             `json:"disk_free"`
-	DiskTotal    int64             `json:"disk_total"`
-	Version      string            `json:"version"`
-	OS           string            `json:"os"`
-	LogDirAuto   string            `json:"log_dir_auto"` // where logs go when LOG_DIR is empty
+	File       string            `json:"file"`
+	Exists     bool              `json:"exists"`
+	Modified   int64             `json:"modified"`
+	Values     map[string]string `json:"values"`   // what the file says, or the default
+	InFile     map[string]bool   `json:"in_file"`  // keys set in the file
+	Defaults   map[string]string `json:"defaults"` //
+	Help       map[string]string `json:"help"`
+	Env        map[string]string `json:"env,omitempty"` // DT_ variables that override the file
+	Errors     map[string]string `json:"errors"`
+	Warnings   []string          `json:"warnings"`
+	Adapters   []adapterInfo     `json:"adapters"`
+	Gateway    string            `json:"gateway,omitempty"` // detected now
+	Files      map[string]string `json:"files"`             // file name -> path
+	FileOf     map[string]string `json:"file_of"`           // key -> file it's written to
+	Severities []string          `json:"severities"`
+	CanSave    bool              `json:"can_save"`
+	LogBytes   int64             `json:"log_bytes"`
+	DiskFree   int64             `json:"disk_free"`
+	DiskTotal  int64             `json:"disk_total"`
+	Version    string            `json:"version"`
+	OS         string            `json:"os"`
+	LogDirAuto string            `json:"log_dir_auto"` // where logs go when LOG_DIR is empty
 }
 
-// fileValues reads the config file's settings (not the environment).
+// fileValues reads the config files' settings (not the environment): all
+// three files together.
 func fileValues(path string) (vals map[string]string, exists bool, warnings []string) {
-	vals, warnings, err := readConfigFile(path)
-	return vals, err == nil, warnings
+	set, err := readConfigSet(path)
+	if err != nil {
+		return map[string]string{}, false, []string{err.Error()}
+	}
+	return set.All, set.exists(fileCore), set.Warnings
 }
 
 func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 	p := settingsPayload{File: a.cfgPath, Values: map[string]string{}, InFile: map[string]bool{}, Defaults: map[string]string{},
-		Help: map[string]string{}, Errors: map[string]string{}, Version: version, CanSave: a.native != nil, WebhookKinds: webhookEventKinds,
+		Help: map[string]string{}, Errors: map[string]string{}, Version: version, CanSave: a.native != nil, Severities: append([]string{"off"}, severityNames...),
+		Files: configPaths(a.cfgPath), FileOf: map[string]string{},
 		OS: runtime.GOOS, LogDirAuto: defaultLogDir()}
 	vals, exists, warns := fileValues(a.cfgPath)
 	p.Exists, p.Warnings = exists, warns
 	if fi, err := os.Stat(a.cfgPath); err == nil {
 		p.Modified = fi.ModTime().UnixMilli()
 	}
+	keys := []string{}
 	for _, d := range settingDefs {
+		keys = append(keys, d.Key)
 		p.Defaults[d.Key] = d.Default
 		p.Help[d.Key] = d.Help
-		p.Values[d.Key] = d.Default
-		if v, ok := vals[d.Key]; ok {
-			p.Values[d.Key] = v
-			p.InFile[d.Key] = true
+	}
+	for _, k := range sortedKeys(vals) {
+		if !hasDefault(k) { // the person's own rules
+			keys = append(keys, k)
 		}
-		if v, ok := os.LookupEnv(envPrefix + d.Key); ok {
+	}
+	for _, k := range keys {
+		p.Values[k] = settingDefault(k)
+		p.FileOf[k] = keyFile(k)
+		if v, ok := vals[k]; ok {
+			p.Values[k] = v
+			p.InFile[k] = true
+		}
+		if v, ok := os.LookupEnv(envPrefix + k); ok {
 			if p.Env == nil {
 				p.Env = map[string]string{}
 			}
-			p.Env[d.Key] = v
+			p.Env[k] = v
 		}
 	}
 	if _, err := buildConfig(vals, false); err != nil {
@@ -126,18 +144,17 @@ func (a *app) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 // effect now (the file's value, or the default when the file doesn't say).
 func settingsChanges(file, values map[string]string) map[string]string {
 	ch := map[string]string{}
-	for _, d := range settingDefs {
-		v, ok := values[d.Key]
-		if !ok {
+	for k, v := range values {
+		if !isKnownKey(k) {
 			continue
 		}
 		v = cleanValue(v)
-		cur, inFile := file[d.Key]
+		cur, inFile := file[k]
 		if !inFile {
-			cur = d.Default
+			cur = settingDefault(k)
 		}
 		if v != cur {
-			ch[d.Key] = v
+			ch[k] = v
 		}
 	}
 	return ch
@@ -172,28 +189,84 @@ func errorsByKey(err error) map[string]string {
 	return out
 }
 
-// applySettings is what the elevated helper does: check the changes, write
-// them into the config file (keeping everything else), and report what it did.
+// applySettings is what the elevated helper (and `set`) does: check the
+// changes, write them into the config files (keeping everything else), and
+// create a missing events.conf or report.conf only if a change goes there.
 func applySettings(path string, changes map[string]string) error {
-	raw, err := os.ReadFile(path)
-	text := ""
-	if err == nil {
-		text = decodeText(raw)
-	} else if !os.IsNotExist(err) {
-		return err
-	} else {
-		text = defaultConfigText(nil)
-	}
-	cur, _, _ := fileValues(path)
-	if _, err := buildConfig(mergeValues(cur, changes), false); err != nil {
-		return err
-	}
-	out := updateConfigText(text, changes)
-	tmp := path + ".new"
-	if err := os.WriteFile(tmp, []byte(out), 0o644); err != nil {
+	return saveConfigSet(path, changes, false)
+}
+
+// saveConfigSet writes changes into droptrace.conf and the files beside it.
+// With create, missing files are written from the defaults even with nothing
+// to change in them (install). With changes, the whole result is checked
+// first, and nothing is written if it has problems.
+func saveConfigSet(main string, changes map[string]string, create bool) error {
+	set, err := readConfigSet(main)
+	if err != nil {
 		return err
 	}
-	return replaceFile(tmp, path)
+	all := mergeValues(set.All, changes)
+	for k, v := range all {
+		if removable(k, v) {
+			delete(all, k)
+		}
+	}
+	if len(changes) > 0 {
+		if _, err := buildConfig(all, false); err != nil {
+			return err
+		}
+	}
+	// Which file each change goes to.
+	// A key is changed in every file it's in (so whichever one wins when
+	// reading has the new value), or else added to its home file.
+	per := map[string]map[string]string{}
+	add := func(f, k, v string) {
+		if per[f] == nil {
+			per[f] = map[string]string{}
+		}
+		per[f][k] = v
+	}
+	for k, v := range changes {
+		found := false
+		for _, name := range configFileNames {
+			if _, ok := set.Vals[name][k]; ok {
+				add(name, k, v)
+				found = true
+			}
+		}
+		if !found {
+			add(keyFile(k), k, v)
+		}
+	}
+	type write struct{ path, text string }
+	var writes []write
+	for _, f := range configFileNames {
+		ch := per[f]
+		text, exists := set.Text[f]
+		if !exists && !create && len(ch) == 0 {
+			continue
+		}
+		if exists && len(ch) == 0 {
+			continue
+		}
+		if !exists {
+			text = defaultConfigText(f, nil)
+		}
+		writes = append(writes, write{set.Paths[f], updateConfigText(text, ch)})
+	}
+	for _, w := range writes {
+		if err := os.MkdirAll(filepath.Dir(w.path), 0o755); err != nil {
+			return err
+		}
+		tmp := w.path + ".new"
+		if err := os.WriteFile(tmp, []byte(w.text), 0o644); err != nil {
+			return err
+		}
+		if err := replaceFile(tmp, w.path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // replaceFile moves src over dst, retrying briefly in case a reader (the tray

@@ -119,7 +119,7 @@ Other parameters: `-NoTray`, `-ServiceAccount LocalSystem`, `-MsiSource \\server
 .\DropTrace-RMM.ps1 -Action Install -NoTray -Settings "WEBHOOK_URL=https://ntfy.sh/acme; KEEP_DAYS=180"
 .\DropTrace-RMM.ps1 -Action HealthCheck -NinjaField dropTraceStatus
 .\DropTrace-RMM.ps1 -Action DumpLogs -Days 30
-.\DropTrace-RMM.ps1 -Action SetConfig -Settings "HOP_COUNT=4; DEGRADED_LATENCY=200"
+.\DropTrace-RMM.ps1 -Action SetConfig -Settings "HOP_COUNT=4; LATENCY_HIGH=200"
 ```
 
 For machines where you'd rather install nothing but a script, the [scripts edition](scripts.md) has its own RMM scripts. Use one or the other on a machine, not both: the scripts refuse to start while the program's service is installed.

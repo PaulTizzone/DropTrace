@@ -591,7 +591,8 @@ function renderMonitor(s) {
     keep += " · until free space < " + st.disk_min_free;
     if (st.max_log_size) keep += " · max " + st.max_log_size;
     add("Keeps logs", keep);
-    add("Dropout after", st.drop_after + " missed pings in a row");
+    add("Pings", "every " + st.ping_every + (st.ping_timeout ? " · timeout " + st.ping_timeout : ""));
+    add("Dropout after", st.drop_after + " lost pings in a row");
     add("Hops watched", st.hop_count === "0" ? "off" : st.hop_count);
   }
   if (s.metrics) add("Prometheus", el("a", { href: "/metrics", text: "/metrics" }));

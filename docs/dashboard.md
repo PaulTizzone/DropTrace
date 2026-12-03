@@ -38,7 +38,7 @@ Set `WEBHOOK_URL` (or Settings → Alerts in the desktop app) and it sends a mes
 
 While the internet is down, an alert to an internet service can't be delivered. Alerts wait in a queue and are retried, so you get the full story when the connection comes back: when it dropped, how long for, and where it broke. If a dropout ends before its "started" alert got out, you only get the one "dropout over" message. To get alerts **during** a dropout, point `WEBHOOK_URL` at something on your own network (a self-hosted ntfy or Gotify) and keep your phone on home Wi-Fi.
 
-DNS and TCP problems that are just a side effect of a dropout don't send their own alerts. `WEBHOOK_EVENTS` picks what to alert on ([Configuration](configuration.md#settings)). Test it with `droptrace test-webhook`, or the **Test** button in Settings.
+DNS and TCP problems that are just a side effect of a dropout don't send their own alerts. `WEBHOOK_SEVERITY` picks what to alert on ([Configuration](configuration.md#settings)). Test it with `droptrace test-webhook`, or the **Test** button in Settings.
 
 ## Prometheus metrics
 

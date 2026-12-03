@@ -12,12 +12,11 @@
   /* What each setting looks like on the page. Help text comes from the
      program, so it matches the config file's comments. */
   const SECTIONS = [
-    { id: "targets", title: "Targets", intro: "What gets pinged every second to tell whether the internet is up. A dropout is only recorded when every target stops answering at once, so use a few independent ones.",
+    { id: "targets", title: "Targets", intro: "What gets pinged to tell whether the internet is up. A dropout is only recorded when every target stops answering at once, so use a few independent ones.",
       fields: [
         { key: "TARGETS", label: "Internet targets", type: "targets", v6: false },
         { key: "IPV6", label: "IPv6 testing", type: "seg", options: [["auto", "Automatic"], ["on", "On"], ["off", "Off"]] },
         { key: "TARGETS6", label: "IPv6 targets", type: "targets", v6: true, showIf: v => v.IPV6 !== "off" },
-        { key: "DROP_AFTER", label: "Missed pings before a dropout", type: "number", min: 1, max: 60, unit: "in a row" },
       ] },
     { id: "route", title: "Router & route", intro: "Pinging your router and the ISP's first routers is how the program tells where a dropout happened.",
       fields: [
@@ -37,17 +36,24 @@
         { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
         { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
       ] },
-    { id: "thresholds", title: "Thresholds", intro: "A minute counts as degraded when any of these is reached while the connection is up.",
+    { id: "timing", title: "Timing & thresholds", intro: "How often everything is pinged, and what counts as slow. Automatic latency limits come from measuring your connection when it's healthy.",
       fields: [
-        { key: "DEGRADED_LOSS", label: "Packet loss", type: "threshold", unit: "%", step: 0.5, def: "2" },
-        { key: "DEGRADED_LATENCY", label: "Average latency", type: "threshold", unit: "ms", step: 10, def: "150" },
-        { key: "DEGRADED_JITTER", label: "Jitter", type: "threshold", unit: "ms", step: 5, def: "50" },
+        { key: "PING_EVERY", label: "Ping every", type: "number", min: 0.5, max: 60, step: 0.5, unit: "seconds" },
+        { key: "PING_TIMEOUT", label: "Reply timeout", type: "number", min: 0.1, max: 60, step: 0.1, unit: "seconds" },
+        { key: "LATENCY_HIGH", label: "High latency", type: "auto", unit: "ms", def: "150" },
+        { key: "LATENCY_SEVERE", label: "Severe latency", type: "auto", unit: "ms", def: "400" },
+        { key: "DYNAMIC_SETUP", label: "Measure the connection on first start", type: "toggle" },
       ] },
-    { id: "alerts", title: "Alerts", intro: "Send a message when something happens. Alerts wait in a queue during a dropout and go out when the internet is back.",
+    { id: "alerts", title: "Alerts", intro: "Every event is logged. These decide which ones tell you. Webhook alerts wait in a queue during a dropout and go out when the internet is back.",
       fields: [
+        { key: "NOTIFY_SEVERITY", label: "Desktop notifications", type: "severity" },
         { key: "WEBHOOK_URL", label: "Webhook URL", type: "webhook", placeholder: "https://ntfy.sh/your-topic" },
         { key: "WEBHOOK_FORMAT", label: "Format", type: "select", options: [["auto", "Work it out from the URL"], ["discord", "Discord"], ["slack", "Slack"], ["ntfy", "ntfy"], ["gotify", "Gotify"], ["json", "Plain JSON"]], showIf: v => v.WEBHOOK_URL !== "" },
-        { key: "WEBHOOK_EVENTS", label: "Alert on", type: "events", showIf: v => v.WEBHOOK_URL !== "" },
+        { key: "WEBHOOK_SEVERITY", label: "Send alerts for", type: "severity", showIf: v => v.WEBHOOK_URL !== "" },
+      ] },
+    { id: "rules", title: "Event rules", intro: "Each rule is \"severity | watch | condition\", saved in events.conf. Set the severity to off to turn one off.",
+      fields: [
+        { key: "_RULES", label: "Rules", type: "rules" },
       ] },
     { id: "storage", title: "Storage", intro: "Logs are kept as one pair of files per day. Today's are never deleted.",
       fields: [
@@ -66,12 +72,6 @@
         { key: "UPDATE_CHECK", label: "Check for updates", type: "toggle", note: "Once a day the desktop app asks GitHub for the latest release and offers to install it (with an administrator's OK). Off by default." },
       ] },
   ];
-
-  const EVENT_NAMES = {
-    dropout: "Internet dropouts", ipv6: "IPv6 dropouts", degraded: "Degraded connection", target: "A single target or the router down",
-    dns: "DNS outages", tcp: "TCP failures", public_ip: "Public IP changes", route: "Route changes", monitor: "Monitor started/stopped, clock",
-    cleanup: "Log cleanup", adapter: "Adapter or Wi-Fi down",
-  };
 
   const S = { data: null, values: {}, errors: {}, checkTimer: null, checking: 0, changes: {}, format: "", outside: false, saving: false, rows: {} };
 
@@ -206,7 +206,9 @@
       h("div", { class: "set-intro-row" },
         h("div", null,
           h("h2", { text: "Settings" }),
-          h("div", { class: "muted small" }, "Saved in ", h("span", { class: "mono", text: d.file }), d.exists ? "" : " (not created yet: the defaults are in use)")),
+          h("div", { class: "muted small" }, "Saved in ", h("span", { class: "mono", text: d.file }),
+            " (rules and alerts in ", h("span", { class: "mono", text: (d.files || {})["events.conf"] || "events.conf" }), ")",
+            d.exists ? "" : ". Not created yet: the defaults are in use")),
         h("div", { class: "set-intro-btns" },
           NT.inApp ? h("button", { class: "btn", onclick: () => NT.native("open-config").then(r => r.error && toast(r.error, "bad")) }, "View config file") : null)),
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + "), then restarts the service with the new settings. Scripts and the RMM script can change the same file."),
@@ -233,8 +235,9 @@
     const v = S.values[f.key] ?? "";
     const def = S.data.defaults[f.key];
     const control = (CONTROLS[f.type] || CONTROLS.text)(f, v);
+    if (f.type === "rules") return control;
     const reset = v !== def ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
-    const env = S.data.env && S.data.env[f.key] !== undefined ? h("div", { class: "note warn small", text: "Overridden by NT_" + f.key + "=" + S.data.env[f.key] }) : null;
+    const env = S.data.env && S.data.env[f.key] !== undefined ? h("div", { class: "note warn small", text: "Overridden by DT_" + f.key + "=" + S.data.env[f.key] }) : null;
     return h("div", { class: "set-field", "data-key": f.key },
       h("div", { class: "set-label" },
         h("label", { text: f.label }),
@@ -383,7 +386,33 @@
     },
 
     number(f, v) {
-      return h("div", { class: "row" }, numberInput(v, { min: f.min, max: f.max, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: f.unit || "" }));
+      return h("div", { class: "row" }, numberInput(v, { min: f.min, max: f.max, step: f.step || 1, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: f.unit || "" }));
+    },
+
+    auto(f, v) {
+      const auto = (v || "auto").toLowerCase() === "auto";
+      const parts = [segmented([["auto", "Automatic"], ["set", "Set by hand"]], auto ? "auto" : "set", m => set(f.key, m === "auto" ? "auto" : f.def, true))];
+      if (auto) parts.push(h("span", { class: "muted small", text: "From the measured baseline, or " + f.def + " " + f.unit + " until there is one" }));
+      else parts.push(numberInput(v, { min: 1, step: 10, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: f.unit }));
+      return h("div", { class: "row" }, parts);
+    },
+
+    severity(f, v) {
+      const names = { off: "Off", info: "Everything (info and up)", low: "Low and up", medium: "Medium and up", high: "High and up", critical: "Critical only" };
+      const s = h("select", null, S.data.severities.map(x => h("option", { value: x, selected: x === v }, names[x] || x)));
+      s.addEventListener("change", () => set(f.key, s.value, true));
+      return h("div", { class: "row" }, s);
+    },
+
+    rules() {
+      const keys = Object.keys(S.values).filter(k => k.startsWith("EVENT_"));
+      return h("div", { class: "rows" }, keys.map(k => {
+        const title = k.slice(6).toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+        const i = h("input", { type: "text", value: S.values[k], class: "wide mono", "aria-label": title });
+        i.addEventListener("input", () => set(k, i.value));
+        return h("div", { class: "set-field", "data-key": k }, h("div", { class: "small", text: title }), i,
+          h("div", { class: "small muted", text: S.data.help[k] || "" }), h("div", { class: "set-error small", "data-err": k }));
+      }));
     },
 
     slider(f, v) {
@@ -438,18 +467,6 @@
       i.addEventListener("change", () => render());
       return h("div", null, h("div", { class: "row" }, i, v ? testButton("webhook", () => ({ url: i.value.trim(), format: S.values.WEBHOOK_FORMAT }), "Send test alert") : null),
         h("div", { class: "small muted", text: "Works with Discord, Slack, ntfy, Gotify, or anything that accepts a JSON POST. Empty turns alerts off." }));
-    },
-
-    events(f, v) {
-      const kinds = S.data.webhook_kinds;
-      let chosen = split(v.toLowerCase());
-      if (chosen.includes("all")) chosen = kinds.slice();
-      const commit = () => set(f.key, chosen.length === kinds.length ? "all" : join(chosen), true);
-      return h("div", { class: "checks" }, kinds.map(k => {
-        const c = h("input", { type: "checkbox", checked: chosen.includes(k) });
-        c.addEventListener("change", () => { chosen = c.checked ? chosen.concat(k) : chosen.filter(x => x !== k); commit(); });
-        return h("label", { class: "check-item" }, c, EVENT_NAMES[k] || k);
-      }));
     },
 
     folder(f, v) {

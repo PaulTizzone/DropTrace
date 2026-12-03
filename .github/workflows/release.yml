@@ -140,7 +140,7 @@ jobs:
           merge-multiple: true
       - name: Checksums
         run: |
-          cp install.sh droptrace.conf out/
+          cp install.sh droptrace.conf events.conf report.conf out/
           cd out && sha256sum * | sort -k2 > SHA256SUMS && cat SHA256SUMS
       - name: Publish
         env:

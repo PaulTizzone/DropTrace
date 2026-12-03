@@ -150,7 +150,9 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		"drop_after": strconv.Itoa(m.cfg.DropAfter), "hop_count": strconv.Itoa(m.cfg.HopCount),
 		"trace_every": fmtDur(m.cfg.TraceEvery), "keep_days": strconv.Itoa(m.cfg.KeepDays),
 		"disk_min_free": m.cfg.DiskMinFree.String(), "log_dir": m.cfg.LogDir,
-		"deg_loss": m.cfg.Raw["DEGRADED_LOSS"], "deg_latency": m.cfg.Raw["DEGRADED_LATENCY"], "deg_jitter": m.cfg.Raw["DEGRADED_JITTER"],
+		"ping_every": fmtSecs(m.cfg.PingEvery), "ping_timeout": fmtSecs(m.cfg.PingTimeout),
+		"latency_high": latencyText(m.cfg.LatencyHigh, fallbackLatencyHigh), "latency_severe": latencyText(m.cfg.LatencySevere, fallbackLatencySevere),
+		"deg_loss": fmtNum(m.cfg.DegLoss), "deg_latency": fmtNum(m.cfg.DegLatency), "deg_jitter": fmtNum(m.cfg.DegJitter),
 	}
 	if m.cfg.MaxLogSize > 0 {
 		s.Settings["max_log_size"] = humanBytes(m.cfg.MaxLogSize)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -39,13 +40,15 @@ Usage: %s <command> [options]
   cleanup             Run log cleanup now (it also runs by itself).
   test-webhook        Send a test alert to WEBHOOK_URL.
   healthcheck         Exit 0 if the monitor is running and recording.
-  default-config [--out FILE]
-                      Print (or save) a config file with every setting and its default.
+  default-config [events|report] [--out FILE]
+                      Print (or save) droptrace.conf, events.conf or report.conf
+                      with every setting and its default.
   version             Show the version and edition.
 
 Options for every command:
-  --config FILE       Use this config file (default %s,
-                      or the DT_CONFIG environment variable).
+  --config FILE       Use this droptrace.conf (default %s,
+                      or the DT_CONFIG environment variable). events.conf and
+                      report.conf are read from the same folder.
 
 Every setting can also come from an environment variable named DT_<KEY>.
 More: https://github.com/PaulTizzone/droptrace
@@ -118,14 +121,7 @@ func main() {
 	case "icon":
 		os.Exit(cmdIcon(cfgPath, opts))
 	case "default-config":
-		// --out writes the file directly: PowerShell's > would save it as UTF-16.
-		if len(opts) == 2 && opts[0] == "--out" {
-			if err := os.WriteFile(opts[1], []byte(defaultConfigText(nil)), 0o644); err != nil {
-				die("%v", err)
-			}
-			return
-		}
-		fmt.Print(defaultConfigText(nil))
+		os.Exit(cmdDefaultConfig(opts))
 	case "version", "--version", "-v":
 		fmt.Println(progName, version, edition(), runtime.GOOS+"/"+runtime.GOARCH)
 	case "help", "--help", "-h", "/?":
@@ -135,6 +131,38 @@ func main() {
 		usage()
 		os.Exit(1)
 	}
+}
+
+// cmdDefaultConfig prints or saves one of the default config files. --out
+// writes the file directly: PowerShell's > would save it as UTF-16.
+func cmdDefaultConfig(opts []string) int {
+	file, out := fileCore, ""
+	for i := 0; i < len(opts); i++ {
+		switch o := opts[i]; {
+		case o == "--out" && i+1 < len(opts):
+			out = opts[i+1]
+			i++
+		case o == "core" || o == "droptrace" || o == fileCore:
+			file = fileCore
+		case o == "events" || o == fileEvents:
+			file = fileEvents
+		case o == "report" || o == fileReport:
+			file = fileReport
+		default:
+			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report and --out FILE (got %q)\n", progName, o)
+			return 1
+		}
+	}
+	text := defaultConfigText(file, nil)
+	if out == "" {
+		fmt.Print(text)
+		return 0
+	}
+	if err := os.WriteFile(out, []byte(text), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, progName+":", err)
+		return 1
+	}
+	return 0
 }
 
 func mustConfig(path string) *Config {
@@ -289,13 +317,25 @@ func cmdStatus(cfgPath string) int {
 func cmdCheck(cfgPath string) int {
 	cfg, warnings, err := LoadConfig(cfgPath)
 	if cfg != nil {
-		src := "no config file (defaults and environment only)"
-		if cfg.File != "" {
-			src = cfg.File
+		if len(cfg.Files) == 0 {
+			fmt.Printf("Config: no config files in %s (defaults and environment only)\n\n", filepath.Dir(cfgPath))
+		} else {
+			fmt.Printf("Config: %s\n\n", strings.Join(cfg.Files, ", "))
 		}
-		fmt.Printf("Config: %s\n\n", src)
 		fmt.Print(cfg.describe())
 		fmt.Println()
+		on := 0
+		for _, r := range cfg.Rules {
+			if !r.Off() {
+				on++
+			}
+		}
+		d, _ := cfg.Rule("EVENT_DROPOUT")
+		fmt.Printf("Pinging every %s (timeout %s). %d of %d event rules on; the internet counts as down after %s.\n",
+			fmtSecs(cfg.PingEvery), fmtSecs(cfg.PingTimeout), on, len(cfg.Rules), d.Cond.String())
+		fmt.Printf("Latency: high %s, severe %s. Alerts: notifications %s and up, webhooks %s and up.\n\n",
+			latencyText(cfg.LatencyHigh, fallbackLatencyHigh), latencyText(cfg.LatencySevere, fallbackLatencySevere),
+			cfg.NotifySeverity, cfg.WebhookSeverity)
 	}
 	for _, w := range warnings {
 		fmt.Println("warning: " + w)
@@ -363,6 +403,15 @@ func cmdCheck(cfgPath string) int {
 		return 0
 	}
 	return 1
+}
+
+func fmtSecs(d time.Duration) string { return fmtNum(d.Seconds()) + "s" }
+
+func latencyText(v, fallback float64) string {
+	if v > 0 {
+		return fmtNum(v) + " ms"
+	}
+	return "auto (" + fmtNum(fallback) + " ms until there's a baseline)"
 }
 
 func parseDaysOut(opts []string, defDays int) (int, string) {

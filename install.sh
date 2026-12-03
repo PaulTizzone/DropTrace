@@ -13,7 +13,7 @@
 #   --uninstall [--purge]   remove DropTrace (--purge also deletes the config and logs)
 #
 # Run it again at any time to update: it fetches the latest release and keeps
-# your config. Settings given as KEY=value are saved into /etc/droptrace.conf.
+# your config. Settings given as KEY=value are saved into /etc/droptrace/.
 #
 # It downloads the right program for this machine from the latest GitHub
 # release, checks it against the published checksums, and runs

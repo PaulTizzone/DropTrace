@@ -1,28 +1,33 @@
 # Configuration
 
-Every edition of DropTrace (scripts, CLI, server, Docker and the desktop apps, on Linux, Windows and macOS) reads **one config file with the same settings**: `droptrace.conf`, one `KEY="value"` per line. It's read as data, never run. A commented copy with every default is [in the repo](../droptrace.conf), and every edition writes exactly that file when it creates one.
+The programs (CLI, server, Docker and the desktop apps) keep their settings in three files side by side, one `KEY="value"` per line, read as data and never run:
 
-**One file works everywhere.** A setting that an edition has no use for (`WEB_PORT` on a desktop, `TRACE_PROTOCOL` in the programs) is simply skipped there, never an error; `droptrace check` lists what this edition skips. Leave `LOG_DIR` empty and each system uses its standard place, so the same file can go on a Linux server, a Windows PC and into Docker unchanged.
+| File | What's in it |
+|---|---|
+| [`droptrace.conf`](../droptrace.conf) | The core: what to test, timing and thresholds, checks, the web page, logs |
+| [`events.conf`](../events.conf) | The [event rules](#event-rules) and where alerts go |
+| [`report.conf`](../report.conf) | Optional service details printed on the ISP report |
+
+Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another of the three still counts. A setting an edition has no use for (`WEB_PORT` on a desktop) is skipped there, never an error; `droptrace check` lists what this edition skips, and points out settings removed in v1.0.
 
 **Where settings come from**, last found wins:
 
 1. the built-in default
-2. the config file
-3. an environment variable named `DT_` plus the setting, e.g. `DT_TARGETS` or `DT_WEB_PORT` (the usual way in Docker, handy for a one-off test, and set by RMM scripts)
+2. the config files
+3. an environment variable named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEB_PORT` or `DT_EVENT_DROPOUT` (the usual way in Docker, handy for a one-off test, and set by RMM scripts)
 
-`DT_CONFIG` (or `--config FILE` on any command) points at a different config file.
+`DT_CONFIG` (or `--config FILE` on any command) points at a different `droptrace.conf`; the other two are read from the same folder.
 
 **Changing settings:**
 
 | Edition | How |
 |---|---|
 | Desktop app | The Settings page (asks for an administrator to save) |
-| Any program | `sudo droptrace set KEY=value [KEY=value ...]` (Windows: an administrator prompt). Changes only those lines, then restarts the service. |
-| Anything | Edit the file, then `droptrace check` and `droptrace restart` |
+| Any program | `sudo droptrace set KEY=value [KEY=value ...]` (Windows: an administrator prompt). Changes only those lines, in whichever file has them, then restarts the service. |
+| Anything | Edit the files, then `droptrace check` and `droptrace restart` |
 | Docker | `DT_` environment variables in `docker-compose.yml`, then `docker compose up -d` |
-| Scripts | `droptrace install --keep-days 30 ...`, or edit the file and `droptrace restart` |
 
-Tools that change the file (the Settings page, `set`, the MSI, the RMM scripts) only touch the lines for the settings they change: comments, order, line endings and settings for other editions are kept.
+Tools that change the files only touch the lines for the settings they change: comments, order and line endings are kept.
 
 ## Settings
 
@@ -30,13 +35,22 @@ Tools that change the file (the Settings page, `set`, the MSI, the RMM scripts) 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TARGETS` | `8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9` | Internet targets, comma-separated, each an IPv4 address with an optional label. A dropout needs **all** of them to fail. Use IPs, not hostnames, so a DNS fault can't look like a dropout. Up to 20. *Scripts ping only the first.* |
+| `TARGETS` | `8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9` | Internet targets, comma-separated, each an IPv4 address with an optional label. A dropout needs **all** of them to fail (`EVENT_DROPOUT` says for how many pings). Use IPs, not hostnames, so a DNS fault can't look like a dropout. Up to 20. |
 | `IPV6` | `auto` | `auto` tests IPv6 if this machine has a public IPv6 address. `on` or `off`. |
 | `TARGETS6` | `2001:4860:4860::8888 Google, 2606:4700:4700::1111 Cloudflare` | IPv6 targets. An IPv6 dropout needs all of them to fail. |
 | `GATEWAY` | `auto` | Your router: `auto` (the default gateway), an IP, or `off`. |
-| `HOP_COUNT` | `3` | How many route hops to ping every second, found by traceroute. `0` turns it off. Up to 10. |
-| `INTERFACE` | *(empty)* | Interface to test from: `eth0` (Linux), `en0` (macOS), or the adapter's name in Network Connections, like `Ethernet` (Windows). Empty uses the default route. *The Windows scripts ignore it.* |
-| `DROP_AFTER` | `2` | Missed pings in a row before a dropout (or a single target) counts as down. |
+| `HOP_COUNT` | `3` | How many route hops to ping, found by traceroute. `0` turns it off. Up to 10. |
+| `INTERFACE` | *(empty)* | Interface to test from: `eth0` (Linux), or the adapter's name in Network Connections, like `Ethernet` (Windows). Empty uses the default route. |
+
+**Timing and thresholds**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PING_EVERY` | `2` | Seconds between pings to each target, the router and each hop, from `0.5` to `60`. Rules that count pings count these. |
+| `PING_TIMEOUT` | `1` | Seconds to wait for a reply before it counts as lost. No more than `PING_EVERY`. |
+| `LATENCY_HIGH` | `auto` | Latency in ms that counts as high, for rules that say `LATENCY_HIGH`. `auto` works it out per target from the baseline, or uses 150 ms until there is one. A number always wins. |
+| `LATENCY_SEVERE` | `auto` | The same for `LATENCY_SEVERE`; 400 ms until there's a baseline. |
+| `DYNAMIC_SETUP` | `on` | Measure the connection for about a minute on first start (only while it's healthy) and save a baseline for the `auto` thresholds. It never re-runs by itself: `droptrace setup` (or Re-measure in the app) does that. |
 
 **Traceroute**
 
@@ -44,9 +58,9 @@ Tools that change the file (the Settings page, `set`, the MSI, the RMM scripts) 
 |---|---|---|
 | `TRACE_EVERY` | `300` | Seconds between scheduled traceroutes. One also runs at the start and end of every dropout. |
 | `TRACE_MAX_HOPS` | `20` | Maximum hops per traceroute. |
-| `TRACE_PROTOCOL` | `udp` | *Scripts only, on Linux and macOS:* `udp`, `icmp` or `tcp`. If most hops show `*` when the connection is fine, try `icmp`. The programs always use ICMP. |
+| `TRACE_PROTOCOL` | `udp` | *Scripts only:* `udp`, `icmp` or `tcp`. The programs always use ICMP. |
 
-**DNS and TCP checks** *(programs only)*
+**DNS and TCP checks**
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -56,21 +70,13 @@ Tools that change the file (the Settings page, `set`, the MSI, the RMM scripts) 
 | `TCP_CHECKS` | `1.1.1.1:443, 8.8.8.8:443` | `host:port` pairs to connect to. |
 | `TCP_EVERY` | `30` | Seconds between TCP checks. `0` turns them off. |
 
-**Public IP** *(programs only)*
+**Public IP**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `PUBLIC_IP_CHECK` | `on` | Ask an outside service for your public IP. `off` if you'd rather nothing contacts a third party. |
 | `PUBLIC_IP_URLS` | `https://api.ipify.org, https://icanhazip.com` | Services to ask, in order. Each must reply with just the IP. |
 | `PUBLIC_IP_EVERY` | `300` | Seconds between checks. |
-
-**Degraded connection** *(programs only; any of these in a minute counts as degraded, `0` turns that one off)*
-
-| Setting | Default | What it does |
-|---|---|---|
-| `DEGRADED_LOSS` | `2` | Packet loss %. |
-| `DEGRADED_LATENCY` | `150` | Average latency in ms. |
-| `DEGRADED_JITTER` | `50` | Jitter in ms. |
 
 **Web page** *(server edition only)*
 
@@ -80,23 +86,15 @@ Tools that change the file (the Settings page, `set`, the MSI, the RMM scripts) 
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
 | `METRICS` | `off` | `on` serves [Prometheus metrics](dashboard.md#prometheus-metrics) at `/metrics`. |
 
-**Alerts** *(programs only)*
-
-| Setting | Default | What it does |
-|---|---|---|
-| `WEBHOOK_URL` | *(empty)* | Where to send [alerts](dashboard.md#alerts-webhooks). Empty turns alerts off. |
-| `WEBHOOK_FORMAT` | `auto` | `auto` (worked out from the URL), `discord`, `slack`, `ntfy`, `gotify` or `json`. |
-| `WEBHOOK_EVENTS` | `dropout, ipv6, dns, public_ip` | What to alert on: `dropout`, `degraded`, `target`, `ipv6`, `dns`, `tcp`, `public_ip`, `route`, `monitor`, `cleanup`, `adapter` (Windows), or `all`. |
-
 **Logs and cleanup**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `LOG_DIR` | *(empty)* | Where logs and report data go. Empty uses the standard place (below). On Windows, `%VARIABLES%` work. |
 | `KEEP_DAYS` | `90` | Delete days older than this. `0` keeps them forever. |
-| `DISK_MIN_FREE` | `10%` | *Programs only:* delete the oldest days when the disk's free space drops below this: a percentage (`10%`) or a size (`500M`, `2G`). `0` turns it off. |
-| `MAX_LOG_SIZE` | `0` | *Programs only:* the most space the logs may use, e.g. `1G`. `0` means no limit. |
-| `TIMEZONE` | *(empty)* | *Programs only:* time zone for timestamps, e.g. `Australia/Sydney`. Empty uses the system's. Handy in containers, which are often UTC. |
+| `DISK_MIN_FREE` | `10%` | Delete the oldest days when the disk's free space drops below this: a percentage (`10%`) or a size (`500M`, `2G`). `0` turns it off. |
+| `MAX_LOG_SIZE` | `0` | The most space the logs may use, e.g. `1G`. `0` means no limit. |
+| `TIMEZONE` | *(empty)* | Time zone for timestamps, e.g. `Australia/Sydney`. Empty uses the system's. Handy in containers, which are often UTC. |
 
 **Updates** *(desktop apps only)*
 
@@ -104,18 +102,82 @@ Tools that change the file (the Settings page, `set`, the MSI, the RMM scripts) 
 |---|---|---|
 | `UPDATE_CHECK` | `off` | `on`: the desktop app asks GitHub once a day for a new release and offers it. The service never goes online for this. See [Updating](updating.md). |
 
+## Alerts
+
+In `events.conf`. Every event is logged whatever its severity; these decide which ones tell you.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NOTIFY_SEVERITY` | `medium` | *Desktop apps:* notifications for events of this severity or worse: `info`, `low`, `medium`, `high`, `critical`, or `off`. |
+| `WEBHOOK_SEVERITY` | `high` | [Webhook alerts](dashboard.md#alerts-webhooks) for events of this severity or worse, or `off`. |
+| `WEBHOOK_URL` | *(empty)* | Where to send webhook alerts. Empty turns them off. |
+| `WEBHOOK_FORMAT` | `auto` | `auto` (worked out from the URL), `discord`, `slack`, `ntfy`, `gotify` or `json`. |
+
+## Event rules
+
+Also in `events.conf`, one rule per line:
+
+```
+EVENT_<NAME>="severity | watch | condition [| options]"
+```
+
+The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so you can add your own with any name. Set a rule's severity to `off` to turn it off; to remove one of your own, delete its line (or `set EVENT_NAME=`).
+
+| Part | Choices |
+|---|---|
+| severity | `info`, `low`, `medium`, `high`, `critical`, `off` |
+| watch | `any target`, `all targets`, `target <ip>`, `router`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter` (Windows), `system` |
+| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [in a row \| within T]`, `loss over X% for T`, `latency over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> for T`, `jitter over <ms> for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops` |
+| options | `alert=always` or `alert=never` (ignore the severity settings), `cooldown=T` (quiet time before it shows or alerts again) |
+
+Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PING_EVERY`. The shipped rules:
+
+| Rule | Default |
+|---|---|
+| `EVENT_PACKET_LOST` | `low \| any target \| 1 lost` |
+| `EVENT_CONSECUTIVE_LOSS` | `medium \| any target \| 4 lost in a row` |
+| `EVENT_LATENCY_SPIKE` | `low \| any target \| 1 reply over LATENCY_HIGH` |
+| `EVENT_REPEATED_LATENCY_SPIKES` | `medium \| any target \| 4 replies over LATENCY_HIGH within 60s` |
+| `EVENT_SEVERE_LATENCY` | `high \| internet \| latency over LATENCY_SEVERE for 2m` |
+| `EVENT_HEAVY_PACKET_LOSS` | `high \| internet \| loss over 10% for 5m` |
+| `EVENT_HIGH_JITTER` | `low \| internet \| jitter over 30ms for 1m` |
+| `EVENT_DROPOUT` | `high \| all targets \| 3 lost in a row` |
+| `EVENT_EXTENDED_OUTAGE` | `critical \| all targets \| down for 60s` |
+| `EVENT_REPEATED_DROPOUTS` | `critical \| internet \| 3 dropouts within 1h` |
+| `EVENT_ROUTER_UNREACHABLE` | `high \| router \| 3 lost in a row` |
+| `EVENT_IPV6_DOWN` | `medium \| ipv6 \| 3 lost in a row` |
+| `EVENT_DNS_OUTAGE` | `high \| dns \| all lookups fail` |
+| `EVENT_DNS_SERVER_FAILING` | `medium \| dns \| system fails` |
+| `EVENT_TCP_FAILING` | `medium \| tcp \| any check fails` |
+| `EVENT_PUBLIC_IP_CHANGED` | `medium \| public ip \| changes` |
+| `EVENT_ROUTE_CHANGED` | `info \| route \| changes` |
+| `EVENT_ADAPTER_DOWN` | `medium \| adapter \| goes down` |
+| `EVENT_CLOCK_NOT_SYNCED` | `low \| system \| clock not synced` |
+| `EVENT_LOW_DISK_SPACE` | `medium \| system \| disk below DISK_MIN_FREE` |
+| `EVENT_MONITOR_STOPPED` | `info \| system \| monitor starts or stops` |
+
+`EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row`.
+
+## Service details
+
+In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number) and `CONNECTION_TYPE` (FTTP, FTTC, FTTN, HFC, Fixed Wireless...).
+
+## Removed in v1.0
+
+`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules and `LATENCY_HIGH`) and `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`). They're ignored, and `check` says so.
+
 ## Where files go
 
-For the programs, and for the scripts in service mode (the scripts' per-user places are in [Scripts](scripts.md#where-files-go)):
+For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go)):
 
 | | Linux | Windows | macOS (scripts) |
 |---|---|---|---|
-| Config | `/etc/droptrace.conf` | `C:\ProgramData\DropTrace\droptrace.conf` | `/Library/Application Support/DropTrace/droptrace.conf` |
+| Config | `/etc/droptrace/` | `C:\ProgramData\DropTrace\` | `/Library/Application Support/DropTrace/` |
 | Logs and data | `/var/log/droptrace/` | `C:\ProgramData\DropTrace\logs\` | `/Library/Logs/DropTrace/` |
 | Program | `/usr/local/bin/droptrace` (and `droptrace-gui`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) | `/usr/local/bin/droptrace` |
 | Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` | `/Library/LaunchDaemons/io.github.paultizzone.droptrace.plist` |
 | Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` | |
-| Docker | `/config/droptrace.conf` (optional), logs in `/data` | | |
+| Docker | `/config/` (optional), logs in `/data` | | |
 
 The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read) and `.state.json` (the last public IP and route, kept across restarts).
 

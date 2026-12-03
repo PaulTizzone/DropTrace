@@ -7,7 +7,7 @@ The desktop app is the [Windows desktop app](windows.md) for Linux:
 
 - **The `droptrace` service** does the monitoring, all the time, from boot, whether anyone's signed in or not. It's the same service the [CLI](commands.md) and [server](server.md) editions install.
 - **A tray icon** shows how the connection is doing at a glance, and opens the **dashboard**: graphs, every dropout with a verdict on where it happened, the logs, and exports. It's the server's web page, in its own window.
-- **A Settings page** changes everything in `/etc/droptrace.conf`. Saving asks for an administrator's password through your desktop's usual prompt (polkit).
+- **A Settings page** changes everything in `/etc/droptrace/`. Saving asks for an administrator's password through your desktop's usual prompt (polkit).
 - **No web server, no open ports.** The window reads the logs on this computer directly.
 
 ## Install
@@ -74,7 +74,7 @@ The dashboard and the Settings page are the same as on Windows: see [Dashboard, 
 
 ## Saving settings
 
-**Anyone can look and try changes; saving needs an administrator.** Save shows your desktop's password prompt (polkit). After an administrator's password, `droptrace-gui` runs once as root (through `pkexec`) to write only the lines you changed in `/etc/droptrace.conf` and restart the service. The app itself never runs as root. The same goes for starting and stopping the service and running a cleanup.
+**Anyone can look and try changes; saving needs an administrator.** Save shows your desktop's password prompt (polkit). After an administrator's password, `droptrace-gui` runs once as root (through `pkexec`) to write only the lines you changed in `/etc/droptrace/` and restart the service. The app itself never runs as root. The same goes for starting and stopping the service and running a cleanup.
 
 The prompt is the policy `io.github.paultizzone.droptrace.admin`. Like any polkit action, an administrator can change who's allowed (e.g. no password for one user) with a rule in `/etc/polkit-1/rules.d/`.
 
