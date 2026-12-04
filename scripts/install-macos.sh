@@ -3,7 +3,7 @@
 #
 # From the downloaded repo:
 #   ./install-macos.sh                       asks a few questions
-#   sudo ./install-macos.sh --mode service --targets "1.1.1.1 Cloudflare" --keep-days 30
+#   sudo ./install-macos.sh --mode service --target 1.1.1.1 --keep-days 30
 #   sudo ./install-macos.sh --uninstall [--purge]
 #
 # Without downloading the repo:

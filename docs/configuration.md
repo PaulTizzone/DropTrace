@@ -58,7 +58,6 @@ Tools that change the files only touch the lines for the settings they change: c
 |---|---|---|
 | `TRACE_EVERY` | `300` | Seconds between scheduled traceroutes. One also runs at the start and end of every dropout. |
 | `TRACE_MAX_HOPS` | `20` | Maximum hops per traceroute. |
-| `TRACE_PROTOCOL` | `udp` | *Scripts only:* `udp`, `icmp` or `tcp`. The programs always use ICMP. |
 
 **DNS and TCP checks**
 

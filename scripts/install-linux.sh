@@ -5,7 +5,7 @@
 #
 # From the downloaded repo:
 #   ./install-linux.sh                       asks a few questions
-#   sudo ./install-linux.sh --mode service --targets "1.1.1.1 Cloudflare" --keep-days 30
+#   sudo ./install-linux.sh --mode service --target 1.1.1.1 --keep-days 30
 #   sudo ./install-linux.sh --uninstall [--purge]
 #
 # Without downloading the repo:

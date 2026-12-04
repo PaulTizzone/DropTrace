@@ -2,7 +2,7 @@
 
 ## The log files
 
-Each day gets its own file in the log folder ([where](configuration.md#where-files-go)): `droptrace-YYYY-MM-DD.log`, the human-readable log. The programs also write `droptrace-YYYY-MM-DD.events.log`, just the [events](#events-and-incidents), and `droptrace-YYYY-MM-DD.jsonl`, one JSON record per minute and per event, which the dashboard and the PDF use. Finished days are gzipped. Together they use roughly 1 to 3 MB a day before compression, depending on how many targets and hops are watched.
+Each day gets its own file in the log folder ([where](configuration.md#where-files-go)): `droptrace-YYYY-MM-DD.log`, the human-readable log. The [scripts](scripts.md) also write `droptrace-YYYY-MM-DD.hits.log`, just the lost pings and the traceroutes taken at dropouts. The programs also write `droptrace-YYYY-MM-DD.events.log`, just the [events](#events-and-incidents), and `droptrace-YYYY-MM-DD.jsonl`, one JSON record per minute and per event, which the dashboard and the PDF use. Finished days are gzipped. Together they use roughly 1 to 3 MB a day before compression, depending on how many targets and hops are watched.
 
 **The names and line format are the same in every edition** (scripts and programs, Linux, Windows and macOS), so logs can move between them: copy a log folder from a Windows PC to a Linux server, or switch from the scripts to a program, and the history carries on.
 
@@ -24,14 +24,15 @@ The same from the scripts, which ping one target and leave out the verdict:
 
 ```
 [2026-01-15 21:22:41 +1100] MISSED (no reply within 1s)
-[2026-01-15 21:22:42 +1100] MISSED (no reply within 1s)
-[2026-01-15 21:22:42 +1100] *** DROPOUT DETECTED *** (first missed ping at 21:22:41)
-[2026-01-15 21:22:45 +1100] *** CONNECTION RESTORED *** (down for 4s)
-[2026-01-15 21:22:42 +1100] TRACEROUTE (dropout)
+[2026-01-15 21:22:43 +1100] MISSED (no reply within 1s)
+[2026-01-15 21:22:45 +1100] MISSED (no reply within 1s)
+[2026-01-15 21:22:45 +1100] *** DROPOUT DETECTED *** (first missed ping at 21:22:41)
+[2026-01-15 21:22:49 +1100] *** CONNECTION RESTORED *** (down for 8s)
+[2026-01-15 21:22:45 +1100] TRACEROUTE (dropout)
      1  192.168.1.1  0.5 ms
      2  *
 [2026-01-15 21:22:53 +1100] TRACEROUTE end
-[2026-01-15 21:23:00 +1100] SUMMARY 21:22 - sent 60, replies 57, lost 3 (5.0%), rtt min/avg/max 9.8/14.2/31.5 ms
+[2026-01-15 21:23:00 +1100] SUMMARY 21:22 - sent 30, replies 26, lost 4 (13.3%), rtt min/avg/max 9.8/14.2/31.5 ms
 ```
 
 (The scripts' traceroutes run alongside the pings, so a traceroute block is written when it finishes and can appear a few lines after events that happened while it ran. The timestamps are always accurate.)
@@ -75,13 +76,11 @@ A rule's **cooldown** (5 minutes unless the rule sets `cooldown=`) only stops a 
 
 ## Cleanup
 
-**Programs:** cleanup runs at startup, at midnight and every 10 minutes. All three rules work together, and each can be turned off with `0`:
+Cleanup runs at startup, at midnight and every 10 minutes (programs) or every hour (scripts). All three rules work together, and each can be turned off with `0`:
 
 - **Age**: days older than `KEEP_DAYS` are deleted.
 - **Size**: if the logs use more than `MAX_LOG_SIZE`, the oldest days go first.
 - **Disk space**: if the disk's free space drops below `DISK_MIN_FREE`, the oldest days go first until there's enough space again.
-
-**Scripts:** finished days are gzipped, and days older than `KEEP_DAYS` are deleted (`0` keeps them forever).
 
 **Today's files are never deleted.** Every deletion is written to the log, so a gap in the history is explained.
 

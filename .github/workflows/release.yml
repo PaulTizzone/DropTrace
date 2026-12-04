@@ -47,7 +47,7 @@ jobs:
           sed -i "s/^\$DtVersion  = 'dev'/\$DtVersion  = '$TAG'/" scripts/engine/DropTrace.ps1
           bash scripts/tools/build-scripts.sh
           mkdir -p stage/droptrace-scripts
-          cp -r scripts/* droptrace.conf LICENSE stage/droptrace-scripts/
+          cp -r scripts/* LICENSE stage/droptrace-scripts/
           rm -rf stage/droptrace-scripts/tools
           (cd stage && zip -qr "../dist/droptrace-scripts-$TAG.zip" droptrace-scripts)
       - uses: actions/upload-artifact@v4

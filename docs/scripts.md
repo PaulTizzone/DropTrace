@@ -5,7 +5,24 @@
 
 The scripts edition is DropTrace with nothing to download but a script: **bash** for Linux and macOS, **PowerShell** for Windows (the Windows PowerShell 5.1 every Windows has). It uses the system's own `ping` and `traceroute`.
 
-It does less than the programs: it pings **one** target (the first address in `TARGETS`), logs every missed ping, a summary each minute, dropouts and recoveries, and a traceroute at each dropout and recovery. The programs add several targets, your router and ISP hops, verdicts, DNS / TCP / public IP checks, the dashboard and the PDF report. But the scripts read the **same `droptrace.conf`** (they skip the settings they don't use) and write the **same daily log files**, so you can switch to a program later and keep the history, and the programs' [exports](dashboard.md) include the scripts' logs.
+It's deliberately basic: it pings **one** target, runs a traceroute on a schedule and at each dropout and recovery, and cleans up old logs. It has no events, severities, alerts or verdicts; the programs add those, plus several targets, your router and ISP hops, DNS / TCP / public IP checks, the dashboard and the ISP report. The scripts have their own small config, **`droptrace-scripts.conf`**. Their logs use the programs' names and line format, so if you switch to a program later the history carries on, and the program's [evidence ZIP](dashboard.md) includes the scripts' logs.
+
+It writes two logs a day:
+
+| File | What's in it |
+|---|---|
+| `droptrace-YYYY-MM-DD.log` | Everything: a summary each minute, every missed ping, `DROPOUT` / `RESTORED` lines (3 missed pings in a row, as the programs' default), and every traceroute |
+| `droptrace-YYYY-MM-DD.hits.log` | Just the failures: each lost ping, and the traceroutes taken at dropouts and recoveries |
+
+```
+[2026-01-15 21:22:41 +1100] 8.8.8.8 no reply within 1s
+[2026-01-15 21:22:43 +1100] 8.8.8.8 no reply within 1s
+[2026-01-15 21:22:45 +1100] 8.8.8.8 no reply within 1s
+[2026-01-15 21:22:45 +1100] traceroute
+    traceroute to 8.8.8.8 (8.8.8.8), 20 hops max, 60 byte packets
+     1  192.168.1.1  0.5 ms
+     2  *
+```
 
 They're the right choice for: machines you can't install a program on, quick one-off checks (`droptrace run`), macOS (until the programs support it), and RMM deployments where the script itself is all you want to push.
 
@@ -55,17 +72,17 @@ Every option is optional; with any of them, setup asks nothing.
 
 ```bash
 # Linux
-sudo ./install-linux.sh --mode service --targets "1.1.1.1 Cloudflare" --keep-days 30
+sudo ./install-linux.sh --mode service --target 1.1.1.1 --keep-days 30
 # macOS
-sudo bash install-macos.sh --mode service --targets "1.1.1.1 Cloudflare" --keep-days 30
+sudo bash install-macos.sh --mode service --target 1.1.1.1 --keep-days 30
 ```
 
 ```powershell
 # Windows (PowerShell as administrator)
-powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Mode Service -Targets "1.1.1.1 Cloudflare" -KeepDays 30
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Mode Service -Target 1.1.1.1 -KeepDays 30
 ```
 
-Options: `--targets` / `-Targets`, `--interface`, `--trace-every` / `-TraceEvery`, `--trace-max-hops` / `-TraceMaxHops`, `--trace-protocol` / `-TraceProtocol`, `--drop-after` / `-DropAfter`, `--keep-days` / `-KeepDays`, `--log-dir` / `-LogDir`, and `--mode` / `-Mode`. They're saved into the config.
+Options: one for each [setting](#settings), e.g. `--ping-every 1` / `-PingEvery 1` or `--disk-min-free 2G` / `-DiskMinFree 2G`, and `--mode` / `-Mode`. They're saved into the config. The older `--targets` / `-Targets` still works: the first address is used.
 
 ## Ways to run it
 
@@ -77,7 +94,7 @@ Options: `--targets` / `-Targets`, `--interface`, `--trace-every` / `-TraceEvery
 
 On Windows, a scheduled task is used rather than a service, because a PowerShell script can't be a service without an extra program to wrap it. The task behaves like a service: it starts at boot, never times out, and restarts if it stops.
 
-**One DropTrace per machine.** The scripts and the programs use the same names and places on purpose. On Linux and macOS, installing a program replaces the scripts, and installing the scripts replaces a program (both are `/usr/local/bin/droptrace`, the `droptrace` service), with the config and logs kept. On Windows, the scripts refuse to start while the program's `droptrace` service is installed, since both would write to the same log folder.
+**One DropTrace per machine.** The scripts and the programs use the same names and places on purpose. On Linux and macOS, installing a program replaces the scripts, and installing the scripts replaces a program (both are `/usr/local/bin/droptrace`, the `droptrace` service), with the configs and logs kept. On Windows, the scripts refuse to start while the program's `droptrace` service is installed, since both would write to the same log folder.
 
 ## Commands
 
@@ -85,7 +102,7 @@ On Windows, options use PowerShell style: `-Short` rather than `--short`.
 
 | Command | What it does |
 |---|---|
-| `droptrace run` | Log in this window until Ctrl+C. Settings can be given for this run only, e.g. `--targets 1.1.1.1` |
+| `droptrace run` | Log in this window until Ctrl+C. Settings can be given for this run only, e.g. `--target 1.1.1.1` |
 | `droptrace on` (or `start`) | Start background logging, and start it automatically from now on. Installs the service first if needed. |
 | `droptrace off` (or `stop`) | Stop background logging, and don't start it automatically |
 | `droptrace restart` | Off and on again, e.g. after editing the config |
@@ -94,22 +111,38 @@ On Windows, options use PowerShell style: `-Short` rather than `--short`.
 | `droptrace collect` | Print recent dropouts and minutes with loss, and save the logs to an archive. `--days 14 --out FILE` |
 | `droptrace install` / `uninstall` | What setup runs; `uninstall --purge` also deletes the config and logs |
 | `droptrace cleanup` | Compress and prune old logs now (it also happens automatically) |
-| `droptrace default-config` | Print the default config: the same `droptrace.conf` every edition writes |
+| `droptrace default-config` | Print the default `droptrace-scripts.conf` |
 
-## Settings the scripts use
+## Settings
 
-From [`droptrace.conf`](configuration.md): `TARGETS` (the first address is pinged), `INTERFACE` (Linux and macOS only), `TRACE_EVERY`, `TRACE_MAX_HOPS`, `TRACE_PROTOCOL` (scripts only: `udp`, `icmp` or `tcp`; Windows always uses icmp), `DROP_AFTER`, `LOG_DIR` and `KEEP_DAYS`. Every other setting is valid and kept, just not used by the scripts. `DT_<KEY>` environment variables win over the file, as in the programs.
+In `droptrace-scripts.conf`. `DT_<KEY>` environment variables win over the file, as in the programs.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `TARGET` | `8.8.8.8` | The IP to ping |
+| `PING_EVERY` | `2` | Seconds between pings, 0.5 to 60 |
+| `PING_TIMEOUT` | `1` | Seconds to wait for each reply, no more than `PING_EVERY` |
+| `INTERFACE` | | Network interface to test from (Linux and macOS). Empty uses the default route |
+| `TRACE_EVERY` | `300` | Seconds between scheduled traceroutes |
+| `TRACE_MAX_HOPS` | `20` | Maximum hops per traceroute |
+| `TRACE_PROTOCOL` | `udp` | Linux and macOS: `udp`, `icmp` or `tcp`. Windows always uses ICMP |
+| `LOG_DIR` | | Where the logs go. Empty uses the standard place (below) |
+| `KEEP_DAYS` | `90` | Delete days older than this. `0` keeps them forever |
+| `MAX_LOG_SIZE` | `0` | Most space the logs may use, e.g. `1G`. Oldest days go first. `0` means no limit |
+| `DISK_MIN_FREE` | `10%` | Delete the oldest days while the disk has less free space than this (`10%`, `2G`). `0` turns it off |
+
+Cleanup runs at startup, every hour and at midnight: past days are gzipped, then the three limits are applied, oldest days first. Today's logs are never deleted, and each deletion is noted in the log.
 
 ## Where files go
 
-**Service mode, or run as root / administrator:** the same places as the programs ([Configuration: where files go](configuration.md#where-files-go)): `/etc/droptrace.conf` and `/var/log/droptrace/` on Linux, `/Library/Application Support/DropTrace/droptrace.conf` and `/Library/Logs/DropTrace/` on macOS, `C:\ProgramData\DropTrace\droptrace.conf` and `C:\ProgramData\DropTrace\logs\` on Windows.
+**Service mode, or run as root / administrator:** beside the programs' files ([Configuration: where files go](configuration.md#where-files-go)): `/etc/droptrace/droptrace-scripts.conf` and `/var/log/droptrace/` on Linux, `/Library/Application Support/DropTrace/droptrace-scripts.conf` and `/Library/Logs/DropTrace/` on macOS, `C:\ProgramData\DropTrace\droptrace-scripts.conf` and `C:\ProgramData\DropTrace\logs\` on Windows.
 
 **On-demand or start-at-logon, as a normal user:**
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
 | Program | `~/.local/bin/droptrace` | `~/.local/bin/droptrace` | `%LOCALAPPDATA%\DropTrace\` |
-| Config | `~/.config/droptrace/droptrace.conf` | `~/Library/Application Support/DropTrace/droptrace.conf` | `%LOCALAPPDATA%\DropTrace\droptrace.conf` |
+| Config | `~/.config/droptrace/droptrace-scripts.conf` | `~/Library/Application Support/DropTrace/droptrace-scripts.conf` | `%LOCALAPPDATA%\DropTrace\droptrace-scripts.conf` |
 | Logs | `~/.local/state/droptrace/` | `~/Library/Logs/DropTrace/` | `%LOCALAPPDATA%\DropTrace\logs\` |
 
 ## RMM scripts
@@ -127,7 +160,7 @@ The `scripts/rmm` folder has scripts to paste into an RMM tool (NinjaOne, Datto 
 
 **The install scripts are self-contained:** the whole engine is embedded in them (by `scripts/tools/build-scripts.sh`), so nothing is downloaded from GitHub, which client networks often block. The other scripts use the installed copy.
 
-**Settings**, first found wins: script parameters (`-Targets "1.1.1.1"` on Windows, `--targets 1.1.1.1` on Linux/macOS); RMM script variables or environment variables with the same names (NinjaOne: `Targets`, `KeepDays`...; Linux/macOS: `targets`, `keep_days`; the old `Target` still works); the **Settings** block at the top of each script.
+**Settings**, first found wins: script parameters (`-Target 1.1.1.1` on Windows, `--target 1.1.1.1` on Linux/macOS); RMM script variables or environment variables with the same names (NinjaOne: `Target`, `PingEvery`, `KeepDays`, `MaxLogSize`, `DiskMinFree`...; Linux/macOS: `target`, `ping_every`, `keep_days`, `max_log_size`, `disk_min_free`; the older `Targets` still works); the **Settings** block at the top of each script.
 
 **Exit codes:** `0` = done (status: running), `1` = failed (status: not running, so you can alert on it), `2` = not installed.
 

@@ -17,7 +17,9 @@ import (
 //   droptrace-YYYY-MM-DD.log         the human-readable log, everything
 //   droptrace-YYYY-MM-DD.events.log  just the events (EVENT lines) and incidents
 //   droptrace-YYYY-MM-DD.jsonl       one JSON record per minute and per event, for the web page
-// Finished days are gzipped (.log.gz, .jsonl.gz).
+// Finished days are gzipped (.log.gz, .jsonl.gz). A day logged by the scripts
+// edition may also have droptrace-YYYY-MM-DD.hits.log (its raw failures): it
+// counts for cleanup and goes in the evidence ZIP.
 
 const filePrefix = "droptrace-"
 
@@ -221,7 +223,7 @@ func listDays(dir string) []DayFile {
 		}
 		ext := rest[10:]
 		switch ext {
-		case ".log", ".log.gz", ".jsonl", ".jsonl.gz", ".events.log", ".events.log.gz":
+		case ".log", ".log.gz", ".jsonl", ".jsonl.gz", ".events.log", ".events.log.gz", ".hits.log", ".hits.log.gz":
 		default:
 			continue
 		}

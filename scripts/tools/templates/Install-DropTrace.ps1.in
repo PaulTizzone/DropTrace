@@ -9,9 +9,10 @@
   Intune and similar tools.
 
   Settings come from, highest priority first:
-    1. Script parameters, e.g. -Targets "1.1.1.1 Cloudflare, 8.8.8.8 Google" -KeepDays 30
+    1. Script parameters, e.g. -Target 1.1.1.1 -KeepDays 30
     2. Environment variables or RMM script variables with the same names
-       (e.g. NinjaOne script variables named Targets, KeepDays ...; Target works too)
+       (e.g. NinjaOne script variables named Target, KeepDays ...; the older
+       Targets works too, and its first address is used)
     3. The values in the Settings section below
 
   Exit code: 0 = installed and running, anything else = failed (the output says why).
@@ -21,28 +22,32 @@
 #>
 param(
     [string] $Mode,
-    [Alias('Target')] [string] $Targets,
+    [Alias('Targets')] [string] $Target,
+    [string] $PingEvery,
     [string] $TraceEvery,
-    [string] $DropAfter,
     [string] $KeepDays,
+    [string] $MaxLogSize,
+    [string] $DiskMinFree,
     [string] $LogDir
 )
 
 # ===== Settings ==========================================================================
 $Settings = [ordered]@{
     Mode       = 'Service'   # Service (SYSTEM task, starts with Windows) or OnDemand
-    Targets    = '8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9'   # IPs to ping (the scripts ping the first)
-    TraceEvery = '300'       # seconds between scheduled traceroutes
-    DropAfter  = '2'         # missed pings in a row before a dropout is declared
-    KeepDays   = '90'        # days of logs to keep
-    LogDir     = ''          # empty = C:\ProgramData\DropTrace\logs
+    Target      = '8.8.8.8'   # the IP to ping
+    PingEvery   = '2'         # seconds between pings (0.5 to 60)
+    TraceEvery  = '300'       # seconds between scheduled traceroutes
+    KeepDays    = '90'        # days of logs to keep (0 = forever)
+    MaxLogSize  = '0'         # most space the logs may use, e.g. 1G (0 = no limit)
+    DiskMinFree = '10%'       # free space to keep, e.g. 10% or 2G (0 = off)
+    LogDir      = ''          # empty = C:\ProgramData\DropTrace\logs
 }
 # =========================================================================================
 
 foreach ($name in @($Settings.Keys)) {
     $fromParam = Get-Variable -Name $name -ValueOnly -ErrorAction SilentlyContinue
     $fromEnv = [Environment]::GetEnvironmentVariable($name)
-    if (-not $fromEnv -and $name -eq 'Targets') { $fromEnv = [Environment]::GetEnvironmentVariable('Target') }
+    if (-not $fromEnv -and $name -eq 'Target') { $fromEnv = [Environment]::GetEnvironmentVariable('Targets') }
     if ($fromParam) { $Settings[$name] = [string]$fromParam }
     elseif ($fromEnv) { $Settings[$name] = $fromEnv }
 }

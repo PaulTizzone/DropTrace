@@ -17,7 +17,7 @@ The settings, log format and data files are the same, so your history carries ov
 | Logs | `network-trace-YYYY-MM-DD.log` in `/var/log/network-trace...` or `C:\ProgramData\network-trace-windows\logs` | `droptrace-YYYY-MM-DD.log` in `/var/log/droptrace` or `C:\ProgramData\DropTrace\logs` |
 | Environment variables | `NT_TARGETS`, `NT_CONFIG`... | `DT_TARGETS`, `DT_CONFIG`... |
 | Docker image | `ghcr.io/paultizzone/network-trace-linuxserver` | `ghcr.io/paultizzone/droptrace` |
-| Scripts' target | `TARGET="8.8.8.8"` (one address) | `TARGETS="8.8.8.8 Google, 1.1.1.1 Cloudflare"` (the scripts ping the first) |
+| Scripts' config | `/etc/network-trace.conf` and so on | `droptrace-scripts.conf`, its own small file (`TARGET`, one address, as before) |
 | `LOG_DIR` default | A fixed path per program | Empty, meaning the standard place for each system |
 
 ## From network-trace-linuxserver
@@ -59,6 +59,6 @@ Then install the DropTrace MSI. It keeps the config it finds. RMM: replace `Netw
 
 ## From network-trace (the scripts)
 
-Uninstall the old scripts (`network-trace uninstall`, which keeps the config and logs), then install DropTrace: the [scripts](scripts.md) if you want to stay with scripts, or any program edition. Move the logs as above (`network-trace-*` → `droptrace-*`, from `/var/log/network-trace`, `/Library/Logs/network-trace` or `C:\ProgramData\network-trace\logs`), and in the config change `TARGET="..."` to `TARGETS="..."`. Or simply start from DropTrace's default config, which has the old settings with the same names.
+Uninstall the old scripts (`network-trace uninstall`, which keeps the config and logs), then install DropTrace: the [scripts](scripts.md) if you want to stay with scripts, or any program edition. Move the logs as above (`network-trace-*` → `droptrace-*`, from `/var/log/network-trace`, `/Library/Logs/network-trace` or `C:\ProgramData\network-trace\logs`). The scripts' `droptrace-scripts.conf` keeps the old settings' names (`TARGET`, `TRACE_EVERY`, `KEEP_DAYS` ...), so copy your values across; `DROP_AFTER` is gone (a dropout is 3 missed pings in a row).
 
 RMM: replace the `rmm/` scripts with DropTrace's (`Install-NetworkTrace.ps1` is now `Install-DropTrace.ps1`, and so on). Script variables named `Target` still work.

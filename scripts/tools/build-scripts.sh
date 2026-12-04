@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 # build-scripts.sh - keep the scripts in step with the rest of DropTrace:
-#   engine/droptrace.sh, engine/DropTrace.ps1   get ../droptrace.conf as their
+#   engine/droptrace.sh, engine/DropTrace.ps1   get droptrace-scripts.conf as their
 #                                               default config, word for word
 #   rmm/windows/Install-DropTrace.ps1           embeds engine/DropTrace.ps1
 #   rmm/linux-macos/install.sh                  embeds engine/droptrace.sh
 #
-# ../droptrace.conf is written by the program (go run ./cmd/droptrace
-# default-config --out droptrace.conf), so every edition writes the same file.
-#
-# Run it after changing droptrace.conf, anything in engine/ or tools/templates/.
+# The scripts have their own config, droptrace-scripts.conf (the programs use
+# droptrace.conf). Run this after changing it, anything in engine/ or tools/templates/.
 #   tools/build-scripts.sh           update the files
 #   tools/build-scripts.sh --check   only report whether anything is out of date (CI)
 
@@ -23,7 +21,7 @@ fail() { echo "build-scripts: $*" >&2; exit 1; }
 # Line endings are normalised to LF here; .gitattributes decides what's checked out
 lf() { tr -d '\r' < "$1"; }
 
-conf=../droptrace.conf
+conf=droptrace-scripts.conf
 [ -f "$conf" ] || fail "$conf is missing"
 lf "$conf" | grep -qx 'EOF' && fail "$conf has a line that's just EOF, which would end the bash heredoc"
 LC_ALL=C grep -q '[^[:print:][:space:]]' "$conf" && fail "$conf has non-ASCII characters (Windows PowerShell 5.1 misreads them)"

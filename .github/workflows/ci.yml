@@ -69,11 +69,11 @@ jobs:
           bash -n scripts/engine/droptrace.sh
       - name: Generated scripts are up to date
         run: bash scripts/tools/build-scripts.sh --check
-      - name: The engine reads the shared config
+      - name: The engine reads its config
         run: |
           sudo apt-get install -y -qq iputils-ping traceroute
-          DT_CONFIG=droptrace.conf DT_LOG_DIR=/tmp/dt bash scripts/engine/droptrace.sh check
-          bash scripts/engine/droptrace.sh default-config | diff -u droptrace.conf -
+          DT_CONFIG=scripts/droptrace-scripts.conf DT_LOG_DIR=/tmp/dt bash scripts/engine/droptrace.sh check
+          bash scripts/engine/droptrace.sh default-config | diff -u scripts/droptrace-scripts.conf -
 
   windows:
     name: Windows (tests, PowerShell scripts, MSI)
@@ -96,15 +96,15 @@ jobs:
             if ($errs) { $errs | ForEach-Object { Write-Host "$($f.Name): $_" }; $bad++ }
           }
           if ($bad) { exit 1 }
-      - name: The PowerShell engine reads the shared config (Windows PowerShell 5.1)
+      - name: The PowerShell engine reads its config (Windows PowerShell 5.1)
         shell: powershell
         run: |
-          $env:DT_CONFIG = "$PWD\droptrace.conf"
+          $env:DT_CONFIG = "$PWD\scripts\droptrace-scripts.conf"
           $env:DT_LOG_DIR = "$env:TEMP\dt"
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\engine\DropTrace.ps1 check
           if ($LASTEXITCODE) { exit 1 }
           $made = (powershell -NoProfile -ExecutionPolicy Bypass -File scripts\engine\DropTrace.ps1 default-config) -join "`n"
-          $want = ((Get-Content droptrace.conf) -join "`n")
+          $want = ((Get-Content scripts\droptrace-scripts.conf) -join "`n")
           if ($made -ne $want) { Write-Host 'The PowerShell engine writes a different default config'; exit 1 }
       - name: Install WiX
         run: |

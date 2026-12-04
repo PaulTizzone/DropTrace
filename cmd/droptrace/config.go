@@ -81,8 +81,6 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "TRACE_EVERY", Default: "300", Section: "Traceroute",
 		Help: "Seconds between scheduled traceroutes. One also runs at the start and end of\nevery dropout. Scheduled ones also refresh the list of hops being pinged."},
 	{Key: "TRACE_MAX_HOPS", Default: "20", Section: "Traceroute", Help: "Maximum hops per traceroute."},
-	{Key: "TRACE_PROTOCOL", Default: "udp", Section: "Traceroute",
-		Help: "Scripts only: traceroute probe type, udp, icmp or tcp. If most hops show \"*\"\neven when the connection is fine, try icmp. The programs always use icmp."},
 
 	// DNS and TCP
 	{Key: "DNS_CHECK_NAMES", Default: "google.com, cloudflare.com", Section: "DNS and TCP checks",
@@ -194,15 +192,14 @@ var removedKeys = map[string]string{
 	"DEGRADED_LATENCY": "LATENCY_HIGH and the latency rules in events.conf replace it",
 	"DEGRADED_JITTER":  "the EVENT_HIGH_JITTER rule in events.conf replaces it",
 	"WEBHOOK_EVENTS":   "WEBHOOK_SEVERITY in events.conf picks what to alert on",
-	"TARGET":           "use TARGETS (a list)",
+	"TARGET":           "use TARGETS (a list); TARGET is the scripts' setting, in droptrace-scripts.conf",
+	"TRACE_PROTOCOL":   "the programs always trace with ICMP; it's the scripts' setting, in droptrace-scripts.conf",
 }
 
 // unusedKeys says which settings this build has no use for, and why. They're
 // still valid (another edition may use the same file); `check` mentions them.
 func unusedKeys() map[string]string {
-	out := map[string]string{
-		"TRACE_PROTOCOL": "only the scripts use it; the programs always trace with ICMP",
-	}
+	out := map[string]string{}
 	if !hasGUI {
 		out["UPDATE_CHECK"] = "only the desktop app checks for updates"
 		out["NOTIFY_SEVERITY"] = "only the desktop app shows notifications"
@@ -824,9 +821,6 @@ func (c *Config) parse() []string {
 	c.Metrics = onOff("METRICS")
 	if c.Metrics && c.WebPort == 0 {
 		bad("METRICS", "needs the web page on (WEB_PORT isn't 0)")
-	}
-	if p := strings.ToLower(strings.TrimSpace(c.Raw["TRACE_PROTOCOL"])); p != "udp" && p != "icmp" && p != "tcp" {
-		bad("TRACE_PROTOCOL", "must be udp, icmp or tcp")
 	}
 	c.KeepDays = intIn("KEEP_DAYS", 0, 36500)
 	if c.DiskMinFree, err = parseSizeOrPct(c.Raw["DISK_MIN_FREE"]); err != nil {

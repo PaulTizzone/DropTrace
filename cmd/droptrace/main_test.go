@@ -125,10 +125,10 @@ func TestConfigFileEncodings(t *testing.T) {
 	}
 }
 
-// One config file works in every edition: settings another edition uses
-// (the web page, the scripts' traceroute type, the GUI's update check) load
-// without a warning, and LOG_DIR left empty means this system's standard
-// place. The old scripts' single TARGET gets a note, not an error.
+// One config file works in every program edition: settings another edition
+// uses (the web page, the GUI's update check) load without a warning, and
+// LOG_DIR left empty means this system's standard place. The scripts' keys
+// (TARGET, TRACE_PROTOCOL) get a note, not an error.
 func TestSharedConfigLoadsEverywhere(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "dt.conf")
@@ -140,12 +140,8 @@ func TestSharedConfigLoadsEverywhere(t *testing.T) {
 	if c.LogDir != defaultLogDir() {
 		t.Errorf("empty LOG_DIR = %q, want %q", c.LogDir, defaultLogDir())
 	}
-	if len(warn) != 1 || !strings.Contains(warn[0], "TARGETS") {
+	if len(warn) != 2 || !strings.Contains(strings.Join(warn, " "), "TARGETS") || !strings.Contains(strings.Join(warn, " "), "droptrace-scripts.conf") {
 		t.Errorf("warnings = %v", warn)
-	}
-	t.Setenv("DT_TRACE_PROTOCOL", "smoke")
-	if _, _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "TRACE_PROTOCOL") {
-		t.Errorf("a bad TRACE_PROTOCOL should be an error everywhere, so the scripts and programs agree: %v", err)
 	}
 }
 
@@ -588,10 +584,14 @@ func TestExampleConfigUpToDate(t *testing.T) {
 	}
 }
 
-// The scripts use the same config file: their default config is droptrace.conf
-// word for word, and every setting they read is one the programs know.
-func TestScriptsShareTheConfig(t *testing.T) {
-	want := strings.ReplaceAll(defaultConfigText(fileCore, nil), "\r\n", "\n")
+// The scripts have their own config, scripts/droptrace-scripts.conf: both engines
+// carry it word for word as their default, and read every key in it.
+func TestScriptsConfig(t *testing.T) {
+	raw, err := os.ReadFile("../../scripts/droptrace-scripts.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	block := func(path, open, close string) string {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -611,7 +611,7 @@ func TestScriptsShareTheConfig(t *testing.T) {
 	}
 	// bash: a heredoc.
 	if got := block("../../scripts/engine/droptrace.sh", "  cat <<'EOF'\n", "\nEOF\n") + "\n"; got != want {
-		t.Error("droptrace.sh: the default config differs from droptrace.conf: run scripts/tools/build-scripts.sh")
+		t.Error("droptrace.sh: the default config differs from droptrace-scripts.conf: run scripts/tools/build-scripts.sh")
 	}
 	// PowerShell: a list of '...' lines, with ' doubled.
 	var lines []string
@@ -623,16 +623,25 @@ func TestScriptsShareTheConfig(t *testing.T) {
 		lines = append(lines, strings.ReplaceAll(l[1:len(l)-1], "''", "'"))
 	}
 	if got := strings.Join(lines, "\n") + "\n"; got != want {
-		t.Error("DropTrace.ps1: the default config differs from droptrace.conf: run scripts/tools/build-scripts.sh")
+		t.Error("DropTrace.ps1: the default config differs from droptrace-scripts.conf: run scripts/tools/build-scripts.sh")
 	}
-	b, _ := os.ReadFile("../../scripts/engine/droptrace.sh")
-	m := regexp.MustCompile(`(?m)^SETTING_KEYS="([A-Z_ ]+)"`).FindSubmatch(b)
+	// Every key in the file is one both engines read.
+	sh, _ := os.ReadFile("../../scripts/engine/droptrace.sh")
+	ps, _ := os.ReadFile("../../scripts/engine/DropTrace.ps1")
+	m := regexp.MustCompile(`(?m)^SETTING_KEYS="([A-Z_ ]+)"`).FindSubmatch(sh)
 	if m == nil {
 		t.Fatal("SETTING_KEYS not found in droptrace.sh")
 	}
-	for _, k := range strings.Fields(string(m[1])) {
-		if _, gone := removedKeys[k]; !isKnownKey(k) && !gone {
-			t.Errorf("the scripts read %s, which the programs don't know", k)
+	keys := regexp.MustCompile(`(?m)^([A-Z_]+)=`).FindAllStringSubmatch(want, -1)
+	if len(keys) == 0 {
+		t.Fatal("no settings in droptrace-scripts.conf")
+	}
+	for _, k := range keys {
+		if !strings.Contains(" "+string(m[1])+" ", " "+k[1]+" ") {
+			t.Errorf("droptrace.sh doesn't read %s", k[1])
+		}
+		if !regexp.MustCompile(`(?m)^    ` + k[1] + ` +=`).Match(ps) {
+			t.Errorf("DropTrace.ps1 doesn't read %s", k[1])
 		}
 	}
 }

@@ -6,7 +6,7 @@
 .DESCRIPTION
   From the extracted ZIP (GitHub: Code > Download ZIP), in PowerShell:
     powershell -ExecutionPolicy Bypass -File .\install-windows.ps1          asks a few questions
-    powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Mode Service -Targets "1.1.1.1 Cloudflare" -KeepDays 30
+    powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Mode Service -Target 1.1.1.1 -KeepDays 30
     powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Uninstall [-Purge]
 
   Without downloading anything first (PowerShell as Administrator):
@@ -21,11 +21,14 @@
 [CmdletBinding()]
 param(
     [string] $Mode,
-    [Alias('Target')] [string] $Targets,
+    [Alias('Targets')] [string] $Target,
+    [string] $PingEvery,
+    [string] $PingTimeout,
     [string] $TraceEvery,
     [string] $TraceMaxHops,
-    [string] $DropAfter,
     [string] $KeepDays,
+    [string] $MaxLogSize,
+    [string] $DiskMinFree,
     [string] $LogDir,
     [switch] $Yes,
     [switch] $Uninstall,
@@ -66,7 +69,7 @@ if ($Uninstall) {
     if ($Purge) { $engineArgs += '-Purge' }
 } else {
     $engineArgs += 'install'
-    foreach ($name in 'Mode', 'Targets', 'TraceEvery', 'TraceMaxHops', 'DropAfter', 'KeepDays', 'LogDir') {
+    foreach ($name in 'Mode', 'Target', 'PingEvery', 'PingTimeout', 'TraceEvery', 'TraceMaxHops', 'KeepDays', 'MaxLogSize', 'DiskMinFree', 'LogDir') {
         # Skip empty values: Windows PowerShell 5.1 drops empty arguments, which would shift the rest
         if ($PSBoundParameters.ContainsKey($name) -and [string]$PSBoundParameters[$name]) { $engineArgs += @("-$name", [string]$PSBoundParameters[$name]) }
     }
