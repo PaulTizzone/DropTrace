@@ -874,14 +874,6 @@ func cmdMSIPurge(_ string, _ []string) int {
 
 // ---- the Settings page's elevated helper ----
 
-// apply-config exit codes, which the tray app turns into messages.
-const (
-	applyOK          = 0
-	applyInvalid     = 2
-	applyWriteFailed = 3
-	applyNoRestart   = 4
-)
-
 // cmdSet changes settings from the command line (scripts, the RMM script):
 //
 //	droptrace set "TARGETS=1.1.1.1 Cloudflare" KEEP_DAYS=30

@@ -116,6 +116,8 @@ func main() {
 		os.Exit(cmdCheck(cfgPath))
 	case "setup", "calibrate":
 		os.Exit(cmdSetup(cfgPath, opts))
+	case "save-baseline", "save-speedtest": // the desktop app's admin prompt
+		os.Exit(cmdSaveRecord(cfgPath, cmd, opts))
 	case "speedtest", "speed-test":
 		os.Exit(cmdSpeedtest(cfgPath, opts))
 	case "collect":

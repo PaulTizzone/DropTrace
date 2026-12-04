@@ -11,6 +11,11 @@
 
   /* What each setting looks like on the page. Help text comes from the
      program, so it matches the config file's comments. */
+  const CONNECTION_TYPES = [["", "Not set"], ["FTTP", "FTTP (fibre to the premises)"], ["FTTC", "FTTC (fibre to the curb)"], ["FTTN", "FTTN (fibre to the node)"],
+    ["FTTB", "FTTB (fibre to the building)"], ["HFC", "HFC (cable)"], ["Fixed Wireless", "Fixed Wireless"], ["Satellite", "Satellite"], ["5G", "5G home internet"],
+    ["4G", "4G home internet"], ["ADSL", "ADSL / VDSL"], ["Other", "Other"]];
+  window.DT_CONNECTION_TYPES = CONNECTION_TYPES;
+
   const SECTIONS = [
     { id: "targets", title: "Targets", intro: "What gets pinged to tell whether the internet is up. A dropout is only recorded when every target stops answering at once, so use a few independent ones.",
       fields: [
@@ -54,6 +59,13 @@
     { id: "rules", title: "Event rules", intro: "Every event is logged. A rule's severity decides how it's shown and whether it alerts (see Alerts above). Rules are saved in events.conf.",
       fields: [
         { key: "_RULES", label: "Rules", type: "rules" },
+      ] },
+    { id: "service", title: "Your service", intro: "Printed at the top of the ISP fault report, so the ISP knows which service it's about. All optional. Saved in report.conf.",
+      fields: [
+        { key: "CUSTOMER_NAME", label: "Account holder", type: "text", placeholder: "Your name" },
+        { key: "ISP_NAME", label: "Internet provider", type: "text", placeholder: "Your ISP" },
+        { key: "SERVICE_ID", label: "Service or account number", type: "text", placeholder: "On your bill" },
+        { key: "CONNECTION_TYPE", label: "Connection type", type: "select", options: CONNECTION_TYPES },
       ] },
     { id: "storage", title: "Storage", intro: "Logs are kept as one pair of files per day. Today's are never deleted.",
       fields: [
@@ -212,6 +224,7 @@
             " (rules and alerts in ", h("span", { class: "mono", text: (d.files || {})["events.conf"] || "events.conf" }), ")",
             d.exists ? "" : ". Not created yet: the defaults are in use")),
         h("div", { class: "set-intro-btns" },
+          window.openWizard ? h("button", { class: "btn", onclick: () => window.openWizard() }, "Welcome wizard") : null,
           NT.inApp ? h("button", { class: "btn", onclick: () => NT.native("open-config").then(r => r.error && toast(r.error, "bad")) }, "View config file") : null)),
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + "), then restarts the service with the new settings. Scripts and the RMM script can change the same file."),
       (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; ")) : null,

@@ -43,6 +43,9 @@ type app struct {
 
 	native http.Handler // things only the desktop app can do: dialogs, elevation, service control
 
+	measureJob job // Re-measure in the app
+	speedJob   job // a speed test run from the app
+
 	mon      *Monitor // the running monitor, when this process runs it (the service, or the app in user mode)
 	readOnly bool     // no Settings page at all (the server's web page)
 }
@@ -260,9 +263,18 @@ func (a *app) routes() http.Handler {
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("evidence", from, to)+`.zip"`)
 		writeZip(rw, cfg, store, rep)
 	})
+	mux.HandleFunc("/api/speedtests", func(rw http.ResponseWriter, r *http.Request) {
+		cfg, _ := a.config()
+		list := loadSpeedTests(cfg.LogDir)
+		if list == nil {
+			list = []*SpeedResult{}
+		}
+		writeJSON(rw, list)
+	})
 	if a.readOnly {
 		return mux
 	}
+	a.jobRoutes(mux)
 	mux.HandleFunc("/app/settings", a.settingsGet)
 	mux.HandleFunc("/app/settings/check", a.settingsCheck)
 	mux.HandleFunc("/app/settings/rule", a.ruleCheck)
@@ -304,7 +316,7 @@ func bundledPage() string {
 	css, _ := webFiles.ReadFile("web/app.css")
 	page := string(html)
 	page = strings.Replace(page, `<link rel="stylesheet" href="/static/app.css">`, "<style>\n"+string(css)+"\n</style>", 1)
-	for _, js := range []string{"bridge.js", "app.js", "settings.js"} {
+	for _, js := range []string{"bridge.js", "app.js", "setup.js", "settings.js"} {
 		b, _ := webFiles.ReadFile("web/" + js)
 		tag := `<script src="/static/` + js + `"></script>`
 		// A literal </script> inside a script would end it early.

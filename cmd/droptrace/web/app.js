@@ -563,8 +563,10 @@ function renderBaseline(s) {
   } else if (s.baseline_state === "postponed") {
     parts = [el("b", { text: "Not measured yet:" }), el("span", { text: "the connection wasn't steady enough. Trying again at " + fmtClock(s.baseline_at) + "; standard limits (150 / 400 ms) until then." })];
   } else if (s.baseline_state === "off") {
-    parts = [el("b", { text: "No baseline:" }), el("span", { text: "standard limits (slow from 150 ms, severe from 400 ms). DYNAMIC_SETUP is off; \"droptrace setup\" measures it." })];
+    parts = [el("b", { text: "No baseline:" }), el("span", { text: "standard limits (slow from 150 ms, severe from 400 ms). DYNAMIC_SETUP is off." })];
   }
+  if (parts && !s.web_page && window.openRemeasure && s.baseline_state !== "measuring")
+    parts.push(el("span", { class: "grow" }), el("button", { class: "btn small-btn", onclick: () => window.openRemeasure() }, b ? "Re-measure" : "Measure now"));
   box.hidden = !parts || s.stale;
   if (parts) box.replaceChildren(...parts);
 }
@@ -925,6 +927,7 @@ function renderDetails() {
         : [d.day, num("no data"), "", "", "", "", "", ""])));
   }
   renderDetailEvents();
+  if (window.renderSpeedDetails) renderSpeedDetails(r);
   renderInsights();
   renderIncidents();
 

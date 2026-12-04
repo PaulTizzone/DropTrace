@@ -43,6 +43,9 @@ type Pinger struct {
 	pending      map[pendingKey]*pendingProbe
 }
 
+// isNoRawSocket says NewPinger failed for lack of rights.
+func isNoRawSocket(err error) bool { return errors.Is(err, errNoRawSocket) }
+
 var errNoRawSocket = errors.New("can't open a raw ICMP socket: run as root, or give the program the CAP_NET_RAW capability (in Docker, don't drop NET_RAW)")
 
 func NewPinger(iface string, want6 bool) (*Pinger, error) {

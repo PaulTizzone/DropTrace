@@ -21,7 +21,63 @@ import (
 	"time"
 )
 
-func init() { previewCommand = cmdPreview; previewService = "running" }
+func init() {
+	previewCommand, previewService = cmdPreview, "running"
+	measureRunner, speedRunner = previewMeasure, previewSpeed
+}
+
+// previewMeasure pretends to measure for 8 seconds, a little slower than before.
+func previewMeasure(ctx context.Context, cfg *Config, old *Baseline, progress func(float64, string)) (*Baseline, error) {
+	for i := 1; i <= 16; i++ {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+		progress(float64(i)/16, "pinging 3 targets, your router and 2 hops")
+	}
+	if old == nil {
+		return nil, fmt.Errorf("connection unstable: Quad9 lost 3.3%% of pings")
+	}
+	b, _ := json.Marshal(old)
+	var bl Baseline
+	json.Unmarshal(b, &bl)
+	bl.Measured = time.Now().Unix()
+	for k, p := range bl.Probes {
+		if p.Kind != "gateway" {
+			p.Median, p.P95, p.Jitter = round1(p.Median*1.15), round1(p.P95*1.2), round1(p.Jitter*2.1)
+			p.High = round1(math.Max(p.P95*1.5, p.Median+20))
+			p.Severe = round1(p.High * 2.5)
+		}
+		bl.Probes[k] = p
+	}
+	return &bl, nil
+}
+
+// previewSpeed pretends to run a speed test of about 95 down and 38 up.
+func previewSpeed(ctx context.Context, quick bool, _ string, progress func(SpeedProgress)) (*SpeedResult, error) {
+	progress(SpeedProgress{Phase: "latency"})
+	time.Sleep(600 * time.Millisecond)
+	for _, ph := range []struct {
+		name string
+		mbps float64
+	}{{"download", 95}, {"upload", 38}} {
+		for i := 1; i <= 6; i++ {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(700 * time.Millisecond):
+			}
+			progress(SpeedProgress{Phase: ph.name, Mbps: round1(ph.mbps * (1 - 0.5/float64(i))), Frac: float64(i) / 6})
+		}
+	}
+	mode := "full"
+	if quick {
+		mode = "quick"
+	}
+	return &SpeedResult{At: time.Now().Unix(), Mode: mode, DownMbps: 94.8, UpMbps: 38.2, DownMB: 71, UpMB: 29,
+		IdleMs: 11, DownLoadMs: 42, UpLoadMs: 61, Connection: "wired", Server: "SYD", DownCapped: quick}, nil
+}
 
 func cmdPreview(_ string, opts []string) int {
 	dir, _ := os.MkdirTemp("", "nt-preview-")
@@ -148,6 +204,8 @@ func cmdPreview(_ string, opts []string) int {
 			writeStatus(statusPath(logDir), m.Snapshot())
 		}
 	}()
+	saveSpeedTest(logDir, &SpeedResult{At: now.Add(-26 * time.Hour).Unix(), Mode: "full", DownMbps: 91.3, UpMbps: 36.9, DownMB: 88, UpMB: 32,
+		IdleMs: 12, DownLoadMs: 48, UpLoadMs: 66, Connection: "wired", Server: "SYD"})
 	a := newApp(cfgPath)
 	a.native = previewNative(cfgPath)
 	addr := "127.0.0.1:8765"
@@ -185,6 +243,10 @@ func previewNative(cfgPath string) http.Handler {
 				return
 			}
 			writeJSON(rw, map[string]any{"ok": true, "changed": len(ch)})
+		case "save-baseline", "save-speedtest":
+			var in map[string]any
+			decodeJSON(r, &in)
+			writeJSON(rw, saveRecordNative(what, in, cfgPath, true, false, nil))
 		case "test-ping", "test-dns", "test-tcp":
 			writeJSON(rw, map[string]any{"ok": true, "ms": 12.3})
 		default:

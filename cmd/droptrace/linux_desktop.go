@@ -154,8 +154,6 @@ func (d *linuxDesktop) serviceState() string {
 	return "stopped"
 }
 
-var errCancelled = errors.New("cancelled")
-
 func newLinuxDesktop(cfgPath string, ui desktopUI) *linuxDesktop {
 	d := &linuxDesktop{cfgPath: cfgPath, ui: ui}
 	d.app = newApp(cfgPath)
@@ -338,6 +336,8 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["error"] = fmt.Sprintf("Saving failed (code %d).", code)
 			}
 			out["changed"] = len(changes)
+		case "save-baseline", "save-speedtest":
+			out = saveRecordNative(what, in, d.cfgPath, userMode(), d.viewer, d.asAdmin)
 		case "service":
 			action := str("action")
 			if action != "start" && action != "stop" && action != "restart" {

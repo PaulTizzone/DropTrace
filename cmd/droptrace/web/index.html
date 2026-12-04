@@ -75,6 +75,10 @@
         <div class="card-head"><h2>Checks</h2><span class="muted small">latest results</span></div>
         <div id="ov-checks"></div>
       </div>
+      <div class="card" id="speed-card">
+        <div class="card-head"><h2>Speed test</h2><span class="muted small" id="speed-note"></span></div>
+        <div id="speed-body"></div>
+      </div>
       <div class="card">
         <div class="card-head"><h2>This monitor</h2></div>
         <div id="ov-monitor" class="kv"></div>
@@ -150,6 +154,10 @@
     <div class="card-head"><h2>By day</h2></div>
     <div class="chart short" id="dt-days-chart"></div>
     <div class="table-wrap" id="dt-days"></div>
+  </div>
+  <div class="card" id="speed-hist-card" hidden>
+    <div class="card-head"><h2>Speed tests</h2><span class="muted small">run on demand, newest first</span></div>
+    <div class="table-wrap" id="dt-speed"></div>
   </div>
   <div class="card" id="insights-card">
     <div class="card-head"><h2>Insights</h2><span class="muted small">for the period above</span></div>
@@ -291,6 +299,7 @@
 </footer>
 <script src="/static/bridge.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/setup.js"></script>
 <script src="/static/settings.js"></script>
 </body>
 </html>

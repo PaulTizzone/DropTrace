@@ -52,14 +52,6 @@ const platformUsage = `  install [KEY=value ...] [--server] [--no-dynamic-setup]
   desktop-uninstall   Remove the desktop app, leaving the service.
 `
 
-// Exit codes from apply-config, shared with the desktop app.
-const (
-	applyOK          = 0
-	applyInvalid     = 2
-	applyWriteFailed = 3
-	applyNoRestart   = 4
-)
-
 // serviceStateText is the service's state in the same words the Windows
 // service uses (running, stopped, not installed, ...), which the dashboard
 // understands.

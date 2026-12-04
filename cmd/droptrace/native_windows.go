@@ -89,8 +89,6 @@ func saveExport(path string, owner uintptr) (string, error) {
 	return file, nil
 }
 
-var errCancelled = errors.New("cancelled")
-
 // ---- dialogs and shell ----
 
 type openFileName struct {
@@ -281,6 +279,10 @@ func nativeHandler() http.Handler {
 				out["error"] = fmt.Sprintf("Saving failed (code %d). The Application event log (source droptrace) has the details.", code)
 			}
 			out["changed"] = len(changes)
+		case "save-baseline", "save-speedtest":
+			out = saveRecordNative(what, in, tray.cfgPath, false, false, func(args ...string) (int, error) {
+				return runElevated(trayExePath(), args, true)
+			})
 		case "service":
 			action := str("action")
 			if action != "start" && action != "stop" && action != "restart" {

@@ -474,7 +474,7 @@ func saveSpeedTest(logDir string, r *SpeedResult) error {
 	st.Event(t, "EVENT info Speed test: "+r.Summary())
 	st.Data(t, Rec{K: "e", U: r.At, ID: fmt.Sprintf("speed-%d", r.At), Type: "speedtest", Start: r.At,
 		Title: "Speed test", Detail: r.Summary(), Speed: r})
-	return nil
+	return appendSpeedTest(logDir, r)
 }
 
 // cmdSpeedtest is `droptrace speedtest [--quick] [--json] [--no-save]`.
