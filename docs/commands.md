@@ -23,7 +23,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 |---|---|
 | `status` | Is it running, and what's the connection doing right now. Exit code 0 when it's running, so it works in scripts. |
 | `check` | Checks the config and shows every setting and where it came from (default, file, or `DT_` variable), the event rules in use and the [baseline](configuration.md#baseline). |
-| `setup [--yes]` | Measures the connection for a minute and saves it as the [baseline](configuration.md#baseline) (also `calibrate`). Shows the old and new numbers and asks first, unless `--yes`. Run it as root or an administrator. |
+| `setup [--yes]` | Measures the connection for 5 minutes and saves it as the [baseline](configuration.md#baseline) (also `calibrate`). Shows the old and new numbers and asks first, unless `--yes`. Run it as root or an administrator. |
 | `set KEY=value ...` | Changes settings and restarts the service. Only those lines of the config change. |
 | `speedtest [--quick] [--json] [--no-save]` | Tests download and upload speed with Cloudflare (at most 250 MB, or 50 MB with `--quick`; see [Speed test](dashboard.md#speed-test)). Saved to the logs and the report unless `--no-save`. |
 | `export ...` | Makes any [export](#exports). |

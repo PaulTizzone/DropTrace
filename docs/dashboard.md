@@ -27,7 +27,7 @@ The report's numbers come from the programs' data files (`.jsonl`). Days logged 
 
 ## Welcome wizard
 
-The desktop apps open a short wizard over the dashboard the first time each person starts them: **Welcome**, **Your service** (the details printed on the report), **Measure** (measure the connection for a minute to set the [baseline](configuration.md#baseline), or use standard limits of 150 / 400 ms), and **Alerts** (which severities make desktop notifications, and a webhook with a **Test** button). Everything is saved once, at **Finish**, with one administrator prompt. **Skip setup** keeps the defaults. Reopen it any time from the top of the Settings tab.
+The desktop apps open a short wizard over the dashboard the first time each person starts them: **Welcome**, **Your service** (the details printed on the report), **Measure** (measure the connection for about 5 minutes to set the [baseline](configuration.md#baseline), or use standard limits of 150 / 400 ms), and **Alerts** (which severities make desktop notifications, and a webhook with a **Test** button). Everything is saved once, at **Finish**, with one administrator prompt. **Skip setup** keeps the defaults. Reopen it any time from the top of the Settings tab.
 
 **Re-measure**, on the Overview's baseline strip (**Measure now** when there's no baseline yet), measures again and shows the old and new numbers side by side, highlighting big changes, before you save.
 

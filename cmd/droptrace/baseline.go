@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,15 +19,38 @@ import (
 // Only `droptrace setup` (or Re-measure in the app) does.
 //
 // The monitor measures from its own pings, so there's no extra traffic: the
-// first minute after a start with DYNAMIC_SETUP on and no baseline. If the
-// connection isn't healthy then, it tries again an hour later (and on every
-// start) until it succeeds once.
+// first few minutes after a start with DYNAMIC_SETUP on and no baseline. If
+// the connection isn't healthy then, it tries again an hour later (and on
+// every start) until it succeeds once.
 
 const (
-	baselineFile = "baseline.json"
-	baselineFor  = 60 * time.Second
-	retryAfter   = time.Hour
+	baselineFile  = "baseline.json"
+	baselinePings = 250 // pings per target, so p95 means something
+	baselineMin   = 5 * time.Minute
+	baselineMax   = 30 * time.Minute
+	retryAfter    = time.Hour
+
+	// Floors for the "auto" limits, so a baseline taken on a quiet afternoon
+	// doesn't turn ordinary evening congestion into high latency.
+	highFloorMs    = 40
+	highOverMedian = 30
+	severeFloorMs  = 100
 )
+
+// baselineFor is how long a baseline measures: long enough for baselinePings
+// pings per target, at least 5 minutes, at most 30.
+func baselineFor(cfg *Config) time.Duration {
+	d := time.Duration(baselinePings) * cfg.PingEvery
+	return min(max(d, baselineMin), baselineMax)
+}
+
+// limits works out the high, severe and jitter limits from a measurement.
+func limits(median, p95, jitter float64) (high, severe, jit float64) {
+	high = math.Max(math.Max(p95*1.5, median+highOverMedian), highFloorMs)
+	severe = math.Max(high*2.5, severeFloorMs)
+	jit = math.Max(jitter*3, 10)
+	return round1(high), round1(severe), round1(jit)
+}
 
 // ProbeBase is one probe's (or the internet's) measured normal.
 type ProbeBase struct {
@@ -37,8 +61,8 @@ type ProbeBase struct {
 	Median   float64 `json:"median_ms"`
 	P95      float64 `json:"p95_ms"`
 	Jitter   float64 `json:"jitter_ms"`
-	High     float64 `json:"high_ms"`      // max(p95 x 1.5, median + 20)
-	Severe   float64 `json:"severe_ms"`    // high x 2.5
+	High     float64 `json:"high_ms"`      // max(p95 x 1.5, median + 30, 40)
+	Severe   float64 `json:"severe_ms"`    // max(high x 2.5, 100)
 	JitLimit float64 `json:"jitter_limit"` // max(jitter x 3, 10)
 }
 
@@ -55,6 +79,17 @@ type Baseline struct {
 	IPv6       bool                 `json:"ipv6"`              // IPv6 targets answered
 	CGNAT      string               `json:"cgnat,omitempty"`   // the hop in 100.64.0.0/10, if any
 	Connection string               `json:"connection,omitempty"`
+}
+
+// targetPings is the fewest pings any internet target got while measuring.
+func (bl *Baseline) targetPings() int {
+	n := 0
+	for _, p := range bl.Probes {
+		if p.Kind == "target" && (n == 0 || p.Samples < n) {
+			n = p.Samples
+		}
+	}
+	return n
 }
 
 func baselinePath(logDir string) string { return filepath.Join(logDir, baselineFile) }
@@ -117,16 +152,17 @@ type baseSeries struct {
 	hasLast    bool
 }
 
-// collector gathers a minute of pings (and DNS/TCP times) for a baseline.
+// collector gathers a few minutes of pings (and DNS/TCP times) for a baseline.
 type collector struct {
 	start  time.Time
+	dur    time.Duration
 	series map[string]*baseSeries
 	dns    []float64
 	tcp    []float64
 }
 
-func newCollector(t time.Time) *collector {
-	return &collector{start: t, series: map[string]*baseSeries{}}
+func newCollector(t time.Time, dur time.Duration) *collector {
+	return &collector{start: t, dur: dur, series: map[string]*baseSeries{}}
 }
 
 func (c *collector) add(key, name, kind string, ok bool, rtt float64) {
@@ -192,8 +228,8 @@ func (c *collector) checks(res []checkResult, tcp bool) {
 	}
 }
 
-// done says whether a minute has been collected.
-func (c *collector) done(t time.Time) bool { return t.Sub(c.start) >= baselineFor }
+// done says whether enough has been collected.
+func (c *collector) done(t time.Time) bool { return t.Sub(c.start) >= c.dur }
 
 // result works out the baseline, or why the connection wasn't healthy enough
 // to measure: every internet target must answer (under 2% loss) without wild
@@ -211,9 +247,7 @@ func (c *collector) result(t time.Time, cfg *Config) (*Baseline, error) {
 			p.Median = round1(quantile(s.rtts, 0.5))
 			p.P95 = round1(quantile(s.rtts, 0.95))
 			p.Jitter = round1(mean(s.jits))
-			p.High = round1(math.Max(p.P95*1.5, p.Median+20))
-			p.Severe = round1(p.High * 2.5)
-			p.JitLimit = round1(math.Max(p.Jitter*3, 10))
+			p.High, p.Severe, p.JitLimit = limits(p.Median, p.P95, p.Jitter)
 		}
 		if s.kind == "target" {
 			targets++
@@ -256,7 +290,7 @@ func (bl *Baseline) fromHops(hops []Hop, keyOf func(Hop) string) {
 		if i < 5 && isCGNAT(h.IP) && bl.CGNAT == "" {
 			bl.CGNAT = fmt.Sprintf("hop %d (%s)", h.TTL, h.IP)
 		}
-		if bl.ISPHop == "" && !isPrivateOrCGNAT(h.IP) && i > 0 {
+		if bl.ISPHop == "" && !homeAddr(net.ParseIP(h.IP)) && i > 0 {
 			bl.ISPHop = keyOf(h)
 		}
 	}
@@ -277,7 +311,7 @@ func (bl *Baseline) describe() string {
 	order := map[string]int{"internet": 0, "ipv6": 1, "target": 2, "target6": 3, "gateway": 4, "hop": 5}
 	keys := sortedKeys(bl.Probes)
 	sort.SliceStable(keys, func(a, c int) bool { return order[bl.Probes[keys[a]].Kind] < order[bl.Probes[keys[c]].Kind] })
-	fmt.Fprintf(&b, "  %-32s %8s %8s %8s %8s %8s\n", "", "median", "p95", "jitter", "high", "severe")
+	fmt.Fprintf(&b, "  %-32s %6s %8s %8s %8s %8s %8s\n", "", "pings", "median", "p95", "jitter", "high", "severe")
 	for _, k := range keys {
 		p := bl.Probes[k]
 		name := p.Name
@@ -288,7 +322,7 @@ func (bl *Baseline) describe() string {
 			fmt.Fprintf(&b, "  %-32s no replies\n", truncate(name, 32))
 			continue
 		}
-		fmt.Fprintf(&b, "  %-32s %6sms %6sms %6sms %6sms %6sms\n", truncate(name, 32), fmtMs(p.Median), fmtMs(p.P95), fmtMs(p.Jitter), fmtMs(p.High), fmtMs(p.Severe))
+		fmt.Fprintf(&b, "  %-32s %6d %6sms %6sms %6sms %6sms %6sms\n", truncate(name, 32), p.Samples, fmtMs(p.Median), fmtMs(p.P95), fmtMs(p.Jitter), fmtMs(p.High), fmtMs(p.Severe))
 	}
 	var extra []string
 	if bl.DNSMs > 0 {

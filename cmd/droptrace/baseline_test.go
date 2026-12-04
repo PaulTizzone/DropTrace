@@ -13,24 +13,24 @@ func TestBaselineFromPings(t *testing.T) {
 	a := &probe{key: "t:8.8.8.8", kind: "target", ip: net.ParseIP("8.8.8.8"), label: "Google"}
 	b := &probe{key: "t:1.1.1.1", kind: "target", ip: net.ParseIP("1.1.1.1"), label: "Cloudflare"}
 	start := time.Unix(1000, 0)
-	c := newCollector(start)
+	c := newCollector(start, baselineFor(cfg))
 	for i := 0; i < 30; i++ {
 		c.round([]pingResult{{p: a, ok: true, rtt: 10 + float64(i%3)}, {p: b, ok: true, rtt: 40}})
 	}
 	c.checks([]checkResult{{OK: true, Ms: 12}, {OK: true, Ms: 20}, {OK: false}}, false)
-	if c.done(start.Add(59*time.Second)) || !c.done(start.Add(60*time.Second)) {
-		t.Error("a minute of measuring")
+	if c.done(start.Add(299*time.Second)) || !c.done(start.Add(300*time.Second)) {
+		t.Error("5 minutes of measuring at 1 s pings")
 	}
-	bl, err := c.result(start.Add(60*time.Second), cfg)
+	bl, err := c.result(start.Add(300*time.Second), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	g := bl.Probes["t:8.8.8.8"]
-	// median 11, p95 12: high = max(18, 31) = 31, severe = 77.5; jitter limit at least 10.
-	if g.Median != 11 || g.P95 != 12 || g.High != 31 || g.Severe != 77.5 || g.JitLimit != 10 {
+	// median 11, p95 12: high = max(18, 11+30, 40) = 41, severe = max(102.5, 100); jitter limit at least 10.
+	if g.Median != 11 || g.P95 != 12 || g.High != 41 || g.Severe != 102.5 || g.JitLimit != 10 {
 		t.Errorf("google = %+v", g)
 	}
-	if bl.Probes["t:1.1.1.1"].High != 60 || bl.Probes["internet"].Samples != 30 || bl.DNSMs != 12 {
+	if bl.Probes["t:1.1.1.1"].High != 70 || bl.Probes["internet"].Samples != 30 || bl.DNSMs != 12 {
 		t.Errorf("baseline = %+v", bl)
 	}
 
@@ -38,7 +38,7 @@ func TestBaselineFromPings(t *testing.T) {
 	e := newEngine(cfg, EngineOut{Line: func(time.Time, string) {}})
 	e.base = bl
 	high := Condition{Kind: condSlow, Limit: limitHigh}
-	if e.limit(high, subject{key: "t:8.8.8.8"}) != 31 || e.limit(high, subject{key: "t:9.9.9.9"}) != fallbackLatencyHigh {
+	if e.limit(high, subject{key: "t:8.8.8.8"}) != 41 || e.limit(high, subject{key: "t:9.9.9.9"}) != fallbackLatencyHigh {
 		t.Error("per-target limits")
 	}
 	cfg.LatencyHigh = 200
@@ -47,12 +47,30 @@ func TestBaselineFromPings(t *testing.T) {
 	}
 
 	// Unhealthy: loss and wild swings postpone it.
-	c = newCollector(start)
+	c = newCollector(start, baselineFor(cfg))
 	for i := 0; i < 30; i++ {
 		c.round([]pingResult{{p: a, ok: i%10 != 0, rtt: 10}, {p: b, ok: true, rtt: map[bool]float64{true: 400, false: 40}[i%5 == 0]}})
 	}
 	if _, err := c.result(start.Add(time.Minute), cfg); err == nil || !strings.Contains(err.Error(), "lost 10.0%") || !strings.Contains(err.Error(), "swung") {
 		t.Errorf("should be unstable: %v", err)
+	}
+}
+
+// The floors keep a quiet, fast connection's limits sensible, and slow
+// pinging measures for longer (enough pings per target), up to 30 minutes.
+func TestBaselineLimitsAndLength(t *testing.T) {
+	if h, s, _ := limits(4, 5, 0.5); h != 40 || s != 100 {
+		t.Errorf("fast line: high %v severe %v, want 40 and 100", h, s)
+	}
+	if h, s, _ := limits(30, 60, 2); h != 90 || s != 225 {
+		t.Errorf("busy line: high %v severe %v, want 90 and 225", h, s)
+	}
+	cfg, _ := buildConfig(nil, false)
+	for every, want := range map[time.Duration]time.Duration{time.Second: 5 * time.Minute, 2 * time.Second: 500 * time.Second, 10 * time.Second: 30 * time.Minute} {
+		cfg.PingEvery = every
+		if got := baselineFor(cfg); got != want {
+			t.Errorf("pinging every %v: measures %v, want %v", every, got, want)
+		}
 	}
 }
 

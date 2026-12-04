@@ -195,7 +195,7 @@
       if (j.state === "running" || j.state === "idle") {
         const left = Math.max(0, Math.round(60 * (1 - (j.frac || 0))));
         m.box.replaceChildren(head,
-          el("p", { class: "muted small", text: "Pinging for a minute to learn what's normal. Keep the connection idle for a cleaner result (pause big downloads and streaming)." }),
+          el("p", { class: "muted small", text: "Pinging for about 5 minutes to learn what's normal. Keep the connection idle for a cleaner result (pause big downloads and streaming)." }),
           meter(j.frac), el("div", { class: "muted small", text: (j.note ? capFirst(j.note) + " · " : "") + (left ? left + " s to go" : "finishing") }),
           el("div", { class: "dlg-btns" }, el("button", { class: "btn", onclick: m.close }, "Cancel")));
       } else if (j.state === "failed") {
@@ -271,7 +271,7 @@
         return el("div", { class: "wz-sub" }, meter(1 - left / 60), el("div", { class: "muted small", text: "The monitor is measuring now · " + (left ? "about " + left + " s to go" : "finishing") }));
       }
       if (s.baseline_state === "postponed") return el("div", { class: "muted small wz-sub", text: "The connection wasn't steady at first; the monitor tries again at " + fmtClock(s.baseline_at) + ". Standard limits apply until then." });
-      return el("div", { class: "muted small wz-sub", text: "The monitor measures for a minute after you finish, while the connection is healthy." });
+      return el("div", { class: "muted small wz-sub", text: "The monitor measures for about 5 minutes after you finish, while the connection is healthy." });
     }
 
     function stepBody() {
@@ -297,7 +297,7 @@
         case 2: return [
           el("p", { class: "wz-title", text: "Learn what's normal for your connection" }),
           el("p", { class: "muted small", text: "A one-minute measurement sets the latency and jitter limits for your line, instead of guessing." }),
-          choice("measure", WZ_ICONS.gauge, "Measure my connection", "about 1 minute", w.measure === "measure" ? measureState() : null),
+          choice("measure", WZ_ICONS.gauge, "Measure my connection", "about 5 minutes", w.measure === "measure" ? measureState() : null),
           choice("standard", WZ_ICONS.sliders, "Use standard settings", "slow 150 ms · severe 400 ms · jitter 30 ms")];
         case 3: {
           const sev = (key, opts) => {

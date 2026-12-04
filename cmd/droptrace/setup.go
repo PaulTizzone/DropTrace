@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// cmdSetup measures the connection for a minute and saves it as the
+// cmdSetup measures the connection for a few minutes and saves it as the
 // baseline (`droptrace setup`, also `calibrate`). It shows the old and new
 // numbers first, and asks before saving unless --yes is given. A running
 // service picks the new baseline up within a minute.
@@ -29,7 +29,7 @@ func cmdSetup(cfgPath string, opts []string) int {
 	}
 	cfg := mustConfig(cfgPath)
 	old, _ := loadBaseline(cfg.LogDir)
-	fmt.Printf("Measuring the connection for %s (pinging every %s)", fmtDur(baselineFor), fmtSecs(cfg.PingEvery))
+	fmt.Printf("Measuring the connection for %s (pinging every %s)", fmtDur(baselineFor(cfg)), fmtSecs(cfg.PingEvery))
 	dots := 0
 	bl, err := measureBaseline(context.Background(), cfg, old, func(frac float64, _ string) {
 		if n := int(frac * 12); n > dots {
@@ -136,9 +136,9 @@ func measureBaseline(ctx context.Context, cfg *Config, old *Baseline, progress f
 	}
 
 	start := time.Now()
-	c := newCollector(start)
+	c := newCollector(start, baselineFor(cfg))
 	var mu sync.Mutex
-	go func() { // DNS and TCP times, a few times over the minute
+	go func() { // DNS and TCP times, a few times while measuring
 		for i := 0; i < 3 && ctx.Err() == nil; i++ {
 			d := runDNSChecks(cfg.DNSServers, cfg.DNSNames)
 			t := runTCPChecks(cfg.TCPChecks, cfg.Interface)
@@ -146,7 +146,7 @@ func measureBaseline(ctx context.Context, cfg *Config, old *Baseline, progress f
 			c.checks(d, false)
 			c.checks(t, true)
 			mu.Unlock()
-			time.Sleep(baselineFor / 3)
+			time.Sleep(c.dur / 3)
 		}
 	}()
 	for !c.done(time.Now()) {
@@ -170,7 +170,7 @@ func measureBaseline(ctx context.Context, cfg *Config, old *Baseline, progress f
 		mu.Lock()
 		c.round(res)
 		mu.Unlock()
-		progress(math.Min(time.Since(start).Seconds()/baselineFor.Seconds(), 1), note)
+		progress(math.Min(time.Since(start).Seconds()/c.dur.Seconds(), 1), note)
 	}
 	mu.Lock()
 	bl, err := c.result(time.Now(), cfg)

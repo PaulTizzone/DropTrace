@@ -154,7 +154,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	s.Baseline = m.base
 	switch {
 	case m.coll != nil:
-		s.BaseState, s.BaseAt = "measuring", m.coll.start.Add(baselineFor).Unix()
+		s.BaseState, s.BaseAt = "measuring", m.coll.start.Add(m.coll.dur).Unix()
 	case m.base == nil && !m.collRetry.IsZero():
 		s.BaseState, s.BaseAt = "postponed", m.collRetry.Unix()
 	case m.base == nil && !m.cfg.DynamicSetup:

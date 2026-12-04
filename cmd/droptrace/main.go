@@ -34,7 +34,7 @@ Usage: %s <command> [options]
                       service does the same thing in the background.
 %s  status              Is it running, and what's the connection doing right now.
   check               Check the config and show every setting and where it came from.
-  setup [--yes]       Measure the connection for a minute and save it as the baseline
+  setup [--yes]       Measure the connection (5 minutes) and save it as the baseline
                       the "auto" latency limits use (as root/administrator). Shows
                       the old and new numbers and asks first, unless --yes.
   speedtest [--quick] [--json] [--no-save]

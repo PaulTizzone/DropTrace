@@ -51,7 +51,7 @@ Tools that change the files only touch the lines for the settings they change: c
 | `LATENCY_HIGH` | `auto` | Latency in ms that counts as high, for rules that say `LATENCY_HIGH`. `auto` works it out per target from the baseline, or uses 150 ms until there is one. A number always wins. |
 | `LATENCY_SEVERE` | `auto` | The same for `LATENCY_SEVERE`; 400 ms until there's a baseline. |
 | `JITTER_HIGH` | `auto` | Jitter in ms that counts as high, for rules that say `JITTER_HIGH`. `auto` works it out per target from the baseline, or uses 30 ms until there is one. A number always wins. |
-| `DYNAMIC_SETUP` | `on` | Measure the connection for about a minute on first start (only while it's healthy) and save a [baseline](#baseline) for the `auto` thresholds. It never re-runs by itself: `droptrace setup` (or Re-measure in the app) does that. |
+| `DYNAMIC_SETUP` | `on` | Measure the connection for 5 minutes on first start (only while it's healthy) and save a [baseline](#baseline) for the `auto` thresholds. It never re-runs by itself: `droptrace setup` (or Re-measure in the app) does that. |
 
 **Traceroute**
 
@@ -104,15 +104,17 @@ Tools that change the files only touch the lines for the settings they change: c
 
 ## Baseline
 
-With `DYNAMIC_SETUP="on"` (the default), the monitor measures the connection from its own pings in its first minute, but only while it's healthy: every target answering, under 2% loss, no wild swings. It saves the result as `baseline.json` beside the logs. If the connection isn't healthy then, it logs `BASELINE postponed` and tries again an hour later (and at every start) until it succeeds once. Then it **locks in**: it never measures again by itself. `droptrace setup` (or Re-measure in the app) measures again, shows the old and new numbers, and asks before saving.
+With `DYNAMIC_SETUP="on"` (the default), the monitor measures the connection from its own pings for its first 5 minutes (long enough for 250 pings to each target, up to 30 minutes if `PING_EVERY` is slow), but only while it's healthy: every target answering, under 2% loss, no wild swings. It saves the result as `baseline.json` beside the logs. If the connection isn't healthy then, it logs `BASELINE postponed` and tries again an hour later (and at every start) until it succeeds once. Then it **locks in**: it never measures again by itself. `droptrace setup` (or Re-measure in the app) measures again, shows the old and new numbers, and asks before saving.
 
 For each target, your router, the watched hops and the internet as a whole it records the median, 95th percentile and jitter, and works out:
 
 | | |
 |---|---|
-| High latency | the larger of 1.5 × the 95th percentile, or the median + 20 ms |
-| Severe latency | 2.5 × high |
+| High latency | the largest of 1.5 × the 95th percentile, the median + 30 ms, or 40 ms |
+| Severe latency | the larger of 2.5 × high, or 100 ms |
 | High jitter | the larger of 3 × the jitter, or 10 ms |
+
+The floors stop a baseline taken on a quiet afternoon from turning ordinary evening congestion into high latency. The number of pings measured is shown with the baseline, in `check` and in the PDF.
 
 `LATENCY_HIGH="auto"`, `LATENCY_SEVERE="auto"` and `JITTER_HIGH="auto"` use these per target, so a rule like `1 reply over LATENCY_HIGH` means "slow for this target". A number set in any of them always wins. The baseline also records DNS lookup and TCP connect times, whether IPv6 works, CGNAT, the first hop past your network, and whether the connection is wired or Wi-Fi. `droptrace check` shows it. Turn it off with `DYNAMIC_SETUP="off"`, `install --no-dynamic-setup`, the MSI's `DYNAMIC_SETUP=off`, or `DT_DYNAMIC_SETUP=off` in Docker.
 

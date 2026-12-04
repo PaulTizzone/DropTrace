@@ -556,7 +556,7 @@ function renderBaseline(s) {
     const i = b.probes.internet;
     parts = [el("b", { text: "Normal for this connection: " + fmtMs(i.median_ms) + " ms" }),
       el("span", { text: "slow from " + fmtMs(i.high_ms) + " ms · severe from " + fmtMs(i.severe_ms) + " ms · jitter " + fmtMs(i.jitter_ms) + " ms (high from " + fmtMs(i.jitter_limit) + " ms)" }),
-      el("span", { class: "muted", text: "measured " + fmtWhen(b.measured) + (b.connection ? " over " + b.connection : "") })];
+      el("span", { class: "muted", text: "measured " + fmtWhen(b.measured) + (b.connection ? " over " + b.connection : "") + (i.samples ? " from " + i.samples + " pings" : "") })];
   } else if (s.baseline_state === "measuring") {
     const left = Math.max(0, s.baseline_at - s.now);
     parts = [el("b", { text: "Measuring your connection…" }), el("span", { class: "muted", text: left ? "about " + fmtDur(left) + " to go" : "finishing" }),

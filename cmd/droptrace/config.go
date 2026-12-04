@@ -81,7 +81,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "JITTER_HIGH", Default: "auto", Section: "Timing and thresholds",
 		Help: "Jitter (ms) that counts as high, used by rules that say JITTER_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n30 ms until there is one. A number always wins."},
 	{Key: "DYNAMIC_SETUP", Default: "on", Section: "Timing and thresholds",
-		Help: "on or off. When on, the first start measures the connection for about a minute\n(only while it's healthy) and saves a baseline that \"auto\" thresholds use. It\nnever re-runs by itself: run \"droptrace setup\" (or Re-measure in the app) for that."},
+		Help: "on or off. When on, the first start measures the connection for 5 minutes (only\nwhile it's healthy) and saves a baseline that \"auto\" thresholds use. It never\nre-runs by itself: run \"droptrace setup\" (or Re-measure in the app) for that."},
 
 	// Traceroute
 	{Key: "TRACE_EVERY", Default: "300", Section: "Traceroute",

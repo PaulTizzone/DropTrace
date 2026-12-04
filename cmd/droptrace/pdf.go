@@ -536,8 +536,8 @@ func renderPDF(rep *Report) []byte {
 			colors = append(colors, col)
 		}
 		p.table([]string{"", "Normal", "Slow / severe", "Jitter", "Seen", "Seen loss", "Seen jitter"}, []float64{.26, .1, .16, .1, .12, .13, .13}, rows, colors)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, fmt.Sprintf("\"Normal\" and its jitter were measured over %s on %s while the connection was healthy%s. \"Seen\" is the average over this report's period, including slow times; loss for each probe includes dropouts. Green: within normal; amber: above the slow limit or 1%% loss; red: above the severe limit or 5%% loss.",
-			fmtDur(time.Duration(bl.Seconds)*time.Second), time.Unix(bl.Measured, 0).Format("2 Jan 2006 15:04"), map[bool]string{true: " over " + bl.Connection, false: ""}[bl.Connection != ""]))
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, fmt.Sprintf("\"Normal\" and its jitter were measured over %s on %s while the connection was healthy%s, from %d pings to each target. \"Seen\" is the average over this report's period, including slow times; loss for each probe includes dropouts. Green: within normal; amber: above the slow limit or 1%% loss; red: above the severe limit or 5%% loss.",
+			fmtDur(time.Duration(bl.Seconds)*time.Second), time.Unix(bl.Measured, 0).Format("2 Jan 2006 15:04"), map[bool]string{true: " over " + bl.Connection, false: ""}[bl.Connection != ""], bl.targetPings()))
 	} else {
 		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "The connection hasn't been measured, so standard limits were used (slow from 150 ms, severe from 400 ms). Averages for this period: latency "+fmtMs(tt.AvgLatency)+" ms, loss "+fmt.Sprintf("%.2f%%", tt.AvgLoss)+", jitter "+fmtMs(tt.AvgJitter)+" ms.")
 	}

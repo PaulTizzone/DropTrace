@@ -574,8 +574,8 @@ func (m *Monitor) Run(ctx context.Context) {
 	m.mu.Lock()
 	m.loadBaselineFile(now)
 	if m.base == nil && m.cfg.DynamicSetup {
-		m.coll = newCollector(now)
-		m.logf(now, "BASELINE measuring the connection for a minute (DYNAMIC_SETUP)")
+		m.coll = newCollector(now, baselineFor(m.cfg))
+		m.logf(now, "BASELINE measuring the connection for %s (DYNAMIC_SETUP)", fmtDur(m.coll.dur))
 	}
 	m.mu.Unlock()
 	m.maintenance(now)
@@ -1335,8 +1335,8 @@ func (m *Monitor) maintenance(t time.Time) {
 	m.mu.Lock()
 	m.loadBaselineFile(t)
 	if m.coll == nil && m.base == nil && m.cfg.DynamicSetup && !m.collRetry.IsZero() && !t.Before(m.collRetry) {
-		m.coll = newCollector(t)
-		m.logf(t, "BASELINE measuring the connection for a minute (trying again)")
+		m.coll = newCollector(t, baselineFor(m.cfg))
+		m.logf(t, "BASELINE measuring the connection for %s (trying again)", fmtDur(m.coll.dur))
 	}
 	m.mu.Unlock()
 	// Drop TCP samples older than the in-memory history.
@@ -1548,7 +1548,7 @@ func (m *Monitor) afterPause(t time.Time, why string) {
 	m.lastRound = t
 	m.eng.reset()
 	if m.coll != nil {
-		m.coll = newCollector(t.Add(60 * time.Second)) // start again once the network is back
+		m.coll = newCollector(t.Add(60*time.Second), baselineFor(m.cfg)) // start again once the network is back
 	}
 	for _, g := range []*group{&m.inet, &m.inet6} {
 		if !g.down {
