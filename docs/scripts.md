@@ -5,22 +5,21 @@
 
 The scripts edition is DropTrace with nothing to download but a script: **bash** for Linux and macOS, **PowerShell** for Windows (the Windows PowerShell 5.1 every Windows has). It uses the system's own `ping` and `traceroute`.
 
-It's deliberately basic: it pings **one** target, runs a traceroute on a schedule and at each dropout and recovery, and cleans up old logs. It has no events, severities, alerts or verdicts; the programs add those, plus several targets, your router and ISP hops, DNS / TCP / public IP checks, the dashboard and the ISP report. The scripts have their own small config, **`droptrace-scripts.conf`**. Their logs use the programs' names and line format, so if you switch to a program later the history carries on, and the program's [evidence ZIP](dashboard.md) includes the scripts' logs.
+It's deliberately basic: it pings **one** target, runs a traceroute on a schedule and at each dropout and recovery, and cleans up old logs. It has no events, severities, alerts or verdicts; the programs add those, plus several targets, your router and ISP hops, DNS / TCP / public IP checks, the dashboard and the ISP report. The scripts have their own small config, **`droptrace-scripts.conf`**, whose settings are the programs' settings of the same names, with the same defaults and syntax.
 
-It writes two logs a day:
+It writes two logs a day, **identical in format to the programs' own** ([Log files](logs.md#the-log-files), [format](log-format.md)), so if you switch to a program later the history carries on, and the program's [evidence ZIP](dashboard.md) includes them:
 
 | File | What's in it |
 |---|---|
-| `droptrace-YYYY-MM-DD.log` | Everything: a summary each minute, every missed ping, `DROPOUT` / `RESTORED` lines (3 missed pings in a row, as the programs' default), and every traceroute |
-| `droptrace-YYYY-MM-DD.hits.log` | Just the failures: each lost ping, and the traceroutes taken at dropouts and recoveries |
+| `droptrace-YYYY-MM-DD.log` | Everything: a summary each minute (including jitter), every missed ping, `DROPOUT` / `RESTORED` lines (3 missed pings in a row, as the programs' default), and every traceroute |
+| `droptrace-YYYY-MM-DD.hits.log` | Just the failures: every missed ping, and the traceroutes taken at dropouts and recoveries |
 
 ```
-[2026-01-15 21:22:41 +1100] 8.8.8.8 no reply within 1s
-[2026-01-15 21:22:43 +1100] 8.8.8.8 no reply within 1s
-[2026-01-15 21:22:45 +1100] 8.8.8.8 no reply within 1s
-[2026-01-15 21:22:45 +1100] traceroute
-    traceroute to 8.8.8.8 (8.8.8.8), 20 hops max, 60 byte packets
-     1  192.168.1.1  0.5 ms
+[2026-01-15 21:22:41 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
+[2026-01-15 21:22:43 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
+[2026-01-15 21:22:45 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
+[2026-01-15 21:22:45 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
+     1  192.168.1.1      0.5 ms
      2  *
 ```
 
@@ -79,10 +78,10 @@ sudo bash install-macos.sh --mode service --target 1.1.1.1 --keep-days 30
 
 ```powershell
 # Windows (PowerShell as administrator)
-powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Mode Service -Target 1.1.1.1 -KeepDays 30
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Mode Service -Target '1.1.1.1 Cloudflare' -KeepDays 30
 ```
 
-Options: one for each [setting](#settings), e.g. `--ping-every 1` / `-PingEvery 1` or `--disk-min-free 2G` / `-DiskMinFree 2G`, and `--mode` / `-Mode`. They're saved into the config. The older `--targets` / `-Targets` still works: the first address is used.
+Options: one for each [setting](#settings), e.g. `--ping-every 1` / `-PingEvery 1` or `--disk-min-free 2G` / `-DiskMinFree 2G`, and `--mode` / `-Mode`. They're saved into the config. `--target` / `-Target` (or `--targets` / `-Targets`) sets `TARGETS`.
 
 ## Ways to run it
 
@@ -102,7 +101,7 @@ On Windows, options use PowerShell style: `-Short` rather than `--short`.
 
 | Command | What it does |
 |---|---|
-| `droptrace run` | Log in this window until Ctrl+C. Settings can be given for this run only, e.g. `--target 1.1.1.1` |
+| `droptrace run` | Log in this window until Ctrl+C. Settings can be given for this run only, e.g. `--target "1.1.1.1 Cloudflare"` |
 | `droptrace on` (or `start`) | Start background logging, and start it automatically from now on. Installs the service first if needed. |
 | `droptrace off` (or `stop`) | Stop background logging, and don't start it automatically |
 | `droptrace restart` | Off and on again, e.g. after editing the config |
@@ -115,17 +114,17 @@ On Windows, options use PowerShell style: `-Short` rather than `--short`.
 
 ## Settings
 
-In `droptrace-scripts.conf`. `DT_<KEY>` environment variables win over the file, as in the programs.
+In `droptrace-scripts.conf`. Each means the same as the [setting](configuration.md) of the same name in `droptrace.conf`, with the same default and syntax. `DT_<KEY>` environment variables win over the file, as in the programs.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TARGET` | `8.8.8.8` | The IP to ping |
+| `TARGETS` | `8.8.8.8 Google` | The IP to ping, with an optional label, written as in `droptrace.conf`. Given a list, the last one is used |
 | `PING_EVERY` | `2` | Seconds between pings, 0.5 to 60 |
 | `PING_TIMEOUT` | `1` | Seconds to wait for each reply, no more than `PING_EVERY` |
 | `INTERFACE` | | Network interface to test from (Linux and macOS). Empty uses the default route |
 | `TRACE_EVERY` | `300` | Seconds between scheduled traceroutes |
 | `TRACE_MAX_HOPS` | `20` | Maximum hops per traceroute |
-| `TRACE_PROTOCOL` | `udp` | Linux and macOS: `udp`, `icmp` or `tcp`. Windows always uses ICMP |
+| `TRACE_PROTOCOL` | `icmp` | Scripts only. Linux and macOS: `icmp`, `udp` or `tcp`. `icmp` matches the programs' traceroutes; Linux needs root for it, so without root `udp` is used. Windows always uses ICMP |
 | `LOG_DIR` | | Where the logs go. Empty uses the standard place (below) |
 | `KEEP_DAYS` | `90` | Delete days older than this. `0` keeps them forever |
 | `MAX_LOG_SIZE` | `0` | Most space the logs may use, e.g. `1G`. Oldest days go first. `0` means no limit |

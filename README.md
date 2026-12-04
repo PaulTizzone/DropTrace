@@ -57,7 +57,7 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 | [Configuration](docs/configuration.md) | Every setting, and where files go |
 | [Commands](docs/commands.md) | The `droptrace` command |
 | [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
-| [Logs and evidence](docs/logs.md) | Reading the logs, cleanup, and getting evidence your ISP will accept |
+| [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the shared logs |
 | [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date |
 | [Building and releasing](docs/building.md) | Building from source, the release workflow, the repository layout |
 | [Moving from network-trace](docs/migrating.md) | For anyone using the three earlier repositories |

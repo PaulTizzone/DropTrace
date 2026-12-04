@@ -10,7 +10,7 @@
 #   1. Options passed to the script, e.g. --target 1.1.1.1 --keep-days 30
 #   2. Environment variables or RMM script variables with the names below
 #      (upper or lower case, e.g. a NinjaOne script variable named "target";
-#      the older "targets" works too, and its first address is used)
+#      the older "targets" works too; given a list, the last address is used)
 #   3. The values at the end of each line in the Settings section
 #
 # Exit code: 0 = installed and running, anything else = failed (the output says why).
@@ -20,7 +20,7 @@
 
 # ===== Settings ==========================================================================
 MODE="${MODE:-${mode:-service}}"                  # service (starts on boot) or ondemand
-TARGET="${TARGET:-${target:-${TARGETS:-${targets:-8.8.8.8}}}}"  # the IP to ping
+TARGET="${TARGET:-${target:-${TARGETS:-${targets:-8.8.8.8 Google}}}}"  # the IP to ping, with an optional label
 PING_EVERY="${PING_EVERY:-${ping_every:-2}}"      # seconds between pings (0.5 to 60)
 TRACE_EVERY="${TRACE_EVERY:-${trace_every:-300}}" # seconds between scheduled traceroutes
 KEEP_DAYS="${KEEP_DAYS:-${keep_days:-90}}"        # days of logs to keep (0 = forever)
@@ -40,13 +40,14 @@ cat > "$engine" <<'DROPTRACE_ENGINE_END'
 # droptrace - log internet dropouts, with traceroutes captured as they happen.
 # Engine for Linux and macOS. Works with bash 3.2 and newer.
 #
-# Pings one target every PING_EVERY seconds and writes two logs a day:
+# Pings one target every PING_EVERY seconds and writes two logs a day, in the
+# same format as the DropTrace programs (docs/log-format.md):
 #   droptrace-YYYY-MM-DD.log       everything: a SUMMARY line each minute (sent,
-#                                  replies, lost, loss %, min/avg/max latency), every
-#                                  missed ping, DROPOUT / RESTORED markers, and a
+#                                  replies, lost, loss %, min/avg/max latency, jitter),
+#                                  every missed ping, DROPOUT / RESTORED markers, and a
 #                                  traceroute every TRACE_EVERY seconds plus one at
 #                                  each dropout and recovery
-#   droptrace-YYYY-MM-DD.hits.log  just the failures: each lost ping, and the
+#   droptrace-YYYY-MM-DD.hits.log  just the failures: each missed ping, and the
 #                                  traceroutes taken at dropouts and recoveries
 # Old logs are compressed, and deleted by age, size and free disk space.
 #
@@ -89,18 +90,18 @@ case $0 in
 esac
 
 # --- Settings (defaults, then the config file, then command-line options) ---------------
-TARGET="8.8.8.8"
+TARGETS="8.8.8.8 Google"
 PING_EVERY=2
 PING_TIMEOUT=1
 INTERFACE=""
 TRACE_EVERY=300
 TRACE_MAX_HOPS=20
-TRACE_PROTOCOL="udp"
+TRACE_PROTOCOL="icmp"
 LOG_DIR=""
 KEEP_DAYS=90
 MAX_LOG_SIZE=0
 DISK_MIN_FREE="10%"
-SETTING_KEYS="TARGET PING_EVERY PING_TIMEOUT INTERFACE TRACE_EVERY TRACE_MAX_HOPS TRACE_PROTOCOL LOG_DIR KEEP_DAYS MAX_LOG_SIZE DISK_MIN_FREE"
+SETTING_KEYS="TARGETS PING_EVERY PING_TIMEOUT INTERFACE TRACE_EVERY TRACE_MAX_HOPS TRACE_PROTOCOL LOG_DIR KEEP_DAYS MAX_LOG_SIZE DISK_MIN_FREE"
 DROP_AFTER=3   # missed pings in a row before a dropout (the programs' default EVENT_DROPOUT)
 
 die()  { echo "droptrace: $*" >&2; exit 1; }
@@ -131,7 +132,7 @@ read_config() {
   done < "$1"
 }
 
-# Settings given as options (--target 1.1.1.1, --keep-days=30, ...).
+# Settings given as options (--target "1.1.1.1 Cloudflare", --keep-days=30, ...).
 # Fills SET_PAIRS ("KEY=value" entries) and REST (anything else).
 parse_settings() {
   local opt val key
@@ -142,7 +143,7 @@ parse_settings() {
       --*=*) val=${opt#*=}; opt=${opt%%=*} ;;
     esac
     case $opt in
-      --target|--targets) key=TARGET ;;   # --targets: older name, the first address is used
+      --target|--targets) key=TARGETS ;;
       --ping-every)     key=PING_EVERY ;;
       --ping-timeout)   key=PING_TIMEOUT ;;
       --interface)      key=INTERFACE ;;
@@ -178,13 +179,16 @@ read_env() {
   done
 }
 
-# TARGET is one IP. Given a list ("8.8.8.8 Google, 1.1.1.1 ...", the older --targets
-# style), the first address is used.
-first_target() {
-  local first=${TARGET%%,*}
-  first=${first#"${first%%[![:space:]]*}"}
-  TARGET=${first%%[[:space:]]*}
+# TARGETS is written as in droptrace.conf ("8.8.8.8 Google, 1.1.1.1 Cloudflare").
+# The scripts ping one target: the last one. Sets TARGET (the IP) and TARGET_NAME
+# ("1.1.1.1 (Cloudflare)", as the logs write it) and TARGET_LABEL.
+pick_target() {
+  local last=${TARGETS##*,} label
+  last=${last#"${last%%[![:space:]]*}"}; last=${last%"${last##*[![:space:]]}"}
+  TARGET=${last%%[[:space:]]*}
   TARGET=${TARGET#\[}; TARGET=${TARGET%\]}
+  label=${last#"${last%%[[:space:]]*}"}; label=${label#"${label%%[![:space:]]*}"}
+  TARGET_LABEL=$label TARGET_NAME=$TARGET${label:+ ($label)}
 }
 
 load_settings() {
@@ -192,7 +196,7 @@ load_settings() {
   read_config "$CONFIG"
   read_env
   apply_pairs
-  first_target
+  pick_target
   [ -n "$LOG_DIR" ] || LOG_DIR=$(default_log_dir)
 }
 
@@ -218,7 +222,7 @@ is_number() {
 
 check_settings() {
   local v spec
-  first_target
+  pick_target
   for v in TRACE_EVERY TRACE_MAX_HOPS; do
     [[ ${!v} =~ ^[1-9][0-9]*$ ]] || die "$v must be a whole number above 0 (it's '${!v}')"
   done
@@ -230,7 +234,7 @@ check_settings() {
   spec=$(size_spec "$MAX_LOG_SIZE") && [[ $spec != pct* ]] || die "MAX_LOG_SIZE must be a size like 500M or 2G, or 0 (it's '$MAX_LOG_SIZE')"
   spec=$(size_spec "$DISK_MIN_FREE") || die "DISK_MIN_FREE must be a % like 10%, a size like 500M or 2G, or 0 (it's '$DISK_MIN_FREE')"
   [[ $spec != pct* ]] || awk -v p="${spec#pct }" 'BEGIN { exit !(p < 100) }' || die "DISK_MIN_FREE must be below 100%"
-  [[ $TARGET =~ ^[0-9A-Fa-f][0-9A-Fa-f.:]*$ ]] || die "TARGET must be an IP address (it's '$TARGET')"
+  [[ $TARGET =~ ^[0-9A-Fa-f][0-9A-Fa-f.:]*$ ]] || die "TARGETS must be an IP address with an optional label (it's '$TARGETS')"
   [[ $INTERFACE =~ ^[A-Za-z0-9._:@-]*$ ]] || die "INTERFACE has characters an interface name can't have ('$INTERFACE')"
   [[ $LOG_DIR == /* ]] || die "LOG_DIR must be a full path (it's '$LOG_DIR')"
   case $TRACE_PROTOCOL in udp|icmp|tcp) ;; *) die "TRACE_PROTOCOL must be udp, icmp or tcp (it's '$TRACE_PROTOCOL')" ;; esac
@@ -260,6 +264,27 @@ else
   days_ago()  { date -v-"$1"d +%F; }
 fi
 ts() { date '+%Y-%m-%d %H:%M:%S %z'; }
+
+# Formats shared with the programs, so the logs match line for line (docs/log-format.md)
+fmt_num() { awk -v v="$1" 'BEGIN { printf "%s", v + 0 }'; }   # 2, 0.5
+fmt_dur() {   # seconds -> 42s, 3m 12s, 2h 5m, 1d 4h
+  local s=$1
+  if [ "$s" -lt 60 ]; then echo "${s}s"
+  elif [ "$s" -lt 3600 ]; then echo "$(( s / 60 ))m $(( s % 60 ))s"
+  elif [ "$s" -lt 86400 ]; then echo "$(( s / 3600 ))h $(( s % 3600 / 60 ))m"
+  else echo "$(( s / 86400 ))d $(( s % 86400 / 3600 ))h"
+  fi
+}
+human_bytes() {   # bytes -> 512 B, 1.2 MB
+  awk -v b="$1" 'BEGIN {
+    if (b < 1024) { printf "%d B", b; exit }
+    d = 1024; e = 1; n = int(b / 1024)
+    while (n >= 1024) { n = int(n / 1024); d *= 1024; e++ }
+    printf "%.1f %sB", b / d, substr("KMGTPE", e, 1) }'
+}
+limit_text() {   # a size_spec result -> 10%, 2.0 GB
+  case $1 in pct*) echo "$(fmt_num "${1#pct }")%" ;; bytes*) human_bytes "${1#bytes }" ;; *) echo off ;; esac
+}
 
 ECHO=0
 log() {   # the verbose log
@@ -319,11 +344,11 @@ build_commands() {
   fi
   PING_WAIT=$wait
   TRACE_CMD=(traceroute -n -q 1 -w 1 -m "$TRACE_MAX_HOPS")
-  TRACE_NOTE=""
+  TRACE_NOTE="" TRACE_USED=$TRACE_PROTOCOL
   case $TRACE_PROTOCOL in
     icmp|tcp)
       if [ "$OS" = linux ] && [ $IS_ROOT -eq 0 ]; then
-        TRACE_NOTE=" ($TRACE_PROTOCOL traceroutes need root on Linux, so using udp)"
+        TRACE_NOTE=" ($TRACE_PROTOCOL traceroutes need root on Linux, so using udp)" TRACE_USED=udp
       elif [ "$TRACE_PROTOCOL" = icmp ]; then TRACE_CMD+=(-I)
       elif [ "$OS" = macos ]; then TRACE_CMD+=(-P tcp)
       else TRACE_CMD+=(-T)
@@ -349,14 +374,57 @@ ping_once() {
   fi
 }
 
-# trace <why> [hit]: a traceroute into the verbose log, and with "hit" the hits log too
+# trace <startup|scheduled|dropout|restored>: a traceroute into the log, written
+# as the programs write theirs (one line per hop); dropout and restored ones go in
+# the hits log too.
 trace() {
-  local start out
+  local start text
   start=$(ts)
-  out=$("${TRACE_CMD[@]}" "$TARGET" 2>&1 | sed 's/^/    /')
-  log "$(printf '[%s] TRACEROUTE (%s)\n%s\n[%s] TRACEROUTE end' "$start" "$1" "$out" "$(ts)")"
-  [ "${2:-}" = hit ] && hit "$(printf '[%s] traceroute\n%s' "$start" "$out")"
+  text=$("${TRACE_CMD[@]}" "$TARGET" 2>&1 | hop_table "$1")
+  log "[$start] $text"
+  case $1 in dropout|restored) hit "[$start] $text" ;; esac
   return 0
+}
+
+# hop_table <why>: traceroute's output (-n -q 1) as the TRACEROUTE entry
+hop_table() {
+  awk -v dst="$TARGET" -v max="$TRACE_MAX_HOPS" -v why="$1" '
+    function fm(v) { v = int(v * 10 + 0.5) / 10; return v >= 100 ? sprintf("%.0f", v) : sprintf("%.1f", v) }
+    $1 ~ /^[0-9]+$/ {
+      ip = ""; ms = ""; un = ""
+      for (i = 2; i <= NF; i++) {
+        if ($(i + 1) == "ms" && $i ~ /^[0-9.]+$/) { if (ms == "") ms = $i; i++ }
+        else if ($i ~ /^!/) un = "  !unreachable"
+        else if (ip == "" && $i ~ /^[0-9A-Fa-f:.]+$/ && $i ~ /[.:]/) ip = $i
+      }
+      if (ip == "") body = body sprintf("\n    %2d  *", $1)
+      else { body = body sprintf("\n    %2d  %-15s  %s ms%s", $1, ip, fm(ms + 0), un); last = "hop " ($1 + 0) " (" ip ")"; lastip = ip }
+    }
+    END {
+      summary = lastip == dst ? "reached the target" : (last == "" ? "no hop answered" : "stopped after " last)
+      printf "TRACEROUTE (%s) to %s, %d hops max: %s%s", why, dst, max, summary, body
+    }'
+}
+
+# summary_line <HH:MM>: a minute's SUMMARY line from its pings on stdin, one per line
+# in order: the reply time in ms, or x for a lost ping. Jitter is the average change
+# between consecutive replies (a lost ping breaks the chain).
+summary_line() {
+  awk -v name="$TARGET_NAME" -v hhmm="$1" '
+    function fm(v) { v = int(v * 10 + 0.5) / 10; return v >= 100 ? sprintf("%.0f", v) : sprintf("%.1f", v) }
+    NF {
+      sent++
+      if ($1 == "x") { has = 0; next }
+      r++; v = $1 + 0; s += v
+      if (r == 1 || v < mn) mn = v
+      if (v > mx) mx = v
+      if (has) { d = v - last; js += d < 0 ? -d : d; jn++ }
+      last = v; has = 1
+    }
+    END {
+      printf "SUMMARY %s %s - sent %d, replies %d, lost %d (%.1f%%)", hhmm, name, sent, r, sent - r, sent ? (sent - r) * 100 / sent : 0
+      if (r) printf ", rtt min/avg/max %s/%s/%s ms, jitter %s ms", fm(mn), fm(s / r), fm(mx), fm(jn ? js / jn : 0)
+    }'
 }
 
 # --- Log cleanup ------------------------------------------------------------------------------
@@ -394,7 +462,7 @@ do_cleanup() {
   remove_day() {   # remove_day <day:size> <why>
     rm -f "$dir"/droptrace-"${1%%:*}".*
     total=$(( total - ${1#*:} ))
-    [ -n "$LOG_DIR" ] && [ "$dir" = "$LOG_DIR" ] && [ -w "$dir" ] && log "[$(ts)] CLEANUP deleted ${1%%:*}: $2"
+    [ -n "$LOG_DIR" ] && [ "$dir" = "$LOG_DIR" ] && [ -w "$dir" ] && log "[$(ts)] CLEANUP deleted ${1%%:*} ($(human_bytes "${1#*:}")): $2"
     return 0
   }
   if [ "$KEEP_DAYS" -gt 0 ]; then
@@ -409,12 +477,12 @@ do_cleanup() {
   max=$(size_spec "$MAX_LOG_SIZE"); max=${max#bytes }
   if [ "$max" != off ]; then
     while [ ${#days[@]} -gt 0 ] && [ "$total" -gt "$max" ] && [[ ${days[0]%%:*} < $today ]]; do
-      remove_day "${days[0]}" "logs over MAX_LOG_SIZE ($MAX_LOG_SIZE)"; days=("${days[@]:1}")
+      remove_day "${days[0]}" "logs over MAX_LOG_SIZE ($(human_bytes "$max"))"; days=("${days[@]:1}")
     done
   fi
   free_spec=$(size_spec "$DISK_MIN_FREE")
   while [ ${#days[@]} -gt 0 ] && [[ ${days[0]%%:*} < $today ]] && low_on_space "$free_spec" "$dir"; do
-    remove_day "${days[0]}" "disk free space below DISK_MIN_FREE ($DISK_MIN_FREE)"; days=("${days[@]:1}")
+    remove_day "${days[0]}" "disk free space below DISK_MIN_FREE ($(limit_text "$free_spec"))"; days=("${days[@]:1}")
   done
   return 0
 }
@@ -435,67 +503,74 @@ cmd_run() {
   echo $$ > "$PIDFILE"
   [ -t 1 ] && ECHO=1
 
-  trap 'trap - INT TERM; log "[$(ts)] Logging stopped"; rm -f "$PIDFILE"; kill 0 2>/dev/null; exit 0' INT TERM
+  local seq="" misses=0 first_miss=0 down=0 last_trace=0 last_cleanup began
+  local now minute day d started took every_ms sent_at sent_ts timeout_txt
+  # The SUMMARY line for the minute that's ending, into that minute's day file
+  write_summary() {
+    local start stats
+    [ -n "$seq" ] || return 0
+    start=$(( minute * 60 ))
+    stats=$(printf '%s\n' $seq | summary_line "$(fmt_epoch %H:%M "$start")")
+    printf '[%s] %s\n' "$(ts)" "$stats" >> "$LOG_DIR/droptrace-$(fmt_epoch %F "$start").log"
+    [ $ECHO -eq 1 ] && printf '[%s] %s\n' "$(ts)" "$stats"
+    seq=""
+    return 0
+  }
+  stop_logging() {
+    local t; t=$(date +%s)
+    [ $down -eq 1 ] && log "[$(ts)] *** CONNECTION RESTORED *** (down for $(fmt_dur $(( t - first_miss )))) (the monitor stopped while it was down)"
+    write_summary
+    log "[$(ts)] MONITOR STOPPED (ran for $(fmt_dur $(( t - began ))))"
+  }
+  trap 'trap - INT TERM; stop_logging; rm -f "$PIDFILE"; kill 0 2>/dev/null; exit 0' INT TERM
   trap 'rm -f "$PIDFILE"' EXIT
 
-  log "[$(ts)] Logging started (droptrace scripts $DT_VERSION) - target $TARGET${INTERFACE:+ via $INTERFACE}, ping every ${PING_EVERY}s (timeout ${PING_WAIT}s), summary every minute, traceroute every ${TRACE_EVERY}s${TRACE_NOTE}, dropout after $DROP_AFTER missed pings"
+  began=$(date +%s)
+  timeout_txt=$(fmt_num "$PING_TIMEOUT")
+  log "[$(ts)] MONITOR STARTED (DropTrace $DT_VERSION, scripts; targets $TARGET_NAME; ping every $(fmt_num "$PING_EVERY")s, timeout ${timeout_txt}s; traceroute every $(fmt_num "$TRACE_EVERY")s, $TRACE_MAX_HOPS hops max; dropout after $DROP_AFTER missed in a row)"
+  [ $ECHO -eq 1 ] && [ -n "$TRACE_NOTE" ] && echo "    Note: traceroutes use $TRACE_USED$TRACE_NOTE"
   [ $ECHO -eq 1 ] && echo "    Logging to $LOG_DIR - press Ctrl+C to stop"
   do_cleanup &
 
-  local replies=0 lost=0 rtts="" misses=0 first_miss=0 down=0 last_trace=0 last_cleanup
-  local now minute day d start stats started took every_ms
   every_ms=$(awk -v e="$PING_EVERY" 'BEGIN { printf "%d", e * 1000 }')
   now=$(date +%s); minute=$(( now / 60 )); day=$(date +%F); last_cleanup=$now
 
   while :; do
     now=$(date +%s)
     if [ $(( now - last_trace )) -ge "$TRACE_EVERY" ]; then
-      trace scheduled </dev/null &
+      if [ $last_trace -eq 0 ]; then trace startup </dev/null &
+      elif [ $down -eq 0 ]; then trace scheduled </dev/null &
+      fi
       last_trace=$now
     fi
 
-    started=$(now_ms)
+    started=$(now_ms); sent_at=$(date +%s); sent_ts=$(ts)
     ping_once
     now=$(date +%s)
     case $RESULT in
       reply)
-        replies=$(( replies + 1 )); rtts="$rtts$RTT "; misses=0
+        seq="$seq$RTT "; misses=0
         if [ $down -eq 1 ]; then
           down=0
-          log "[$(ts)] *** CONNECTION RESTORED *** (down for $(( now - first_miss ))s)"
-          trace recovered hit </dev/null &
+          log "[$sent_ts] *** CONNECTION RESTORED *** (down for $(fmt_dur $(( sent_at - first_miss ))))"
+          trace restored </dev/null &
         fi ;;
       miss|error)
-        if [ "$RESULT" = miss ]; then
-          log "[$(ts)] MISSED (no reply within ${PING_WAIT}s)"
-          hit "[$(ts)] $TARGET no reply within ${PING_WAIT}s"
-        else
-          log "[$(ts)] ERROR $MSG"
-          hit "[$(ts)] $TARGET $MSG"
-        fi
-        lost=$(( lost + 1 )); misses=$(( misses + 1 ))
-        [ $misses -eq 1 ] && first_miss=$now
+        if [ "$RESULT" = miss ]; then MSG="no reply within ${timeout_txt}s"; fi
+        log "[$sent_ts] MISSED $TARGET_NAME: $MSG"
+        hit "[$sent_ts] MISSED $TARGET_NAME: $MSG"
+        misses=$(( misses + 1 )); seq="${seq}x "
+        [ $misses -eq 1 ] && first_miss=$sent_at
         if [ $down -eq 0 ] && [ $misses -ge "$DROP_AFTER" ]; then
           down=1
-          log "[$(ts)] *** DROPOUT DETECTED *** (first missed ping at $(fmt_epoch %H:%M:%S "$first_miss"))"
-          trace dropout hit </dev/null &
+          log "[$sent_ts] *** DROPOUT DETECTED *** (first missed ping at $(fmt_epoch %H:%M:%S "$first_miss"))"
+          trace dropout </dev/null &
         fi ;;
     esac
 
     # A new minute: write the summary for the one that just ended, into that day's file
     if [ $(( now / 60 )) -ne $minute ]; then
-      start=$(( minute * 60 ))
-      stats=$(printf '%s\n' $rtts | awk -v r="$replies" -v l="$lost" '
-        NF { n++; s += $1; if (n == 1 || $1 < mn) mn = $1; if ($1 > mx) mx = $1 }
-        END {
-          sent = r + l
-          printf "sent %d, replies %d, lost %d (%.1f%%)", sent, r, l, sent ? l * 100 / sent : 0
-          if (n) printf ", rtt min/avg/max %.1f/%.1f/%.1f ms", mn, s / n, mx
-        }')
-      printf '[%s] SUMMARY %s - %s\n' "$(ts)" "$(fmt_epoch %H:%M "$start")" "$stats" \
-        >> "$LOG_DIR/droptrace-$(fmt_epoch %F "$start").log"
-      [ $ECHO -eq 1 ] && printf '[%s] SUMMARY %s - %s\n' "$(ts)" "$(fmt_epoch %H:%M "$start")" "$stats"
-      replies=0 lost=0 rtts=""
+      write_summary
       minute=$(( now / 60 ))
     fi
 
@@ -520,8 +595,8 @@ cmd_check() {
   parse_settings "$@"
   load_settings; check_settings; check_tools; build_commands
   echo "Config OK (${CONFIG}$( [ -f "$CONFIG" ] || echo ' - not found, using defaults'))"
-  echo "  target:      $TARGET${INTERFACE:+ via $INTERFACE}, every ${PING_EVERY}s (timeout ${PING_WAIT}s)"
-  echo "  traceroute:  every ${TRACE_EVERY}s, $TRACE_PROTOCOL, max $TRACE_MAX_HOPS hops${TRACE_NOTE}"
+  echo "  target:      $TARGET_NAME${INTERFACE:+ via $INTERFACE}, every ${PING_EVERY}s (timeout ${PING_TIMEOUT}s)"
+  echo "  traceroute:  every ${TRACE_EVERY}s, $TRACE_USED, max $TRACE_MAX_HOPS hops${TRACE_NOTE}"
   echo "  dropout:     after $DROP_AFTER missed pings in a row"
   echo "  logs:        $LOG_DIR"
   echo "  cleanup:     $( [ "$KEEP_DAYS" -eq 0 ] && echo 'no age limit' || echo "after $KEEP_DAYS days"), $( [ "$(size_spec "$MAX_LOG_SIZE")" = off ] && echo 'no size limit' || echo "at most $MAX_LOG_SIZE"), $( [ "$(size_spec "$DISK_MIN_FREE")" = off ] && echo 'no free space limit' || echo "keep $DISK_MIN_FREE of the disk free")"
@@ -656,10 +731,7 @@ cmd_off() {
     systemctl disable --now --quiet droptrace
   fi
   load_settings
-  if [ -d "$LOG_DIR" ]; then
-    log "[$(ts)] Logging stopped (turned off)"
-    rm -f "$LOG_DIR/.droptrace.pid"
-  fi
+  [ -d "$LOG_DIR" ] && rm -f "$LOG_DIR/.droptrace.pid"   # the service logged MONITOR STOPPED as it stopped
   say "droptrace is off, and won't start on boot until you turn it on again"
 }
 
@@ -724,7 +796,7 @@ cmd_collect() {
   echo "droptrace: dropouts and minutes with packet loss, last $days day(s), $(hostname)"
   for name in $(printf '%s\n' "${files[@]}" | sort); do
     case $name in *.gz) gzip -dc "$dir/$name" ;; *) cat "$dir/$name" ;; esac
-  done | grep -E 'DROPOUT|RESTORED|SUMMARY .*lost [1-9]|ERROR' || echo "(none - no dropouts or packet loss logged)"
+  done | grep -E 'DROPOUT|RESTORED|SUMMARY .*lost [1-9]' || echo "(none - no dropouts or packet loss logged)"
 
   [ -n "$out" ] || out="${TMPDIR:-/tmp}/droptrace-logs-$(hostname)-$(date +%Y%m%d-%H%M%S).tar.gz"
   out=${out%/}
@@ -739,10 +811,13 @@ default_config() {
   cat <<'EOF'
 # DropTrace scripts configuration
 #
-# The scripts edition's own settings (the programs use droptrace.conf instead).
-# One setting per line, as KEY="value". This file is read as data, never run.
+# The scripts edition's settings. Each one means the same, with the same
+# default and syntax, as the setting of the same name in the programs'
+# droptrace.conf; the scripts just have fewer. One setting per line, as
+# KEY="value". This file is read as data, never run.
+#
 # Every setting can also be set with an environment variable named DT_<KEY>,
-# e.g. DT_TARGET="1.1.1.1". Environment variables win over this file.
+# e.g. DT_TARGETS="1.1.1.1 Cloudflare". Environment variables win over this file.
 #
 # After editing by hand, check it and restart (as root/administrator):
 #   droptrace check
@@ -750,30 +825,36 @@ default_config() {
 
 # ---- What to test ------------------------------------------------
 
-# The internet address to ping: one IP (an IP, so a DNS fault can't look like a dropout).
-TARGET="8.8.8.8"
+# The internet target to ping: an IP with an optional label, written the same way
+# as in droptrace.conf. The scripts ping one target: given a list, they use the
+# last one. Use an IP, so a DNS fault can't look like a dropout.
+TARGETS="8.8.8.8 Google"
 
-# Seconds between pings, 0.5 to 60.
+# Network interface to test from: e.g. eth0 (Linux) or en0 (macOS). Empty uses the
+# default route. Windows always uses the default route.
+INTERFACE=""
+
+# ---- Timing and thresholds ---------------------------------------
+
+# Seconds between pings (0.5 to 60).
 PING_EVERY="2"
 
-# Seconds to wait for each reply. No more than PING_EVERY.
+# Seconds to wait for each reply before it counts as lost. No more than PING_EVERY.
 PING_TIMEOUT="1"
-
-# Network interface to test from, e.g. eth0 (Linux) or en0 (macOS). Empty uses
-# the default route. Windows always uses the default route.
-INTERFACE=""
 
 # ---- Traceroute --------------------------------------------------
 
-# Seconds between scheduled traceroutes. One also runs at every dropout and recovery.
+# Seconds between scheduled traceroutes. One also runs at the start and end of
+# every dropout.
 TRACE_EVERY="300"
 
 # Maximum hops per traceroute.
 TRACE_MAX_HOPS="20"
 
-# Linux and macOS: traceroute probe type, udp, icmp or tcp. If most hops show "*"
-# even when the connection is fine, try icmp. Windows always uses icmp.
-TRACE_PROTOCOL="udp"
+# Scripts only: traceroute probe type on Linux and macOS, icmp, udp or tcp. icmp
+# matches the programs' traceroutes; where it isn't allowed (Linux without root)
+# udp is used instead. Windows always uses icmp.
+TRACE_PROTOCOL="icmp"
 
 # ---- Logs and cleanup --------------------------------------------
 
@@ -783,7 +864,7 @@ TRACE_PROTOCOL="udp"
 #   macOS:   /Library/Logs/DropTrace       (run as a user: ~/Library/Logs/DropTrace)
 LOG_DIR=""
 
-# Delete days older than this. 0 keeps logs forever (the limits below still apply).
+# Delete days older than this. 0 keeps logs forever (disk space still applies).
 KEEP_DAYS="90"
 
 # Most space the logs may use, e.g. "1G". Oldest days go first. 0 means no limit.
@@ -874,7 +955,8 @@ cmd_install() {
     ask "Choose" 1
     case $REPLY in 2|o*|O*) mode=ondemand ;; *) mode=service ;; esac
     select_config; read_config "$CONFIG"
-    ask "Address to ping (an IP)" "$TARGET"; SET_PAIRS+=("TARGET=$REPLY")
+    pick_target
+    ask "Address to ping (an IP, then a label if you like)" "$TARGET${TARGET_LABEL:+ $TARGET_LABEL}"; SET_PAIRS+=("TARGETS=$REPLY")
     ask "Days of logs to keep" "$KEEP_DAYS"; SET_PAIRS+=("KEEP_DAYS=$REPLY")
     echo
   fi
@@ -1015,9 +1097,9 @@ Commands:
   cleanup     Compress and prune old logs now (also happens automatically)
 
 Settings (for run, check and install; install saves them to the config):
-  --target IP            --ping-every SECONDS   --ping-timeout SECONDS
+  --target "IP [LABEL]"  --ping-every SECONDS   --ping-timeout SECONDS
   --interface NAME       --trace-every SECONDS  --trace-max-hops N
-  --trace-protocol udp|icmp|tcp                 --log-dir PATH
+  --trace-protocol icmp|udp|tcp                 --log-dir PATH
   --keep-days N          --max-log-size SIZE    --disk-min-free SIZE|PCT
 
 $DT_REPO

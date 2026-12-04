@@ -165,8 +165,10 @@ func cmdDefaultConfig(opts []string) int {
 			file = fileEvents
 		case o == "report" || o == fileReport:
 			file = fileReport
+		case o == "scripts" || o == fileScripts:
+			file = fileScripts
 		default:
-			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report and --out FILE (got %q)\n", progName, o)
+			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report, scripts and --out FILE (got %q)\n", progName, o)
 			return 1
 		}
 	}
@@ -241,7 +243,7 @@ func startMonitor(cfg *Config) (*runner, error) {
 	// monitor keeps recording: the evidence matters more than the page.
 	if stop, err := startWebServer(cfg, r); err != nil {
 		logWarn("the web page didn't start: " + err.Error())
-		store.Log(time.Now(), "WARNING the web page didn't start: "+err.Error())
+		store.Detail(time.Now(), "WARNING the web page didn't start: "+err.Error())
 	} else {
 		r.stopWeb = stop
 	}
@@ -272,7 +274,7 @@ func cmdRun(cfgPath string) {
 	fmt.Printf("%s %s: logging to %s (Ctrl+C stops it)\n", progName, version, cfg.LogDir)
 	if w := runWarning(); w != "" {
 		fmt.Println("WARNING: " + w)
-		r.store.Log(time.Now(), "WARNING "+w)
+		r.store.Detail(time.Now(), "WARNING "+w)
 	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM) // SIGTERM: systemd, Docker

@@ -45,9 +45,9 @@ Then install what you built: `sudo ./install.sh --from-source --gui` (add `--ser
 
 **The Docker image:** `docker build -t droptrace .`
 
-**The scripts:** the engines are edited directly in `scripts/engine/`. The scripts have their own config, `scripts/droptrace-scripts.conf`. After changing it, an engine, or the RMM templates, run `scripts/tools/build-scripts.sh`: it copies the config into both engines (as the default they write) and rebuilds the self-contained RMM install scripts. CI fails if they're out of date.
+**The scripts:** the engines are edited directly in `scripts/engine/`. Their config, `scripts/droptrace-scripts.conf`, is written by the program from its own settings (`go run ./cmd/droptrace default-config scripts --out scripts/droptrace-scripts.conf`), so the keys, defaults and syntax match `droptrace.conf`. After changing it, an engine, or the RMM templates, run `scripts/tools/build-scripts.sh`: it copies the config into both engines (as the default they write) and rebuilds the self-contained RMM install scripts. CI fails if they're out of date. The shared log lines are in [log-format.md](log-format.md); a test runs the bash engine's formatting against the program's.
 
-**`droptrace.conf`, `events.conf` and `report.conf`** are written by the program: after changing a setting's default or help text in `config.go`, run `go run ./cmd/droptrace default-config --out droptrace.conf` (and `default-config events --out events.conf`, `default-config report --out report.conf`). Tests check that they match.
+**`droptrace.conf`, `events.conf` and `report.conf`** are written by the program: after changing a setting's default or help text in `config.go`, run `go run ./cmd/droptrace default-config --out droptrace.conf` (and `default-config events --out events.conf`, `default-config report --out report.conf`, `default-config scripts --out scripts/droptrace-scripts.conf`). Tests check that they match.
 
 ## Releasing
 

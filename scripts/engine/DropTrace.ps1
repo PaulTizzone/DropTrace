@@ -5,13 +5,14 @@
   and Server 2016+, and with PowerShell 7.
 
 .DESCRIPTION
-  Pings one target every PING_EVERY seconds and writes two logs a day:
+  Pings one target every PING_EVERY seconds and writes two logs a day, in the
+  same format as the DropTrace programs (docs/log-format.md):
     droptrace-YYYY-MM-DD.log       everything: a SUMMARY line each minute (sent,
-                                   replies, lost, loss %, min/avg/max latency), every
-                                   missed ping, DROPOUT / RESTORED markers, and a
+                                   replies, lost, loss %, min/avg/max latency, jitter),
+                                   every missed ping, DROPOUT / RESTORED markers, and a
                                    traceroute every TRACE_EVERY seconds plus one at
                                    each dropout and recovery
-    droptrace-YYYY-MM-DD.hits.log  just the failures: each lost ping, and the
+    droptrace-YYYY-MM-DD.hits.log  just the failures: each missed ping, and the
                                    traceroutes taken at dropouts and recoveries
   Old logs are compressed, and deleted by age, size and free disk space.
 
@@ -64,15 +65,16 @@ $UsrDir = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'DropTrace' } els
 $ScopeDir = if ($IsAdmin -or -not $UsrDir) { $SysDir } else { $UsrDir }
 
 # --- Settings ------------------------------------------------------------------------
-# The scripts' own settings, from droptrace-scripts.conf (the programs use droptrace.conf).
+# The scripts' settings, from droptrace-scripts.conf: the same keys, defaults and
+# syntax as the programs' droptrace.conf, just fewer of them.
 $Defaults = [ordered]@{
-    TARGET         = '8.8.8.8'
+    TARGETS        = '8.8.8.8 Google'
     PING_EVERY     = '2'
     PING_TIMEOUT   = '1'
     INTERFACE      = ''
     TRACE_EVERY    = '300'
     TRACE_MAX_HOPS = '20'
-    TRACE_PROTOCOL = 'udp'
+    TRACE_PROTOCOL = 'icmp'
     LOG_DIR        = ''
     KEEP_DAYS      = '90'
     MAX_LOG_SIZE   = '0'
@@ -81,7 +83,7 @@ $Defaults = [ordered]@{
 $S = [ordered]@{}
 foreach ($k in $Defaults.Keys) { $S[$k] = $Defaults[$k] }
 $ParamMap = [ordered]@{
-    Target = 'TARGET'; PingEvery = 'PING_EVERY'; PingTimeout = 'PING_TIMEOUT'; Interface = 'INTERFACE'
+    Target = 'TARGETS'; PingEvery = 'PING_EVERY'; PingTimeout = 'PING_TIMEOUT'; Interface = 'INTERFACE'
     TraceEvery = 'TRACE_EVERY'; TraceMaxHops = 'TRACE_MAX_HOPS'; TraceProtocol = 'TRACE_PROTOCOL'
     LogDir = 'LOG_DIR'; KeepDays = 'KEEP_DAYS'; MaxLogSize = 'MAX_LOG_SIZE'; DiskMinFree = 'DISK_MIN_FREE'
 }
@@ -114,7 +116,7 @@ function Read-Config([string] $Path) {
     }
 }
 
-# Settings given as parameters (-Target 1.1.1.1 -KeepDays 30 ...), as KEY=value pairs
+# Settings given as parameters (-Target '1.1.1.1 Cloudflare' -KeepDays 30 ...), as KEY=value pairs
 function Get-GivenSettings {
     $given = [ordered]@{}
     foreach ($p in $ParamMap.Keys) {
@@ -125,12 +127,16 @@ function Get-GivenSettings {
 
 function Get-DefaultLogDir { Join-Path $ScopeDir 'logs' }
 
-# TARGET is one IP. Given a list ("8.8.8.8 Google, 1.1.1.1 ...", the older -Targets
-# style), the first address is used.
-$PingTarget = ''
+# TARGETS is written as in droptrace.conf ("8.8.8.8 Google, 1.1.1.1 Cloudflare").
+# The scripts ping one target: the last one. PingName is how the logs write it,
+# e.g. "1.1.1.1 (Cloudflare)".
+$PingTarget = ''; $PingLabel = ''; $PingName = ''
 function Set-PingTarget {
-    $first = ($S.TARGET -split ',')[0].Trim()
-    $script:PingTarget = (($first -split '\s+')[0]).Trim('[', ']')
+    $last = ($S.TARGETS -split ',')[-1].Trim()
+    $parts = $last -split '\s+', 2
+    $script:PingTarget = $parts[0].Trim('[', ']')
+    $script:PingLabel = if ($parts.Count -gt 1) { $parts[1].Trim() } else { '' }
+    $script:PingName = if ($script:PingLabel) { '{0} ({1})' -f $script:PingTarget, $script:PingLabel } else { $script:PingTarget }
 }
 
 function Initialize-Settings {
@@ -180,8 +186,8 @@ function Test-Settings {
     if (-not $free) { Fail "DISK_MIN_FREE must be a % like 10%, a size like 500M or 2G, or 0 (it's '$($S.DISK_MIN_FREE)')" }
     if ($free.Pct -ge 100) { Fail 'DISK_MIN_FREE must be below 100%' }
     Set-PingTarget
-    if ($script:PingTarget -notmatch '^[0-9A-Fa-f][0-9A-Fa-f.:]*$') { Fail "TARGET must be an IP address (it's '$($S.TARGET)')" }
-    if ($S.TRACE_PROTOCOL -notmatch '^(udp|icmp|tcp)$') { Fail "TRACE_PROTOCOL must be udp, icmp or tcp (it's '$($S.TRACE_PROTOCOL)')" }
+    if ($script:PingTarget -notmatch '^[0-9A-Fa-f][0-9A-Fa-f.:]*$') { Fail "TARGETS must be an IP address with an optional label (it's '$($S.TARGETS)')" }
+    if ($S.TRACE_PROTOCOL -notmatch '^(udp|icmp|tcp)$') { Fail "TRACE_PROTOCOL must be icmp, udp or tcp (it's '$($S.TRACE_PROTOCOL)')" }
     if (-not [IO.Path]::IsPathRooted($S.LOG_DIR)) { Fail "LOG_DIR must be a full path (it's '$($S.LOG_DIR)')" }
 }
 
@@ -200,9 +206,36 @@ function Get-Stamp([datetime] $When = (Get-Date)) {
 }
 function Get-DayName([datetime] $When, [string] $Ext = '.log') { 'droptrace-' + $When.ToString('yyyy-MM-dd', $Inv) + $Ext }
 
+# Formats shared with the programs, so the logs match line for line (docs/log-format.md)
+function Format-Num([double] $v) { $v.ToString('0.######', $Inv) }   # 2, 0.5
+function Format-Dur([double] $Seconds) {   # 42s, 3m 12s, 2h 5m, 1d 4h
+    $s = [long][Math]::Round($Seconds, [MidpointRounding]::AwayFromZero)
+    if ($s -lt 60) { return "${s}s" }
+    if ($s -lt 3600) { return '{0}m {1}s' -f [Math]::Floor($s / 60), ($s % 60) }
+    if ($s -lt 86400) { return '{0}h {1}m' -f [Math]::Floor($s / 3600), [Math]::Floor(($s % 3600) / 60) }
+    return '{0}d {1}h' -f [Math]::Floor($s / 86400), [Math]::Floor(($s % 86400) / 3600)
+}
+function Format-Ms([double] $v) {   # 12.4, or 143 from 100 up
+    $v = [Math]::Round($v, 1, [MidpointRounding]::AwayFromZero)
+    if ($v -ge 100) { return $v.ToString('0', $Inv) }
+    return $v.ToString('0.0', $Inv)
+}
+function Format-Bytes([double] $b) {   # 512 B, 1.2 MB
+    if ($b -lt 1024) { return '{0} B' -f [long]$b }
+    $d = 1024.0; $e = 0; $n = [Math]::Floor($b / 1024)
+    while ($n -ge 1024) { $n = [Math]::Floor($n / 1024); $d *= 1024; $e++ }
+    return ($b / $d).ToString('0.0', $Inv) + ' ' + 'KMGTPE'[$e] + 'B'
+}
+function Format-Limit($Spec) {   # a Get-SizeSpec result -> 10%, 2.0 GB
+    if ($Spec.Pct) { return (Format-Num $Spec.Pct) + '%' }
+    if ($Spec.Bytes) { return Format-Bytes $Spec.Bytes }
+    return 'off'
+}
+
+# Log files use plain LF line ends, as the programs write them.
 function Add-LogText([string] $File, [string] $Text) {
     for ($i = 0; $i -lt 10; $i++) {
-        try { [IO.File]::AppendAllText($File, $Text + "`r`n", $Utf8); break }
+        try { [IO.File]::AppendAllText($File, $Text + "`n", $Utf8); break }
         catch { Start-Sleep -Milliseconds 50 }   # another process briefly has the file open
     }
 }
@@ -296,7 +329,7 @@ function Invoke-Cleanup([string] $Dir) {
         param($d, $why)
         Get-ChildItem -LiteralPath $Dir -File -Filter "droptrace-$($d.Day).*" | Remove-Item -Force -ErrorAction SilentlyContinue
         $script:CleanupTotal -= $d.Size
-        if ($log) { Write-Log ("[{0}] CLEANUP deleted {1}: {2}" -f (Get-Stamp), $d.Day, $why) }
+        if ($log) { Write-Log ("[{0}] CLEANUP deleted {1} ({2}): {3}" -f (Get-Stamp), $d.Day, (Format-Bytes $d.Size), $why) }
     }
     $script:CleanupTotal = $total
     if ($S.KEEP_DAYS -ne '0') {
@@ -310,68 +343,81 @@ function Invoke-Cleanup([string] $Dir) {
     $max = Get-SizeSpec $S.MAX_LOG_SIZE
     if ($max -and $max.Bytes) {
         while ($list.Count -and $script:CleanupTotal -gt $max.Bytes -and $list[0].Day -lt $today) {
-            & $remove $list[0] "logs over MAX_LOG_SIZE ($($S.MAX_LOG_SIZE))"; $list.RemoveAt(0)
+            & $remove $list[0] "logs over MAX_LOG_SIZE ($(Format-Bytes $max.Bytes))"; $list.RemoveAt(0)
         }
     }
     $free = Get-SizeSpec $S.DISK_MIN_FREE
     if ($free) {
         while ($list.Count -and $list[0].Day -lt $today -and (Test-LowSpace $free $Dir)) {
-            & $remove $list[0] "disk free space below DISK_MIN_FREE ($($S.DISK_MIN_FREE))"; $list.RemoveAt(0)
+            & $remove $list[0] "disk free space below DISK_MIN_FREE ($(Format-Limit $free))"; $list.RemoveAt(0)
         }
     }
 }
 
 # --- Traceroute (runs in the background, one probe per hop) ---------------------------------
+# Each hop comes back as "ttl|address|ms|kind" (kind: hop, reached, unreachable or none),
+# and is written as the programs write theirs.
 $TraceScript = {
     param($Target, $MaxHops)
     $inv = [Globalization.CultureInfo]::InvariantCulture
-    $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add(('traceroute to {0}, {1} hops max' -f $Target, $MaxHops))
+    $hops = New-Object System.Collections.Generic.List[string]
     $pinger = New-Object System.Net.NetworkInformation.Ping
     $buffer = New-Object byte[] 32
     for ($ttl = 1; $ttl -le $MaxHops; $ttl++) {
         $options = New-Object System.Net.NetworkInformation.PingOptions($ttl, $true)
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        try {
-            $reply = $pinger.Send($Target, 1000, $buffer, $options)
-        } catch {
-            $msg = $_.Exception.Message
-            if ($_.Exception.InnerException) { $msg = $_.Exception.InnerException.Message }
-            $lines.Add(('{0,2}  error: {1}' -f $ttl, $msg))
-            break
-        }
+        try { $reply = $pinger.Send($Target, 1000, $buffer, $options) } catch { break }
         $ms = $watch.Elapsed.TotalMilliseconds
         $status = [string]$reply.Status
-        if ($status -eq 'Success' -or $status -eq 'TtlExpired') {
-            $lines.Add([string]::Format($inv, '{0,2}  {1}  {2:0.0} ms', $ttl, $reply.Address, $ms))
-            if ($status -eq 'Success') { break }
-        } else {
-            $lines.Add(('{0,2}  *' -f $ttl))
+        $addr = if ($reply.Address) { [string]$reply.Address } else { '' }
+        if ($status -eq 'Success') { $hops.Add([string]::Format($inv, '{0}|{1}|{2}|reached', $ttl, $addr, $ms)); break }
+        elseif ($status -eq 'TtlExpired') { $hops.Add([string]::Format($inv, '{0}|{1}|{2}|hop', $ttl, $addr, $ms)) }
+        elseif ($status -like 'Destination*Unreachable' -and $addr -and $addr -ne '0.0.0.0') {
+            $hops.Add([string]::Format($inv, '{0}|{1}|{2}|unreachable', $ttl, $addr, $ms)); break
         }
+        else { $hops.Add(('{0}||0|none' -f $ttl)) }
     }
     $pinger.Dispose()
-    $lines -join "`r`n"
+    $hops
+}
+
+# The TRACEROUTE entry for a finished trace
+function Format-Trace([string] $Why, [string[]] $Hops) {
+    $body = ''; $last = ''; $reached = $false
+    foreach ($h in $Hops) {
+        $f = $h -split '\|'
+        if ($f.Count -lt 4) { continue }
+        $ttl = [int]$f[0]
+        if ($f[3] -eq 'none') { $body += "`n" + ('    {0,2}  *' -f $ttl); continue }
+        $extra = if ($f[3] -eq 'unreachable') { '  !unreachable' } else { '' }
+        $body += "`n" + ('    {0,2}  {1,-15}  {2} ms{3}' -f $ttl, $f[1], (Format-Ms ([double]::Parse($f[2], $Inv))), $extra)
+        $last = "hop $ttl ($($f[1]))"
+        $reached = ($f[3] -eq 'reached')
+    }
+    $summary = if ($reached) { 'reached the target' } elseif ($last) { "stopped after $last" } else { 'no hop answered' }
+    return ('TRACEROUTE ({0}) to {1}, {2} hops max: {3}{4}' -f $Why, $script:PingTarget, $S.TRACE_MAX_HOPS, $summary, $body)
 }
 
 $script:Traces = New-Object System.Collections.ArrayList
-# Start-Trace <why> [-Hit]: a traceroute into the verbose log, and with -Hit the hits log too
-function Start-Trace([string] $Label, [switch] $Hit) {
+# Start-Trace <startup|scheduled|dropout|restored>: a traceroute into the log; dropout
+# and restored ones go in the hits log too.
+function Start-Trace([string] $Why) {
     if ($script:Traces.Count -ge 5) { return }   # never pile up
     $ps = [PowerShell]::Create()
     [void]$ps.AddScript($TraceScript.ToString()).AddArgument($script:PingTarget).AddArgument([int]$S.TRACE_MAX_HOPS)
-    $item = New-Object PSObject -Property @{ PS = $ps; Handle = $ps.BeginInvoke(); Label = $Label; Start = (Get-Stamp); Hit = [bool]$Hit }
+    $item = New-Object PSObject -Property @{ PS = $ps; Handle = $ps.BeginInvoke(); Why = $Why; Start = (Get-Stamp) }
     [void]$script:Traces.Add($item)
 }
 function Complete-Traces {
     foreach ($t in @($script:Traces)) {
         if (-not $t.Handle.IsCompleted) { continue }
-        try { $result = ($t.PS.EndInvoke($t.Handle) | ForEach-Object { [string]$_ }) -join "`r`n" }
-        catch { $result = 'traceroute failed: ' + $_.Exception.Message }
+        try { $hops = @($t.PS.EndInvoke($t.Handle) | ForEach-Object { [string]$_ }) }
+        catch { $hops = @() }
         $t.PS.Dispose()
         $script:Traces.Remove($t)
-        $body = (($result -split "`r?`n") | ForEach-Object { '    ' + $_ }) -join "`r`n"
-        Write-Log ("[{0}] TRACEROUTE ({1})`r`n{2}`r`n[{3}] TRACEROUTE end" -f $t.Start, $t.Label, $body, (Get-Stamp))
-        if ($t.Hit) { Write-Hit ("[{0}] traceroute`r`n{1}" -f $t.Start, $body) }
+        $text = '[{0}] {1}' -f $t.Start, (Format-Trace $t.Why $hops)
+        Write-Log $text
+        if ($t.Why -eq 'dropout' -or $t.Why -eq 'restored') { Write-Hit $text }
     }
 }
 
@@ -390,10 +436,11 @@ function Invoke-Run {
     [IO.File]::WriteAllText($pidFile, [string]$PID)
     $script:Echo = [Environment]::UserInteractive -and $Host.Name -eq 'ConsoleHost' -and -not $IsSystem
 
-    $notes = Get-Notes
-    $noteText = if ($notes) { ' (' + ($notes -join '; ') + ')' } else { '' }
-    Write-Log ("[{0}] Logging started (droptrace scripts {1}) - target {2}, ping every {3}s (timeout {4}s), summary every minute, traceroute every {5}s, dropout after {6} missed pings{7}" -f `
-        (Get-Stamp), $DtVersion, $script:PingTarget, $S.PING_EVERY, $S.PING_TIMEOUT, $S.TRACE_EVERY, $DropAfter, $noteText)
+    foreach ($n in Get-Notes) { if ($script:Echo) { Write-Host "    Note: $n" } }
+    $began = Get-Date
+    $timeoutText = Format-Num (Get-Seconds $S.PING_TIMEOUT)
+    Write-Log ("[{0}] MONITOR STARTED (DropTrace {1}, scripts; targets {2}; ping every {3}s, timeout {4}s; traceroute every {5}s, {6} hops max; dropout after {7} missed in a row)" -f `
+        (Get-Stamp), $DtVersion, $script:PingName, (Format-Num (Get-Seconds $S.PING_EVERY)), $timeoutText, $S.TRACE_EVERY, $S.TRACE_MAX_HOPS, $DropAfter)
     if ($script:Echo) { Write-Host "    Logging to $($S.LOG_DIR) - press Ctrl+C to stop" }
     Invoke-Cleanup $S.LOG_DIR
 
@@ -401,68 +448,62 @@ function Invoke-Run {
     $traceEvery = [int]$S.TRACE_EVERY; $dropAfter = $DropAfter
     $everyMs = [int]((Get-Seconds $S.PING_EVERY) * 1000); $timeoutMs = [int]((Get-Seconds $S.PING_TIMEOUT) * 1000)
     $lastCleanup = Get-Date
-    $rtts = New-Object System.Collections.Generic.List[double]
-    $lost = 0; $misses = 0; $down = $false; $firstMiss = Get-Date
+    # This minute's pings in order: a reply time, or $null for a lost ping
+    $script:Minute = New-Object System.Collections.ArrayList
+    $misses = 0; $down = $false; $firstMiss = Get-Date
     $lastTrace = [datetime]::MinValue
-    $minute = Get-MinuteStart (Get-Date); $day = (Get-Date).Date
+    $script:MinuteStart = Get-MinuteStart (Get-Date); $day = (Get-Date).Date
 
     try {
         while ($true) {
             try {
                 $now = Get-Date
-                if (($now - $lastTrace).TotalSeconds -ge $traceEvery) { Start-Trace 'scheduled'; $lastTrace = $now }
+                if (($now - $lastTrace).TotalSeconds -ge $traceEvery) {
+                    if ($lastTrace -eq [datetime]::MinValue) { Start-Trace 'startup' }
+                    elseif (-not $down) { Start-Trace 'scheduled' }
+                    $lastTrace = $now
+                }
 
                 $watch = [Diagnostics.Stopwatch]::StartNew()
-                $result = 'miss'; $msg = ''; $rtt = 0
+                $sentAt = Get-Date; $sentStamp = Get-Stamp $sentAt
+                $result = 'miss'; $msg = "no reply within ${timeoutText}s"; $rtt = 0
                 try {
                     $reply = $pinger.Send($script:PingTarget, $timeoutMs)
                     $status = [string]$reply.Status
                     if ($status -eq 'Success') { $result = 'reply'; $rtt = [double]$reply.RoundtripTime }
-                    elseif ($status -ne 'TimedOut') { $result = 'error'; $msg = Format-Status $status }
+                    elseif ($status -ne 'TimedOut') { $msg = Format-Status $status }
                 } catch {
-                    $result = 'error'; $msg = $_.Exception.Message
+                    $msg = $_.Exception.Message
                     if ($_.Exception.InnerException) { $msg = $_.Exception.InnerException.Message }
                 }
                 $now = Get-Date
 
                 if ($result -eq 'reply') {
-                    $rtts.Add($rtt); $misses = 0
+                    [void]$script:Minute.Add($rtt); $misses = 0
                     if ($down) {
                         $down = $false
-                        Write-Log ("[{0}] *** CONNECTION RESTORED *** (down for {1}s)" -f (Get-Stamp), [int]($now - $firstMiss).TotalSeconds)
-                        Start-Trace 'recovered' -Hit
+                        Write-Log ("[{0}] *** CONNECTION RESTORED *** (down for {1})" -f $sentStamp, (Format-Dur ($sentAt - $firstMiss).TotalSeconds))
+                        Start-Trace 'restored'
                     }
                 } else {
-                    if ($result -eq 'miss') {
-                        Write-Log ("[{0}] MISSED (no reply within {1}s)" -f (Get-Stamp), $S.PING_TIMEOUT)
-                        Write-Hit ("[{0}] {1} no reply within {2}s" -f (Get-Stamp), $script:PingTarget, $S.PING_TIMEOUT)
-                    } else {
-                        Write-Log ("[{0}] ERROR {1}" -f (Get-Stamp), $msg)
-                        Write-Hit ("[{0}] {1} {2}" -f (Get-Stamp), $script:PingTarget, $msg)
-                    }
-                    $lost++; $misses++
-                    if ($misses -eq 1) { $firstMiss = $now }
+                    $line = "[$sentStamp] MISSED $($script:PingName): $msg"
+                    Write-Log $line
+                    Write-Hit $line
+                    [void]$script:Minute.Add($null); $misses++
+                    if ($misses -eq 1) { $firstMiss = $sentAt }
                     if (-not $down -and $misses -ge $dropAfter) {
                         $down = $true
-                        Write-Log ("[{0}] *** DROPOUT DETECTED *** (first missed ping at {1})" -f (Get-Stamp), $firstMiss.ToString('HH:mm:ss', $Inv))
-                        Start-Trace 'dropout' -Hit
+                        Write-Log ("[{0}] *** DROPOUT DETECTED *** (first missed ping at {1})" -f $sentStamp, $firstMiss.ToString('HH:mm:ss', $Inv))
+                        Start-Trace 'dropout'
                     }
                 }
 
                 Complete-Traces
 
                 # A new minute: write the summary for the one that just ended, into that day's file
-                if ((Get-MinuteStart $now) -ne $minute) {
-                    $sent = $rtts.Count + $lost
-                    $pct = if ($sent) { $lost * 100.0 / $sent } else { 0 }
-                    $stats = [string]::Format($Inv, 'sent {0}, replies {1}, lost {2} ({3:0.0}%)', $sent, $rtts.Count, $lost, $pct)
-                    if ($rtts.Count) {
-                        $m = $rtts | Measure-Object -Minimum -Average -Maximum
-                        $stats += [string]::Format($Inv, ', rtt min/avg/max {0:0.0}/{1:0.0}/{2:0.0} ms', $m.Minimum, $m.Average, $m.Maximum)
-                    }
-                    Write-Log ("[{0}] SUMMARY {1} - {2}" -f (Get-Stamp), $minute.ToString('HH:mm', $Inv), $stats) $minute
-                    $rtts.Clear(); $lost = 0
-                    $minute = Get-MinuteStart $now
+                if ((Get-MinuteStart $now) -ne $script:MinuteStart) {
+                    Write-Summary
+                    $script:MinuteStart = Get-MinuteStart $now
                 }
 
                 # A new day, or an hour since the last: compress and prune old logs
@@ -479,10 +520,40 @@ function Invoke-Run {
             }
         }
     } finally {
-        Write-Log ("[{0}] Logging stopped" -f (Get-Stamp))
+        $end = Get-Date
+        if ($down) {
+            Write-Log ("[{0}] *** CONNECTION RESTORED *** (down for {1}) (the monitor stopped while it was down)" -f (Get-Stamp $end), (Format-Dur ($end - $firstMiss).TotalSeconds))
+        }
+        Write-Summary
+        Write-Log ("[{0}] MONITOR STOPPED (ran for {1})" -f (Get-Stamp $end), (Format-Dur ($end - $began).TotalSeconds))
         Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
         $pinger.Dispose()
     }
+}
+
+# The SUMMARY line for the minute that's ending. Jitter is the average change between
+# consecutive replies (a lost ping breaks the chain).
+function Write-Summary {
+    if ($script:Minute.Count -eq 0) { return }
+    $sent = $script:Minute.Count; $r = 0; $sum = 0.0; $min = 0.0; $max = 0.0
+    $jsum = 0.0; $jn = 0; $last = $null
+    foreach ($v in $script:Minute) {
+        if ($null -eq $v) { $last = $null; continue }
+        $r++; $sum += $v
+        if ($r -eq 1 -or $v -lt $min) { $min = $v }
+        if ($v -gt $max) { $max = $v }
+        if ($null -ne $last) { $jsum += [Math]::Abs($v - $last); $jn++ }
+        $last = $v
+    }
+    $pct = [Math]::Round(($sent - $r) * 100.0 / $sent, 1, [MidpointRounding]::ToEven)
+    $line = [string]::Format($Inv, 'SUMMARY {0} {1} - sent {2}, replies {3}, lost {4} ({5:0.0}%)',
+        $script:MinuteStart.ToString('HH:mm', $Inv), $script:PingName, $sent, $r, ($sent - $r), $pct)
+    if ($r) {
+        $jit = if ($jn) { $jsum / $jn } else { 0 }
+        $line += ', rtt min/avg/max {0}/{1}/{2} ms, jitter {3} ms' -f (Format-Ms $min), (Format-Ms ($sum / $r)), (Format-Ms $max), (Format-Ms $jit)
+    }
+    Write-Log ("[{0}] {1}" -f (Get-Stamp), $line) $script:MinuteStart
+    $script:Minute.Clear()
 }
 
 # --- check -----------------------------------------------------------------------------------
@@ -491,7 +562,7 @@ function Invoke-Check([switch] $Quiet) {
     if ($Quiet) { return }
     $found = if (Test-Path -LiteralPath $script:ConfigPath) { '' } else { ' - not found, using defaults' }
     Write-Output "Config OK ($($script:ConfigPath)$found)"
-    Write-Output "  target:      $($script:PingTarget), every $($S.PING_EVERY)s (timeout $($S.PING_TIMEOUT)s)"
+    Write-Output "  target:      $($script:PingName), every $($S.PING_EVERY)s (timeout $($S.PING_TIMEOUT)s)"
     Write-Output "  traceroute:  every $($S.TRACE_EVERY)s, icmp, max $($S.TRACE_MAX_HOPS) hops"
     Write-Output "  dropout:     after $DropAfter missed pings in a row"
     Write-Output "  logs:        $($S.LOG_DIR)"
@@ -579,10 +650,13 @@ function Get-DefaultConfig {
     @(
         '# DropTrace scripts configuration'
         '#'
-        '# The scripts edition''s own settings (the programs use droptrace.conf instead).'
-        '# One setting per line, as KEY="value". This file is read as data, never run.'
+        '# The scripts edition''s settings. Each one means the same, with the same'
+        '# default and syntax, as the setting of the same name in the programs'''
+        '# droptrace.conf; the scripts just have fewer. One setting per line, as'
+        '# KEY="value". This file is read as data, never run.'
+        '#'
         '# Every setting can also be set with an environment variable named DT_<KEY>,'
-        '# e.g. DT_TARGET="1.1.1.1". Environment variables win over this file.'
+        '# e.g. DT_TARGETS="1.1.1.1 Cloudflare". Environment variables win over this file.'
         '#'
         '# After editing by hand, check it and restart (as root/administrator):'
         '#   droptrace check'
@@ -590,30 +664,36 @@ function Get-DefaultConfig {
         ''
         '# ---- What to test ------------------------------------------------'
         ''
-        '# The internet address to ping: one IP (an IP, so a DNS fault can''t look like a dropout).'
-        'TARGET="8.8.8.8"'
+        '# The internet target to ping: an IP with an optional label, written the same way'
+        '# as in droptrace.conf. The scripts ping one target: given a list, they use the'
+        '# last one. Use an IP, so a DNS fault can''t look like a dropout.'
+        'TARGETS="8.8.8.8 Google"'
         ''
-        '# Seconds between pings, 0.5 to 60.'
+        '# Network interface to test from: e.g. eth0 (Linux) or en0 (macOS). Empty uses the'
+        '# default route. Windows always uses the default route.'
+        'INTERFACE=""'
+        ''
+        '# ---- Timing and thresholds ---------------------------------------'
+        ''
+        '# Seconds between pings (0.5 to 60).'
         'PING_EVERY="2"'
         ''
-        '# Seconds to wait for each reply. No more than PING_EVERY.'
+        '# Seconds to wait for each reply before it counts as lost. No more than PING_EVERY.'
         'PING_TIMEOUT="1"'
-        ''
-        '# Network interface to test from, e.g. eth0 (Linux) or en0 (macOS). Empty uses'
-        '# the default route. Windows always uses the default route.'
-        'INTERFACE=""'
         ''
         '# ---- Traceroute --------------------------------------------------'
         ''
-        '# Seconds between scheduled traceroutes. One also runs at every dropout and recovery.'
+        '# Seconds between scheduled traceroutes. One also runs at the start and end of'
+        '# every dropout.'
         'TRACE_EVERY="300"'
         ''
         '# Maximum hops per traceroute.'
         'TRACE_MAX_HOPS="20"'
         ''
-        '# Linux and macOS: traceroute probe type, udp, icmp or tcp. If most hops show "*"'
-        '# even when the connection is fine, try icmp. Windows always uses icmp.'
-        'TRACE_PROTOCOL="udp"'
+        '# Scripts only: traceroute probe type on Linux and macOS, icmp, udp or tcp. icmp'
+        '# matches the programs'' traceroutes; where it isn''t allowed (Linux without root)'
+        '# udp is used instead. Windows always uses icmp.'
+        'TRACE_PROTOCOL="icmp"'
         ''
         '# ---- Logs and cleanup --------------------------------------------'
         ''
@@ -623,7 +703,7 @@ function Get-DefaultConfig {
         '#   macOS:   /Library/Logs/DropTrace       (run as a user: ~/Library/Logs/DropTrace)'
         'LOG_DIR=""'
         ''
-        '# Delete days older than this. 0 keeps logs forever (the limits below still apply).'
+        '# Delete days older than this. 0 keeps logs forever (disk space still applies).'
         'KEEP_DAYS="90"'
         ''
         '# Most space the logs may use, e.g. "1G". Oldest days go first. 0 means no limit.'
@@ -679,8 +759,8 @@ function Invoke-Install {
         Write-Output '  2) Start at logon - runs in the background as you, from when you sign in'
         Write-Output "  3) On-demand      - you run 'droptrace run' when you want it"
         switch (Read-Answer 'Choose' '1') { '2' { $mode = 'StartAtLogon' } '3' { $mode = 'OnDemand' } default { $mode = 'Service' } }
-        Read-Config (Get-ConfigPath)
-        $given['TARGET']    = Read-Answer 'Address to ping (an IP)' $S.TARGET
+        Read-Config (Get-ConfigPath); Set-PingTarget
+        $given['TARGETS']   = Read-Answer 'Address to ping (an IP, then a label if you like)' (($script:PingTarget + ' ' + $script:PingLabel).Trim())
         $given['KEEP_DAYS'] = Read-Answer 'Days of logs to keep' $S.KEEP_DAYS
         Write-Output ''
     }
@@ -825,10 +905,17 @@ function Disable-NtTask([string] $Scope) {
     $dir = if ($Scope -eq 'System') { $SysDir } else { $UsrDir }
     $logs = Join-Path $dir 'logs'
     $running = Get-RunningPid $logs
-    if ($running) { Stop-Process -Id $running -Force -ErrorAction SilentlyContinue }
+    $began = $null
+    if ($running) {
+        try { $began = (Get-Process -Id $running -ErrorAction Stop).StartTime } catch { }
+        Stop-Process -Id $running -Force -ErrorAction SilentlyContinue
+    }
     if (Test-Path -LiteralPath $logs) {
-        $S.LOG_DIR = $logs
-        Write-Log ("[{0}] Logging stopped (turned off)" -f (Get-Stamp))
+        # Stopping the task ends the logger at once, so its MONITOR STOPPED line is written here.
+        if ($began) {
+            $S.LOG_DIR = $logs
+            Write-Log ("[{0}] MONITOR STOPPED (ran for {1})" -f (Get-Stamp), (Format-Dur ((Get-Date) - $began).TotalSeconds))
+        }
         Remove-Item -LiteralPath (Get-PidFile $logs) -Force -ErrorAction SilentlyContinue
     }
 }
@@ -910,7 +997,7 @@ function Invoke-Collect {
 
     Write-Output "droptrace: dropouts and minutes with packet loss, last $Days day(s), $env:COMPUTERNAME"
     $hits = foreach ($f in $files) {
-        Read-LogLines $f.FullName | Where-Object { $_ -match 'DROPOUT|RESTORED|SUMMARY .*lost [1-9]|ERROR' }
+        Read-LogLines $f.FullName | Where-Object { $_ -match 'DROPOUT|RESTORED|SUMMARY .*lost [1-9]' }
     }
     if ($hits) { $hits | ForEach-Object { Write-Output $_ } } else { Write-Output '(none - no dropouts or packet loss logged)' }
 
@@ -993,7 +1080,7 @@ Commands:
   cleanup     Compress and prune old logs now (also happens automatically)
 
 Settings (for run, check and install; install saves them to the config):
-  -Target IP   -PingEvery SECONDS   -PingTimeout SECONDS   -TraceEvery SECONDS
+  -Target 'IP [LABEL]'   -PingEvery SECONDS   -PingTimeout SECONDS   -TraceEvery SECONDS
   -TraceMaxHops N   -KeepDays N   -MaxLogSize SIZE   -DiskMinFree SIZE|PCT   -LogDir PATH
 
 $DtRepo

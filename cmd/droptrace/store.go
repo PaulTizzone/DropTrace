@@ -13,13 +13,13 @@ import (
 	"time"
 )
 
-// Each day gets up to three files in LOG_DIR:
-//   droptrace-YYYY-MM-DD.log         the human-readable log, everything
-//   droptrace-YYYY-MM-DD.events.log  just the events (EVENT lines) and incidents
-//   droptrace-YYYY-MM-DD.jsonl       one JSON record per minute and per event, for the web page
-// Finished days are gzipped (.log.gz, .jsonl.gz). A day logged by the scripts
-// edition may also have droptrace-YYYY-MM-DD.hits.log (its raw failures): it
-// counts for cleanup and goes in the evidence ZIP.
+// Each day gets these files in LOG_DIR (docs/log-format.md):
+//   droptrace-YYYY-MM-DD.log          the shared log: identical in format to the scripts'
+//   droptrace-YYYY-MM-DD.hits.log     the shared failures log (missed pings, dropout traceroutes)
+//   droptrace-YYYY-MM-DD.details.log  everything else the programs log, events included
+//   droptrace-YYYY-MM-DD.events.log   just the events (EVENT lines) and incidents
+//   droptrace-YYYY-MM-DD.jsonl        one JSON record per minute and per event, for the web page
+// Finished days are gzipped (.log.gz, .jsonl.gz, ...).
 
 const filePrefix = "droptrace-"
 
@@ -96,6 +96,8 @@ type Store struct {
 	logF   *os.File
 	dataF  *os.File
 	evF    *os.File // the events log, opened when there's an event
+	detF   *os.File // the details log, opened when there's a line for it
+	hitF   *os.File // the hits log, opened when there's a failure
 	logBuf *bufio.Writer
 }
 
@@ -136,9 +138,11 @@ func (s *Store) closeFiles() {
 		s.dataF.Close()
 		s.dataF = nil
 	}
-	if s.evF != nil {
-		s.evF.Close()
-		s.evF = nil
+	for _, f := range []**os.File{&s.evF, &s.detF, &s.hitF} {
+		if *f != nil {
+			(*f).Close()
+			*f = nil
+		}
 	}
 }
 
@@ -148,33 +152,52 @@ func (s *Store) Close() {
 	s.closeFiles()
 }
 
-// Log writes "[timestamp] text" (text may have extra indented lines) to the day of t.
+// Log writes "[timestamp] text" (text may have extra indented lines) to the
+// day of t in the shared .log. Only the lines in docs/log-format.md go here:
+// the scripts write the same ones.
 func (s *Store) Log(t time.Time, text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.open(t); err != nil {
 		return
 	}
-	s.logF.WriteString("[" + t.Format(tsFormat) + "] " + text + "\n")
+	s.logF.WriteString(logLine(t, text))
 }
 
-// Event writes a line to the day's events log (and the verbose log).
+// Hit writes a line to the shared .hits.log (a failure, also in the .log).
+func (s *Store) Hit(t time.Time, text string) {
+	s.write(t, &s.hitF, ".hits.log", logLine(t, text))
+}
+
+// Detail writes a line to the programs' own .details.log.
+func (s *Store) Detail(t time.Time, text string) {
+	s.write(t, &s.detF, ".details.log", logLine(t, text))
+}
+
+// Event writes a line to the day's events log (and the details log).
 func (s *Store) Event(t time.Time, text string) {
+	line := logLine(t, text)
+	s.write(t, &s.detF, ".details.log", line)
+	s.write(t, &s.evF, ".events.log", line)
+}
+
+func logLine(t time.Time, text string) string { return "[" + t.Format(tsFormat) + "] " + text + "\n" }
+
+// write appends to one of the day's extra files, opening it the first time.
+func (s *Store) write(t time.Time, f **os.File, ext, line string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.open(t); err != nil {
 		return
 	}
-	line := "[" + t.Format(tsFormat) + "] " + text + "\n"
-	s.logF.WriteString(line)
-	if s.evF == nil {
-		f, err := os.OpenFile(filepath.Join(s.dir, filePrefix+s.day+".events.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if *f == nil {
+		nf, err := os.OpenFile(filepath.Join(s.dir, filePrefix+s.day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		if err != nil {
 			return
 		}
-		s.evF = f
+		*f = nf
 	}
-	s.evF.WriteString(line)
+	(*f).WriteString(line)
 }
 
 func (s *Store) Data(t time.Time, r Rec) {
@@ -223,7 +246,7 @@ func listDays(dir string) []DayFile {
 		}
 		ext := rest[10:]
 		switch ext {
-		case ".log", ".log.gz", ".jsonl", ".jsonl.gz", ".events.log", ".events.log.gz", ".hits.log", ".hits.log.gz":
+		case ".log", ".log.gz", ".jsonl", ".jsonl.gz", ".events.log", ".events.log.gz", ".hits.log", ".hits.log.gz", ".details.log", ".details.log.gz":
 		default:
 			continue
 		}
@@ -367,10 +390,15 @@ type LogEntry struct {
 	Text string
 }
 
-// ReadLog returns log entries in [from, to). match filters on the entry text.
+// ReadLog returns log entries in [from, to) from the shared log and the
+// details log together, in time order. match filters on the entry text.
 func (s *Store) ReadLog(from, to time.Time, match func(string) bool, limit int) (out []LogEntry, truncated bool) {
+	var files []string
 	for _, day := range daysBetween(from, to) {
-		rc, err := openMaybeGz(filepath.Join(s.dir, filePrefix+day+".log"))
+		files = append(files, filePrefix+day+".log", filePrefix+day+".details.log")
+	}
+	for _, name := range files {
+		rc, err := openMaybeGz(filepath.Join(s.dir, name))
 		if err != nil {
 			continue
 		}

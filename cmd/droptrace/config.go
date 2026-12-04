@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +37,9 @@ const (
 	fileCore   = "droptrace.conf"
 	fileEvents = "events.conf"
 	fileReport = "report.conf"
+	// The scripts' own config: not read by the programs, but written from the
+	// same settings so the two can't drift (default-config scripts).
+	fileScripts = "droptrace-scripts.conf"
 )
 
 var configFileNames = []string{fileCore, fileEvents, fileReport}
@@ -936,6 +940,20 @@ func humanBytes(b int64) string {
 
 // configHeaders start each file defaultConfigText writes.
 var configHeaders = map[string]string{
+	fileScripts: `# DropTrace scripts configuration
+#
+# The scripts edition's settings. Each one means the same, with the same
+# default and syntax, as the setting of the same name in the programs'
+# droptrace.conf; the scripts just have fewer. One setting per line, as
+# KEY="value". This file is read as data, never run.
+#
+# Every setting can also be set with an environment variable named DT_<KEY>,
+# e.g. DT_TARGETS="1.1.1.1 Cloudflare". Environment variables win over this file.
+#
+# After editing by hand, check it and restart (as root/administrator):
+#   droptrace check
+#   droptrace restart
+`,
 	fileCore: `# DropTrace configuration
 #
 # One setting per line, as KEY="value". This file is read as data, never run.
@@ -992,7 +1010,11 @@ func defaultConfigText(file string, overrides map[string]string) string {
 	var b strings.Builder
 	b.WriteString(configHeaders[file])
 	section := ""
-	for _, d := range settingDefs {
+	defs := settingDefs
+	if file == fileScripts {
+		defs = scriptsSettingDefs()
+	}
+	for _, d := range defs {
 		if d.File != file {
 			continue
 		}
@@ -1171,4 +1193,61 @@ func redactURL(u string) string {
 		return u[:i+3+j] + "/…"
 	}
 	return u
+}
+
+// scriptsDefs are the scripts' settings (scripts/droptrace-scripts.conf). Each
+// is the programs' setting of the same name, with the same default, syntax and
+// section; only the help is reworded where the scripts do less. TARGETS ships
+// with one target (the scripts use the last one in a list), and TRACE_PROTOCOL
+// is the scripts' own.
+var scriptsDefs = []settingDef{
+	{Key: "TARGETS", Default: "8.8.8.8 Google",
+		Help: "The internet target to ping: an IP with an optional label, written the same way\nas in droptrace.conf. The scripts ping one target: given a list, they use the\nlast one. Use an IP, so a DNS fault can't look like a dropout."},
+	{Key: "INTERFACE",
+		Help: "Network interface to test from: e.g. eth0 (Linux) or en0 (macOS). Empty uses the\ndefault route. Windows always uses the default route."},
+	{Key: "PING_EVERY", Help: "Seconds between pings (0.5 to 60)."},
+	{Key: "PING_TIMEOUT"},
+	{Key: "TRACE_EVERY", Help: "Seconds between scheduled traceroutes. One also runs at the start and end of\nevery dropout."},
+	{Key: "TRACE_MAX_HOPS"},
+	{Key: "TRACE_PROTOCOL", Default: "icmp", Section: "Traceroute",
+		Help: "Scripts only: traceroute probe type on Linux and macOS, icmp, udp or tcp. icmp\nmatches the programs' traceroutes; where it isn't allowed (Linux without root)\nudp is used instead. Windows always uses icmp."},
+	{Key: "LOG_DIR",
+		Help: "Where the logs go. Empty uses the standard place for this system:\n  Linux:   /var/log/droptrace           (run as a user: ~/.local/state/droptrace)\n  Windows: C:\\ProgramData\\DropTrace\\logs   (run as a user: %LOCALAPPDATA%\\DropTrace\\logs)\n  macOS:   /Library/Logs/DropTrace       (run as a user: ~/Library/Logs/DropTrace)"},
+	{Key: "KEEP_DAYS"},
+	{Key: "MAX_LOG_SIZE"},
+	{Key: "DISK_MIN_FREE"},
+}
+
+// scriptsSettingDefs fills each scripts setting from the programs' own.
+func scriptsSettingDefs() []settingDef {
+	var out []settingDef
+	for _, sd := range scriptsDefs {
+		d := sd
+		for _, main := range settingDefs {
+			if main.Key != sd.Key {
+				continue
+			}
+			d.Section = main.Section
+			if sd.Default == "" {
+				d.Default = main.Default
+			}
+			if sd.Help == "" {
+				d.Help = main.Help
+			}
+		}
+		d.File = fileScripts
+		out = append(out, d)
+	}
+	sort.SliceStable(out, func(a, b int) bool { return sectionOrder(out[a].Section) < sectionOrder(out[b].Section) })
+	return out
+}
+
+// sectionOrder is where a section comes in droptrace.conf.
+func sectionOrder(section string) int {
+	for i, d := range settingDefs {
+		if d.Section == section {
+			return i
+		}
+	}
+	return len(settingDefs)
 }

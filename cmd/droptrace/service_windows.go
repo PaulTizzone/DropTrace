@@ -147,7 +147,7 @@ func serviceMain(argc uint32, argv uintptr) uintptr {
 	svcState.runner = r
 	svcState.Unlock()
 	for _, w := range warnings {
-		r.store.Log(time.Now(), "WARNING config: "+w)
+		r.store.Detail(time.Now(), "WARNING config: "+w)
 	}
 	logInfo(fmt.Sprintf("DropTrace %s started. Logging to %s.", version, cfg.LogDir))
 	setServiceState(svcRunning, svcAcceptStop|svcAcceptShutdown|svcAcceptPower, 0)

@@ -304,7 +304,13 @@ func NewMonitor(cfg *Config, store *Store, pinger *Pinger, notify *Notifier) *Mo
 	return m
 }
 
+// logf writes to the programs' own details log; shared writes the lines that
+// go in the .log every edition writes (docs/log-format.md).
 func (m *Monitor) logf(t time.Time, format string, a ...any) {
+	m.store.Detail(t, fmt.Sprintf(format, a...))
+}
+
+func (m *Monitor) shared(t time.Time, format string, a ...any) {
 	m.store.Log(t, fmt.Sprintf(format, a...))
 }
 
@@ -496,6 +502,7 @@ func (m *Monitor) Run(ctx context.Context) {
 	if m.gwIP != nil {
 		gw = m.gwIP.String()
 	}
+	m.shared(now, "%s", startedLine(m.cfg, "app"))
 	m.logf(now, "MONITOR STARTED (version %s; targets %s; gateway %s; hops %d)", version, strings.Join(names, ", "), gw, m.cfg.HopCount)
 	m.event(now, Rec{Type: "monitor", Title: "Monitor started", Detail: "version " + version})
 	m.eng.signal(now, watchSystem, condMonitorStart, false, true, "monitor started (version "+version+")")
@@ -603,6 +610,7 @@ func (m *Monitor) stop(t time.Time) {
 	m.eng.tick(t, true)
 	m.flushMinute(t)
 	m.eng.signal(t, watchSystem, condMonitorStart, false, true, "monitor stopped (ran for "+fmtDur(t.Sub(m.started))+")")
+	m.shared(t, "MONITOR STOPPED (ran for %s)", fmtDur(t.Sub(m.started)))
 	m.logf(t, "MONITOR STOPPED (ran for %s)", fmtDur(t.Sub(m.started)))
 	m.event(t, Rec{Type: "monitor", Title: "Monitor stopped", Detail: "ran for " + fmtDur(t.Sub(m.started))})
 	m.saveState()
@@ -643,6 +651,11 @@ func (m *Monitor) processRound(t time.Time, res []pingResult) {
 	for _, r := range res {
 		// A probe may have been replaced while this round ran.
 		r.p.record(sec, r.ok, r.rtt)
+		if !r.ok && r.p.kind == "target" {
+			line := fmt.Sprintf("MISSED %s: no reply within %s", r.p.name(), fmtSecs(m.cfg.PingTimeout))
+			m.store.Log(t, line)
+			m.store.Hit(t, line)
+		}
 		r.p.lastOK, r.p.lastAt = r.ok, t
 		if r.ok {
 			r.p.lastRTT = round1(r.rtt)
@@ -778,7 +791,9 @@ func (m *Monitor) handleSingle(t time.Time, p *probe, ok bool, kind string) {
 	if p.down {
 		return
 	}
-	m.logf(t, "MISSED %s (no reply within %s)", p.name(), fmtSecs(m.cfg.PingTimeout))
+	if kind == "gateway" {
+		m.logf(t, "MISSED %s (no reply within %s)", p.name(), fmtSecs(m.cfg.PingTimeout))
+	}
 	if p.consec >= m.cfg.DropAfter {
 		p.down = true
 		if kind == "gateway" {
@@ -798,6 +813,9 @@ func (m *Monitor) startDropout(t time.Time, g *group) {
 	title := "Internet dropout"
 	if g.evType == "ipv6" {
 		title = "IPv6 dropout"
+	}
+	if g.evType == "dropout" {
+		m.shared(t, "*** DROPOUT DETECTED *** (first missed ping at %s)", g.start.Format("15:04:05"))
 	}
 	m.logf(t, "*** %s DETECTED *** (first missed ping at %s; none of the %s targets answered)",
 		map[string]string{"dropout": "DROPOUT", "ipv6": "IPV6 DROPOUT"}[g.evType], g.start.Format("15:04:05"), g.name)
@@ -835,6 +853,9 @@ func (m *Monitor) endDropout(t time.Time, g *group, stopping bool) {
 	note := ""
 	if stopping {
 		note = " (the monitor stopped while it was down)"
+	}
+	if g.evType == "dropout" {
+		m.shared(t, "*** CONNECTION RESTORED *** (down for %s)%s", fmtDur(d), note)
 	}
 	m.logf(t, "*** %s *** (down for %s)%s", map[string]string{"dropout": "CONNECTION RESTORED", "ipv6": "IPV6 RESTORED"}[g.evType], fmtDur(d), note)
 	m.logf(t, "VERDICT %s", pd.verdict.Text)
@@ -981,11 +1002,7 @@ func (m *Monitor) flushMinute(next time.Time) {
 		if s.Sent == 0 {
 			return
 		}
-		line := fmt.Sprintf("SUMMARY %s %s - sent %d, replies %d, lost %d (%.1f%%)", hhmm, name, s.Sent, s.Recv, s.Sent-s.Recv, s.Loss())
-		if s.Recv > 0 {
-			line += fmt.Sprintf(", rtt min/avg/max %s/%s/%s ms, jitter %s ms", fmtMs(s.Min), fmtMs(s.Avg), fmtMs(s.Max), fmtMs(s.Jit))
-		}
-		m.store.Log(next, line)
+		m.store.Detail(next, summaryLine(hhmm, name, s))
 	}
 	// Internet: all IPv4 targets combined, leaving out seconds inside a dropout
 	// (those are counted as downtime instead).
@@ -1030,7 +1047,11 @@ func (m *Monitor) flushMinute(next time.Time) {
 		}
 		s := p.acc.stat(label)
 		rec.P[p.key] = s
-		logLine(p.name(), s)
+		if p.kind == "target" {
+			m.store.Log(next, summaryLine(hhmm, p.name(), s))
+		} else {
+			logLine(p.name(), s)
+		}
 		p.acc = acc{}
 	}
 	if m.dnsAcc.N > 0 {
@@ -1127,7 +1148,7 @@ func (m *Monitor) maintenance(t time.Time) {
 		m.eng.signal(t, watchSystem, condDisk, r.LowSpace, false, "free disk space below DISK_MIN_FREE ("+m.cfg.DiskMinFree.String()+")")
 		m.cleanup = r
 		for _, line := range r.Log {
-			m.logf(t, "%s", line)
+			m.shared(t, "%s", line)
 		}
 		if len(r.Deleted) > 0 {
 			m.event(t, Rec{Type: "cleanup", Title: "Old logs cleaned up", Detail: strings.Join(r.Log, "; ")})
@@ -1204,30 +1225,11 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 	t := time.Now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var b strings.Builder
-	last := ""
-	for _, h := range hops {
-		if h.IP == "" {
-			fmt.Fprintf(&b, "\n    %2d  *", h.TTL)
-			continue
-		}
-		last = fmt.Sprintf("hop %d (%s)", h.TTL, h.IP)
-		extra := ""
-		if h.Unreach {
-			extra = "  !unreachable"
-		}
-		fmt.Fprintf(&b, "\n    %2d  %-15s  %s ms%s", h.TTL, h.IP, fmtMs(h.RTTms), extra)
+	traceText, summary := traceEntry(reason, dst.String(), m.cfg.TraceMaxHops, hops)
+	m.store.Log(started, traceText)
+	if reason == "dropout" || reason == "restored" {
+		m.store.Hit(started, traceText)
 	}
-	reached := len(hops) > 0 && hops[len(hops)-1].Reached
-	summary := "reached the target"
-	if !reached {
-		if last == "" {
-			summary = "no hop answered"
-		} else {
-			summary = "stopped after " + last
-		}
-	}
-	m.store.Log(started, fmt.Sprintf("TRACEROUTE (%s) to %s, %d hops max: %s%s", reason, dst, m.cfg.TraceMaxHops, summary, b.String()))
 	rec := Rec{Type: "trace", ID: m.newID("trace", started), Reason: reason, Target: dst.String(), Hops: hops, Title: "Traceroute (" + reason + ")", Detail: summary}
 	m.store.Data(t, Rec{K: "e", U: started.Unix(), Type: rec.Type, ID: rec.ID, Reason: reason, Target: rec.Target, Hops: hops, Title: rec.Title, Detail: summary})
 	rec.K, rec.U = "e", started.Unix()
@@ -1240,7 +1242,7 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 	}
 	if (reason == "scheduled" || reason == "startup") && !m.inet.down {
 		m.updateHops(t, hops)
-		if reached {
+		if len(hops) > 0 && hops[len(hops)-1].Reached {
 			m.checkRoute(t, hops)
 		}
 		m.checkCGNAT(t, hops)
@@ -1483,4 +1485,50 @@ func paren(s string) string {
 		return ""
 	}
 	return "(" + s + ")"
+}
+
+// startedLine is the shared log's MONITOR STARTED line (docs/log-format.md).
+func startedLine(cfg *Config, edition string) string {
+	names := make([]string, 0, len(cfg.Targets))
+	for _, t := range cfg.Targets {
+		names = append(names, t.Name())
+	}
+	return fmt.Sprintf("MONITOR STARTED (DropTrace %s, %s; targets %s; ping every %s, timeout %s; traceroute every %s, %d hops max; dropout after %d missed in a row)",
+		version, edition, strings.Join(names, ", "), fmtSecs(cfg.PingEvery), fmtSecs(cfg.PingTimeout), fmtSecs(cfg.TraceEvery), cfg.TraceMaxHops, cfg.DropAfter)
+}
+
+// summaryLine is a minute's SUMMARY line for one probe.
+func summaryLine(hhmm, name string, s Stat) string {
+	line := fmt.Sprintf("SUMMARY %s %s - sent %d, replies %d, lost %d (%.1f%%)", hhmm, name, s.Sent, s.Recv, s.Sent-s.Recv, s.Loss())
+	if s.Recv > 0 {
+		line += fmt.Sprintf(", rtt min/avg/max %s/%s/%s ms, jitter %s ms", fmtMs(s.Min), fmtMs(s.Avg), fmtMs(s.Max), fmtMs(s.Jit))
+	}
+	return line
+}
+
+// traceEntry is a traceroute's TRACEROUTE entry in the shared log, and how it
+// ended ("reached the target", "stopped after hop 3 (10.0.0.1)", "no hop answered").
+func traceEntry(reason, dst string, maxHops int, hops []Hop) (string, string) {
+	var b strings.Builder
+	last := ""
+	for _, h := range hops {
+		if h.IP == "" {
+			fmt.Fprintf(&b, "\n    %2d  *", h.TTL)
+			continue
+		}
+		last = fmt.Sprintf("hop %d (%s)", h.TTL, h.IP)
+		extra := ""
+		if h.Unreach {
+			extra = "  !unreachable"
+		}
+		fmt.Fprintf(&b, "\n    %2d  %-15s  %s ms%s", h.TTL, h.IP, fmtMs(round1(h.RTTms)), extra)
+	}
+	summary := "reached the target"
+	if len(hops) == 0 || !hops[len(hops)-1].Reached {
+		summary = "no hop answered"
+		if last != "" {
+			summary = "stopped after " + last
+		}
+	}
+	return fmt.Sprintf("TRACEROUTE (%s) to %s, %d hops max: %s%s", reason, dst, maxHops, summary, b.String()), summary
 }
