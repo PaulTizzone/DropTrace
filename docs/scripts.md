@@ -134,7 +134,7 @@ Cleanup runs at startup, every hour and at midnight: past days are gzipped, then
 
 ## Where files go
 
-**Service mode, or run as root / administrator:** beside the programs' files ([Configuration: where files go](configuration.md#where-files-go)): `/etc/droptrace/droptrace-scripts.conf` and `/var/log/droptrace/` on Linux, `/Library/Application Support/DropTrace/droptrace-scripts.conf` and `/Library/Logs/DropTrace/` on macOS, `C:\ProgramData\DropTrace\droptrace-scripts.conf` and `C:\ProgramData\DropTrace\logs\` on Windows.
+**Service mode, or run as root / administrator:** beside the programs' files ([Configuration: where files go](configuration.md#where-files-go)): `/etc/droptrace/droptrace-scripts.conf` and `/var/log/droptrace/` on Linux, `/Library/Application Support/DropTrace/droptrace-scripts.conf` and `/Library/Logs/DropTrace/` on macOS, `C:\ProgramData\DropTrace\droptrace-scripts.conf` and `C:\ProgramData\DropTrace\logs\` on Windows. On Windows the program itself (`DropTrace.ps1` and the `droptrace` command) goes in `C:\Program Files\DropTrace\scripts\`, which only administrators can change, since the SYSTEM task runs it; `C:\ProgramData\DropTrace` is locked the same way as the programs' (administrators change it, everyone else reads it).
 
 **On-demand or start-at-logon, as a normal user:**
 
@@ -167,7 +167,7 @@ The `scripts/rmm` folder has scripts to paste into an RMM tool (NinjaOne, Datto 
 
 For the Windows desktop app there's one all-in-one RMM script instead: see [Windows: RMM script](windows.md#rmm-script-ninjaone-and-others).
 
-Notes: the scripts always start 64-bit PowerShell, even from a 32-bit agent. Run them as SYSTEM or root. Some EDR products watch for hidden PowerShell scheduled tasks running as SYSTEM; the task has a clear name and lives in `C:\ProgramData\DropTrace`, but you may need to allow it.
+Notes: the scripts always start 64-bit PowerShell, even from a 32-bit agent. Run them as SYSTEM or root. Some EDR products watch for hidden PowerShell scheduled tasks running as SYSTEM; the task has a clear name and runs `C:\Program Files\DropTrace\scripts\DropTrace.ps1`, but you may need to allow it.
 
 ## Supported systems
 

@@ -15,10 +15,12 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 	"unsafe"
 )
@@ -149,15 +151,13 @@ func openDashboard(tab string) {
 		ch := C.CString("")
 		C.dt_show_window(ch, 0, 0, nil) // already made: just bring it forward
 		C.free(unsafe.Pointer(ch))
-		if tab != "" {
-			postToPage(`{"event":"tab","data":"` + tab + `"}`)
+		if dashTabs[tab] {
+			msg, _ := json.Marshal(map[string]string{"event": "tab", "data": tab})
+			postToPage(string(msg))
 		}
 		return
 	}
-	page := bundledPage()
-	if tab != "" {
-		page = strings.Replace(page, "<head>", `<head><script>window.NT_START_TAB="`+tab+`"</script>`, 1)
-	}
+	page := withStartTab(bundledPage(), tab)
 	html := C.CString(page)
 	defer C.free(unsafe.Pointer(html))
 	icon := C.CString(gui.icons[iconApp])
@@ -302,11 +302,18 @@ func singleInstance(tab string, background bool) (net.Listener, bool) {
 			if err != nil {
 				return
 			}
-			line, _ := bufio.NewReader(c).ReadString('\n')
+			// An abstract socket has no file permissions, so anyone on the
+			// machine could connect: only this user's own copies count.
+			if !sameUser(c) {
+				c.Close()
+				continue
+			}
+			c.SetReadDeadline(time.Now().Add(2 * time.Second))
+			line, _ := bufio.NewReader(io.LimitReader(c, 256)).ReadString('\n')
 			c.Close()
 			if f := strings.Fields(line); len(f) > 0 && f[0] == "open" {
 				tab := ""
-				if len(f) > 1 {
+				if len(f) > 1 && dashTabs[f[1]] {
 					tab = f[1]
 				}
 				postMain(func() { openDashboard(tab) })
@@ -314,6 +321,26 @@ func singleInstance(tab string, background bool) (net.Listener, bool) {
 		}
 	}()
 	return ln, true
+}
+
+// sameUser reports whether the other end of a Unix socket runs as this user.
+func sameUser(c net.Conn) bool {
+	uc, ok := c.(*net.UnixConn)
+	if !ok {
+		return false
+	}
+	raw, err := uc.SyscallConn()
+	if err != nil {
+		return false
+	}
+	var cred *syscall.Ucred
+	var cerr error
+	if err := raw.Control(func(fd uintptr) {
+		cred, cerr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
+	}); err != nil || cerr != nil {
+		return false
+	}
+	return int(cred.Uid) == os.Getuid()
 }
 
 // cmdTray is the desktop app: droptrace-gui runs it by default.

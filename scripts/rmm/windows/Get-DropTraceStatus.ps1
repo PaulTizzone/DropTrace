@@ -11,7 +11,7 @@ param([string] $NinjaCustomField)
 
 # ===== Settings ==========================================================================
 # NinjaOne only: the name of a text custom field to write the status to,
-# e.g. 'networkTraceStatus'. Leave empty to skip. (Can also be set as a script variable.)
+# e.g. 'dropTraceStatus'. Leave empty to skip. (Can also be set as a script variable.)
 $NinjaField = ''
 # =========================================================================================
 
@@ -23,7 +23,7 @@ $PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powe
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
     $PowerShellExe = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
 }
-$Engine = Join-Path $env:ProgramData 'droptrace\DropTrace.ps1'
+$Engine = Join-Path $(if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }) 'DropTrace\scripts\DropTrace.ps1'
 if (-not (Test-Path -LiteralPath $Engine)) {
     Write-Output 'droptrace is not installed on this device. Run Install-DropTrace.ps1 first.'
     exit 2

@@ -101,6 +101,7 @@ var (
 	procRegDeleteValueW                                      = modAdvapi32.NewProc("RegDeleteValueW")
 	procConvertStringSecurityDescriptorToSecurityDescriptorW = modAdvapi32.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
 	procGetSecurityDescriptorDacl                            = modAdvapi32.NewProc("GetSecurityDescriptorDacl")
+	procGetSecurityDescriptorOwner                           = modAdvapi32.NewProc("GetSecurityDescriptorOwner")
 	procSetNamedSecurityInfoW                                = modAdvapi32.NewProc("SetNamedSecurityInfoW")
 
 	procIcmpCreateFile       = modIphlpapi.NewProc("IcmpCreateFile")

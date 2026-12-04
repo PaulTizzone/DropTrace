@@ -11,6 +11,8 @@
 #   --no-dynamic-setup  don't measure the connection on first start
 #   --from-source       build the chosen edition with Go instead of downloading it
 #                       (run from a cloned repo: sudo ./install.sh --from-source --server)
+#   --no-verify         install even if the download can't be checked against the
+#                       release's SHA256SUMS (not recommended)
 #   --uninstall [--purge]   remove DropTrace (--purge also deletes the config and logs)
 #
 # Run it again at any time to update: it fetches the latest release and keeps
@@ -41,6 +43,7 @@ fi
 edition=cli
 source=0
 uninstall=0
+verify=1
 for a in "$@"; do
 	case $a in
 		--cli) edition=cli ;;
@@ -48,6 +51,7 @@ for a in "$@"; do
 		--gui) edition=gui ;;
 		--from-source) source=1 ;;
 		--uninstall) uninstall=1 ;;
+		--no-verify) verify=0 ;;
 	esac
 done
 # What's left (KEY=value settings, --server, --no-dynamic-setup, --no-start,
@@ -55,7 +59,7 @@ done
 n=$#
 while [ "$n" -gt 0 ]; do
 	a=$1; shift; n=$((n - 1))
-	case $a in --cli | --gui | --from-source | --uninstall) ;; *) set -- "$@" "$a" ;; esac
+	case $a in --cli | --gui | --from-source | --uninstall | --no-verify) ;; *) set -- "$@" "$a" ;; esac
 done
 
 if [ $uninstall -eq 1 ]; then
@@ -93,27 +97,42 @@ else
 	fi
 	base="https://github.com/$REPO/releases/latest/download"
 	fetch() {
-		if command -v curl >/dev/null 2>&1; then curl -fsSL "$1" -o "$2"
+		if command -v curl >/dev/null 2>&1; then curl -fsSL --proto '=https' --tlsv1.2 "$1" -o "$2"
 		elif command -v wget >/dev/null 2>&1; then wget -q "$1" -O "$2"
 		else die "neither curl nor wget is installed, so nothing can be downloaded."
 		fi
 	}
-	fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" 2>/dev/null || true
+	# sha256 <file>: its SHA-256, from whichever tool this system has.
+	sha256() {
+		if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+		elif command -v busybox >/dev/null 2>&1; then busybox sha256sum "$1" | cut -d' ' -f1
+		elif command -v openssl >/dev/null 2>&1; then openssl dgst -sha256 -r "$1" | cut -d' ' -f1
+		elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
+		fi
+	}
+	nocheck="Use --no-verify to install without checking (not recommended)."
+	if [ $verify -eq 1 ]; then
+		fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" 2>/dev/null ||
+			die "the checksums (SHA256SUMS) couldn't be downloaded, so the download can't be checked. $nocheck"
+		[ -n "$(sha256 "$tmp/SHA256SUMS")" ] ||
+			die "no SHA-256 tool was found (sha256sum, busybox, openssl or shasum), so the download can't be checked. $nocheck"
+	fi
 	get() {   # get <asset> <file>
 		say "Downloading $1"
 		fetch "$base/$1" "$tmp/$2" ||
 			die "the download failed. If no release has been published yet, clone the repo and run: sudo ./install.sh --from-source"
-		if [ -s "$tmp/SHA256SUMS" ] && command -v sha256sum >/dev/null 2>&1; then
-			want=$(grep " $1\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)
-			if [ -n "$want" ]; then
-				got=$(sha256sum "$tmp/$2" | cut -d' ' -f1)
-				[ "$got" = "$want" ] || die "$1 is corrupted (checksum mismatch). Try again."
-			fi
-		fi
+		[ $verify -eq 1 ] || return 0
+		want=$(grep " \*\{0,1\}$1\$" "$tmp/SHA256SUMS" | head -n 1 | cut -d' ' -f1)
+		[ -n "$want" ] || die "$1 isn't listed in the release's SHA256SUMS, so it can't be checked. $nocheck"
+		[ "$(sha256 "$tmp/$2")" = "$want" ] || die "$1 is corrupted or has been changed (checksum mismatch). Try again."
 	}
 	get "droptrace-linux-$arch" droptrace
 	if [ "$edition" = gui ]; then get "droptrace-gui-linux-$arch" droptrace-gui; fi
-	if [ -s "$tmp/SHA256SUMS" ]; then say "Checksums OK"; fi
+	if [ $verify -eq 1 ]; then
+		say "Checksums OK"
+	else
+		say "Not checked against SHA256SUMS (--no-verify)"
+	fi
 fi
 
 chmod 755 "$tmp/droptrace"

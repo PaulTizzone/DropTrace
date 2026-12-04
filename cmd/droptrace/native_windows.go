@@ -462,18 +462,25 @@ func installUpdate() {
 	if err == nil {
 		err = downloadFile(info.Sums, sums, 1<<20)
 	}
+	var sum string
 	if err == nil {
 		b, _ := os.ReadFile(sums)
-		err = checkSHA256(msi, info.MSIName, string(b))
+		sum, err = checkSHA256(msi, info.MSIName, string(b))
 	}
 	if err != nil {
 		os.RemoveAll(dir)
 		messageBox(0, "The update wasn't installed: "+err.Error(), mbIconWarning)
 		return
 	}
-	sysdir := os.Getenv("SystemRoot") + `\System32\msiexec.exe`
-	if _, err := runElevated(sysdir, []string{"/i", msi, "/passive", "/norestart"}, false); err != nil && !errors.Is(err, errCancelled) {
+	// The elevated step copies the MSI somewhere only administrators can
+	// change and checks it again there before running it.
+	code, err := runElevated(trayExePath(), []string{"install-update", msi, sum}, false)
+	switch {
+	case errors.Is(err, errCancelled):
+	case err != nil:
 		messageBox(0, "The update didn't install: "+err.Error(), mbIconWarning)
+	case code != 0:
+		messageBox(0, fmt.Sprintf("The update didn't install (code %d).", code), mbIconWarning)
 	}
 	os.RemoveAll(dir)
 }

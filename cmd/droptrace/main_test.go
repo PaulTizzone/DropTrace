@@ -737,3 +737,29 @@ func TestScriptsConfig(t *testing.T) {
 		}
 	}
 }
+
+// Through pkexec, only the desktop app's admin commands run, and only on a
+// profile's config in the system config folder.
+func TestPkexecAllowed(t *testing.T) {
+	good := profileConfigPath("default")
+	for _, c := range []struct {
+		cfg  string
+		args []string
+		ok   bool
+	}{
+		{good, []string{"apply-config", "e30"}, true},
+		{good, []string{"service-control", "restart"}, true},
+		{good, []string{"cleanup"}, true},
+		{good, []string{"profile", "use", "Work"}, true},
+		{good, []string{"profile", "list"}, false},
+		{good, []string{"export", "txt", "--out", "/etc/cron.d/x"}, false},
+		{good, []string{"set", "LOG_DIR=/etc"}, false},
+		{good, nil, false},
+		{"/tmp/evil/droptrace.conf", []string{"apply-config", "e30"}, false},
+		{filepath.Join(filepath.Dir(good), "events.conf"), []string{"apply-config", "e30"}, false},
+	} {
+		if err := pkexecAllowed(c.cfg, c.args); (err == nil) != c.ok {
+			t.Errorf("%s %v: got %v, want ok=%v", c.cfg, c.args, err, c.ok)
+		}
+	}
+}

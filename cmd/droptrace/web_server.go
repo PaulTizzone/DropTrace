@@ -29,6 +29,7 @@ func startWebServer(cfg *Config, r *runner) (func(), error) {
 	a := newApp("")
 	a.mon, a.readOnly = r.mon, true
 	a.hideService = cfg.WebUser == ""
+	a.webLogin = cfg.WebUser != ""
 	page := http.NewServeMux()
 	page.Handle("/", a.routes())
 	if cfg.Metrics {
@@ -37,7 +38,7 @@ func startWebServer(cfg *Config, r *runner) (func(), error) {
 	mux := http.NewServeMux()
 	mux.Handle("/", withLogin(cfg.WebUser, cfg.WebPassword, page))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
-	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux), ReadHeaderTimeout: 10 * time.Second}
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("can't start the web page on %s: %v (is something else using port %d? set WEB_PORT)", srv.Addr, err, cfg.WebPort)
@@ -179,6 +180,25 @@ func webPageLine(cfg *Config) string {
 		return ""
 	}
 	return "Report page: http://" + displayAddr(cfg) + "/"
+}
+
+// webGuard makes the page answer GET and HEAD only (it's read-only; the
+// desktop apps' POST routes don't exist here) and adds the usual browser
+// security headers to every response.
+func webGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		h := rw.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			h.Set("Allow", "GET, HEAD")
+			http.Error(rw, "This page is read-only.", http.StatusMethodNotAllowed)
+			return
+		}
+		next.ServeHTTP(rw, r)
+	})
 }
 
 // withLogin asks for WEB_USER and WEB_PASSWORD (HTTP basic auth) before

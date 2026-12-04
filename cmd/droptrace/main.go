@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -92,6 +93,26 @@ func die(format string, a ...any) {
 	os.Exit(1)
 }
 
+// pkexecCommands are what the desktop app runs as root through pkexec. The
+// polkit policy covers the whole program, so when it's started that way it
+// does only these, and only on a profile's config in the system's config
+// folder: a program running as the person can't use the admin prompt to do
+// anything else as root (write other files, read another config).
+var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "save-speedtest": true, "profile": true}
+
+func pkexecAllowed(cfgPath string, rest []string) error {
+	if len(rest) == 0 || !pkexecCommands[rest[0]] {
+		return errors.New("through pkexec, only the desktop app's own admin commands can be run")
+	}
+	if rest[0] == "profile" && (len(rest) < 2 || !map[string]bool{"new": true, "use": true, "rename": true, "delete": true}[rest[1]]) {
+		return errors.New("through pkexec, only profile new, use, rename and delete can be run")
+	}
+	if profileOf(cfgPath) == "" || filepath.Base(cfgPath) != "droptrace.conf" {
+		return fmt.Errorf("through pkexec, the config must be a profile's droptrace.conf in %s", profilesRoot(configRoot()))
+	}
+	return nil
+}
+
 func main() {
 	args := os.Args[1:]
 	cfgPath := defaultConfigPath()
@@ -120,6 +141,11 @@ func main() {
 			die("there's no profile called %s (see: %s profile list)", profile, progName)
 		}
 		cfgPath = profileConfigPath(p)
+	}
+	if os.Getenv("PKEXEC_UID") != "" {
+		if err := pkexecAllowed(cfgPath, rest); err != nil {
+			die("%v", err)
+		}
 	}
 	// A config outside the profiles folder (--config, DT_CONFIG) means no profiles.
 	cfgExplicit = profileOf(cfgPath) == ""

@@ -14,7 +14,7 @@ curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.
 
 Then open **`http://<server's IP>/`**. That's it: it's running, and it starts by itself at boot.
 
-The installer downloads the right program for the CPU (amd64, arm64, armv7, armv6, 386 or riscv64), checks it against the release's `SHA256SUMS`, copies it to `/usr/local/bin/droptrace` and sets it up as a service. Run it again at any time to update.
+The installer downloads the right program for the CPU (amd64, arm64, armv7, armv6, 386 or riscv64), checks it against the release's `SHA256SUMS` (and stops if it can't; `--no-verify` skips the check, not recommended), copies it to `/usr/local/bin/droptrace` and sets it up as a service. Run it again at any time to update.
 
 **With your own settings straight away** (anything from [Configuration](configuration.md)):
 
@@ -86,7 +86,7 @@ Either way, keep it on your own network:
 
 - **Never forward a port to it** from the internet.
 - Set `WEB_BIND` to one IP to limit it to one network, or put it behind a reverse proxy with HTTPS (HAProxy, nginx, Caddy...) if you need it from elsewhere.
-- It only answers `GET` requests.
+- It only answers `GET` and `HEAD` requests, and sends the usual browser security headers (no framing, no sniffing, a content security policy).
 
 Outgoing connections: the public IP check (api.ipify.org or icanhazip.com; `PUBLIC_IP_CHECK="off"` stops it), and your webhook if you set one.
 

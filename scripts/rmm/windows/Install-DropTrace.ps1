@@ -122,7 +122,10 @@ $Identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $IsAdmin  = (New-Object Security.Principal.WindowsPrincipal($Identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $IsSystem = $Identity.User.Value -eq 'S-1-5-18'
 
+# The service's settings and logs go in ProgramData; its program files go in
+# Program Files, which only administrators can change (SYSTEM runs them).
 $SysDir = Join-Path $env:ProgramData 'DropTrace'
+$SysProgDir = Join-Path $(if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }) 'DropTrace\scripts'
 $UsrDir = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'DropTrace' } else { $null }
 $ScopeDir = if ($IsAdmin -or -not $UsrDir) { $SysDir } else { $UsrDir }
 
@@ -322,6 +325,60 @@ function Read-LogLines([string] $Path) {
 }
 
 function Get-PidFile([string] $Dir) { Join-Path $Dir '.droptrace.pid' }
+# 'droptrace off' asks the logger to stop by leaving this file; it checks every ping
+function Get-StopFile([string] $Dir) { Join-Path $Dir '.droptrace.stop' }
+
+# Where a scope's program files are (the engine and the droptrace command)
+function Get-ProgDir([string] $Scope) { if ($Scope -eq 'System') { $SysProgDir } else { $UsrDir } }
+# A scope's settings folder
+function Get-DataDir([string] $Scope) { if ($Scope -eq 'System') { $SysDir } else { $UsrDir } }
+
+# A scope's log folder: LOG_DIR from its config, or the default
+function Get-ScopeLogDir([string] $Scope) {
+    $dir = Get-DataDir $Scope
+    $conf = Join-Path $dir $ConfName
+    if (Test-Path -LiteralPath $conf) {
+        foreach ($line in [IO.File]::ReadAllLines($conf)) {
+            $m = [regex]::Match($line, '^\s*LOG_DIR\s*=\s*"?(.*?)"?\s*$')
+            if ($m.Success -and $m.Groups[1].Value) { return $m.Groups[1].Value }
+        }
+    }
+    return (Join-Path $dir 'logs')
+}
+
+# Lock down the service's ProgramData folder the same way as the programs do:
+# owned by Administrators; SYSTEM and Administrators can change everything,
+# LocalService (the programs' service) can read the settings and change the
+# logs, and everyone else can only read. Run on every install, whether or not
+# the folder was already there.
+function Protect-DataDir {
+    # A folder someone else made first belongs to them: take it (and anything
+    # in it that isn't owned by Administrators or SYSTEM) for Administrators.
+    $takeown = Join-Path $env:SystemRoot 'System32\takeown.exe'
+    $ours = 'S-1-5-32-544', 'S-1-5-18'
+    foreach ($item in @(Get-Item -LiteralPath $SysDir -Force) + @(Get-ChildItem -LiteralPath $SysDir -Recurse -Force -ErrorAction SilentlyContinue)) {
+        $owner = try { (Get-Acl -LiteralPath $item.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { '' }
+        if ($ours -notcontains $owner) { & $takeown /F $item.FullName /A 2>$null | Out-Null }
+    }
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)(A;OICI;0x1200a9;;;BU)')
+    Set-Acl -LiteralPath $SysDir -AclObject $acl
+    # Anything already there takes the folder's permissions (and loses its own)
+    & (Join-Path $env:SystemRoot 'System32\icacls.exe') (Join-Path $SysDir '*') /reset /T /C /Q 2>$null | Out-Null
+    $logs = Join-Path $SysDir 'logs'
+    if (-not (Test-Path -LiteralPath $logs)) { New-Item -ItemType Directory -Path $logs | Out-Null }
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)')
+    Set-Acl -LiteralPath $logs -AclObject $acl
+}
+
+# One argument for a Windows command line, quoted so it arrives exactly as given
+function ConvertTo-CmdArg([string] $Value) {
+    if ($Value -ne '' -and $Value -notmatch '[\s"]') { return $Value }
+    $v = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+    $v = [regex]::Replace($v, '(\\+)$', '$1$1')
+    return '"' + $v + '"'
+}
 function Get-RunningPid([string] $Dir) {
     $f = Get-PidFile $Dir
     if (-not (Test-Path -LiteralPath $f)) { return $null }
@@ -495,6 +552,8 @@ function Invoke-Run {
         Fail "already running (process $old, logging to $($S.LOG_DIR)). Stop it first with 'droptrace off', or Ctrl+C in its window."
     }
     $pidFile = Get-PidFile $S.LOG_DIR
+    $stopFile = Get-StopFile $S.LOG_DIR
+    Remove-Item -LiteralPath $stopFile -Force -ErrorAction SilentlyContinue
     [IO.File]::WriteAllText($pidFile, [string]$PID)
     $script:Echo = [Environment]::UserInteractive -and $Host.Name -eq 'ConsoleHost' -and -not $IsSystem
 
@@ -573,6 +632,8 @@ function Invoke-Run {
                     $day = $now.Date; $lastCleanup = $now; Invoke-Cleanup $S.LOG_DIR
                 }
 
+                if ([IO.File]::Exists($stopFile)) { break }   # 'droptrace off'
+
                 $wait = $everyMs - [int]$watch.ElapsedMilliseconds
                 if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
             } catch {
@@ -588,7 +649,7 @@ function Invoke-Run {
         }
         Write-Summary
         Write-Log ("[{0}] MONITOR STOPPED (ran for {1})" -f (Get-Stamp $end), (Format-Dur ($end - $began).TotalSeconds))
-        Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $pidFile, $stopFile -Force -ErrorAction SilentlyContinue
         $pinger.Dispose()
     }
 }
@@ -853,7 +914,7 @@ function Invoke-Install {
             $argList = '-NoProfile -ExecutionPolicy Bypass -File "{0}" install -Mode Service -Yes -PauseAtEnd' -f $PSCommandPath
             foreach ($p in $ParamMap.Keys) {
                 $k = $ParamMap[$p]
-                if ($given.Contains($k) -and $given[$k]) { $argList += (' -{0} "{1}"' -f $p, $given[$k]) }
+                if ($given.Contains($k) -and $given[$k]) { $argList += (' -{0} {1}' -f $p, (ConvertTo-CmdArg $given[$k])) }
             }
             $proc = Start-Process -FilePath $PowerShellExe -ArgumentList $argList -Verb RunAs -Wait -PassThru
             exit $proc.ExitCode
@@ -865,20 +926,28 @@ function Invoke-Install {
     }
 
     $scope = if ($mode -eq 'Service') { 'System' } elseif ($mode -eq 'StartAtLogon') { 'User' } elseif ($IsAdmin) { 'System' } else { 'User' }
-    $dir = if ($scope -eq 'System') { $SysDir } else { $UsrDir }
+    $dir = Get-DataDir $scope
+    $prog = Get-ProgDir $scope
     if (-not $dir) { Fail 'no folder for per-user files (LOCALAPPDATA is not set)' }
-    $engine = Join-Path $dir $EngineName
+    $engine = Join-Path $prog $EngineName
     $conf = Join-Path $dir $ConfName
 
-    Say "Installing droptrace $DtVersion to $dir"
+    Say "Installing droptrace $DtVersion to $prog"
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    New-Item -ItemType Directory -Path $prog -Force | Out-Null
+    if ($scope -eq 'System') { Protect-DataDir }
     if ($PSCommandPath -and ((Resolve-Path -LiteralPath $PSCommandPath).Path -ne $engine)) {
         Copy-Item -LiteralPath $PSCommandPath -Destination $engine -Force
     }
     Unblock-File -LiteralPath $engine -ErrorAction SilentlyContinue
     $shim = "@echo off`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0$EngineName`" %*`r`n"
-    [IO.File]::WriteAllText((Join-Path $dir 'droptrace.cmd'), $shim, (New-Object System.Text.ASCIIEncoding))
-    Set-PathEntry $scope $dir $true
+    [IO.File]::WriteAllText((Join-Path $prog 'droptrace.cmd'), $shim, (New-Object System.Text.ASCIIEncoding))
+    Set-PathEntry $scope $prog $true
+    if ($scope -eq 'System') {
+        # Older versions kept the program in ProgramData, on the PATH
+        Set-PathEntry $scope $SysDir $false
+        Remove-Item -LiteralPath (Join-Path $SysDir $EngineName), (Join-Path $SysDir 'droptrace.cmd') -Force -ErrorAction SilentlyContinue
+    }
 
     if (Test-Path -LiteralPath $conf) { Say "Keeping your existing config at $conf" }
     else {
@@ -930,17 +999,36 @@ function Invoke-Install {
     Write-Output '    Status:        droptrace status'
     Write-Output "    Settings:      $conf"
     Write-Output ''
-    Write-Output "    The 'droptrace' command works in new terminal windows. In this one, use: & '$($dir)\droptrace.cmd' status"
+    Write-Output "    The 'droptrace' command works in new terminal windows. In this one, use: & '$($prog)\droptrace.cmd' status"
 }
 
 # --- on / off -----------------------------------------------------------------------------------
-function Stop-NtRunning([string] $Scope) {
+# Stop-Logger asks a running logger to stop (it finishes the minute's summary,
+# closes an open dropout and writes MONITOR STOPPED itself), then ends the task.
+# Only if it hasn't stopped after a few seconds is it ended outright, and then
+# its MONITOR STOPPED line is written here.
+function Stop-Logger([string] $Scope) {
+    $logs = Get-ScopeLogDir $Scope
+    $running = Get-RunningPid $logs
+    if ($running -and $running -ne $PID) {
+        $began = $null
+        try { $began = (Get-Process -Id $running -ErrorAction Stop).StartTime } catch { }
+        try { [IO.File]::WriteAllText((Get-StopFile $logs), '') } catch { }
+        for ($i = 0; $i -lt 30 -and (Get-Process -Id $running -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 200 }
+        if (Get-Process -Id $running -ErrorAction SilentlyContinue) {
+            Stop-Process -Id $running -Force -ErrorAction SilentlyContinue
+            if ($began) {
+                $S.LOG_DIR = $logs
+                Write-Log ("[{0}] MONITOR STOPPED (ran for {1})" -f (Get-Stamp), (Format-Dur ((Get-Date) - $began).TotalSeconds))
+            }
+        }
+    }
     $t = Get-NtTask $Scope
     if ($t) { Stop-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -ErrorAction SilentlyContinue }
-    $dir = if ($Scope -eq 'System') { $SysDir } else { $UsrDir }
-    $running = Get-RunningPid (Join-Path $dir 'logs')
-    if ($running -and $running -ne $PID) { Stop-Process -Id $running -Force -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath (Get-PidFile $logs), (Get-StopFile $logs) -Force -ErrorAction SilentlyContinue
 }
+
+function Stop-NtRunning([string] $Scope) { Stop-Logger $Scope }
 
 function Enable-NtTask([string] $Scope) {
     # Stop a running copy first, so after an update the new version is the one that runs
@@ -948,7 +1036,6 @@ function Enable-NtTask([string] $Scope) {
     $t = Get-NtTask $Scope
     Enable-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName | Out-Null
     Start-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName
-    $logs = if ($Scope -eq 'System') { Join-Path $SysDir 'logs' } else { Join-Path $UsrDir 'logs' }
     for ($i = 0; $i -lt 10; $i++) {
         Start-Sleep -Seconds 1
         if ((Get-TaskStateText $Scope) -eq 'running') { break }
@@ -963,24 +1050,8 @@ function Enable-NtTask([string] $Scope) {
 
 function Disable-NtTask([string] $Scope) {
     $t = Get-NtTask $Scope
-    Stop-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -ErrorAction SilentlyContinue
     Disable-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName | Out-Null
-    $dir = if ($Scope -eq 'System') { $SysDir } else { $UsrDir }
-    $logs = Join-Path $dir 'logs'
-    $running = Get-RunningPid $logs
-    $began = $null
-    if ($running) {
-        try { $began = (Get-Process -Id $running -ErrorAction Stop).StartTime } catch { }
-        Stop-Process -Id $running -Force -ErrorAction SilentlyContinue
-    }
-    if (Test-Path -LiteralPath $logs) {
-        # Stopping the task ends the logger at once, so its MONITOR STOPPED line is written here.
-        if ($began) {
-            $S.LOG_DIR = $logs
-            Write-Log ("[{0}] MONITOR STOPPED (ran for {1})" -f (Get-Stamp), (Format-Dur ((Get-Date) - $began).TotalSeconds))
-        }
-        Remove-Item -LiteralPath (Get-PidFile $logs) -Force -ErrorAction SilentlyContinue
-    }
+    Stop-Logger $Scope
 }
 
 function Get-ToggleScope {
@@ -1089,15 +1160,22 @@ function Invoke-Uninstall {
         Write-Output 'Note: the SYSTEM scheduled task is installed. Run uninstall as Administrator to remove it.'
     }
     foreach ($scope in $scopes) {
-        $dir = if ($scope -eq 'System') { $SysDir } else { $UsrDir }
+        $dir = Get-DataDir $scope
+        $prog = Get-ProgDir $scope
+        Stop-Logger $scope
         $t = Get-NtTask $scope
         if ($t) {
             Say "Removing the $(if ($scope -eq 'System') { 'SYSTEM' } else { 'start-at-logon' }) scheduled task"
-            Stop-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -ErrorAction SilentlyContinue
             Unregister-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -Confirm:$false
         }
-        $running = Get-RunningPid (Join-Path $dir 'logs')
-        if ($running -and $running -ne $PID) { Stop-Process -Id $running -Force -ErrorAction SilentlyContinue }
+        Set-PathEntry $scope $prog $false
+        Remove-Item -LiteralPath (Join-Path $prog $EngineName), (Join-Path $prog 'droptrace.cmd') -Force -ErrorAction SilentlyContinue
+        if ($scope -eq 'System') {
+            # The program folder, and Program Files\DropTrace unless the programs (MSI) use it
+            foreach ($d in $prog, (Split-Path $prog -Parent)) {
+                if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue }
+            }
+        }
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         Set-PathEntry $scope $dir $false
         $conf = Join-Path $dir $ConfName

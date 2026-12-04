@@ -459,11 +459,22 @@ func offerWebView2Install() {
 		return
 	}
 	go func() {
-		path := filepath.Join(os.TempDir(), "MicrosoftEdgeWebview2Setup.exe")
+		const yourself = " You can get the \"Evergreen Bootstrapper\" from https://developer.microsoft.com/microsoft-edge/webview2/"
+		// A fresh folder of its own, and Microsoft's signature checked
+		// before the installer runs.
+		dir, err := os.MkdirTemp("", "droptrace-webview2-")
+		if err != nil {
+			runOnUI(func() { messageBox(0, "The download didn't work ("+err.Error()+")."+yourself, mbIconWarning) })
+			return
+		}
+		defer os.RemoveAll(dir)
+		path := filepath.Join(dir, "MicrosoftEdgeWebview2Setup.exe")
 		if err := downloadFile("https://go.microsoft.com/fwlink/p/?LinkId=2124703", path, 20<<20); err != nil {
-			runOnUI(func() {
-				messageBox(0, "The download didn't work ("+err.Error()+"). You can get the \"Evergreen Bootstrapper\" from https://developer.microsoft.com/microsoft-edge/webview2/", mbIconWarning)
-			})
+			runOnUI(func() { messageBox(0, "The download didn't work ("+err.Error()+")."+yourself, mbIconWarning) })
+			return
+		}
+		if err := verifySignedBy(path, "Microsoft Corporation"); err != nil {
+			runOnUI(func() { messageBox(0, "The downloaded installer wasn't run: "+err.Error()+"."+yourself, mbIconWarning) })
 			return
 		}
 		cmd := exec.Command(path)

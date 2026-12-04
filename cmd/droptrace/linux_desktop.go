@@ -25,7 +25,7 @@ import (
 // so it builds and is tested without GTK. It answers the dashboard page in
 // the same way the Windows app does (bridge.js speaks to both), and does what
 // needs an administrator through pkexec: the desktop's own password prompt,
-// governed by the polkit policy packaging/linux/io.github.paultizzone.droptrace.policy.
+// governed by the polkit policy cmd/droptrace/desktop/io.github.paultizzone.droptrace.policy.
 //
 // Like the Windows app it never runs the monitor itself: the droptrace service
 // does that, and the app reads the log folder and the service's status file.
@@ -253,8 +253,16 @@ func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
 	}
 	self, _ = filepath.EvalSymlinks(self)
 	// pkexec starts with a clean environment, so the config is passed explicitly.
+	// Settings go through standard input, not the command line, which any
+	// user on the machine can read.
+	var input string
+	if len(args) == 2 && (args[0] == "apply-config" || args[0] == "save-baseline" || args[0] == "save-speedtest") {
+		input, args = args[1], []string{args[0], "-"}
+	}
 	full := append([]string{self, "--config", d.app.path()}, args...)
-	err = exec.Command("pkexec", full...).Run()
+	cmd := exec.Command("pkexec", full...)
+	cmd.Stdin = strings.NewReader(input)
+	err = cmd.Run()
 	var ee *exec.ExitError
 	switch {
 	case err == nil:

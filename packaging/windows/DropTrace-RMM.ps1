@@ -160,6 +160,25 @@ function Get-Release([string] $tag) {
     Invoke-RestMethod -UseBasicParsing -Uri $url -Headers @{ 'User-Agent' = 'droptrace-rmm' }
 }
 
+# A download folder only SYSTEM and Administrators can change, so nothing else
+# running on the machine can swap a file between checking it and running it.
+function Lock-Folder([string] $Path) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+        $id = New-Object System.Security.Principal.SecurityIdentifier($sid)
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($id, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+    }
+    $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')))
+    Set-Acl -LiteralPath $Path -AclObject $acl
+}
+
+# Microsoft's WebView2 bootstrapper must carry a valid Microsoft signature.
+function Test-MicrosoftSigned([string] $Path) {
+    $sig = Get-AuthenticodeSignature -LiteralPath $Path
+    return ($sig.Status -eq 'Valid' -and $sig.SignerCertificate -and $sig.SignerCertificate.Subject -match '(^|,\s*)O=Microsoft Corporation(,|$)')
+}
+
 function Install-WebView2IfNeeded {
     $keys = @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
               'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}')
@@ -168,10 +187,20 @@ function Install-WebView2IfNeeded {
         if ($pv -and $pv -ne '0.0.0.0') { Say "WebView2 Runtime $pv is already installed."; return }
     }
     Say 'Installing the Microsoft Edge WebView2 Runtime (the tray app''s window needs it)...'
-    $setup = Join-Path $env:TEMP 'MicrosoftEdgeWebview2Setup.exe'
-    Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
-    $p = Start-Process -FilePath $setup -ArgumentList '/silent', '/install' -Wait -PassThru
-    Remove-Item $setup -Force -ErrorAction SilentlyContinue
+    $dir = Join-Path $env:TEMP ("droptrace-webview2-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    Lock-Folder $dir
+    $setup = Join-Path $dir 'MicrosoftEdgeWebview2Setup.exe'
+    try {
+        Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+        if (-not (Test-MicrosoftSigned $setup)) {
+            Say 'WARNING: the WebView2 installer is not signed by Microsoft, so it was not run. The service works without it; only the dashboard window needs it.'
+            return
+        }
+        $p = Start-Process -FilePath $setup -ArgumentList '/silent', '/install' -Wait -PassThru
+    } finally {
+        Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+    }
     if ($p.ExitCode -ne 0) { Say "WARNING: the WebView2 installer returned $($p.ExitCode). The service works without it; only the dashboard window needs it." }
 }
 
@@ -193,6 +222,7 @@ function Do-Install([switch] $Repair) {
     }
     $work = Join-Path $env:TEMP ("droptrace-install-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
+    Lock-Folder $work
     try {
         if ($MsiSource) {
             $msi = $MsiSource

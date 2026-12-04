@@ -74,7 +74,7 @@ The dashboard and the Settings page are the same as on Windows: see [Dashboard, 
 
 ## Saving settings
 
-**Anyone can look and try changes; saving needs an administrator.** Save shows your desktop's password prompt (polkit). After an administrator's password, `droptrace-gui` runs once as root (through `pkexec`) to write only the lines you changed in `/etc/droptrace/` and restart the service. The app itself never runs as root. The same goes for starting and stopping the service and running a cleanup.
+**Anyone can look and try changes; saving needs an administrator.** Save shows your desktop's password prompt (polkit). After an administrator's password, `droptrace-gui` runs once as root (through `pkexec`) to write only the lines you changed in `/etc/droptrace/` and restart the service. The app itself never runs as root. The same goes for starting and stopping the service, running a cleanup, saving a baseline or speed test, and changing profiles. The password is asked for every time, and run through `pkexec` the program does only those things, on a profile in `/etc/droptrace/profiles/`.
 
 The prompt is the policy `io.github.paultizzone.droptrace.admin`. Like any polkit action, an administrator can change who's allowed (e.g. no password for one user) with a rule in `/etc/polkit-1/rules.d/`.
 

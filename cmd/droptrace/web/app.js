@@ -440,7 +440,7 @@ function renderStatus() {
   $("#host").textContent = s.host + " · " + s.tz;
   $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
   const server = !!s.web_page;
-  $("#foot-note").textContent = server ? "Read-only page with no login: keep it on your own network."
+  $("#foot-note").textContent = server ? (s.web_login ? "Read-only page with a login, over plain HTTP: keep it on your own network." : "Read-only page with no login: keep it on your own network.")
     : "Reads this computer's logs directly: nothing is served on the network or uploaded.";
   const setTab = document.querySelector('[data-tab="settings"]');
   if (setTab) setTab.hidden = server;

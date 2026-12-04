@@ -6,7 +6,7 @@
 
 # ===== Settings ==========================================================================
 # NinjaOne only: the name of a text custom field to write the status to,
-# e.g. networkTraceStatus. Leave empty to skip. (Can also be set as a script variable
+# e.g. dropTraceStatus. Leave empty to skip. (Can also be set as a script variable
 # or environment variable named NINJA_CUSTOM_FIELD or ninjaCustomField.)
 NINJA_CUSTOM_FIELD="${NINJA_CUSTOM_FIELD:-${ninjaCustomField:-}}"
 # =========================================================================================

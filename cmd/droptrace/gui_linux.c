@@ -41,12 +41,23 @@ static gboolean dt_on_delete(GtkWidget *w, GdkEvent *e, gpointer data) {
 
 // Links and downloads are handled by the page (bridge.js); anything that
 // still tries to leave the page is stopped here.
+// The window only ever shows the app's own page (loaded from a string, at
+// about:blank). Any navigation elsewhere, or a new window, is refused, since
+// the page can talk to the program; web links open in the usual browser.
 static gboolean dt_on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolicyDecisionType t, gpointer data) {
-	if (t == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
-		webkit_policy_decision_ignore(d);
-		return TRUE;
+	if (t != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && t != WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
+		return FALSE;
 	}
-	return FALSE;
+	WebKitNavigationAction *a = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(d));
+	const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(a));
+	if (t == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && uri != NULL && g_str_has_prefix(uri, "about:")) {
+		return FALSE; // the app's own page (and its #tab links)
+	}
+	if (uri != NULL && (g_str_has_prefix(uri, "https://") || g_str_has_prefix(uri, "http://")) && webkit_navigation_action_is_user_gesture(a)) {
+		g_app_info_launch_default_for_uri(uri, NULL, NULL);
+	}
+	webkit_policy_decision_ignore(d);
+	return TRUE;
 }
 
 void dt_show_window(const char *html, int width, int height, const char *icon) {

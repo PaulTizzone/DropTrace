@@ -1176,6 +1176,8 @@ func (c *Config) describe() string {
 			v := c.Raw[k]
 			if k == "WEBHOOK_URL" && v != "" {
 				v = redactURL(v)
+			} else if k == "WEB_PASSWORD" && v != "" {
+				v = "(set, hidden)"
 			}
 			fmt.Fprintf(&b, "    %-*s  %-46s  [%s]\n", width, k, "\""+v+"\"", c.Sources[k])
 		}

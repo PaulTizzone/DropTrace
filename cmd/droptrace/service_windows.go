@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +38,7 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"msi-configure":   cmdMSIConfigure,
 	"msi-purge":       cmdMSIPurge,
 	"msi-remove":      cmdMSIRemove,
+	"install-update":  cmdInstallUpdate,
 	"tray":            cmdTray,
 }
 
@@ -297,10 +300,12 @@ func cmdServiceControl(what string) int {
 //	Users: read everything (the tray app shows the logs and the config)
 //
 // Nobody else can change the settings: that's why saving in the tray app
-// asks for an administrator through UAC.
+// asks for an administrator through UAC. The owner is set to Administrators
+// too, so a folder someone else created before the install can't be taken
+// back by them (an owner can always change the permissions).
 const (
-	sddlDataDir = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)(A;OICI;0x1200a9;;;BU)"
-	sddlLogDir  = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)"
+	sddlDataDir = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)(A;OICI;0x1200a9;;;BU)"
+	sddlLogDir  = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)"
 )
 
 var procLocalFree = modKernel32.NewProc("LocalFree")
@@ -317,8 +322,16 @@ func setFolderSDDL(dir, sddl string) error {
 	if r, _, err := procGetSecurityDescriptorDacl.Call(sd, uintptr(unsafe.Pointer(&present)), uintptr(unsafe.Pointer(&dacl)), uintptr(unsafe.Pointer(&defaulted))); r == 0 {
 		return err
 	}
-	// SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION
-	if r, _, _ := procSetNamedSecurityInfoW.Call(uintptr(unsafe.Pointer(u16(dir))), 1, 0x4|0x80000000, 0, 0, dacl, 0); r != 0 {
+	// SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+	// plus OWNER_SECURITY_INFORMATION when the SDDL names an owner.
+	info, owner := uintptr(0x4|0x80000000), uintptr(0)
+	if strings.HasPrefix(sddl, "O:") {
+		if r, _, err := procGetSecurityDescriptorOwner.Call(sd, uintptr(unsafe.Pointer(&owner)), uintptr(unsafe.Pointer(&defaulted))); r == 0 {
+			return err
+		}
+		info |= 0x1
+	}
+	if r, _, _ := procSetNamedSecurityInfoW.Call(uintptr(unsafe.Pointer(u16(dir))), 1, info, owner, 0, dacl, 0); r != 0 {
 		return syscall.Errno(r)
 	}
 	return nil
@@ -931,7 +944,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	if len(opts) < 1 {
 		return applyInvalid
 	}
-	b, err := base64.RawURLEncoding.DecodeString(opts[0])
+	b, err := payloadArg(opts[0])
 	if err != nil {
 		return applyInvalid
 	}
@@ -1007,3 +1020,66 @@ func profileServiceRunning() bool {
 
 func profileServiceStop() error  { return stopService() }
 func profileServiceStart() error { return startService() }
+
+// ---- installing an update ----
+
+// sddlAdminOnly is the updates folder: SYSTEM and Administrators only.
+const sddlAdminOnly = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+
+// cmdInstallUpdate is `install-update MSI SHA256`, which the tray app runs
+// through UAC after downloading and checking a release's MSI. The MSI sits
+// in the person's temp folder, where their own programs could swap it after
+// that check, so this copies it into a folder only administrators can change,
+// checks the copy against the hash, and runs that copy. msiexec is started
+// and left to run, so this program (which the MSI replaces) isn't in use.
+func cmdInstallUpdate(_ string, opts []string) int {
+	if len(opts) != 2 || len(opts[1]) != 64 || !strings.EqualFold(filepath.Ext(opts[0]), ".msi") {
+		fmt.Fprintln(os.Stderr, progName+": usage: install-update FILE.msi SHA256")
+		return 2
+	}
+	dir := filepath.Join(dataDir(), "updates")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		fmt.Fprintln(os.Stderr, progName+":", err)
+		return 1
+	}
+	if err := setFolderSDDL(dir, sddlAdminOnly); err != nil {
+		fmt.Fprintln(os.Stderr, progName+": setting permissions on", dir+":", err)
+		return 1
+	}
+	old, _ := filepath.Glob(filepath.Join(dir, "*.msi"))
+	for _, f := range old {
+		os.Remove(f)
+	}
+	dst := filepath.Join(dir, filepath.Base(opts[0]))
+	in, err := os.Open(opts[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, progName+":", err)
+		return 1
+	}
+	out, err := os.Create(dst)
+	if err != nil {
+		in.Close()
+		fmt.Fprintln(os.Stderr, progName+":", err)
+		return 1
+	}
+	h := sha256.New()
+	_, err = io.Copy(io.MultiWriter(out, h), io.LimitReader(in, 200<<20))
+	in.Close()
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), opts[1]) {
+		err = errors.New("the update's checksum changed after it was checked, so it wasn't installed")
+	}
+	if err != nil {
+		os.Remove(dst)
+		fmt.Fprintln(os.Stderr, progName+":", err)
+		return 1
+	}
+	msiexec := filepath.Join(os.Getenv("SystemRoot"), "System32", "msiexec.exe")
+	if err := exec.Command(msiexec, "/i", dst, "/passive", "/norestart").Start(); err != nil {
+		fmt.Fprintln(os.Stderr, progName+":", err)
+		return 1
+	}
+	return 0
+}

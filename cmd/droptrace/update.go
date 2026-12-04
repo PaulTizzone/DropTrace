@@ -48,8 +48,6 @@ func fetchLatestRelease() (*releaseInfo, error) {
 	var r struct {
 		Tag    string `json:"tag_name"`
 		URL    string `json:"html_url"`
-		Draft  bool   `json:"draft"`
-		Pre    bool   `json:"prerelease"`
 		Assets []struct {
 			Name string `json:"name"`
 			URL  string `json:"browser_download_url"`
@@ -135,7 +133,7 @@ func downloadFile(url, path string, max int64) error {
 }
 
 // checkSHA256 checks a file against the line for name in a SHA256SUMS file.
-func checkSHA256(path, name, sums string) error {
+func checkSHA256(path, name, sums string) (string, error) {
 	want := ""
 	sc := bufio.NewScanner(strings.NewReader(sums))
 	for sc.Scan() {
@@ -145,19 +143,19 @@ func checkSHA256(path, name, sums string) error {
 		}
 	}
 	if want == "" {
-		return fmt.Errorf("%s isn't listed in SHA256SUMS", name)
+		return "", fmt.Errorf("%s isn't listed in SHA256SUMS", name)
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer f.Close()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
-		return err
+		return "", err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
-		return fmt.Errorf("the download's checksum doesn't match (got %s, expected %s)", got, want)
+		return "", fmt.Errorf("the download's checksum doesn't match (got %s, expected %s)", got, want)
 	}
-	return nil
+	return want, nil
 }

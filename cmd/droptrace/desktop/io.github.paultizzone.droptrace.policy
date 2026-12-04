@@ -4,19 +4,20 @@
 <!-- Lets the DropTrace desktop app ask for an administrator (with the
      desktop's usual password prompt) to save settings, run a cleanup or
      control the service. It covers only /usr/local/bin/droptrace-gui, run
-     through pkexec, and always needs an administrator's password: the same
-     as running it with sudo. -->
+     through pkexec, and asks for an administrator's password every time.
+     Run that way, the program does only the desktop app's own admin
+     commands, on a profile's config in /etc/droptrace. -->
 <policyconfig>
   <vendor>DropTrace</vendor>
   <vendor_url>https://github.com/PaulTizzone/droptrace</vendor_url>
-  <icon_name>droptrace</icon_name>
+  <icon_name>io.github.paultizzone.DropTrace</icon_name>
   <action id="io.github.paultizzone.droptrace.admin">
     <description>Change DropTrace settings or control its service</description>
     <message>Authentication is required to change DropTrace's settings or control its service</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
-      <allow_active>auth_admin_keep</allow_active>
+      <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/droptrace-gui</annotate>
   </action>

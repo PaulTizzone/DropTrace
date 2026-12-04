@@ -8,7 +8,7 @@ Every edition is released together, from one tag, with one version number. Updat
 |---|---|
 | **Linux CLI, server, desktop app** | Run the installer again with the same option: `curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh \| sudo sh -s -- --server` (or `--gui`, or nothing for the CLI). It downloads the latest release, checks it, replaces the program and restarts the service. |
 | **Docker** | `docker compose pull && docker compose up -d`. To update automatically, run [Watchtower](https://containrrr.dev/watchtower/) or similar, or pin a minor version tag (`:1.0`) to take only bug fixes. |
-| **Windows desktop app** | Run the newer MSI, or the RMM script's `Upgrade` action, or turn on **update checks** (Settings → Updates): once a day the tray app asks GitHub for the latest release and, when there's one, offers **Install update** in its menu. That downloads the MSI, checks it against `SHA256SUMS`, and runs it through UAC. |
+| **Windows desktop app** | Run the newer MSI, or the RMM script's `Upgrade` action, or turn on **update checks** (Settings → Updates): once a day the tray app asks GitHub for the latest release and, when there's one, offers **Install update** in its menu. That downloads the MSI and checks it against `SHA256SUMS`; then, through UAC, the MSI is copied into a folder only administrators can change, checked again there, and run. |
 | **Linux desktop app** | Re-run `install.sh --gui`. With update checks on, the tray menu shows **Update available** and links to the release. |
 | **Windows CLI** | Download the new `droptrace-windows-*.exe` and run its `install` again as administrator. |
 | **Scripts** | Run the setup or the RMM install script again: it updates in place and keeps the config. |

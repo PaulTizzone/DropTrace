@@ -79,12 +79,13 @@ type StatusSnapshot struct {
 	TZ            string            `json:"tz"`
 	Wifi          *WifiLive         `json:"wifi,omitempty"`
 	Asleep        bool              `json:"asleep,omitempty"`
-	Waking        bool              `json:"waking,omitempty"`   // waiting for the network after a sleep
-	Stopped       bool              `json:"stopped,omitempty"`  // the monitor's last word before stopping
-	Edition       string            `json:"edition"`            // cli or gui: which build is reporting
-	WebPage       bool              `json:"web_page,omitempty"` // served by the service's read-only web page
-	OS            string            `json:"os"`                 // linux, windows, darwin
-	Metrics       bool              `json:"metrics,omitempty"`  // the server is serving /metrics
+	Waking        bool              `json:"waking,omitempty"`    // waiting for the network after a sleep
+	Stopped       bool              `json:"stopped,omitempty"`   // the monitor's last word before stopping
+	Edition       string            `json:"edition"`             // cli or gui: which build is reporting
+	WebPage       bool              `json:"web_page,omitempty"`  // served by the service's read-only web page
+	WebLogin      bool              `json:"web_login,omitempty"` // that page asks for a login
+	OS            string            `json:"os"`                  // linux, windows, darwin
+	Metrics       bool              `json:"metrics,omitempty"`   // the server is serving /metrics
 
 	// Filled in by the tray app, not the service.
 	Service string `json:"service,omitempty"` // running, stopped, not installed, ...

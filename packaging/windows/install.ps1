@@ -36,8 +36,28 @@ $asset = $rel.assets | Where-Object { $_.name -like "*-$arch.msi" } | Select-Obj
 $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
 if (-not $asset -or -not $sums) { throw "The latest release ($($rel.tag_name)) is missing the $arch MSI or SHA256SUMS." }
 
+# A download folder only SYSTEM and Administrators can change, so nothing else
+# running on the machine can swap a file between checking it and running it.
+function Lock-Folder([string] $Path) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+        $id = New-Object System.Security.Principal.SecurityIdentifier($sid)
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($id, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+    }
+    $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')))
+    Set-Acl -LiteralPath $Path -AclObject $acl
+}
+
+# Microsoft's WebView2 bootstrapper must carry a valid Microsoft signature.
+function Test-MicrosoftSigned([string] $Path) {
+    $sig = Get-AuthenticodeSignature -LiteralPath $Path
+    return ($sig.Status -eq 'Valid' -and $sig.SignerCertificate -and $sig.SignerCertificate.Subject -match '(^|,\s*)O=Microsoft Corporation(,|$)')
+}
+
 $work = Join-Path $env:TEMP ('droptrace-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
+Lock-Folder $work
 try {
     $msi = Join-Path $work $asset.name
     Write-Host "Downloading $($asset.name)..."
@@ -49,12 +69,22 @@ try {
     Write-Host 'Checksum OK.'
 
     if (-not $NoTray) {
-        $pv = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -Name pv -ErrorAction SilentlyContinue).pv
-        if (-not $pv -or $pv -eq '0.0.0.0') {
+        $pv = $null
+        foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+                       'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') {
+            $v = (Get-ItemProperty $k -Name pv -ErrorAction SilentlyContinue).pv
+            if ($v -and $v -ne '0.0.0.0') { $pv = $v }
+        }
+        if (-not $pv) {
             Write-Host 'Installing the Microsoft Edge WebView2 Runtime (the dashboard window uses it)...'
             $wv = Join-Path $work 'MicrosoftEdgeWebview2Setup.exe'
             Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $wv
-            Start-Process -FilePath $wv -ArgumentList '/silent', '/install' -Wait | Out-Null
+            if (-not (Test-MicrosoftSigned $wv)) {
+                Write-Warning 'The WebView2 installer is not signed by Microsoft, so it was not run. DropTrace works without it; only the dashboard window needs it.'
+            } else {
+                $wp = Start-Process -FilePath $wv -ArgumentList '/silent', '/install' -Wait -PassThru
+                if ($wp.ExitCode -ne 0) { Write-Warning "The WebView2 installer returned $($wp.ExitCode). DropTrace works without it; only the dashboard window needs it." }
+            }
         }
     }
 

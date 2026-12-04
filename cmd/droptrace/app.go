@@ -51,6 +51,7 @@ type app struct {
 	mon         *Monitor // the running monitor, when this process runs it (the service, or the app in user mode)
 	readOnly    bool     // no Settings page at all (the server's web page)
 	hideService bool     // leave report.conf's details out (a web page with no login)
+	webLogin    bool     // the web page asks for WEB_USER / WEB_PASSWORD
 }
 
 type cachedReport struct {
@@ -204,6 +205,7 @@ func (a *app) routes() http.Handler {
 			s.Service = previewService
 		}
 		s.WebPage = a.readOnly
+		s.WebLogin = a.webLogin
 		if !a.fixed {
 			s.Profile, s.ActiveProfile, s.Profiles = profileOf(a.path()), activeProfile(), listProfiles()
 			if s.Profile != s.ActiveProfile {
@@ -273,7 +275,7 @@ func (a *app) routes() http.Handler {
 		}
 		cfg, store := a.config()
 		_, live := a.live()
-		rep := buildReport(cfg, store, from, to, live)
+		rep := a.buildFor(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "application/pdf")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("report", from, to)+`.pdf"`)
 		rw.Write(renderPDF(rep))
@@ -302,7 +304,7 @@ func (a *app) routes() http.Handler {
 		}
 		cfg, store := a.config()
 		_, live := a.live()
-		rep := buildReport(cfg, store, from, to, live)
+		rep := a.buildFor(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("summary", from, to)+`.txt"`)
 		rw.Write([]byte(summaryText(rep)))
@@ -319,7 +321,7 @@ func (a *app) routes() http.Handler {
 		}
 		cfg, store := a.config()
 		_, live := a.live()
-		rep := buildReport(cfg, store, from, to, live)
+		rep := a.buildFor(cfg, store, from, to, live)
 		var buf bytes.Buffer
 		if err := writeCSV(&buf, table, rep, store); err != nil {
 			http.Error(rw, err.Error(), 400)
@@ -337,7 +339,7 @@ func (a *app) routes() http.Handler {
 		}
 		cfg, store := a.config()
 		_, live := a.live()
-		rep := buildReport(cfg, store, from, to, live)
+		rep := a.buildFor(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "application/zip")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("evidence", from, to)+`.zip"`)
 		writeZip(rw, cfg, store, rep)
@@ -370,6 +372,17 @@ func writeJSON(rw http.ResponseWriter, v any) {
 	json.NewEncoder(rw).Encode(v)
 }
 
+// buildFor builds a report and applies the web page's privacy rule: no
+// service details without a login. Every report the page serves (the
+// dashboard's and every download) goes through here.
+func (a *app) buildFor(cfg *Config, store *Store, from, to time.Time, live LiveView) *Report {
+	rep := buildReport(cfg, store, from, to, live)
+	if a.hideService && rep != nil {
+		rep.Service, rep.ServiceHidden = ServiceDetails{}, true
+	}
+	return rep
+}
+
 func (a *app) report(from, to time.Time, ttl time.Duration, live LiveView) *Report {
 	cfg, store := a.config()
 	key := fmt.Sprint(from.Unix(), "-", to.Unix()/15)
@@ -379,10 +392,7 @@ func (a *app) report(from, to time.Time, ttl time.Duration, live LiveView) *Repo
 	if ok && time.Since(c.at) < ttl {
 		return c.rep
 	}
-	rep := buildReport(cfg, store, from, to, live)
-	if a.hideService && rep != nil {
-		rep.Service, rep.ServiceHidden = ServiceDetails{}, true
-	}
+	rep := a.buildFor(cfg, store, from, to, live)
 	a.mu.Lock()
 	if len(a.cache) > 20 {
 		a.cache = map[string]cachedReport{}
@@ -390,6 +400,20 @@ func (a *app) report(from, to time.Time, ttl time.Duration, live LiveView) *Repo
 	a.cache[key] = cachedReport{time.Now(), rep}
 	a.mu.Unlock()
 	return rep
+}
+
+// dashTabs are the dashboard's tabs, the only values a start tab may take.
+var dashTabs = map[string]bool{"overview": true, "details": true, "logs": true, "export": true, "settings": true}
+
+// withStartTab opens the bundled page on a tab. Anything that isn't one of
+// the dashboard's tabs is ignored, and the value is JSON-encoded, so it can
+// never become script.
+func withStartTab(page, tab string) string {
+	if !dashTabs[tab] {
+		return page
+	}
+	lit, _ := json.Marshal(tab)
+	return strings.Replace(page, "<head>", "<head><script>window.NT_START_TAB="+string(lit)+"</script>", 1)
 }
 
 // bundledPage is the dashboard as one HTML document with the stylesheet and

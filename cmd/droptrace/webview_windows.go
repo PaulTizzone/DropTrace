@@ -30,17 +30,28 @@ const (
 	ctlClose           = 24
 	ctlGetCoreWebView2 = 25
 	// ICoreWebView2
-	wvGetSettings            = 3
-	wvNavigateToString       = 6
-	wvPostWebMessageAsString = 33
-	wvAddWebMessageReceived  = 34
+	wvGetSettings                = 3
+	wvNavigateToString           = 6
+	wvAddNavigationStarting      = 7
+	wvAddFrameNavigationStarting = 17
+	wvPostWebMessageAsString     = 33
+	wvAddWebMessageReceived      = 34
+	wvAddNewWindowRequested      = 44
 	// ICoreWebView2Settings
 	setPutDefaultScriptDialogs = 8
 	setPutStatusBar            = 10
 	setPutDevTools             = 12
 	setPutHostObjects          = 16
 	// ICoreWebView2WebMessageReceivedEventArgs
+	argsGetSource    = 3
 	argsTryGetString = 5
+	// ICoreWebView2NavigationStartingEventArgs
+	navGetURI    = 3
+	navPutCancel = 8
+	// ICoreWebView2NewWindowRequestedEventArgs
+	newWinGetURI           = 3
+	newWinPutHandled       = 6
+	newWinGetUserInitiated = 8
 )
 
 // comCall calls method idx of a COM object.
@@ -81,6 +92,8 @@ var (
 	envCompletedHandler = &comHandler{&[4]uintptr{cbQueryInterface, cbAddRef, cbRelease, syscall.NewCallback(onEnvironmentCreated)}}
 	ctlCompletedHandler = &comHandler{&[4]uintptr{cbQueryInterface, cbAddRef, cbRelease, syscall.NewCallback(onControllerCreated)}}
 	webMessageHandler   = &comHandler{&[4]uintptr{cbQueryInterface, cbAddRef, cbRelease, syscall.NewCallback(onWebMessage)}}
+	navStartingHandler  = &comHandler{&[4]uintptr{cbQueryInterface, cbAddRef, cbRelease, syscall.NewCallback(onNavigationStarting)}}
+	newWindowHandler    = &comHandler{&[4]uintptr{cbQueryInterface, cbAddRef, cbRelease, syscall.NewCallback(onNewWindowRequested)}}
 )
 
 func (h *comHandler) ptr() uintptr { return uintptr(unsafe.Pointer(h)) }
@@ -247,10 +260,13 @@ func onControllerCreated(this, hr, controller uintptr) uintptr {
 	}
 	var token int64
 	comCall(view, wvAddWebMessageReceived, webMessageHandler.ptr(), uintptr(unsafe.Pointer(&token)))
+	comCall(view, wvAddNavigationStarting, navStartingHandler.ptr(), uintptr(unsafe.Pointer(&token)))
+	comCall(view, wvAddFrameNavigationStarting, navStartingHandler.ptr(), uintptr(unsafe.Pointer(&token)))
+	comCall(view, wvAddNewWindowRequested, newWindowHandler.ptr(), uintptr(unsafe.Pointer(&token)))
 	resizeWebView()
 	page := bundledPage()
 	if dash.hash != "" {
-		page = strings.Replace(page, "<head>", `<head><script>window.NT_START_TAB="`+dash.hash+`"</script>`, 1)
+		page = withStartTab(page, dash.hash)
 	}
 	comCall(view, wvNavigateToString, uintptr(unsafe.Pointer(u16(page))))
 	comCall(controller, ctlPutIsVisible, 1)
@@ -259,7 +275,47 @@ func onControllerCreated(this, hr, controller uintptr) uintptr {
 	return 0
 }
 
+// The window only ever shows the app's own page, handed over as a string
+// (about:blank or a data: URL). The page can talk to the program, so any
+// navigation elsewhere is cancelled and new windows aren't opened; web links
+// a person clicks open in their browser instead.
+func ownPage(uri string) bool {
+	u := strings.ToLower(uri)
+	return u == "" || strings.HasPrefix(u, "about:") || strings.HasPrefix(u, "data:")
+}
+
+// comString calls a getter that returns a CoTaskMem string, and frees it.
+func comString(obj uintptr, idx int) string {
+	var p uintptr
+	if comCall(obj, idx, uintptr(unsafe.Pointer(&p))) != 0 || p == 0 {
+		return ""
+	}
+	defer procCoTaskMemFree.Call(p)
+	return fromU16ptr(p)
+}
+
+func onNavigationStarting(this, sender, args uintptr) uintptr {
+	if !ownPage(comString(args, navGetURI)) {
+		comCall(args, navPutCancel, 1)
+	}
+	return 0
+}
+
+func onNewWindowRequested(this, sender, args uintptr) uintptr {
+	comCall(args, newWinPutHandled, 1) // never open a WebView window
+	uri := comString(args, newWinGetURI)
+	var user int32
+	comCall(args, newWinGetUserInitiated, uintptr(unsafe.Pointer(&user)))
+	if l := strings.ToLower(uri); user != 0 && (strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "http://")) {
+		shellOpen(uri)
+	}
+	return 0
+}
+
 func onWebMessage(this, sender, args uintptr) uintptr {
+	if !ownPage(comString(args, argsGetSource)) {
+		return 0 // only the app's own page talks to the program
+	}
 	var p uintptr
 	if comCall(args, argsTryGetString, uintptr(unsafe.Pointer(&p))) != 0 || p == 0 {
 		return 0

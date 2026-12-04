@@ -112,9 +112,10 @@ func cmdSet(cfgPath string, opts []string) int {
 }
 
 // cmdApplyConfig is what the desktop app's Settings page runs through pkexec
-// (the polkit admin prompt), and what `set` runs. The changes come base64 JSON
-// on the command line, so nothing passes through a file another user could
-// swap. Only known settings are written.
+// (the polkit admin prompt), and what `set` runs. The changes come as base64
+// JSON, on standard input ("-") from the desktop app or as an argument from
+// `set`, so nothing passes through a file another user could swap. Only known
+// settings are written.
 func cmdApplyConfig(cfgPath string, opts []string) int {
 	if os.Geteuid() != 0 {
 		fmt.Fprintln(os.Stderr, progName+": apply-config needs root (the desktop app runs it through pkexec)")
@@ -123,7 +124,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	if len(opts) < 1 {
 		return applyInvalid
 	}
-	b, err := base64.RawURLEncoding.DecodeString(opts[0])
+	b, err := payloadArg(opts[0])
 	if err != nil {
 		return applyInvalid
 	}

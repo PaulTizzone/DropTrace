@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -99,12 +101,58 @@ func TestWebPageHidesServiceWithoutLogin(t *testing.T) {
 	}
 	defer store.Close()
 	m.store = store
-	m.cfg.Service = ServiceDetails{Customer: "Paul", ServiceID: "AVC000123"}
+	m.cfg.Service = ServiceDetails{Customer: "Paul", ServiceID: "AVCZQX987654"}
 	a := newApp("")
 	a.mon, a.readOnly, a.hideService = m, true, true
 	now := time.Now()
 	rep := a.report(now.Add(-time.Hour), now, time.Second, nil)
 	if rep == nil || rep.Service.ServiceID != "" || !rep.ServiceHidden {
 		t.Errorf("service should be hidden: %+v", rep)
+	}
+	// Every download must leave it out too, including the files in the ZIP.
+	h := a.routes()
+	for _, path := range []string{"/export/report.pdf", "/export/summary.txt", "/export/table.csv?table=incidents", "/export/table.csv?table=events", "/export/logs.zip"} {
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, httptest.NewRequest("GET", path, nil))
+		if rw.Code != 200 {
+			t.Fatalf("%s: status %d", path, rw.Code)
+		}
+		body := rw.Body.Bytes()
+		if bytes.Contains(body, []byte("ZQX987")) {
+			t.Errorf("%s includes the service number", path)
+		}
+		if !strings.HasPrefix(path, "/export/logs.zip") {
+			continue
+		}
+		zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range zr.File {
+			rc, err := f.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(rc)
+			rc.Close()
+			if bytes.Contains(b, []byte("ZQX987")) {
+				t.Errorf("%s in the ZIP includes the service number", f.Name)
+			}
+		}
+	}
+}
+
+// The web page answers GET and HEAD only, with security headers.
+func TestWebGuard(t *testing.T) {
+	h := webGuard(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok")) }))
+	for method, want := range map[string]int{"GET": 200, "HEAD": 200, "POST": 405, "DELETE": 405, "PUT": 405} {
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, httptest.NewRequest(method, "/api/status", nil))
+		if rw.Code != want {
+			t.Errorf("%s: got %d, want %d", method, rw.Code, want)
+		}
+		if rw.Header().Get("X-Content-Type-Options") != "nosniff" || rw.Header().Get("Content-Security-Policy") == "" {
+			t.Errorf("%s: security headers missing", method)
+		}
 	}
 }
