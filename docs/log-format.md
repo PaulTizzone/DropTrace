@@ -29,8 +29,8 @@ A target is written as its IP, with its label in brackets when it has one: `8.8.
 ```
 [ts] MONITOR STARTED (DropTrace 1.0.0, app; targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare); ping every 1s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)
 [ts] MONITOR STOPPED (ran for 2h 5m)
-[ts] MISSED 8.8.8.8 (Google): no reply within 1s
-[ts] SUMMARY 10:15 8.8.8.8 (Google) - sent 30, replies 29, lost 1 (3.3%), rtt min/avg/max 10.1/12.4/20.0 ms, jitter 1.2 ms
+[ts] MISSED 8.8.8.8 (Google): no reply within 2s
+[ts] SUMMARY 10:15 8.8.8.8 (Google) - sent 60, replies 59, lost 1 (1.7%), rtt min/avg/max 10.1/12.4/20.0 ms, jitter 1.2 ms
 [ts] *** DROPOUT DETECTED *** (first missed ping at 10:15:02)
 [ts] *** CONNECTION RESTORED *** (down for 42s)
 [ts] TRACEROUTE (scheduled) to 8.8.8.8, 20 hops max: reached the target

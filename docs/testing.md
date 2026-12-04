@@ -34,9 +34,9 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 
 ## What was checked in the sandbox
 
-- The Go tests for the shared code (config, dropouts and verdicts, sleep and Wi-Fi verdicts, cleanup, PDF, webhooks, the status file, the config writer), for the CLI and server builds.
-- Every CLI and server build for Linux (six CPUs) and Windows (x64, ARM64), and the macOS build, compile and pass `go vet`.
-- The server edition ran: its page and API answered, Settings was absent, `/metrics` and the PDF export worked, and logs were written as `droptrace-YYYY-MM-DD.log`. (Pings failed, as the sandbox blocks them.)
+- The Go tests for the shared code (config, dropouts and verdicts, sleep and Wi-Fi verdicts, cleanup, PDF, webhooks, the status file, the config writer), with and without the web page in use.
+- Every CLI build for Linux (six CPUs) and Windows (x64, ARM64), and the macOS build, compile and pass `go vet`.
+- The CLI ran with the web page on: its page and API answered, Settings was absent, `/metrics` and the PDF export worked, and logs were written as `droptrace-YYYY-MM-DD.log`. (Pings failed, as the sandbox blocks them.)
 - `install.sh --from-source --server` installed and uninstalled cleanly (as a SysV service, since the sandbox has no systemd).
 - `droptrace desktop-install` and `desktop-uninstall` wrote and removed the menu entry, autostart, polkit policy and icons.
 - The Linux desktop app's logic (the page bridge, Save As, Settings, refusing invalid settings) passed its tests with a stand-in for GTK. **Its GTK code was only type-checked**, against hand-written declarations of the GTK, WebKitGTK and AppIndicator functions it uses, because the sandbox has no GTK. CI builds it against the real libraries.

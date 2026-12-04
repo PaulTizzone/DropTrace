@@ -72,7 +72,7 @@ Hops that never answer pings (many ISP routers ignore them) are left out of the 
 
 ## The web page
 
-Plain HTTP, on port 80 by default (`WEB_PORT`), with an optional login (below). It loads nothing from outside, so it works during a dropout. What's on it, and the downloads: [Dashboard, exports and alerts](dashboard.md).
+Plain HTTP, on port 80 unless you chose another (`WEB_PORT`), with an optional login (below). It loads nothing from outside, so it works during a dropout. What's on it, and the downloads: [Dashboard, exports and alerts](dashboard.md).
 
 It's **read-only**: it has no Settings tab, and nothing on it can change or delete anything. Change settings in `/etc/droptrace/` (or with `sudo droptrace set KEY=value`), then `sudo droptrace restart`.
 

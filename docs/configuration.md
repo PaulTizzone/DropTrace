@@ -8,7 +8,7 @@ The programs (CLI, server, Docker and the desktop apps) keep their settings in t
 | [`events.conf`](../events.conf) | The [event rules](#event-rules) and where alerts go |
 | [`report.conf`](../report.conf) | Optional service details printed on the ISP report |
 
-Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another of the three still counts. A setting an edition has no use for (`WEB_PORT` on a desktop) is skipped there, never an error; `droptrace check` lists what this edition skips, and points out settings removed in v1.0.
+Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another of the three still counts. A setting an edition has no use for (`UPDATE_CHECK` on the CLI) is skipped there, never an error; `droptrace check` lists what this edition skips, and points out settings removed in v1.0.
 
 **Where settings come from**, last found wins:
 
@@ -78,11 +78,11 @@ Tools that change the files only touch the lines for the settings they change: c
 | `PUBLIC_IP_URLS` | `https://api.ipify.org, https://icanhazip.com` | Services to ask, in order. Each must reply with just the IP. |
 | `PUBLIC_IP_EVERY` | `300` | Seconds between checks. |
 
-**Web page** *(server edition only)*
+**Web page** *(every edition; off unless installed as a server)*
 
 | Setting | Default | What it does |
 |---|---|---|
-| `WEB_PORT` | `80` | Port for the web page. `0` turns it off. |
+| `WEB_PORT` | `0` | Port for the read-only web page, e.g. `80` or `8080`. `0` turns it off. Installing with `--server` (or the MSI's `WEB_PORT=80`) sets it. |
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
 | `WEB_USER`, `WEB_PASSWORD` | empty | A login for the web page: set both to turn it on. Without one, the page's reports leave out your service details. The password is stored as plain text. See [Security](server.md#security). |
 | `METRICS` | `off` | `on` serves [Prometheus metrics](dashboard.md#prometheus-metrics) at `/metrics`. |

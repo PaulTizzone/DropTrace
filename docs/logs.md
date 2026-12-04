@@ -19,27 +19,30 @@ The programs check much more (your router and ISP hops, DNS, TCP, your public IP
 
 The dashboard's log views show the `.log` and `.details.log` together. Finished days are gzipped. Together the files use roughly 1 to 3 MB a day before compression, depending on how many targets and hops are watched. [Log file format](log-format.md) lists every line of the shared files.
 
-A short dropout, in the `.log` of either edition (the programs list a line per target):
+A short dropout, in a program's `.log` with the default settings (a ping every second, a 2 s timeout, a dropout after 2 missed in a row; the `MISSED` lines carry on each second until it's back, and are left out here). The scripts write the same lines for their one target, with a 1 s timeout and a dropout after 3 missed:
 
 ```
-[2026-01-15 21:22:41 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-01-15 21:22:43 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-01-15 21:22:45 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-01-15 21:22:45 +1100] *** DROPOUT DETECTED *** (first missed ping at 21:22:41)
-[2026-01-15 21:22:45 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
+[2026-01-15 21:22:41 +1100] MISSED 8.8.8.8 (Google): no reply within 2s
+[2026-01-15 21:22:41 +1100] MISSED 1.1.1.1 (Cloudflare): no reply within 2s
+[2026-01-15 21:22:41 +1100] MISSED 9.9.9.9 (Quad9): no reply within 2s
+[2026-01-15 21:22:42 +1100] MISSED 8.8.8.8 (Google): no reply within 2s
+[2026-01-15 21:22:42 +1100] MISSED 1.1.1.1 (Cloudflare): no reply within 2s
+[2026-01-15 21:22:42 +1100] MISSED 9.9.9.9 (Quad9): no reply within 2s
+[2026-01-15 21:22:42 +1100] *** DROPOUT DETECTED *** (first missed ping at 21:22:41)
+[2026-01-15 21:22:42 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
      1  192.168.1.1      0.5 ms
      2  *
 [2026-01-15 21:22:49 +1100] *** CONNECTION RESTORED *** (down for 8s)
-[2026-01-15 21:23:00 +1100] SUMMARY 21:22 8.8.8.8 (Google) - sent 30, replies 26, lost 4 (13.3%), rtt min/avg/max 9.8/14.2/31.5 ms, jitter 1.2 ms
+[2026-01-15 21:23:00 +1100] SUMMARY 21:22 8.8.8.8 (Google) - sent 60, replies 52, lost 8 (13.3%), rtt min/avg/max 9.8/14.2/31.5 ms, jitter 1.2 ms
 ```
 
 And what the programs add in `.details.log`:
 
 ```
-[2026-01-15 21:22:45 +1100] *** DROPOUT DETECTED *** (first missed ping at 21:22:41; none of the internet targets answered)
+[2026-01-15 21:22:42 +1100] *** DROPOUT DETECTED *** (first missed ping at 21:22:41; none of the internet targets answered)
 [2026-01-15 21:22:49 +1100] *** CONNECTION RESTORED *** (down for 8s)
 [2026-01-15 21:22:49 +1100] VERDICT Your router (192.168.1.1) kept answering, but the first ISP hop (hop 2, 100.66.12.1) didn't. The break was most likely between your premises and the ISP: usually the NBN connection, the line, or the ISP's access equipment. (evidence: router 192.168.1.1 8/8, hop 2 100.66.12.1 0/8, hop 3 203.0.113.1 0/8, TCP 0/4 worked, replies counted over 8s)
-[2026-01-15 21:23:00 +1100] SUMMARY 21:22 internet (+8s with no target answering) - sent 84, replies 80, lost 4 (4.8%), rtt min/avg/max 9.8/14.2/31.5 ms, jitter 1.2 ms
+[2026-01-15 21:23:00 +1100] SUMMARY 21:22 internet (+8s with no target answering) - sent 156, replies 152, lost 4 (2.6%), rtt min/avg/max 9.8/14.2/31.5 ms, jitter 1.2 ms
 ```
 
 (Traceroutes run alongside the pings, so one is written when it finishes and can appear a line or two after things that happened while it ran. The timestamps are always accurate.)

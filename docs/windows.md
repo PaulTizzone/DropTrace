@@ -65,7 +65,7 @@ Changes are checked as you type, with the same rules the service uses, and every
 
 **Anyone can look and try changes; saving needs an administrator.** Save shows Windows' UAC prompt. A short-lived helper then writes the config and restarts the service. The tray app itself never has administrator rights.
 
-**Saving only changes the lines for the settings you changed.** Comments, the order of settings, settings only other editions use (like `WEB_PORT`) and the line endings are all kept, so a config shared with a server or edited by a script stays the way it was. **View config file** opens it in Notepad. Nothing is kept in the registry.
+**Saving only changes the lines for the settings you changed.** Comments, the order of settings, settings the page doesn't show (like `WEB_PORT`) and the line endings are all kept, so a config shared with a server or edited by a script stays the way it was. **View config file** opens it in Notepad. Nothing is kept in the registry.
 
 ## Installer options
 

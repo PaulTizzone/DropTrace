@@ -16,9 +16,9 @@ It writes two logs a day, **identical in format to the programs' own** ([Log fil
 
 ```
 [2026-01-15 21:22:41 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
+[2026-01-15 21:22:42 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
 [2026-01-15 21:22:43 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-01-15 21:22:45 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-01-15 21:22:45 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
+[2026-01-15 21:22:43 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
      1  192.168.1.1      0.5 ms
      2  *
 ```

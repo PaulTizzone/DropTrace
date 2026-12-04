@@ -71,7 +71,7 @@ Test it with `droptrace test-webhook`, or the **Test** button in Settings.
 
 ## Prometheus metrics
 
-Server edition only. With `METRICS="on"`, `http://<server>/metrics` serves the live numbers for [Prometheus](https://prometheus.io/) (and so Grafana): whether the internet is up (`droptrace_up`), each probe's latency and up/down state, ping and loss counters, dropout count and total seconds, degraded state, DNS and TCP results, clock sync, and disk use.
+Wherever the web page is on. With `METRICS="on"`, `http://<server>/metrics` serves the live numbers for [Prometheus](https://prometheus.io/) (and so Grafana): whether the internet is up (`droptrace_up`), each probe's latency and up/down state, ping and loss counters, dropout count and total seconds, degraded state, DNS and TCP results, clock sync, and disk use.
 
 ```yaml
 scrape_configs:
