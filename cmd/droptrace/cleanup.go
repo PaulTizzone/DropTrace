@@ -3,6 +3,9 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 )
 
@@ -11,11 +14,18 @@ import (
 //   MAX_LOG_SIZE   delete the oldest days while the logs use more than this
 //   DISK_MIN_FREE  delete the oldest days while the disk has less free space than this
 // Today's files are never deleted.
+//
+// With profiles, the other profiles' logs count too: each keeps to its own
+// KEEP_DAYS, and the active profile's MAX_LOG_SIZE and DISK_MIN_FREE cover
+// all of them together, oldest day first whichever profile it's from. Those
+// deletions are noted in the details log (Other), not the shared log, whose
+// CLEANUP lines are about its own days.
 
 type CleanupResult struct {
 	At       time.Time `json:"at"`
 	Deleted  []string  `json:"deleted,omitempty"`
 	Log      []string  `json:"-"`
+	Other    []string  `json:"-"` // other profiles' days deleted, for the details log
 	Warn     string    `json:"warn,omitempty"`
 	LowSpace bool      `json:"low_space,omitempty"` // free space was below DISK_MIN_FREE
 	LogBytes int64     `json:"log_bytes"`
@@ -36,31 +46,47 @@ func lowOnSpace(min SizeOrPct, free, total int64) bool {
 func runCleanupPass(cfg *Config, store *Store, now time.Time) CleanupResult {
 	r := CleanupResult{At: now}
 	today := now.Format(dayFormat)
-	days := store.Days()
+	type day struct {
+		DayFile
+		profile string // "" for this config's own
+	}
+	var days []day
 	var total int64
-	for _, d := range days {
+	for _, d := range store.Days() {
+		days = append(days, day{DayFile: d})
 		total += d.Size
 	}
-	remove := func(d DayFile, why string) {
+	others := otherProfileLogs(cfg)
+	for _, o := range others {
+		for _, d := range listDays(o.dir) {
+			days = append(days, day{DayFile: d, profile: o.name})
+			total += d.Size
+		}
+	}
+	sort.SliceStable(days, func(a, b int) bool { return days[a].Day < days[b].Day })
+	remove := func(d day, why string) {
 		for _, f := range d.Files {
 			os.Remove(f)
 		}
 		total -= d.Size
+		if d.profile != "" {
+			r.Other = append(r.Other, fmt.Sprintf("CLEANUP deleted %s (%s) from the profile %s: %s", d.Day, humanBytes(d.Size), d.profile, why))
+			return
+		}
 		r.Deleted = append(r.Deleted, d.Day)
 		r.Log = append(r.Log, fmt.Sprintf("CLEANUP deleted %s (%s): %s", d.Day, humanBytes(d.Size), why))
 	}
-	var kept []DayFile
-	if cfg.KeepDays > 0 {
-		cutoff := now.AddDate(0, 0, -cfg.KeepDays).Format(dayFormat)
-		for _, d := range days {
-			if d.Day < cutoff && d.Day < today {
-				remove(d, fmt.Sprintf("older than KEEP_DAYS (%d days)", cfg.KeepDays))
-			} else {
-				kept = append(kept, d)
-			}
+	keepDays := map[string]int{"": cfg.KeepDays}
+	for _, o := range others {
+		keepDays[o.name] = o.keepDays
+	}
+	var kept []day
+	for _, d := range days {
+		if k := keepDays[d.profile]; k > 0 && d.Day < now.AddDate(0, 0, -k).Format(dayFormat) && d.Day < today {
+			remove(d, fmt.Sprintf("older than KEEP_DAYS (%d days)", k))
+		} else {
+			kept = append(kept, d)
 		}
-	} else {
-		kept = days
 	}
 	if cfg.MaxLogSize > 0 {
 		for len(kept) > 0 && total > cfg.MaxLogSize && kept[0].Day < today {
@@ -82,4 +108,37 @@ func runCleanupPass(cfg *Config, store *Store, now time.Time) CleanupResult {
 	}
 	r.LogBytes, r.Free, r.Total = total, free, size
 	return r
+}
+
+type profileLogs struct {
+	name     string
+	dir      string
+	keepDays int
+}
+
+// otherProfileLogs lists the other profiles' log folders, for cleanup. Only a
+// config that is itself a profile has others; folders shared with this one
+// (the same LOG_DIR) are left out, as they're already counted.
+func otherProfileLogs(cfg *Config) []profileLogs {
+	if cfg.Profile == "" {
+		return nil
+	}
+	var out []profileLogs
+	seen := map[string]bool{filepath.Clean(cfg.LogDir): true}
+	for _, p := range listProfiles() {
+		if strings.EqualFold(p, cfg.Profile) {
+			continue
+		}
+		o, _, _ := LoadConfig(profileConfigPath(p))
+		if o == nil {
+			continue
+		}
+		dir := filepath.Clean(o.LogDir)
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		out = append(out, profileLogs{name: p, dir: dir, keepDays: o.KeepDays})
+	}
+	return out
 }

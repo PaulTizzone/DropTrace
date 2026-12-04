@@ -61,10 +61,11 @@ func (d *linuxDesktop) startInApp() error {
 	if d.inApp != nil {
 		return nil
 	}
-	if err := saveConfigSet(d.cfgPath, nil, true); err != nil {
+	path := d.monitorPath()
+	if err := saveConfigSet(path, nil, true); err != nil {
 		return err
 	}
-	cfg, _, err := LoadConfig(d.cfgPath)
+	cfg, _, err := LoadConfig(path)
 	if err != nil {
 		return err
 	}
@@ -93,9 +94,13 @@ func (d *linuxDesktop) stopInApp() {
 // read but not change it); otherwise it runs the monitor itself. The first
 // time, it also asks to start with the desktop.
 func (d *linuxDesktop) startUserMode() error {
-	if s, fresh := readStatus(systemLogDir()); s != nil && fresh {
-		os.Setenv(envPrefix+"LOG_DIR", systemLogDir())
+	sysLogs := filepath.Join(systemLogDir(), readProfileName(systemConfigRoot()))
+	if s, fresh := readStatus(sysLogs); s != nil && fresh {
+		os.Setenv(envPrefix+"LOG_DIR", sysLogs)
 		d.viewer = true
+		d.app.mu.Lock()
+		d.app.fixed = true // the system's profiles aren't this app's to switch
+		d.app.mu.Unlock()
 		d.app.setMonitor(nil) // re-read the settings with the system's logs
 		return nil
 	}
@@ -154,9 +159,19 @@ func (d *linuxDesktop) serviceState() string {
 	return "stopped"
 }
 
+// monitorPath is the config the monitor runs with in user mode: the active
+// profile's, unless --config chose one.
+func (d *linuxDesktop) monitorPath() string {
+	if profileOf(d.cfgPath) == "" {
+		return d.cfgPath
+	}
+	return defaultConfigPath()
+}
+
 func newLinuxDesktop(cfgPath string, ui desktopUI) *linuxDesktop {
 	d := &linuxDesktop{cfgPath: cfgPath, ui: ui}
 	d.app = newApp(cfgPath)
+	d.app.fixed = profileOf(cfgPath) == "" // --config: no profiles; otherwise the window follows them
 	d.app.native = d.nativeHandler()
 	return d
 }
@@ -238,7 +253,7 @@ func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
 	}
 	self, _ = filepath.EvalSymlinks(self)
 	// pkexec starts with a clean environment, so the config is passed explicitly.
-	full := append([]string{self, "--config", d.cfgPath}, args...)
+	full := append([]string{self, "--config", d.app.path()}, args...)
 	err = exec.Command("pkexec", full...).Run()
 	var ee *exec.ExitError
 	switch {
@@ -292,7 +307,7 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 					}
 				}
 			}
-			cur, _, _ := fileValues(d.cfgPath)
+			cur, _, _ := fileValues(d.app.path())
 			changes := settingsChanges(cur, values)
 			if len(changes) == 0 {
 				out["ok"], out["nothing"] = true, true
@@ -307,8 +322,12 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 					out["error"] = "This app is showing the system service, whose settings need an administrator: sudo droptrace set KEY=value"
 					break
 				}
-				if err := applySettings(d.cfgPath, changes); err != nil {
+				if err := applySettings(d.app.path(), changes); err != nil {
 					out["error"] = err.Error()
+					break
+				}
+				if !isActiveConfig(d.app.path()) { // another profile's: used when it's switched to
+					out["ok"], out["changed"] = true, len(changes)
 					break
 				}
 				if err := d.inAppControl("restart"); err != nil {
@@ -337,7 +356,13 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			}
 			out["changed"] = len(changes)
 		case "save-baseline", "save-speedtest":
-			out = saveRecordNative(what, in, d.cfgPath, userMode(), d.viewer, d.asAdmin)
+			out = saveRecordNative(what, in, d.app.path(), userMode(), d.viewer, d.asAdmin)
+		case "profile":
+			if userMode() && d.viewer {
+				out["error"] = "This app is showing the system service, whose profiles need an administrator: sudo droptrace profile ..."
+				break
+			}
+			out = profileNative(d.app, in, userMode(), d.asAdmin, func() error { return d.inAppControl("restart") })
 		case "service":
 			action := str("action")
 			if action != "start" && action != "stop" && action != "restart" {
@@ -386,11 +411,11 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["error"] = "That folder doesn't exist yet."
 			}
 		case "open-config":
-			if _, err := os.Stat(d.cfgPath); err != nil {
+			if _, err := os.Stat(d.app.path()); err != nil {
 				out["error"] = "There's no config file yet: the defaults are in use."
 				break
 			}
-			fail(openPath(d.cfgPath))
+			fail(openPath(d.app.path()))
 			out["ok"] = true
 		case "open-url":
 			u := str("url")

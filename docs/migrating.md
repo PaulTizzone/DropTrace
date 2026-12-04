@@ -13,8 +13,8 @@ The settings, log format and data files are the same, so your history carries ov
 | | Before | Now |
 |---|---|---|
 | Command and service | `network-trace`, `network-trace-linuxserver`, `network-trace-windows` | `droptrace` everywhere (`droptrace-gui` for the desktop app) |
-| Config | `/etc/network-trace.conf`, `/etc/network-trace-linuxserver.conf`, `C:\ProgramData\network-trace-windows\network-trace-windows.conf` | `/etc/droptrace/droptrace.conf`, `C:\ProgramData\DropTrace\droptrace.conf` |
-| Logs | `network-trace-YYYY-MM-DD.log` in `/var/log/network-trace...` or `C:\ProgramData\network-trace-windows\logs` | `droptrace-YYYY-MM-DD.log` in `/var/log/droptrace` or `C:\ProgramData\DropTrace\logs` |
+| Config | `/etc/network-trace.conf`, `/etc/network-trace-linuxserver.conf`, `C:\ProgramData\network-trace-windows\network-trace-windows.conf` | `/etc/droptrace/profiles/default/droptrace.conf`, `C:\ProgramData\DropTrace\profiles\default\droptrace.conf` |
+| Logs | `network-trace-YYYY-MM-DD.log` in `/var/log/network-trace...` or `C:\ProgramData\network-trace-windows\logs` | `droptrace-YYYY-MM-DD.log` in `/var/log/droptrace/default` or `C:\ProgramData\DropTrace\logs\default` |
 | Environment variables | `NT_TARGETS`, `NT_CONFIG`... | `DT_TARGETS`, `DT_CONFIG`... |
 | Docker image | `ghcr.io/paultizzone/network-trace-linuxserver` | `ghcr.io/paultizzone/droptrace` |
 | Scripts' config | `/etc/network-trace.conf` and so on | `droptrace-scripts.conf`, its own small file (`TARGETS`, one address, labelled as in `droptrace.conf`) |
@@ -24,12 +24,12 @@ The settings, log format and data files are the same, so your history carries ov
 
 ```bash
 sudo network-trace-linuxserver uninstall            # keeps the config and logs
-sudo mkdir -p /var/log/droptrace
+sudo mkdir -p /var/log/droptrace/default
 cd /var/log/network-trace-linuxserver
-for f in network-trace-*; do sudo mv "$f" "/var/log/droptrace/droptrace-${f#network-trace-}"; done
-sudo mv .state.json /var/log/droptrace/ 2>/dev/null
-sudo mkdir -p /etc/droptrace && sudo cp /etc/network-trace-linuxserver.conf /etc/droptrace/droptrace.conf
-sudo sed -i 's#^LOG_DIR=.*#LOG_DIR=""#' /etc/droptrace/droptrace.conf   # use the standard place
+for f in network-trace-*; do sudo mv "$f" "/var/log/droptrace/default/droptrace-${f#network-trace-}"; done
+sudo mv .state.json /var/log/droptrace/default/ 2>/dev/null
+sudo mkdir -p /etc/droptrace/profiles/default && sudo cp /etc/network-trace-linuxserver.conf /etc/droptrace/profiles/default/droptrace.conf
+sudo sed -i 's#^LOG_DIR=.*#LOG_DIR=""#' /etc/droptrace/profiles/default/droptrace.conf   # use the standard place
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
 ```
 
@@ -48,11 +48,12 @@ The MSI is a new product, so uninstall the old one first: **Settings â†’ Apps â†
 
 ```powershell
 $old = 'C:\ProgramData\network-trace-windows'; $new = 'C:\ProgramData\DropTrace'
-New-Item -ItemType Directory -Force "$new\logs" | Out-Null
-Copy-Item "$old\network-trace-windows.conf" "$new\droptrace.conf"
-Get-ChildItem "$old\logs" -Filter 'network-trace-*' | ForEach-Object { Move-Item $_.FullName ("$new\logs\droptrace-" + $_.Name.Substring(14)) }
-Move-Item "$old\logs\.state.json" "$new\logs\" -ErrorAction SilentlyContinue
-(Get-Content "$new\droptrace.conf") -replace '^LOG_DIR=.*', 'LOG_DIR=""' | Set-Content "$new\droptrace.conf"
+$conf = "$new\profiles\default"; $logs = "$new\logs\default"
+New-Item -ItemType Directory -Force $conf, $logs | Out-Null
+Copy-Item "$old\network-trace-windows.conf" "$conf\droptrace.conf"
+Get-ChildItem "$old\logs" -Filter 'network-trace-*' | ForEach-Object { Move-Item $_.FullName ("$logs\droptrace-" + $_.Name.Substring(14)) }
+Move-Item "$old\logs\.state.json" "$logs\" -ErrorAction SilentlyContinue
+(Get-Content "$conf\droptrace.conf") -replace '^LOG_DIR=.*', 'LOG_DIR=""' | Set-Content "$conf\droptrace.conf"
 ```
 
 Then install the DropTrace MSI. It keeps the config it finds. RMM: replace `NetworkTrace-RMM.ps1` with `DropTrace-RMM.ps1` (same actions).

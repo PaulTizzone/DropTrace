@@ -119,7 +119,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 
 	// Storage
 	{Key: "LOG_DIR", Default: "", Section: "Logs and cleanup",
-		Help: "Where logs and report data go. Empty uses the standard place for this system:\n  Linux:   /var/log/droptrace\n  Windows: C:\\ProgramData\\DropTrace\\logs\n  macOS:   /Library/Logs/DropTrace\n  Docker:  /data\nLeave it empty if this file is shared between systems. %VARIABLES% work on Windows."},
+		Help: "Where logs and report data go. Empty uses the standard place for this system,\nin a folder named after the profile (e.g. default):\n  Linux:   /var/log/droptrace/<profile>\n  Windows: C:\\ProgramData\\DropTrace\\logs\\<profile>\n  macOS:   /Library/Logs/DropTrace/<profile>\n  Docker:  /data\nLeave it empty if this file is shared between systems or profiles. %VARIABLES%\nwork on Windows."},
 	{Key: "KEEP_DAYS", Default: "90", Section: "Logs and cleanup",
 		Help: "Delete days older than this. 0 keeps logs forever (disk space still applies)."},
 	{Key: "DISK_MIN_FREE", Default: "10%", Section: "Logs and cleanup",
@@ -233,6 +233,8 @@ type Config struct {
 	Raw     map[string]string
 	Sources map[string]string
 	File    string   // droptrace.conf, if it exists
+	Path    string   // the droptrace.conf it was loaded from (whether or not it exists)
+	Profile string   // the profile it belongs to, or "" for --config / DT_CONFIG
 	Files   []string // every config file that was read
 
 	Targets       []Target
@@ -322,15 +324,9 @@ func (s SizeOrPct) String() string {
 	return "off"
 }
 
-// Where things live when nothing says otherwise. events.conf and report.conf
-// sit beside droptrace.conf, wherever that is.
-//
-//	          config folder                                 logs
-//	Linux     /etc/droptrace/                               /var/log/droptrace
-//	Windows   C:\ProgramData\DropTrace\                    C:\ProgramData\DropTrace\logs
-//	macOS     /Library/Application Support/DropTrace/       /Library/Logs/DropTrace
-//
-// DT_CONFIG (or --config) picks another droptrace.conf.
+// Where things live when nothing says otherwise: each profile's folders (see
+// profile.go). events.conf and report.conf sit beside droptrace.conf,
+// wherever that is. DT_CONFIG (or --config) picks another droptrace.conf.
 
 // dataDir is DropTrace's folder on Windows: C:\ProgramData\DropTrace.
 func dataDir() string {
@@ -341,20 +337,13 @@ func dataDir() string {
 	return filepath.Join(pd, "DropTrace")
 }
 
+// defaultConfigPath is the active profile's droptrace.conf (see profile.go),
+// unless DT_CONFIG names a file.
 func defaultConfigPath() string {
 	if p := os.Getenv(envPrefix + "CONFIG"); p != "" {
 		return p
 	}
-	if userMode() {
-		return filepath.Join(userConfigDir(), fileCore)
-	}
-	switch runtime.GOOS {
-	case "windows":
-		return filepath.Join(dataDir(), fileCore)
-	case "darwin":
-		return "/Library/Application Support/DropTrace/" + fileCore
-	}
-	return "/etc/droptrace/" + fileCore
+	return profileConfigPath(activeProfile())
 }
 
 // configPaths gives the three config files that go with this droptrace.conf,
@@ -371,13 +360,9 @@ func configPaths(main string) map[string]string {
 	}
 }
 
-// defaultLogDir is where logs go when LOG_DIR is empty.
-func defaultLogDir() string {
-	if userMode() {
-		return userStateDir()
-	}
-	return systemLogDir()
-}
+// defaultLogDir is where logs go when LOG_DIR is empty and the config isn't one
+// of the profiles (--config / DT_CONFIG).
+func defaultLogDir() string { return logRoot() }
 
 // systemLogDir is where a system service keeps its logs on this platform.
 func systemLogDir() string {
@@ -569,6 +554,10 @@ func LoadConfig(path string) (*Config, []string, error) {
 		return nil, nil, err
 	}
 	c, err := buildConfig(set.All, true)
+	c.Path, c.Profile = path, profileOf(path)
+	if c.Profile != "" && strings.TrimSpace(c.Raw["LOG_DIR"]) == "" {
+		c.LogDir = profileLogDir(c.Profile) // each profile keeps its own logs
+	}
 	if set.exists(fileCore) {
 		c.File = path
 	}

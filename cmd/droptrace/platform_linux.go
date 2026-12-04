@@ -155,7 +155,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	if cfg, _, err := LoadConfig(cfgPath); err == nil {
 		os.MkdirAll(cfg.LogDir, 0o755)
 	}
-	if serviceStateText() == "running" {
+	if isActiveConfig(cfgPath) && serviceStateText() == "running" { // another profile's settings wait until it's used
 		if err := serviceControl("restart"); err != nil {
 			logError("Settings were saved, but the service didn't restart: " + err.Error())
 			return applyNoRestart
@@ -330,7 +330,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 
 	// 3. The service
 	cfgArg := ""
-	if cfgPath != "/etc/droptrace/"+fileCore {
+	if cfgExplicit { // otherwise the service runs the active profile
 		cfgArg = " --config " + cfgPath
 	}
 	switch initSys {
@@ -598,10 +598,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 			die("unknown option %q", o)
 		}
 	}
-	var logDir string
-	if cfg, _, err := LoadConfig(cfgPath); err == nil {
-		logDir = cfg.LogDir
-	}
+	logDirs := allLogDirs(cfgPath)
 	switch detectInit() {
 	case "systemd":
 		if fileExists(systemdUnit) {
@@ -646,17 +643,17 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	os.Remove(serviceLog)
 	if purge {
 		say("Deleting the config and logs")
-		for _, p := range configPaths(cfgPath) {
-			os.Remove(p)
+		removeConfigs(cfgPath)
+		for _, logDir := range logDirs {
+			if logDir != "/" && strings.Contains(strings.ToLower(logDir), "droptrace") {
+				os.RemoveAll(logDir)
+			} else {
+				fmt.Printf("Not deleting %s automatically, since it doesn't look like it belongs only to DropTrace. Delete it yourself if it's safe.\n", logDir)
+			}
 		}
-		os.Remove(filepath.Dir(cfgPath)) // only if it's now empty
-		if logDir != "" && logDir != "/" && strings.Contains(strings.ToLower(logDir), "droptrace") {
-			os.RemoveAll(logDir)
-		} else if logDir != "" {
-			fmt.Printf("Not deleting %s automatically, since it doesn't look like it belongs only to DropTrace. Delete it yourself if it's safe.\n", logDir)
-		}
+		os.Remove(logRoot()) // only if it's now empty
 	} else {
-		fmt.Printf("Kept your config (%s) and logs (%s). Add --purge to delete them.\n", filepath.Dir(cfgPath), logDir)
+		fmt.Printf("Kept your config (%s) and logs (%s). Add --purge to delete them.\n", configRoot(), strings.Join(logDirs, ", "))
 	}
 	fmt.Println("Uninstalled.")
 	return 0
@@ -686,3 +683,17 @@ func wiredOrWifi(iface string) string {
 	}
 	return "wired (" + iface + ")"
 }
+
+// ---- profiles (profile.go) ----
+
+func profileAdmin() bool { return userMode() || os.Geteuid() == 0 }
+
+func adminHint() string { return "Run it with sudo." }
+
+// prepareProfile makes a profile's log folder before the service uses it.
+func prepareProfile(cfg *Config) error { return os.MkdirAll(cfg.LogDir, 0o755) }
+
+func profileServiceRunning() bool { return !userMode() && serviceStateText() == "running" }
+
+func profileServiceStop() error  { return serviceControl("stop") }
+func profileServiceStart() error { return serviceControl("start") }

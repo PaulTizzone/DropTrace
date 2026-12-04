@@ -342,6 +342,13 @@ func prepareFolders(cfg *Config) error {
 	}
 	inside, _ := filepath.Rel(dataDir(), cfg.LogDir)
 	if inside != "" && !strings.HasPrefix(inside, "..") && !filepath.IsAbs(inside) {
+		// The logs folder holds every profile's: the service writes to the
+		// active one's and cleans up all of them.
+		if root := logRoot(); cfg.LogDir != root && strings.HasPrefix(strings.ToLower(cfg.LogDir), strings.ToLower(root+`\`)) {
+			if err := setFolderSDDL(root, sddlLogDir); err != nil {
+				return fmt.Errorf("setting permissions on %s: %v", root, err)
+			}
+		}
 		if err := setFolderSDDL(cfg.LogDir, sddlLogDir); err != nil {
 			return fmt.Errorf("setting permissions on %s: %v", cfg.LogDir, err)
 		}
@@ -696,7 +703,8 @@ func cmdUninstall(cfgPath string, opts []string) int {
 
 // purgeData deletes the config, logs and each user's window cache.
 func purgeData() {
-	if cfg, _, _ := LoadConfig(defaultConfigPath()); cfg != nil && cfg.LogDir != "" {
+	for _, logDir := range allLogDirs(defaultConfigPath()) {
+		cfg := &Config{LogDir: logDir}
 		inside, _ := filepath.Rel(dataDir(), cfg.LogDir)
 		if strings.HasPrefix(inside, "..") {
 			// A custom log folder: delete only our own files from it.
@@ -952,15 +960,18 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 		keys = append(keys, k)
 	}
 	logInfo("Settings changed in the tray app: " + strings.Join(keys, ", "))
+	active := isActiveConfig(cfgPath) // another profile's settings wait until it's used
 	if cfg, _, err := LoadConfig(cfgPath); err == nil {
 		if e := prepareFolders(cfg); e != nil {
 			logWarn(e.Error())
 		}
-		if e := syncFirewall(cfg); e != nil {
-			logWarn(e.Error())
+		if active {
+			if e := syncFirewall(cfg); e != nil {
+				logWarn(e.Error())
+			}
 		}
 	}
-	if st, _ := queryServiceState(); st == svcRunning || st == svcStartPending {
+	if st, _ := queryServiceState(); active && (st == svcRunning || st == svcStartPending) {
 		if err := stopService(); err == nil {
 			err = startService()
 			if err != nil {
@@ -971,3 +982,28 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	}
 	return applyOK
 }
+
+// ---- profiles (profile.go) ----
+
+func profileAdmin() bool { return isElevated() }
+
+func adminHint() string {
+	return `Open PowerShell or Command Prompt with "Run as administrator" and try again.`
+}
+
+// prepareProfile gives a profile's log folder the service's permissions and
+// points the firewall rule at its WEB_PORT.
+func prepareProfile(cfg *Config) error {
+	if err := prepareFolders(cfg); err != nil {
+		return err
+	}
+	return syncFirewall(cfg)
+}
+
+func profileServiceRunning() bool {
+	st, _ := queryServiceState()
+	return st == svcRunning || st == svcStartPending
+}
+
+func profileServiceStop() error  { return stopService() }
+func profileServiceStart() error { return startService() }

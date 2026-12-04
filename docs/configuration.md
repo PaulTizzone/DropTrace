@@ -16,7 +16,7 @@ Commented copies with every default are in the repo, and every edition writes ex
 2. the config files
 3. an environment variable named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEB_PORT` or `DT_EVENT_DROPOUT` (the usual way in Docker, handy for a one-off test, and set by RMM scripts)
 
-`DT_CONFIG` (or `--config FILE` on any command) points at a different `droptrace.conf`; the other two are read from the same folder.
+Each [profile](#profiles) has its own three files. `DT_CONFIG` (or `--config FILE` on any command) points at a different `droptrace.conf` instead and turns profiles off (Docker does this); the other two are read from the same folder. `DT_` variables apply to every profile.
 
 **Changing settings:**
 
@@ -183,19 +183,45 @@ In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_
 
 `DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules, `LATENCY_HIGH` and `JITTER_HIGH`), `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`), `TARGET` (use `TARGETS`), and `TRACE_PROTOCOL` (now only in the [scripts'](scripts.md#settings) own `droptrace-scripts.conf`). They're ignored, and `check` says so.
 
+## Profiles
+
+For a device used on more than one network, such as a laptop at home, at work and on a phone hotspot. Each profile has its own settings and logs, so its baseline, its service details on the ISP report, its speed tests and its exports are its own, and one network's dropouts never land in another's evidence.
+
+- One profile is **active** at a time, and the service monitors that one. `default` always exists, can't be renamed or deleted, and is used when nothing else is chosen.
+- Names use letters, numbers, `-` and `_` only (at most 32, not starting with `-`), so they're safe folder names everywhere. They're compared ignoring case.
+- A new profile copies the active one's settings (or another's, or the standard ones), except `LOG_DIR`, so it always gets its own logs.
+- Switching restarts the service. Profiles don't switch by themselves: switch when the device moves to another network.
+- Another profile's settings can be edited at any time; they're used once it's active.
+- Cleanup covers every profile's logs: each keeps to its own `KEEP_DAYS`, and the active profile's `MAX_LOG_SIZE` and `DISK_MIN_FREE` cover them all together, oldest day first.
+- Deleting a profile keeps its logs unless you ask for them to go too; a new profile with the same name picks them up again.
+
+In the desktop app, the profile button at the top right shows which profile the window is showing, and lists them all. The window can show any profile's history, settings and exports while another is being monitored. From the command line:
+
+```bash
+droptrace profile list                        # * marks the active one
+sudo droptrace profile new Work               # copies the active profile's settings (--blank: the standard ones)
+sudo droptrace --profile Work set "ISP_NAME=Office ISP"
+sudo droptrace profile use Work               # monitor Work from now on (restarts the service)
+droptrace --profile default export pdf --days 30
+sudo droptrace profile rename Work Office
+sudo droptrace profile delete Office          # --logs also deletes its logs
+```
+
 ## Where files go
 
 For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go)):
 
 | | Linux | Windows | macOS (scripts) |
 |---|---|---|---|
-| Config | `/etc/droptrace/` | `C:\ProgramData\DropTrace\` | `/Library/Application Support/DropTrace/` |
-| Logs and data | `/var/log/droptrace/` | `C:\ProgramData\DropTrace\logs\` | `/Library/Logs/DropTrace/` |
+| Config | `/etc/droptrace/profiles/<profile>/` | `C:\ProgramData\DropTrace\profiles\<profile>\` | `/Library/Application Support/DropTrace/` |
+| Active profile's name | `/etc/droptrace/profile` | `C:\ProgramData\DropTrace\profile` | |
+| Logs and data | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` | `/Library/Logs/DropTrace/` |
 | Program | `/usr/local/bin/droptrace` (and `droptrace-gui`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) | `/usr/local/bin/droptrace` |
 | Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` | `/Library/LaunchDaemons/io.github.paultizzone.droptrace.plist` |
 | Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` | |
-| Docker | `/config/` (optional), logs in `/data` | | |
+| Docker (no profiles) | `/config/` (optional), logs in `/data` | | |
+| Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | | |
 
-The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read) and `.state.json` (the last public IP and route, kept across restarts).
+`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read) and `.state.json` (the last public IP and route, kept across restarts).
 
 On Windows, Windows itself keeps a few registry entries any installed program has (the service, the Apps & features entry, the event log source, the PATH). Settings are never kept in the registry.

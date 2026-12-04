@@ -49,7 +49,9 @@ type settingsPayload struct {
 	DiskTotal  int64               `json:"disk_total"`
 	Version    string              `json:"version"`
 	OS         string              `json:"os"`
-	LogDirAuto string              `json:"log_dir_auto"` // where logs go when LOG_DIR is empty
+	LogDirAuto string              `json:"log_dir_auto"`             // where logs go when LOG_DIR is empty
+	Profile    string              `json:"profile,omitempty"`        // the profile shown (see profile.go)
+	Active     string              `json:"active_profile,omitempty"` // the one being monitored
 }
 
 // fileValues reads the config files' settings (not the environment): all
@@ -63,14 +65,22 @@ func fileValues(path string) (vals map[string]string, exists bool, warnings []st
 }
 
 func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
-	p := settingsPayload{File: a.cfgPath, Values: map[string]string{}, InFile: map[string]bool{}, Defaults: map[string]string{},
+	path := a.path()
+	logAuto := defaultLogDir()
+	if prof := profileOf(path); prof != "" {
+		logAuto = profileLogDir(prof)
+	}
+	p := settingsPayload{File: path, Values: map[string]string{}, InFile: map[string]bool{}, Defaults: map[string]string{},
 		Help: map[string]string{}, Errors: map[string]string{}, Version: version, CanSave: a.native != nil, Severities: append([]string{"off"}, severityNames...),
-		Files: configPaths(a.cfgPath), FileOf: map[string]string{},
+		Files: configPaths(path), FileOf: map[string]string{},
 		Rules: map[string]RuleInfo{}, Watches: watchKinds, Conditions: ruleConditions(),
-		OS: runtime.GOOS, LogDirAuto: defaultLogDir()}
-	vals, exists, warns := fileValues(a.cfgPath)
+		OS: runtime.GOOS, LogDirAuto: logAuto}
+	if p.Profile = profileOf(path); p.Profile != "" {
+		p.Active = activeProfile()
+	}
+	vals, exists, warns := fileValues(path)
 	p.Exists, p.Warnings = exists, warns
-	if fi, err := os.Stat(a.cfgPath); err == nil {
+	if fi, err := os.Stat(path); err == nil {
 		p.Modified = fi.ModTime().UnixMilli()
 	}
 	keys := []string{}
@@ -154,7 +164,7 @@ func (a *app) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 		Changes map[string]string `json:"changes"`
 		Format  string            `json:"webhook_format,omitempty"`
 	}{Errors: map[string]string{}}
-	cur, _, _ := fileValues(a.cfgPath)
+	cur, _, _ := fileValues(a.path())
 	out.Changes = settingsChanges(cur, req.Values)
 	if _, err := buildConfig(mergeValues(cur, out.Changes), false); err != nil {
 		out.Errors = errorsByKey(err)

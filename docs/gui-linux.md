@@ -7,7 +7,7 @@ The desktop app is the [Windows desktop app](windows.md) for Linux:
 
 - **The `droptrace` service** does the monitoring, all the time, from boot, whether anyone's signed in or not. It's the same service the [CLI](commands.md) and [server](server.md) editions install.
 - **A tray icon** shows how the connection is doing at a glance, and opens the **dashboard**: graphs, every dropout with a verdict on where it happened, the logs, and exports. It's the server's web page, in its own window.
-- **A Settings page** changes everything in `/etc/droptrace/`. Saving asks for an administrator's password through your desktop's usual prompt (polkit).
+- **A Settings page** changes everything in `/etc/droptrace/`, and [profiles](configuration.md#profiles) keep a laptop's networks apart. Saving asks for an administrator's password through your desktop's usual prompt (polkit).
 - **No web server, no open ports.** The window reads the logs on this computer directly.
 
 ## Install
@@ -84,7 +84,7 @@ Without the app, the same change from a terminal is `sudo droptrace set KEY=valu
 
 The Flatpak (coming after v1.0) runs the desktop app in **user mode**, as you rather than as a system service. You can try it now with `DT_USER_MODE=1 droptrace-gui`:
 
-- Settings live in `~/.config/droptrace/` and logs in `~/.local/state/droptrace/` (in a Flatpak, the app's own folders).
+- Settings live in `~/.config/droptrace/profiles/<profile>/` and logs in `~/.local/state/droptrace/<profile>/` (in a Flatpak, the app's own folders). Profiles work the same, without admin prompts.
 - The app runs the monitor itself while it's open, and saves settings without an admin prompt. The tray menu's Start, Stop and Restart act on it.
 - It pings without special rights through the kernel's "ping sockets" (`net.ipv4.ping_group_range`, on by default on Fedora, Ubuntu and Arch). Those can't see traceroute replies, so there are no traceroutes or hop monitoring in user mode: targets and your router are still pinged, and verdicts are less precise.
 - If a system service is running and the app can see its live status, the app shows that instead of monitoring twice (its settings then need `sudo droptrace set`).

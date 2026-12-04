@@ -31,6 +31,7 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | Ping reply checks: echo replies, time exceeded, unreachable | Echo replies on loopback only |
 | Web page login (`WEB_USER` / `WEB_PASSWORD`) in browsers | Not tested yet (unit tests only) |
 | RMM script pinned to a real release | Not tested yet (the pinning tool is tested; no release yet) |
+| Profiles: switching with a running service, admin prompts (UAC / pkexec), Windows folder permissions and firewall rule | Not tested yet (unit tests, the CLI in user mode, and the dashboard's profile dialogs in a headless browser) |
 
 ## What was checked in the sandbox
 

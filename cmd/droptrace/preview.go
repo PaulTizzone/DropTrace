@@ -81,9 +81,25 @@ func previewSpeed(ctx context.Context, quick bool, _ string, progress func(Speed
 
 func cmdPreview(_ string, opts []string) int {
 	dir, _ := os.MkdirTemp("", "nt-preview-")
-	logDir := filepath.Join(dir, "logs")
-	cfgPath := filepath.Join(dir, "droptrace.conf")
-	saveConfigSet(cfgPath, map[string]string{"LOG_DIR": logDir, "WEBHOOK_URL": "https://ntfy.sh/example-topic", "KEEP_DAYS": "60"}, true)
+	// Profiles in user mode, inside the temporary folder: "default" with the
+	// simulated data and "Work" with a little history.
+	os.Setenv("DT_USER_MODE", "1")
+	os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	os.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	os.Unsetenv("DT_CONFIG")
+	os.Unsetenv("DT_LOG_DIR")
+	logDir := profileLogDir(defaultProfile)
+	cfgPath := profileConfigPath(defaultProfile)
+	saveConfigSet(cfgPath, map[string]string{"WEBHOOK_URL": "https://ntfy.sh/example-topic", "KEEP_DAYS": "60"}, true)
+	if _, err := createProfile("Work", ""); err == nil {
+		wdir := profileLogDir("Work")
+		os.MkdirAll(wdir, 0o755)
+		ws, _ := NewStore(wdir)
+		at := time.Now().Add(-50 * time.Hour)
+		ws.Log(at, "MONITOR STARTED (DropTrace "+version+", app; preview)")
+		ws.Close()
+		saveConfigSet(profileConfigPath("Work"), map[string]string{"ISP_NAME": "Office ISP"}, true)
+	}
 	cfg, _, err := LoadConfig(cfgPath)
 	if err != nil {
 		fmt.Println(err)
@@ -207,7 +223,8 @@ func cmdPreview(_ string, opts []string) int {
 	saveSpeedTest(logDir, &SpeedResult{At: now.Add(-26 * time.Hour).Unix(), Mode: "full", DownMbps: 91.3, UpMbps: 36.9, DownMB: 88, UpMB: 32,
 		IdleMs: 12, DownLoadMs: 48, UpLoadMs: 66, Connection: "wired", Server: "SYD"})
 	a := newApp(cfgPath)
-	a.native = previewNative(cfgPath)
+	a.fixed = false
+	a.native = previewNative(a)
 	addr := "127.0.0.1:8765"
 	if len(opts) > 0 {
 		addr = opts[0]
@@ -227,10 +244,15 @@ func cmdPreview(_ string, opts []string) int {
 
 // previewNative stands in for the tray app's native actions. Saving settings
 // writes the file directly, as the elevated helper would.
-func previewNative(cfgPath string) http.Handler {
+func previewNative(a *app) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		what := strings.TrimPrefix(r.URL.Path, "/app/native/")
+		cfgPath := a.path()
 		switch what {
+		case "profile":
+			var in map[string]any
+			decodeJSON(r, &in)
+			writeJSON(rw, profileNative(a, in, true, nil, nil))
 		case "save-settings":
 			var in struct {
 				Values map[string]string `json:"values"`

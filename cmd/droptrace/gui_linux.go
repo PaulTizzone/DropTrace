@@ -175,12 +175,12 @@ func goWindowClosed() {
 // ---- the tray ----
 
 func refreshTray() {
-	s, _ := gui.d.app.live()
+	s, cfg := gui.d.app.trayStatus()
 	svc := gui.d.serviceState()
 	state, tip := trayView(s, svc)
 	var title, body string
 	var notifyNow bool
-	if cfg, _ := gui.d.app.config(); cfg != nil {
+	if cfg != nil {
 		title, body, notifyNow = gui.d.watch.toNotify(s, cfg.NotifySeverity)
 	}
 	postMain(func() {

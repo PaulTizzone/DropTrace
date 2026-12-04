@@ -23,6 +23,10 @@ var previewCommand func(cfgPath string, opts []string) int
 // (droptrace-gui) sets it to "tray" at build time.
 var defaultCommand = ""
 
+// cfgExplicit is set when the settings come from a file outside the profiles
+// folder (--config or DT_CONFIG): then there are no profiles to switch.
+var cfgExplicit bool
+
 const progName = "droptrace"
 
 func usage() {
@@ -34,6 +38,11 @@ Usage: %s <command> [options]
                       service does the same thing in the background.
 %s  status              Is it running, and what's the connection doing right now.
   check               Check the config and show every setting and where it came from.
+  profile [list | new NAME | use NAME | rename OLD NEW | delete NAME]
+                      Profiles: separate settings and logs for each network this
+                      device is used on (a laptop at home, at work, ...). One is
+                      active at a time; "default" always exists. Changing them
+                      needs root/administrator. See: %s profile help
   setup [--yes]       Measure the connection (5 minutes) and save it as the baseline
                       the "auto" latency limits use (as root/administrator). Shows
                       the old and new numbers and asks first, unless --yes.
@@ -58,13 +67,15 @@ Usage: %s <command> [options]
   version             Show the version and edition.
 
 Options for every command:
-  --config FILE       Use this droptrace.conf (default %s,
-                      or the DT_CONFIG environment variable). events.conf and
+  --profile NAME      Use this profile's settings and logs (default: the active
+                      profile, now %s).
+  --config FILE       Use this droptrace.conf instead of a profile's (or the
+                      DT_CONFIG environment variable). events.conf and
                       report.conf are read from the same folder.
 
 Every setting can also come from an environment variable named DT_<KEY>.
 More: https://github.com/PaulTizzone/droptrace
-`, progName, version, edition(), progName, platformUsage, defaultConfigPath())
+`, progName, version, edition(), progName, platformUsage, progName, activeProfile())
 }
 
 // edition names this build, as shown by `version` and on the dashboard.
@@ -84,6 +95,7 @@ func die(format string, a ...any) {
 func main() {
 	args := os.Args[1:]
 	cfgPath := defaultConfigPath()
+	profile := ""
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -93,10 +105,24 @@ func main() {
 			i++
 		case strings.HasPrefix(a, "--config="):
 			cfgPath = strings.TrimPrefix(a, "--config=")
+		case a == "--profile" && i+1 < len(args):
+			profile = args[i+1]
+			i++
+		case strings.HasPrefix(a, "--profile="):
+			profile = strings.TrimPrefix(a, "--profile=")
 		default:
 			rest = append(rest, a)
 		}
 	}
+	if profile != "" {
+		p := findProfile(configRoot(), profile)
+		if p == "" {
+			die("there's no profile called %s (see: %s profile list)", profile, progName)
+		}
+		cfgPath = profileConfigPath(p)
+	}
+	// A config outside the profiles folder (--config, DT_CONFIG) means no profiles.
+	cfgExplicit = profileOf(cfgPath) == ""
 	if len(rest) == 0 {
 		if defaultCommand != "" {
 			rest = []string{defaultCommand} // the tray build opens the tray app
@@ -125,6 +151,8 @@ func main() {
 		os.Exit(cmdSaveRecord(cfgPath, cmd, opts))
 	case "speedtest", "speed-test":
 		os.Exit(cmdSpeedtest(cfgPath, opts))
+	case "profile", "profiles":
+		os.Exit(cmdProfile(cfgPath, opts))
 	case "export":
 		os.Exit(cmdExport(cfgPath, opts))
 	case "collect":
@@ -346,6 +374,14 @@ func cmdCheck(cfgPath string) int {
 		} else {
 			fmt.Printf("Config: %s\n\n", strings.Join(cfg.Files, ", "))
 		}
+		if cfg.Profile != "" {
+			note := ""
+			if a := activeProfile(); a != cfg.Profile {
+				note = " (not monitored: the active profile is " + a + ")"
+			}
+			fmt.Printf("Profile: %s%s\n", cfg.Profile, note)
+		}
+		fmt.Printf("Logs: %s\n\n", cfg.LogDir)
 		fmt.Print(cfg.describe())
 		fmt.Println()
 		on := 0
@@ -557,7 +593,11 @@ func cmdCleanup(cfgPath string) {
 		fmt.Println(l)
 		store.Log(now, l)
 	}
-	if len(r.Deleted) == 0 {
+	for _, l := range r.Other {
+		fmt.Println(l)
+		store.Detail(now, l)
+	}
+	if len(r.Deleted)+len(r.Other) == 0 {
 		fmt.Println("Nothing needed deleting.")
 	}
 	fmt.Printf("Logs use %s. Disk: %s free of %s.\n", humanBytes(r.LogBytes), humanBytes(r.Free), humanBytes(r.Total))

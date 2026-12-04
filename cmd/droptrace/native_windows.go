@@ -198,7 +198,7 @@ type shellExecuteInfo struct {
 func runElevated(exe string, args []string, withConfig bool) (int, error) {
 	var params []string
 	if withConfig {
-		params = append(params, "--config", `"`+tray.cfgPath+`"`)
+		params = append(params, "--config", `"`+tray.app.path()+`"`)
 	}
 	for _, a := range args {
 		if strings.ContainsAny(a, " \t\"") {
@@ -252,7 +252,7 @@ func nativeHandler() http.Handler {
 					}
 				}
 			}
-			cur, _, _ := fileValues(tray.cfgPath)
+			cur, _, _ := fileValues(tray.app.path())
 			changes := settingsChanges(cur, values)
 			if len(changes) == 0 {
 				out["ok"], out["nothing"] = true, true
@@ -280,9 +280,13 @@ func nativeHandler() http.Handler {
 			}
 			out["changed"] = len(changes)
 		case "save-baseline", "save-speedtest":
-			out = saveRecordNative(what, in, tray.cfgPath, false, false, func(args ...string) (int, error) {
+			out = saveRecordNative(what, in, tray.app.path(), false, false, func(args ...string) (int, error) {
 				return runElevated(trayExePath(), args, true)
 			})
+		case "profile":
+			out = profileNative(tray.app, in, false, func(args ...string) (int, error) {
+				return runElevated(trayExePath(), args, false)
+			}, nil)
 		case "service":
 			action := str("action")
 			if action != "start" && action != "stop" && action != "restart" {
@@ -322,12 +326,12 @@ func nativeHandler() http.Handler {
 				out["error"] = "That folder doesn't exist yet."
 			}
 		case "open-config":
-			if _, err := os.Stat(tray.cfgPath); err != nil {
+			if _, err := os.Stat(tray.app.path()); err != nil {
 				out["error"] = "There's no config file yet: the defaults are in use."
 				break
 			}
 			// Notepad, so it opens as text whatever .conf is associated with.
-			procShellExecuteW.Call(0, uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(u16("notepad.exe"))), uintptr(unsafe.Pointer(u16(`"`+tray.cfgPath+`"`))), 0, 1)
+			procShellExecuteW.Call(0, uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(u16("notepad.exe"))), uintptr(unsafe.Pointer(u16(`"`+tray.app.path()+`"`))), 0, 1)
 			out["ok"] = true
 		case "open-url":
 			u := str("url")

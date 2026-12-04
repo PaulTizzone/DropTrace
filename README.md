@@ -54,7 +54,7 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 | [Server and Docker](docs/server.md) · [Docker](docs/docker.md) | Install, the web page, security |
 | [Desktop app: Linux](docs/gui-linux.md) · [Windows](docs/windows.md) | Install, tray, settings, desktop environments, MSI options, RMM |
 | [Scripts](docs/scripts.md) | The bash / PowerShell editions and RMM scripts |
-| [Configuration](docs/configuration.md) | Every setting, and where files go |
+| [Configuration](docs/configuration.md) | Every setting, profiles for laptops on several networks, and where files go |
 | [Commands](docs/commands.md) | The `droptrace` command |
 | [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
 | [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the shared logs |

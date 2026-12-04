@@ -148,6 +148,9 @@
     if (!quiet && Object.keys(S.errors).length) toast("The config file has problems: they're marked below.", "bad");
   }
   window.loadSettings = () => { if (!S.data || !dirty()) load(); };
+  // Another profile was picked: what was being edited belongs to the old one.
+  window.resetSettings = () => { S.data = null; if (currentTab() === "settings") load(true); };
+  const otherProfile = () => S.data && S.data.profile && S.data.profile !== S.data.active_profile;
   // The window may open straight onto Settings (the tray menu's "Settings"),
   // before this script had loaded.
   if (currentTab() === "settings") load();
@@ -199,7 +202,8 @@
       else if (r.error) toast(r.error, "bad");
       else if (r.nothing) toast("Nothing has changed.");
       else {
-        toast(r.warning || "Saved. The service restarted with the new settings.", r.warning ? "bad" : "good");
+        toast(r.warning || (otherProfile() ? "Saved. " + S.data.profile + " uses them once it's the profile being monitored."
+          : "Saved. The service restarted with the new settings."), r.warning ? "bad" : "good");
         S.saving = false;
         await load(true);
         setTimeout(refreshStatus, 2500);
@@ -228,7 +232,9 @@
         h("div", { class: "set-intro-btns" },
           window.openWizard ? h("button", { class: "btn", onclick: () => window.openWizard() }, "Welcome wizard") : null,
           NT.inApp ? h("button", { class: "btn", onclick: () => NT.native("open-config").then(r => r.error && toast(r.error, "bad")) }, "View config file") : null)),
-      h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + "), then restarts the service with the new settings. Scripts and the RMM script can change the same file."),
+      otherProfile() ? h("div", { class: "note warn" }, "These are the settings of the profile " + d.profile + ", which isn't being monitored (" + d.active_profile +
+        " is). Saving them doesn't restart anything: they're used once you switch to " + d.profile + ".") : null,
+      h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + ". Scripts and the RMM script can change the same file."),
       (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; ")) : null,
       d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null,
       S.errors._ ? h("div", { class: "note bad", text: S.errors._ }) : null);

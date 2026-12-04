@@ -94,10 +94,11 @@ Inside `cmd/droptrace/`:
 | `monitor.go`, `probe.go`, `checks.go` | The monitor: pings, traceroutes, dropouts, verdicts, degraded minutes, DNS / TCP / public IP checks |
 | `icmp_other.go`, `icmp_windows.go` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows |
 | `usermode.go` | User mode (the Flatpak): the person's own folders, the monitor in the app |
+| `profile.go`, `profile_cmd.go` | Profiles: where each one's config and logs live, the active one, and `droptrace profile` (which the desktop apps run too) |
 | `engine.go`, `baseline.go`, `setup.go` | The rules engine and incidents; the measured baseline and `droptrace setup` |
 | `store.go`, `report.go`, `status.go`, `cleanup.go` | The daily files, the numbers for a period, the live status file, log cleanup |
 | `pdf.go`, `exports.go`, `notify.go` | The PDF report, the text summary and ZIP, webhook alerts |
-| `app.go`, `traystate.go`, `icon.go` | The dashboard's API (used by every front end), the tray icon's state, the icons |
+| `app.go`, `traystate.go`, `icon.go` | The dashboard's API (used by every front end, including which profile it shows), the tray icon's state, the icons |
 | `web_server.go`, `firewall_windows.go` | The read-only web page and Prometheus metrics (on when `WEB_PORT` is set), and its Windows firewall rule |
 | `platform_linux.go`, `linux_desktop.go`, `gui_linux.go`, `gui_linux.c` | Linux: services (systemd, OpenRC, runit, SysV), the desktop app's logic, and its GTK side (`-tags gui`) |
 | `*_windows.go` | Windows: the service, install, permissions, event log, adapters and Wi-Fi, the tray app and WebView2 window |

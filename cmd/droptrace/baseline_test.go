@@ -99,10 +99,10 @@ func TestUserModePaths(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/home/paul/.config")
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("HOME", "/home/paul")
-	if p := defaultConfigPath(); p != "/home/paul/.config/droptrace/droptrace.conf" {
+	if p := defaultConfigPath(); p != "/home/paul/.config/droptrace/profiles/default/droptrace.conf" {
 		t.Errorf("config %s", p)
 	}
-	if p := defaultLogDir(); p != "/home/paul/.local/state/droptrace" {
+	if p := profileLogDir(defaultProfile); p != "/home/paul/.local/state/droptrace/default" {
 		t.Errorf("logs %s", p)
 	}
 	if p := systemLogDir(); p == defaultLogDir() {

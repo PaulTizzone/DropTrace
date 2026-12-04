@@ -43,3 +43,12 @@ func platformAdapters() []adapterInfo { return listAdapters() }
 func runWarning() string { return "" }
 
 func wiredOrWifi(string) string { return "" }
+
+// ---- profiles (profile.go): files only, there's no service here ----
+
+func profileAdmin() bool               { return userMode() || os.Geteuid() == 0 }
+func adminHint() string                { return "Run it with sudo." }
+func prepareProfile(cfg *Config) error { return os.MkdirAll(cfg.LogDir, 0o755) }
+func profileServiceRunning() bool      { return false }
+func profileServiceStop() error        { return nil }
+func profileServiceStart() error       { return nil }

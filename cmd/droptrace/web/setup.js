@@ -35,6 +35,7 @@
 
   /* ---------- the speed test ---------- */
 
+  window.loadSpeedTests = () => loadSpeedTests();
   async function loadSpeedTests() {
     try { speed.list = await api("/api/speedtests"); } catch (e) { speed.list = speed.list || []; }
     renderSpeed();

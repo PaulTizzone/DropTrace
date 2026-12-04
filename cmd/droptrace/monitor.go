@@ -1327,6 +1327,9 @@ func (m *Monitor) maintenance(t time.Time) {
 		for _, line := range r.Log {
 			m.shared(t, "%s", line)
 		}
+		for _, line := range r.Other {
+			m.logf(t, "%s", line)
+		}
 		if len(r.Deleted) > 0 {
 			m.event(t, Rec{Type: "cleanup", Title: "Old logs cleaned up", Detail: strings.Join(r.Log, "; ")})
 		}

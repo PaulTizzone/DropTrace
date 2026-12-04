@@ -89,5 +89,9 @@ func trayView(s *StatusSnapshot, svc string) (state iconState, tip string) {
 			}
 		}
 	}
+	// Which network's profile is being monitored, once there's more than one.
+	if s.Profile != "" && s.Profile != defaultProfile && !s.Stale && strings.HasPrefix(tip, "DropTrace: ") {
+		tip = "DropTrace (" + s.Profile + "): " + strings.TrimPrefix(tip, "DropTrace: ")
+	}
 	return state, tip
 }

@@ -44,43 +44,47 @@ type DaySoFar struct {
 }
 
 type StatusSnapshot struct {
-	Version    string            `json:"version"`
-	Host       string            `json:"host"`
-	Now        int64             `json:"now"`
-	Started    int64             `json:"started"`
-	UptimeSec  int64             `json:"uptime_sec"`
-	Internet   GroupLive         `json:"internet"`
-	IPv6On     bool              `json:"ipv6_on"`
-	IPv6       GroupLive         `json:"ipv6"`
-	Probes     []ProbeLive       `json:"probes"`
-	Ongoing    []Rec             `json:"ongoing"`
-	Incidents  []Rec             `json:"incidents"` // incidents still going
-	Notes      []Note            `json:"notes"`     // the latest alert notes, for desktop notifications
-	Baseline   *Baseline         `json:"baseline,omitempty"`
-	BaseState  string            `json:"baseline_state,omitempty"` // measuring, postponed, off
-	BaseAt     int64             `json:"baseline_at,omitempty"`    // measuring: when it finishes; postponed: when it tries again
-	Recent     []Rec             `json:"recent"`
-	LastTrace  *Rec              `json:"last_trace,omitempty"`
-	DNS        []checkResult     `json:"dns"`
-	TCP        []checkResult     `json:"tcp"`
-	PublicIP   string            `json:"public_ip,omitempty"`
-	PublicIPAt int64             `json:"public_ip_at,omitempty"`
-	CGNAT      string            `json:"cgnat,omitempty"`
-	Clock      int               `json:"clock"`
-	ClockWhy   string            `json:"clock_why,omitempty"`
-	Today      DaySoFar          `json:"today"`
-	Cleanup    CleanupResult     `json:"cleanup"`
-	Alerts     notifyStatus      `json:"alerts"`
-	Settings   map[string]string `json:"settings"`
-	TZ         string            `json:"tz"`
-	Wifi       *WifiLive         `json:"wifi,omitempty"`
-	Asleep     bool              `json:"asleep,omitempty"`
-	Waking     bool              `json:"waking,omitempty"`   // waiting for the network after a sleep
-	Stopped    bool              `json:"stopped,omitempty"`  // the monitor's last word before stopping
-	Edition    string            `json:"edition"`            // cli or gui: which build is reporting
-	WebPage    bool              `json:"web_page,omitempty"` // served by the service's read-only web page
-	OS         string            `json:"os"`                 // linux, windows, darwin
-	Metrics    bool              `json:"metrics,omitempty"`  // the server is serving /metrics
+	Version string `json:"version"`
+	Host    string `json:"host"`
+	Profile string `json:"profile,omitempty"` // the profile it belongs to (see profile.go)
+	// Filled in by the desktop apps' page only:
+	ActiveProfile string            `json:"active_profile,omitempty"` // the one being monitored
+	Profiles      []string          `json:"profiles,omitempty"`       // every profile, to pick from
+	Now           int64             `json:"now"`
+	Started       int64             `json:"started"`
+	UptimeSec     int64             `json:"uptime_sec"`
+	Internet      GroupLive         `json:"internet"`
+	IPv6On        bool              `json:"ipv6_on"`
+	IPv6          GroupLive         `json:"ipv6"`
+	Probes        []ProbeLive       `json:"probes"`
+	Ongoing       []Rec             `json:"ongoing"`
+	Incidents     []Rec             `json:"incidents"` // incidents still going
+	Notes         []Note            `json:"notes"`     // the latest alert notes, for desktop notifications
+	Baseline      *Baseline         `json:"baseline,omitempty"`
+	BaseState     string            `json:"baseline_state,omitempty"` // measuring, postponed, off
+	BaseAt        int64             `json:"baseline_at,omitempty"`    // measuring: when it finishes; postponed: when it tries again
+	Recent        []Rec             `json:"recent"`
+	LastTrace     *Rec              `json:"last_trace,omitempty"`
+	DNS           []checkResult     `json:"dns"`
+	TCP           []checkResult     `json:"tcp"`
+	PublicIP      string            `json:"public_ip,omitempty"`
+	PublicIPAt    int64             `json:"public_ip_at,omitempty"`
+	CGNAT         string            `json:"cgnat,omitempty"`
+	Clock         int               `json:"clock"`
+	ClockWhy      string            `json:"clock_why,omitempty"`
+	Today         DaySoFar          `json:"today"`
+	Cleanup       CleanupResult     `json:"cleanup"`
+	Alerts        notifyStatus      `json:"alerts"`
+	Settings      map[string]string `json:"settings"`
+	TZ            string            `json:"tz"`
+	Wifi          *WifiLive         `json:"wifi,omitempty"`
+	Asleep        bool              `json:"asleep,omitempty"`
+	Waking        bool              `json:"waking,omitempty"`   // waiting for the network after a sleep
+	Stopped       bool              `json:"stopped,omitempty"`  // the monitor's last word before stopping
+	Edition       string            `json:"edition"`            // cli or gui: which build is reporting
+	WebPage       bool              `json:"web_page,omitempty"` // served by the service's read-only web page
+	OS            string            `json:"os"`                 // linux, windows, darwin
+	Metrics       bool              `json:"metrics,omitempty"`  // the server is serving /metrics
 
 	// Filled in by the tray app, not the service.
 	Service string `json:"service,omitempty"` // running, stopped, not installed, ...
@@ -94,7 +98,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	host, _ := os.Hostname()
 	s := StatusSnapshot{Version: version, Host: host, Now: now.Unix(), Started: m.started.Unix(), UptimeSec: int64(now.Sub(m.started).Seconds()),
 		IPv6On: m.ipv6, PublicIP: m.publicIP, CGNAT: m.cgnat, Clock: m.clockOK, ClockWhy: m.clockWhy, Cleanup: m.cleanup, Alerts: m.notify.Status(),
-		Asleep: !m.sleepAt.IsZero(), Waking: !m.graceUntil.IsZero(), Edition: edition(), OS: runtime.GOOS, Metrics: m.cfg.Metrics && m.cfg.WebPort > 0}
+		Asleep: !m.sleepAt.IsZero(), Waking: !m.graceUntil.IsZero(), Edition: edition(), OS: runtime.GOOS, Metrics: m.cfg.Metrics && m.cfg.WebPort > 0, Profile: m.cfg.Profile}
 	zone, _ := now.Zone()
 	s.TZ = zone
 	if !m.publicAt.IsZero() {

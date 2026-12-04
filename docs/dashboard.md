@@ -10,6 +10,8 @@ The server edition's web page and the desktop apps' window are **the same dashbo
 | **Export** | Every download below, for any period. |
 | **Settings** | Desktop apps only: see [Windows: Settings](windows.md#settings). |
 
+**Profiles** (desktop apps): the button at the top right names the [profile](configuration.md#profiles) the window is showing and lists them all, to show, monitor, make, rename or delete one. Showing another profile changes nothing that's monitored: every tab, export and Settings then belong to it, a banner says it isn't being monitored, and **Monitor** switches the service to it (with an administrator prompt). A new profile can go straight into the welcome wizard to fill in its service details. The tray icon always follows the profile being monitored, and names it once there's more than the default.
+
 ## Downloads
 
 | File | What's in it |
@@ -27,7 +29,7 @@ The report's numbers come from the programs' data files (`.jsonl`). Days logged 
 
 ## Welcome wizard
 
-The desktop apps open a short wizard over the dashboard the first time each person starts them: **Welcome**, **Your service** (the details printed on the report), **Measure** (measure the connection for about 5 minutes to set the [baseline](configuration.md#baseline), or use standard limits of 150 / 400 ms), and **Alerts** (which severities make desktop notifications, and a webhook with a **Test** button). Everything is saved once, at **Finish**, with one administrator prompt. **Skip setup** keeps the defaults. Reopen it any time from the top of the Settings tab.
+The desktop apps open a short wizard over the dashboard the first time each person starts them: **Welcome**, **Your service** (the details printed on the report), **Measure** (measure the connection for about 5 minutes to set the [baseline](configuration.md#baseline), or use standard limits of 150 / 400 ms), and **Alerts** (which severities make desktop notifications, and a webhook with a **Test** button). Everything is saved once, at **Finish**, with one administrator prompt, into the profile the window is showing. **Skip setup** keeps the defaults. Reopen it any time from the top of the Settings tab.
 
 **Re-measure**, on the Overview's baseline strip (**Measure now** when there's no baseline yet), measures again and shows the old and new numbers side by side, highlighting big changes, before you save.
 

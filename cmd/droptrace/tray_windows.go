@@ -172,6 +172,7 @@ func cmdTray(cfgPath string, opts []string) int {
 	}
 	tray.cfgPath = cfgPath
 	tray.app = newApp(cfgPath)
+	tray.app.fixed = profileOf(cfgPath) == "" // --config: no profiles; otherwise the window follows them
 	tray.app.native = nativeHandler()
 	tray.instance, _, _ = procGetModuleHandleW.Call(0)
 	tray.icons = map[iconState]uintptr{}
@@ -284,9 +285,9 @@ func notify(title, text string) {
 
 // refreshTray reads the service's status and sets the icon and tooltip.
 func refreshTray() {
-	s, _ := tray.app.live()
+	s, cfg := tray.app.trayStatus()
 	state, tip := trayView(s, serviceStateText())
-	if cfg, _ := tray.app.config(); cfg != nil {
+	if cfg != nil {
 		if title, body, ok := tray.watch.toNotify(s, cfg.NotifySeverity); ok {
 			notify(title, body)
 		}
@@ -385,7 +386,7 @@ func onMenu(id int) {
 		go installUpdate()
 	case cmdAbout:
 		msg := fmt.Sprintf("DropTrace %s\n\nLogs internet dropouts as evidence for your ISP.\n\nService: %s\nConfig: %s\n\nhttps://github.com/PaulTizzone/droptrace\n\nReleased into the public domain (The Unlicense). No warranty.",
-			version, serviceStateText(), tray.cfgPath)
+			version, serviceStateText(), tray.app.path())
 		messageBox(0, msg, mbIconInfo)
 	case cmdExit:
 		if dash.hwnd != 0 {

@@ -238,7 +238,7 @@ function Do-Install([switch] $Repair) {
         Start-Sleep -Seconds 3
         Say ''
         & $Exe status
-        if (Test-Path (Join-Path $DataDir 'droptrace.conf')) {
+        if (Test-Path (Join-Path $DataDir 'profiles')) {
             if ((Split-Settings $Settings).Count -gt 0) { Say "`nNote: settings passed to Install only apply to a new config. To change an existing one, use -Action SetConfig." }
         }
     } finally {
@@ -264,9 +264,9 @@ function Set-NinjaField([string] $line) {
 # Get-LiveStatus reads the status file the service keeps up to date (or $null).
 function Get-LiveStatus {
     try {
-        $cfg = & $Exe check 2>$null | Select-String '^\s+LOG_DIR\s+"([^"]*)"' | Select-Object -First 1
+        $cfg = & $Exe check 2>$null | Select-String '^Logs:\s+(.+)$' | Select-Object -First 1
         if (-not $cfg) { return $null }
-        $f = Join-Path ([Environment]::ExpandEnvironmentVariables($cfg.Matches[0].Groups[1].Value)) '.status.json'
+        $f = Join-Path $cfg.Matches[0].Groups[1].Value.Trim() '.status.json'
         if (-not (Test-Path $f)) { return $null }
         $s = Get-Content $f -Raw | ConvertFrom-Json
         $s | Add-Member -NotePropertyName age -NotePropertyValue ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $s.now)

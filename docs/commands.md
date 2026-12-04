@@ -24,7 +24,12 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `status` | Is it running, and what's the connection doing right now. Exit code 0 when it's running, so it works in scripts. |
 | `check` | Checks the config and shows every setting and where it came from (default, file, or `DT_` variable), the event rules in use and the [baseline](configuration.md#baseline). |
 | `setup [--yes]` | Measures the connection for 5 minutes and saves it as the [baseline](configuration.md#baseline) (also `calibrate`). Shows the old and new numbers and asks first, unless `--yes`. Run it as root or an administrator. |
-| `set KEY=value ...` | Changes settings and restarts the service. Only those lines of the config change. |
+| `set KEY=value ...` | Changes settings and restarts the service. Only those lines of the config change. With `--profile` another profile's settings change, and nothing restarts. |
+| `profile [list]` | Lists the [profiles](configuration.md#profiles); `*` marks the active one. |
+| `profile new NAME [--blank \| --copy-from P]` | Makes a profile, copying the active one's settings unless `--blank` or `--copy-from`. |
+| `profile use NAME` | Makes it the active profile and restarts the service, which then monitors it. |
+| `profile rename OLD NEW` | Renames a profile and its log folder (not `default`). |
+| `profile delete NAME [--logs]` | Deletes a profile's settings (not `default` or the active one). `--logs` deletes its logs too, after typing its name (`--yes` skips that). |
 | `speedtest [--quick] [--json] [--no-save]` | Tests download and upload speed with Cloudflare (at most 250 MB, or 50 MB with `--quick`; see [Speed test](dashboard.md#speed-test)). Saved to the logs and the report unless `--no-save`. |
 | `export ...` | Makes any [export](#exports). |
 | `start`, `stop`, `restart` | Controls the service. (`on` and `off` work too, like the scripts.) |
@@ -40,7 +45,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `default-config [events\|report] [--out FILE]` | Prints (or saves) `droptrace.conf`, `events.conf` or `report.conf` with every setting and its default: the same files every edition writes. |
 | `version` | Shows the version, the edition (`cli` or `gui`) and the platform. |
 
-Every command takes `--config FILE` to use another config file (or set `DT_CONFIG`).
+Every command takes `--profile NAME` to use that profile's settings and logs instead of the active one's (`droptrace --profile Work export pdf`), or `--config FILE` to use another config file outside the profiles (or set `DT_CONFIG`).
 
 ```bash
 sudo droptrace set "TARGETS=1.1.1.1 Cloudflare, 9.9.9.9 Quad9" KEEP_DAYS=180

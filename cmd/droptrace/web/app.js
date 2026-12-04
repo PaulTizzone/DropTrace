@@ -427,6 +427,7 @@ async function refreshStatus() {
 
 // notRecording says why there's no live data, or "" when the service is recording.
 function notRecording(s) {
+  if (s.service === "not monitored") return "Not monitored";
   if (s.service && s.service !== "running" && s.service !== "starting") return s.service === "not installed" ? "Not installed" : "Service " + s.service;
   if (s.asleep) return "Paused (asleep)";
   if (s.stale) return "Not recording";
@@ -448,7 +449,8 @@ function renderStatus() {
   const off = notRecording(s);
   pill.className = "pill " + (off ? "stale" : s.internet.down ? "down" : "up");
   $("#live-text").textContent = off || (s.internet.down ? "DOWN " + fmtDur(s.now - s.internet.since) : s.waking ? "Reconnecting" : "Connected");
-  document.title = (!off && s.internet.down ? "● DOWN · " : "") + "DropTrace · " + s.host;
+  document.title = (!off && s.internet.down ? "● DOWN · " : "") + "DropTrace · " + s.host + (s.profile && s.profiles && s.profiles.length > 1 ? " · " + s.profile : "");
+  if (window.renderProfileButton) window.renderProfileButton(s);
   if (currentTab() === "overview") renderOverview();
 }
 
@@ -468,6 +470,15 @@ function serviceButton(action, label) {
 function renderBanner(s) {
   const b = $("#banner");
   const off = notRecording(s);
+  const notShown = window.profileBanner && window.profileBanner(s);
+  if (notShown) {
+    b.className = "banner warn";
+    $("#banner-icon").innerHTML = ICONS.warn;
+    $("#banner-title").textContent = notShown.title;
+    $("#banner-sub").textContent = notShown.sub;
+    $("#banner-side").replaceChildren(...notShown.side);
+    return;
+  }
   if (off) {
     let title = "Monitoring is stopped", sub = "The DropTrace service isn't running, so nothing is being recorded. The history below is still here.", side = [];
     if (s.service === "not installed") {

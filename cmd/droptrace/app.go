@@ -32,7 +32,9 @@ var webFiles embed.FS
 var previewService string
 
 type app struct {
-	cfgPath string
+	cfgPath string // the droptrace.conf being shown
+	fixed   bool   // cfgPath stays put; otherwise it follows the profiles (desktop apps)
+	view    string // the profile picked in the window; "" follows the active one
 
 	mu     sync.Mutex
 	cfg    *Config
@@ -58,10 +60,18 @@ type cachedReport struct {
 
 // monitor is the monitor running in this process, if any. The desktop app in
 // user mode starts and restarts its own, so it's read under the lock.
+// It's only given when the window shows the profile it's monitoring.
 func (a *app) monitor() *Monitor {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.mon
+	return a.monLocked()
+}
+
+func (a *app) monLocked() *Monitor {
+	if a.mon != nil && (a.fixed || a.mon.cfg.Path == a.pathLocked()) {
+		return a.mon
+	}
+	return nil
 }
 
 // setMonitor swaps the monitor (nil when it stops), and with it the settings
@@ -70,13 +80,47 @@ func (a *app) setMonitor(m *Monitor) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.mon, a.cfg, a.cache = m, nil, map[string]cachedReport{}
-	if m != nil {
+	if a.monLocked() != nil {
 		a.cfg, a.store = m.cfg, m.store
 	}
 }
 
 func newApp(cfgPath string) *app {
-	return &app{cfgPath: cfgPath, cache: map[string]cachedReport{}}
+	return &app{cfgPath: cfgPath, fixed: true, cache: map[string]cachedReport{}}
+}
+
+// path is the droptrace.conf the window shows: the profile picked in it, or
+// else the active one. Switching clears what was read from the old one.
+func (a *app) path() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.pathLocked()
+}
+
+func (a *app) pathLocked() string {
+	if a.fixed {
+		return a.cfgPath
+	}
+	name := activeProfile()
+	if a.view != "" {
+		if p := findProfile(configRoot(), a.view); p != "" {
+			name = p
+		} else {
+			a.view = "" // deleted or renamed elsewhere
+		}
+	}
+	if p := profileConfigPath(name); p != a.cfgPath {
+		a.cfgPath, a.cfg, a.cfgMod, a.cache = p, nil, time.Time{}, map[string]cachedReport{}
+	}
+	return a.cfgPath
+}
+
+// viewProfile picks the profile the window shows ("" for the active one).
+func (a *app) viewProfile(name string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.view = name
+	a.pathLocked()
 }
 
 // config returns the current settings, re-reading the file when it changes,
@@ -84,23 +128,24 @@ func newApp(cfgPath string) *app {
 func (a *app) config() (*Config, *Store) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	path := a.pathLocked()
 	// The newest change to any of the config files (events.conf and
 	// report.conf count too).
 	var mod time.Time
-	for _, p := range configPaths(a.cfgPath) {
+	for _, p := range configPaths(path) {
 		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(mod) {
 			mod = fi.ModTime()
 		}
 	}
-	if a.mon != nil {
+	if mon := a.monLocked(); mon != nil {
 		// Serving the running monitor: show the settings it's actually using.
 		if a.cfg == nil {
-			a.cfg, a.store = a.mon.cfg, a.mon.store
+			a.cfg, a.store = mon.cfg, mon.store
 		}
 		return a.cfg, a.store
 	}
 	if a.cfg == nil || !mod.Equal(a.cfgMod) {
-		cfg, _, err := LoadConfig(a.cfgPath)
+		cfg, _, err := LoadConfig(path)
 		if cfg == nil {
 			cfg, _ = buildConfig(nil, true)
 		}
@@ -159,6 +204,13 @@ func (a *app) routes() http.Handler {
 			s.Service = previewService
 		}
 		s.WebPage = a.readOnly
+		if !a.fixed {
+			s.Profile, s.ActiveProfile, s.Profiles = profileOf(a.path()), activeProfile(), listProfiles()
+			if s.Profile != s.ActiveProfile {
+				s.Stale = true // not being monitored: its status file is history
+				s.Service = "not monitored"
+			}
+		}
 		if s.Stale {
 			// Old live data would be misleading: keep who and where, drop the rest.
 			s.Probes, s.Ongoing, s.DNS, s.TCP = nil, nil, nil, nil
@@ -302,6 +354,7 @@ func (a *app) routes() http.Handler {
 		return mux
 	}
 	a.jobRoutes(mux)
+	mux.HandleFunc("/app/profile/view", a.profileView)
 	mux.HandleFunc("/app/settings", a.settingsGet)
 	mux.HandleFunc("/app/settings/check", a.settingsCheck)
 	mux.HandleFunc("/app/settings/rule", a.ruleCheck)
@@ -346,7 +399,7 @@ func bundledPage() string {
 	css, _ := webFiles.ReadFile("web/app.css")
 	page := string(html)
 	page = strings.Replace(page, `<link rel="stylesheet" href="/static/app.css">`, "<style>\n"+string(css)+"\n</style>", 1)
-	for _, js := range []string{"bridge.js", "app.js", "setup.js", "settings.js"} {
+	for _, js := range []string{"bridge.js", "app.js", "setup.js", "settings.js", "profiles.js"} {
 		b, _ := webFiles.ReadFile("web/" + js)
 		tag := `<script src="/static/` + js + `"></script>`
 		// A literal </script> inside a script would end it early.
@@ -500,4 +553,35 @@ func logMatcher(kind, q string) func(string) bool {
 		}
 		return q == "" || strings.Contains(strings.ToLower(text), q)
 	}
+}
+
+// trayStatus is the monitored profile's live status and settings, for the
+// tray icon and notifications, whichever profile the window is showing.
+func (a *app) trayStatus() (*StatusSnapshot, *Config) {
+	a.mu.Lock()
+	viewing := !a.fixed && a.view != ""
+	mon := a.mon
+	a.mu.Unlock()
+	if !viewing {
+		s, _ := a.live()
+		cfg, _ := a.config()
+		return s, cfg
+	}
+	path := profileConfigPath(activeProfile())
+	if mon != nil && mon.cfg.Path == path {
+		s := mon.Snapshot()
+		s.Service = "running"
+		return &s, mon.cfg
+	}
+	cfg, _, _ := LoadConfig(path)
+	if cfg == nil {
+		cfg, _ = buildConfig(nil, true)
+	}
+	s, fresh := readStatus(cfg.LogDir)
+	if s == nil {
+		s = &StatusSnapshot{Stale: true}
+	} else if !fresh {
+		s.Stale = true
+	}
+	return s, cfg
 }

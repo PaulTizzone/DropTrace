@@ -95,6 +95,8 @@ Cleanup runs at startup, at midnight and every 10 minutes (programs) or every ho
 
 **Today's files are never deleted.** Every deletion is written to the log, so a gap in the history is explained.
 
+With [profiles](configuration.md#profiles), cleanup covers all of them: each keeps to its own `KEEP_DAYS`, and the active profile's `MAX_LOG_SIZE` and `DISK_MIN_FREE` count every profile's logs together, oldest day first. A day deleted from another profile is noted in the active one's `.details.log`.
+
 ## Getting evidence your ISP will accept
 
 - **Use a wired connection.** On Wi-Fi, a wireless problem can look like an ISP problem. (The Windows edition does notice Wi-Fi drops and calls them "Local network", but wired evidence is cleaner.)
