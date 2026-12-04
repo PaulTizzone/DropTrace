@@ -516,25 +516,9 @@ func (c *Config) Rule(key string) (Rule, bool) {
 	return Rule{}, false
 }
 
-// interimKinds maps the monitor's event kinds to the rules that stand for
-// them, for webhooks, until alerts follow severities (v1 commit 5).
-var interimKinds = map[string][]string{
-	"dropout":   {"EVENT_DROPOUT", "EVENT_EXTENDED_OUTAGE", "EVENT_REPEATED_DROPOUTS"},
-	"degraded":  {"EVENT_HEAVY_PACKET_LOSS", "EVENT_SEVERE_LATENCY", "EVENT_HIGH_JITTER"},
-	"target":    {"EVENT_CONSECUTIVE_LOSS", "EVENT_ROUTER_UNREACHABLE"},
-	"ipv6":      {"EVENT_IPV6_DOWN"},
-	"dns":       {"EVENT_DNS_OUTAGE", "EVENT_DNS_SERVER_FAILING"},
-	"tcp":       {"EVENT_TCP_FAILING"},
-	"public_ip": {"EVENT_PUBLIC_IP_CHANGED"},
-	"route":     {"EVENT_ROUTE_CHANGED"},
-	"monitor":   {"EVENT_MONITOR"},
-	"cleanup":   {"EVENT_LOW_DISK_SPACE"},
-	"adapter":   {"EVENT_ADAPTER_DOWN"},
-}
-
 // deriveInterim fills in what's worked out from the rules: the dropout count
-// (EVENT_DROPOUT, also used for single targets and the router going down),
-// the charts' threshold lines, and the webhook kinds.
+// (EVENT_DROPOUT, also used for single targets and the router going down)
+// and the charts' threshold lines.
 func (c *Config) deriveInterim() {
 	c.DropAfter = 3
 	if r, ok := c.Rule("EVENT_DROPOUT"); ok && r.Cond.Count > 0 {
@@ -554,18 +538,6 @@ func (c *Config) deriveInterim() {
 			c.DegLoss = r.Cond.Value
 		case r.Cond.Kind == condJitter && c.DegJitter == 0:
 			c.DegJitter = r.Cond.Value
-		}
-	}
-	c.WebhookEvents = map[string]bool{}
-	for kind, keys := range interimKinds {
-		for _, k := range keys {
-			r, ok := c.Rule(k)
-			if !ok || r.Alert == "never" {
-				continue
-			}
-			if r.Alert == "always" || (c.WebhookSeverity != sevOff && r.Severity >= c.WebhookSeverity) {
-				c.WebhookEvents[kind] = true
-			}
 		}
 	}
 }

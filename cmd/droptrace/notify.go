@@ -12,47 +12,68 @@ import (
 	"time"
 )
 
-// Alerts go out as webhooks. They're outgoing requests, so they work behind
-// CGNAT. During a dropout an internet webhook can't be delivered, so alerts
-// wait in a queue and are retried; when a dropout ends before its "started"
-// alert went out, that alert is replaced by the single "dropout over" one.
+// Alerts come from the rules engine: every event that's shown (not a repeat
+// inside its rule's cooldown), and the end of one that was, becomes a Note.
+// Webhooks send the notes at WEBHOOK_SEVERITY or worse; the desktop apps
+// show the ones at NOTIFY_SEVERITY or worse (they read them from the status).
+// A rule's alert=always or alert=never overrides both.
+//
+// Webhooks are outgoing requests, so they work behind CGNAT. During a
+// dropout one can't be delivered, so alerts wait in a queue and are retried;
+// when an event ends before its alert went out, the two become one "over"
+// alert.
 
-var webhookEventKinds = []string{"dropout", "degraded", "target", "ipv6", "dns", "tcp", "public_ip", "route", "monitor", "cleanup", "adapter"}
+// Note is one alert-worthy event, or its end.
+type Note struct {
+	Seq    int64  `json:"seq"`
+	T      int64  `json:"t"`
+	Key    string `json:"key"` // the same for an event and its end
+	Rule   string `json:"rule"`
+	Sev    string `json:"sev"`
+	Title  string `json:"title"`
+	Detail string `json:"detail,omitempty"`
+	End    bool   `json:"end,omitempty"`
+	Alert  string `json:"alert,omitempty"` // the rule's alert= option
+	Side   bool   `json:"side,omitempty"`  // a side effect of a dropout: shown, never alerted
+}
 
-func eventKind(typ string) string {
-	switch strings.TrimSuffix(typ, "_start") {
-	case "dropout":
-		return "dropout"
-	case "ipv6":
-		return "ipv6"
-	case "degraded":
-		return "degraded"
-	case "target", "gateway":
-		return "target"
-	case "dns", "dns_system":
-		return "dns"
-	case "tcp":
-		return "tcp"
-	case "public_ip":
-		return "public_ip"
-	case "route":
-		return "route"
-	case "monitor", "clock", "cgnat", "sleep":
-		return "monitor"
-	case "adapter", "wifi":
-		return "adapter"
-	case "cleanup":
-		return "cleanup"
+// alerts says whether this note alerts at a minimum severity.
+func (n Note) alerts(min Severity) bool {
+	switch {
+	case n.Side || n.Alert == "never":
+		return false
+	case n.Alert == "always":
+		return true
 	}
-	return ""
+	s, err := parseSeverity(n.Sev)
+	return err == nil && min != sevOff && s >= min
+}
+
+// heading is the note's title for a notification or webhook.
+func (n Note) heading() string {
+	if n.End {
+		return "✅ " + n.Title + " over"
+	}
+	icon := map[string]string{"critical": "🔴", "high": "🟠", "medium": "🟡"}[n.Sev]
+	if icon == "" {
+		icon = "ℹ️"
+	}
+	return icon + " " + n.Title
+}
+
+func (n Note) body() string {
+	when := time.Unix(n.T, 0).Format("2006-01-02 15:04:05")
+	if n.Detail == "" {
+		return when + " (" + n.Sev + ")."
+	}
+	return when + " (" + n.Sev + "). " + capFirst(strings.TrimSuffix(n.Detail, ".")) + "."
 }
 
 type alert struct {
-	key     string
+	note    Note
 	title   string
 	body    string
 	urgent  bool
-	ev      Rec
 	created time.Time
 	tries   int
 	next    time.Time
@@ -60,7 +81,7 @@ type alert struct {
 
 type Notifier struct {
 	url, format string
-	kinds       map[string]bool
+	min         Severity
 	host        string
 	mu          sync.Mutex
 	queue       []*alert
@@ -72,7 +93,7 @@ type Notifier struct {
 }
 
 func NewNotifier(cfg *Config) *Notifier {
-	n := &Notifier{url: cfg.WebhookURL, format: cfg.WebhookFormat, kinds: cfg.WebhookEvents, wake: make(chan struct{}, 1)}
+	n := &Notifier{url: cfg.WebhookURL, format: cfg.WebhookFormat, min: cfg.WebhookSeverity, wake: make(chan struct{}, 1)}
 	n.host, _ = os.Hostname()
 	if n.format == "auto" {
 		n.format = detectWebhookFormat(n.url)
@@ -100,56 +121,19 @@ func detectWebhookFormat(u string) string {
 
 func (n *Notifier) Enabled() bool { return n != nil && n.url != "" }
 
-// Event is called for every event the monitor writes.
-func (n *Notifier) Event(r Rec) {
-	if !n.Enabled() || r.Reason == "during-dropout" {
+// Alert queues a webhook for a note, if it alerts at WEBHOOK_SEVERITY.
+func (n *Notifier) Alert(note Note) {
+	if !n.Enabled() || !note.alerts(n.min) {
 		return
 	}
-	kind := eventKind(r.Type)
-	if kind == "" || !n.kinds[kind] {
-		return
-	}
-	starting := strings.HasSuffix(r.Type, "_start")
-	title := r.Title
-	var body strings.Builder
-	when := func(u int64) string { return time.Unix(u, 0).Format("2006-01-02 15:04:05") }
-	switch {
-	case starting:
-		title = "⚠️ " + title + " started"
-		fmt.Fprintf(&body, "Started %s.", when(r.Start))
-		if r.Detail != "" {
-			fmt.Fprintf(&body, " %s.", capFirst(r.Detail))
-		}
-	case r.End != 0:
-		title = "✅ " + title + " over"
-		fmt.Fprintf(&body, "%s to %s (%s).", when(r.Start), time.Unix(r.End, 0).Format("15:04:05"), fmtDur(time.Duration(r.Dur*float64(time.Second))))
-		if r.Layer != "" {
-			if name, ok := layerNames[r.Layer]; ok {
-				fmt.Fprintf(&body, "\nWhere: %s.", name)
-			}
-		}
-		if r.Verdict != "" {
-			fmt.Fprintf(&body, "\n%s", r.Verdict)
-		} else if r.Detail != "" {
-			fmt.Fprintf(&body, "\n%s.", capFirst(r.Detail))
-		}
-	default:
-		title = "ℹ️ " + title
-		fmt.Fprintf(&body, "%s.", when(r.U))
-		if r.Detail != "" {
-			fmt.Fprintf(&body, " %s.", capFirst(strings.TrimSuffix(r.Detail, ".")))
-		}
-		if r.Verdict != "" {
-			fmt.Fprintf(&body, "\n%s", r.Verdict)
-		}
-	}
-	a := &alert{key: r.ID, title: title, body: body.String(), urgent: starting && kind == "dropout", ev: r, created: time.Now(), next: time.Now()}
+	a := &alert{note: note, title: note.heading(), body: note.body(), created: time.Now(), next: time.Now(),
+		urgent: !note.End && (note.Sev == "critical" || note.Rule == "EVENT_DROPOUT")}
 	n.mu.Lock()
-	if !starting && r.ID != "" {
-		// Drop the matching "started" alert if it hasn't gone out yet.
+	if note.End {
+		// The event and its end become one "over" alert if the first hasn't gone out.
 		q := n.queue[:0]
 		for _, x := range n.queue {
-			if !(x.key == r.ID && strings.HasSuffix(x.ev.Type, "_start")) {
+			if x.note.Key != note.Key || x.note.End {
 				q = append(q, x)
 			}
 		}
@@ -243,11 +227,10 @@ func (n *Notifier) send(a *alert) error {
 		}
 		body, _ = json.Marshal(map[string]any{"title": a.title + " (" + host + ")", "message": a.body, "priority": prio})
 	default:
-		ev := a.ev
+		nt := a.note
 		body, _ = json.Marshal(map[string]any{
-			"source": "droptrace", "host": host, "event": ev.Type,
-			"title": a.title, "message": a.body, "start": ev.Start, "end": ev.End,
-			"duration_seconds": ev.Dur, "layer": ev.Layer, "verdict": ev.Verdict, "detail": ev.Detail,
+			"source": "droptrace", "host": host, "rule": nt.Rule, "severity": nt.Sev, "end": nt.End,
+			"title": a.title, "message": a.body, "time": nt.T, "detail": nt.Detail,
 		})
 	}
 	req, err := http.NewRequest("POST", n.url, bytes.NewReader(body))
@@ -303,5 +286,5 @@ func (n *Notifier) Status() notifyStatus {
 
 // SendTest sends one message straight away (for the test-webhook command).
 func (n *Notifier) SendTest() error {
-	return n.send(&alert{title: "✅ droptrace test", body: "Webhook alerts are working.", ev: Rec{Type: "test"}, created: time.Now()})
+	return n.send(&alert{title: "✅ DropTrace test", body: "Webhook alerts are working.", note: Note{Rule: "test", Sev: "info", T: time.Now().Unix()}, created: time.Now()})
 }

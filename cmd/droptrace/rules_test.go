@@ -124,9 +124,6 @@ func TestConfigSetAndRules(t *testing.T) {
 	if c.DropAfter != 5 || c.DegLoss != 0 || c.DegJitter != 30 || c.DegLatency != fallbackLatencyHigh {
 		t.Errorf("interim: drop %d loss %v jitter %v latency %v", c.DropAfter, c.DegLoss, c.DegJitter, c.DegLatency)
 	}
-	if !c.WebhookEvents["dropout"] || !c.WebhookEvents["public_ip"] || c.WebhookEvents["route"] {
-		t.Errorf("webhook kinds = %v", c.WebhookEvents)
-	}
 
 	// The dropout rule can't be turned off.
 	t.Setenv("DT_EVENT_DROPOUT", "off | all targets | 3 lost in a row")

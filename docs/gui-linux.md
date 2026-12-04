@@ -66,7 +66,7 @@ The window works everywhere GTK does, on X11 and Wayland. The **tray icon** uses
 - **Update available** (when [update checks](updating.md) are on and there's a new release)
 - **Quit**: closes only the app; the service keeps monitoring
 
-The icon's shape and colour show the state: green pulse for connected, amber jagged pulse for degraded, red flat line for down, grey dots for stopped or no data. The top line of the menu says it in words. When a dropout of 10 seconds or more ends, a desktop notification says how long it lasted (if `notify-send` is installed).
+The icon's shape and colour show the state: green pulse for connected, amber jagged pulse for degraded, red flat line for down, grey dots for stopped or no data. The top line of the menu says it in words. Events at `NOTIFY_SEVERITY` or worse (medium unless changed) show as desktop notifications, if `notify-send` is installed: see [Alerts](dashboard.md#alerts).
 
 Only one copy runs per person: starting it again just brings up the dashboard. `droptrace-gui --settings` opens straight on Settings; `--background` starts in the tray only (the autostart entry uses this).
 

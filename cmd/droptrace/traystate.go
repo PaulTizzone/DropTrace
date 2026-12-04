@@ -2,21 +2,55 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
 // What the desktop app's tray icon shows, worked out the same way on Windows
 // and Linux: the icon, its tooltip, and when to say the internet is back.
 
-// trayWatch remembers enough between refreshes to notice a dropout ending.
+// trayWatch remembers which alert notes have been shown.
 type trayWatch struct {
-	lastDown  bool
-	lastSince int64
+	lastSeq int64
+	started bool
 }
 
-// trayView is the icon and tooltip for the current status. back is set (to
-// the dropout's length) when a dropout of 10 seconds or more has just ended.
-func (w *trayWatch) trayView(s *StatusSnapshot, svc string) (state iconState, tip string, back time.Duration) {
+// toNotify picks the alert notes to show as desktop notifications: new since
+// the last refresh, and alerting at NOTIFY_SEVERITY (or set to
+// alert=always). Notes from before the app started aren't shown. More than
+// three at once become one summary, so a burst doesn't bury the screen.
+func (w *trayWatch) toNotify(s *StatusSnapshot, min Severity) (title, body string, ok bool) {
+	if s == nil || s.Stale {
+		return "", "", false
+	}
+	var fresh []Note
+	for _, n := range s.Notes {
+		if n.Seq <= w.lastSeq {
+			continue
+		}
+		if w.started && n.alerts(min) {
+			fresh = append(fresh, n)
+		}
+		w.lastSeq = n.Seq
+	}
+	w.started = true
+	switch {
+	case len(fresh) == 0:
+		return "", "", false
+	case len(fresh) == 1:
+		return fresh[0].heading(), fresh[0].body(), true
+	case len(fresh) <= 3:
+		var lines []string
+		for _, n := range fresh {
+			lines = append(lines, n.heading())
+		}
+		return fresh[len(fresh)-1].heading(), strings.Join(lines, "\n"), true
+	}
+	return fmt.Sprintf("DropTrace: %d new events", len(fresh)), "The latest: " + fresh[len(fresh)-1].Title + ". The dashboard has them all.", true
+}
+
+// trayView is the icon and tooltip for the current status.
+func trayView(s *StatusSnapshot, svc string) (state iconState, tip string) {
 	state, tip = iconUp, "DropTrace: connected"
 	switch {
 	case svc == "not installed":
@@ -55,17 +89,5 @@ func (w *trayWatch) trayView(s *StatusSnapshot, svc string) (state iconState, ti
 			}
 		}
 	}
-	// Let people know when a dropout ends (it's on record either way).
-	if !s.Stale {
-		if s.Internet.Down && !w.lastDown {
-			w.lastSince = s.Internet.Since
-		}
-		if !s.Internet.Down && w.lastDown && w.lastSince > 0 {
-			if d := time.Since(time.Unix(w.lastSince, 0)); d >= 10*time.Second {
-				back = d
-			}
-		}
-		w.lastDown = s.Internet.Down
-	}
-	return state, tip, back
+	return state, tip
 }

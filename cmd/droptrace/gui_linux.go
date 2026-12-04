@@ -177,10 +177,15 @@ func goWindowClosed() {
 func refreshTray() {
 	s, _ := gui.d.app.live()
 	svc := serviceStateText()
-	state, tip, back := gui.d.watch.trayView(s, svc)
+	state, tip := trayView(s, svc)
+	var title, body string
+	var notifyNow bool
+	if cfg, _ := gui.d.app.config(); cfg != nil {
+		title, body, notifyNow = gui.d.watch.toNotify(s, cfg.NotifySeverity)
+	}
 	postMain(func() {
-		if back > 0 {
-			notifyDesktop("Internet back after "+fmtDur(back), "The dropout and where it happened are in the dashboard.")
+		if notifyNow {
+			notifyDesktop(title, body)
 		}
 		if state != gui.state || tip != gui.tip {
 			gui.state, gui.tip = state, tip

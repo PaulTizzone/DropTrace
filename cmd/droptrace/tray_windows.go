@@ -293,9 +293,11 @@ func truncate(s string, n int) string {
 // refreshTray reads the service's status and sets the icon and tooltip.
 func refreshTray() {
 	s, _ := tray.app.live()
-	state, tip, back := tray.watch.trayView(s, serviceStateText())
-	if back > 0 {
-		notify("Internet back after "+fmtDur(back), "The dropout and where it happened are in the dashboard.")
+	state, tip := trayView(s, serviceStateText())
+	if cfg, _ := tray.app.config(); cfg != nil {
+		if title, body, ok := tray.watch.toNotify(s, cfg.NotifySeverity); ok {
+			notify(title, body)
+		}
 	}
 	changed := state != tray.state || tip != tray.tip
 	tray.state, tray.tip = state, tip

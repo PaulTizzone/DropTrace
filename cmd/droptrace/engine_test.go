@@ -26,8 +26,12 @@ func newTestEngine(t *testing.T, extra map[string]string) *testEngine {
 	}
 	te := &testEngine{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	te.engine = newEngine(c, EngineOut{
-		Line:     func(_ time.Time, l string) { te.lines = append(te.lines, l) },
-		Shown:    func(_ time.Time, _ Rule, s IncStep) { te.shown = append(te.shown, s) },
+		Line: func(_ time.Time, l string) { te.lines = append(te.lines, l) },
+		Shown: func(_ time.Time, _ Rule, _ subject, _ string, s IncStep) {
+			if !s.End {
+				te.shown = append(te.shown, s)
+			}
+		},
 		Incident: func(_ time.Time, r Rec) { te.incidents = append(te.incidents, r) },
 	})
 	return te

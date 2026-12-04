@@ -269,14 +269,12 @@ type Config struct {
 	// report.conf
 	Service ServiceDetails
 
-	// Worked out from the rules (see deriveInterim): the dropout count, the
-	// charts' threshold lines, and which webhook kinds to send until alerts
-	// follow severities.
-	DropAfter     int
-	DegLoss       float64
-	DegLatency    float64
-	DegJitter     float64
-	WebhookEvents map[string]bool
+	// Worked out from the rules (see deriveInterim): the dropout count and
+	// the charts' threshold lines.
+	DropAfter  int
+	DegLoss    float64
+	DegLatency float64
+	DegJitter  float64
 }
 
 // ServiceDetails are what report.conf says about the internet service.

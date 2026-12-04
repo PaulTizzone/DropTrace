@@ -24,21 +24,32 @@ Without the dashboard (CLI, Server Core, RMM), `droptrace collect --days 7` make
 
 The report's numbers come from the programs' data files (`.jsonl`). Days logged by the [scripts](scripts.md) have only the text log, so they appear in the ZIP and the log views but not in the charts and totals.
 
-## Alerts (webhooks)
+## Alerts
 
-Set `WEBHOOK_URL` (or Settings → Alerts in the desktop app) and it sends a message when something happens. Webhooks are outgoing requests, so they work behind CGNAT without any port forwarding.
+Alerts come from the [event rules](configuration.md#event-rules). Two settings in `events.conf` pick what alerts where, by severity (`info`, `low`, `medium`, `high`, `critical`, or `off`):
+
+| Setting | Default | Alerts |
+|---|---|---|
+| `NOTIFY_SEVERITY` | `medium` | Desktop notifications from the tray app (Windows, and Linux with `notify-send`) |
+| `WEBHOOK_SEVERITY` | `high` | Webhooks, below |
+
+A rule with `alert=always` alerts whatever its severity, and `alert=never` never does. A repeat inside the rule's cooldown doesn't alert again. When an event that alerted ends, you get an "over" alert with how long it lasted (for a dropout, also where it broke). DNS, TCP and public IP problems during a dropout are side effects of it: they're logged and shown, but don't alert. A burst of more than three desktop notifications at once becomes one summary.
+
+### Webhooks
+
+Set `WEBHOOK_URL` (or Settings → Alerts in the desktop app). Webhooks are outgoing requests, so they work behind CGNAT without any port forwarding.
 
 | Service | Example `WEBHOOK_URL` |
 |---|---|
 | Discord | `https://discord.com/api/webhooks/123/abc` (Server Settings → Integrations → Webhooks) |
 | Slack | `https://hooks.slack.com/services/...` |
-| ntfy | `https://ntfy.sh/your-secret-topic`, or your own `http://ntfy.lan/topic` |
+| ntfy | `https://ntfy.sh/your-secret-topic`, or your own `http://ntfy.lan/topic` (critical events and dropouts are sent at high priority) |
 | Gotify | `http://gotify.lan/message?token=YOURTOKEN` |
-| Anything else | Any URL that accepts a JSON POST, e.g. a Home Assistant webhook. It gets `event`, `title`, `message`, `start`, `end`, `duration_seconds`, `layer`, `verdict`, `host` and `source` (`droptrace`). |
+| Anything else | Any URL that accepts a JSON POST, e.g. a Home Assistant webhook. It gets `rule`, `severity`, `title`, `message`, `detail`, `time` (Unix seconds), `end` (true for an "over" alert), `host` and `source` (`droptrace`). |
 
-While the internet is down, an alert to an internet service can't be delivered. Alerts wait in a queue and are retried, so you get the full story when the connection comes back: when it dropped, how long for, and where it broke. If a dropout ends before its "started" alert got out, you only get the one "dropout over" message. To get alerts **during** a dropout, point `WEBHOOK_URL` at something on your own network (a self-hosted ntfy or Gotify) and keep your phone on home Wi-Fi.
+While the internet is down, an alert to an internet service can't be delivered. Alerts wait in a queue and are retried, so you get the full story when the connection comes back. If an event ends before its alert got out, you only get the one "over" message. To get alerts **during** a dropout, point `WEBHOOK_URL` at something on your own network (a self-hosted ntfy or Gotify) and keep your phone on home Wi-Fi.
 
-DNS and TCP problems that are just a side effect of a dropout don't send their own alerts. `WEBHOOK_SEVERITY` picks what to alert on ([Configuration](configuration.md#settings)). Test it with `droptrace test-webhook`, or the **Test** button in Settings.
+Test it with `droptrace test-webhook`, or the **Test** button in Settings.
 
 ## Prometheus metrics
 

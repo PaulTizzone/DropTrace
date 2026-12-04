@@ -517,14 +517,45 @@ func TestWebhookFormatDetection(t *testing.T) {
 	}
 }
 
-func TestStartAlertDroppedWhenEndQueued(t *testing.T) {
-	n := &Notifier{url: "http://127.0.0.1:1/never", format: "json", kinds: map[string]bool{"dropout": true}, wake: make(chan struct{}, 1)}
-	n.Event(Rec{Type: "dropout_start", ID: "d1", Start: 100, Title: "Internet dropout"})
-	n.Event(Rec{Type: "dropout", ID: "d1", Start: 100, End: 130, Dur: 30, Title: "Internet dropout", Layer: "line"})
-	n.Event(Rec{Type: "dns_start", ID: "x", Title: "DNS outage"}) // not an enabled kind
-	n.Event(Rec{Type: "dropout", ID: "d2", Reason: "during-dropout"})
-	if len(n.queue) != 1 || n.queue[0].ev.Type != "dropout" {
-		t.Errorf("queue = %+v", n.queue)
+// Webhooks follow WEBHOOK_SEVERITY and alert=, skip side effects, and an
+// event whose end is queued before it went out becomes one "over" alert.
+func TestWebhookAlerts(t *testing.T) {
+	n := &Notifier{url: "http://127.0.0.1:1/never", format: "json", min: sevHigh, wake: make(chan struct{}, 1)}
+	n.Alert(Note{Key: "d1", Rule: "EVENT_DROPOUT", Sev: "high", Title: "Dropout"})
+	n.Alert(Note{Key: "d1", Rule: "EVENT_DROPOUT", Sev: "high", Title: "Dropout", End: true, Detail: "down for 30s"})
+	n.Alert(Note{Key: "x", Sev: "medium", Title: "Consecutive loss"})        // below WEBHOOK_SEVERITY
+	n.Alert(Note{Key: "y", Sev: "low", Title: "Mine", Alert: "always"})      // forced on
+	n.Alert(Note{Key: "z", Sev: "critical", Title: "Quiet", Alert: "never"}) // forced off
+	n.Alert(Note{Key: "w", Sev: "high", Title: "DNS outage", Side: true})    // during a dropout
+	if len(n.queue) != 2 || !n.queue[0].note.End || n.queue[0].title != "✅ Dropout over" || n.queue[1].note.Title != "Mine" {
+		for _, a := range n.queue {
+			t.Logf("%+v", a.note)
+		}
+		t.Error("wrong queue")
+	}
+}
+
+// The desktop apps show new notes at NOTIFY_SEVERITY, not ones from before
+// they started, and summarise bursts.
+func TestTrayNotes(t *testing.T) {
+	var w trayWatch
+	s := &StatusSnapshot{Notes: []Note{{Seq: 1, Sev: "critical", Title: "Old"}}}
+	if _, _, ok := w.toNotify(s, sevMedium); ok {
+		t.Error("notes from before the app started shouldn't show")
+	}
+	s.Notes = append(s.Notes, Note{Seq: 2, Sev: "low", Title: "Packet lost"}, Note{Seq: 3, Sev: "high", Title: "Dropout", T: 0})
+	title, _, ok := w.toNotify(s, sevMedium)
+	if !ok || title != "🟠 Dropout" {
+		t.Errorf("got %q %v", title, ok)
+	}
+	if _, _, ok := w.toNotify(s, sevMedium); ok {
+		t.Error("a note shouldn't show twice")
+	}
+	for i := int64(4); i < 9; i++ {
+		s.Notes = append(s.Notes, Note{Seq: i, Sev: "medium", Title: "Consecutive loss"})
+	}
+	if title, _, _ := w.toNotify(s, sevMedium); title != "DropTrace: 5 new events" {
+		t.Errorf("burst title %q", title)
 	}
 }
 

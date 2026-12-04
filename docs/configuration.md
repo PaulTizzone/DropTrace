@@ -109,7 +109,7 @@ In `events.conf`. Every event is logged whatever its severity; these decide whic
 | Setting | Default | What it does |
 |---|---|---|
 | `NOTIFY_SEVERITY` | `medium` | *Desktop apps:* notifications for events of this severity or worse: `info`, `low`, `medium`, `high`, `critical`, or `off`. |
-| `WEBHOOK_SEVERITY` | `high` | [Webhook alerts](dashboard.md#alerts-webhooks) for events of this severity or worse, or `off`. |
+| `WEBHOOK_SEVERITY` | `high` | [Webhook alerts](dashboard.md#webhooks) for events of this severity or worse, or `off`. |
 | `WEBHOOK_URL` | *(empty)* | Where to send webhook alerts. Empty turns them off. |
 | `WEBHOOK_FORMAT` | `auto` | `auto` (worked out from the URL), `discord`, `slack`, `ntfy`, `gotify` or `json`. |
 

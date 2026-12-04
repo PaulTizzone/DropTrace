@@ -230,6 +230,8 @@ type Monitor struct {
 	lastTrace *Rec
 	routeSig  []string
 	recent    []Rec
+	notes     []Note // the latest alert notes, for the desktop apps
+	noteSeq   int64
 	day       string
 	cleanup   CleanupResult
 
@@ -273,7 +275,8 @@ type wifiAcc struct {
 func NewMonitor(cfg *Config, store *Store, pinger *Pinger, notify *Notifier) *Monitor {
 	m := &Monitor{cfg: cfg, store: store, pinger: pinger, notify: notify, clockOK: -1, linkDown: map[string]*linkSpan{}}
 	m.eng = newEngine(cfg, EngineOut{
-		Line: store.Event,
+		Line:  store.Event,
+		Shown: m.shown,
 		Incident: func(t time.Time, r Rec) {
 			r.K, r.U = "e", t.Unix()
 			store.Data(t, r)
@@ -317,7 +320,23 @@ func (m *Monitor) event(t time.Time, r Rec) {
 			m.recent = m.recent[len(m.recent)-300:]
 		}
 	}
-	m.notify.Event(r)
+}
+
+// shown turns an event the engine shows into an alert note: kept for the
+// desktop apps (in the status) and sent as a webhook. DNS, TCP and public IP
+// problems during a dropout are side effects of it, so they never alert.
+func (m *Monitor) shown(t time.Time, r Rule, s subject, key string, step IncStep) {
+	side := m.inet.down && (r.Watch.Kind == watchDNS || r.Watch.Kind == watchTCP || r.Watch.Kind == watchPublicIP)
+	if m.noteSeq == 0 {
+		m.noteSeq = t.UnixMilli() // a restart can't reuse numbers the desktop app has seen
+	}
+	m.noteSeq++
+	n := Note{Seq: m.noteSeq, T: step.T, Key: key, Rule: r.Key, Sev: step.Sev, Title: step.Title, Detail: step.Detail, End: step.End, Alert: r.Alert, Side: side}
+	m.notes = append(m.notes, n)
+	if len(m.notes) > 50 {
+		m.notes = m.notes[len(m.notes)-50:]
+	}
+	m.notify.Alert(n)
 }
 
 // ---- gateway and hops ----

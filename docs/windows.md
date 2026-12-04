@@ -51,7 +51,7 @@ The icon by the clock is a pulse line that changes **shape** as well as colour:
 | <img src="icons/down.svg" width="24" alt=""> | Red, a flat line: the internet is down right now |
 | <img src="icons/stopped.svg" width="24" alt=""> | Grey, dots: the service is stopped, the computer was asleep, or there's no data yet |
 
-Hover for the details (latency, Wi-Fi signal, how long it's been down). When a dropout of 10 seconds or more ends, a Windows notification says how long it lasted.
+Hover for the details (latency, Wi-Fi signal, how long it's been down). Events at `NOTIFY_SEVERITY` or worse (medium unless changed) show as Windows notifications: see [Alerts](dashboard.md#alerts).
 
 **Click** the icon to open the dashboard. **Right-click** for: **Open dashboard**, **Settings**, **Quick export** (a PDF of the last 24 hours, or an evidence ZIP of the last 7 days), **Open logs folder**, the **service** state with **Start / Stop / Restart** (these ask for an administrator), **Install update** (when [update checks](updating.md) are on), **About** and **Exit** (closes only the tray app; the service keeps monitoring).
 

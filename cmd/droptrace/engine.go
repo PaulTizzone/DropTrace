@@ -100,8 +100,8 @@ type ruleState struct {
 
 // EngineOut is where the engine's results go.
 type EngineOut struct {
-	Line     func(t time.Time, line string) // verbose log and events log
-	Shown    func(t time.Time, r Rule, step IncStep)
+	Line     func(t time.Time, line string)                                 // verbose log and events log
+	Shown    func(t time.Time, r Rule, s subject, key string, step IncStep) // shown (not in a cooldown), and the end of one that was
 	Incident func(t time.Time, r Rec)
 }
 
@@ -484,13 +484,16 @@ func (e *engine) fire(t time.Time, r Rule, s subject, st *ruleState, point bool,
 		}
 	}
 	if !quiet && e.out.Shown != nil {
-		e.out.Shown(t, r, step)
+		e.out.Shown(t, r, s, stateKey(r, s, st, point, t), step)
 	}
 }
 
 func (e *engine) end(t time.Time, r Rule, s subject, st *ruleState, detail string) {
 	st.active = false
 	e.out.Line(t, fmt.Sprintf("EVENT END %s %s: %s", r.Severity, r.Title, detail))
+	if st.shownAt.Equal(st.start) && e.out.Shown != nil {
+		e.out.Shown(t, r, s, stateKey(r, s, st, false, t), IncStep{T: t.Unix(), End: true, Sev: r.Severity.String(), Title: r.Title, Detail: detail})
+	}
 	for _, in := range e.inc {
 		k := r.Key + "|" + s.key
 		if in.active[k] {
@@ -501,6 +504,15 @@ func (e *engine) end(t time.Time, r Rule, s subject, st *ruleState, detail strin
 			}
 		}
 	}
+}
+
+// stateKey pairs an event with its end: the rule, what it watched, and when
+// it started.
+func stateKey(r Rule, s subject, st *ruleState, point bool, t time.Time) string {
+	if !point {
+		t = st.start
+	}
+	return fmt.Sprintf("%s|%s|%d", r.Key, s.key, t.Unix())
 }
 
 func (in *incident) add(s IncStep) {

@@ -55,6 +55,7 @@ type StatusSnapshot struct {
 	Probes     []ProbeLive       `json:"probes"`
 	Ongoing    []Rec             `json:"ongoing"`
 	Incidents  []Rec             `json:"incidents"` // incidents still going
+	Notes      []Note            `json:"notes"`     // the latest alert notes, for desktop notifications
 	Recent     []Rec             `json:"recent"`
 	LastTrace  *Rec              `json:"last_trace,omitempty"`
 	DNS        []checkResult     `json:"dns"`
@@ -146,6 +147,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	}
 	s.Ongoing = m.openEvents(now)
 	s.Incidents = m.eng.open()
+	s.Notes = append([]Note(nil), m.notes...)
 	for i := len(m.recent) - 1; i >= 0 && len(s.Recent) < 40; i-- {
 		s.Recent = append(s.Recent, m.recent[i])
 	}
