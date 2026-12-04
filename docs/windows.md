@@ -97,11 +97,11 @@ msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1
 
 ## RMM script (NinjaOne and others)
 
-[`DropTrace-RMM.ps1`](../packaging/windows/DropTrace-RMM.ps1) (also attached to every release) is one self-contained script for the desktop app: paste the whole file in as a single script in your RMM. Choose what it does with `-Action`, or in NinjaOne with a script variable called **Action** (a drop-down works well). Every parameter can also be a NinjaOne script variable with the same name. It relaunches itself as 64-bit PowerShell when a 32-bit agent starts it.
+`DropTrace-RMM.ps1`, attached to every release, is one self-contained script for the desktop app: paste the whole file in as a single script in your RMM. Choose what it does with `-Action`, or in NinjaOne with a script variable called **Action** (a drop-down works well). Every parameter can also be a NinjaOne script variable with the same name. It relaunches itself as 64-bit PowerShell when a 32-bit agent starts it.
 
 | Action | What it does |
 |---|---|
-| `Install` / `Upgrade` | Downloads the latest MSI for the device, checks it against `SHA256SUMS`, installs the WebView2 Runtime if the tray app will need it, and installs. `-Settings` apply to a new config only. |
+| `Install` / `Upgrade` | Downloads the MSI of the script's own release for the device, checks it against the SHA-256 written into the script, installs the WebView2 Runtime if the tray app will need it, and installs. `-Settings` apply to a new config only. |
 | `Repair` | Reinstalls the installed version. |
 | `Uninstall` | Removes it. `-Purge` also deletes the config and logs. |
 | `Status` | Service state, the connection right now, today's dropouts. `-NinjaField` writes a one-line summary to a NinjaOne text custom field. |
@@ -111,9 +111,11 @@ msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1
 | `SetConfig` | Changes settings: `-Settings "KEY=value; KEY=value"`. Only those lines of the config change, and the service restarts. |
 | `GetConfig` | Shows every setting and where it came from. |
 | `TestWebhook` | Sends a test alert. |
-| `Version` | The installed version and the latest release. |
+| `Version` | The installed version, the version this script installs, and the latest release. |
 
-Other parameters: `-NoTray`, `-ServiceAccount LocalSystem`, `-MsiSource \\server\share\file.msi` (install from your own copy instead of GitHub) and `-ReleaseTag v1.0.0`.
+Other parameters: `-NoTray`, `-ServiceAccount LocalSystem`, and `-MsiSource \\server\share\file.msi` (install from your own copy instead of GitHub).
+
+**Each release's copy is pinned to that release.** The release build writes its version and the SHA-256 of its MSIs into the script, so the copy in your RMM installs exactly those files, even if the files on GitHub were later replaced (the `SHA256SUMS` beside them would be replaced too, so it can't catch that). To upgrade, paste in the newer release's copy. `-ReleaseTag v1.0.1` for another version, or the unpinned copy in the repository, only downloads with `-AllowUnpinned`, and is then checked against that release's `SHA256SUMS`.
 
 **Exit codes:** `0` OK, `1` a problem was found (use it as an alert condition), `2` the action failed or DropTrace isn't installed.
 

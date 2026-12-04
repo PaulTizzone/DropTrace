@@ -137,6 +137,8 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      - name: Pin the RMM script to this release's MSIs
+        run: sh scripts/tools/pin-rmm.sh out/DropTrace-RMM.ps1 "$TAG" out/*.msi
       - name: Checksums
         run: |
           cp install.sh droptrace.conf events.conf report.conf out/

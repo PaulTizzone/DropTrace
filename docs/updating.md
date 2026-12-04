@@ -12,7 +12,7 @@ Every edition is released together, from one tag, with one version number. Updat
 | **Linux desktop app** | Re-run `install.sh --gui`. With update checks on, the tray menu shows **Update available** and links to the release. |
 | **Windows CLI** | Download the new `droptrace-windows-*.exe` and run its `install` again as administrator. |
 | **Scripts** | Run the setup or the RMM install script again: it updates in place and keeps the config. |
-| **Many Windows machines** | The RMM script's `Upgrade` action, on a schedule. |
+| **Many Windows machines** | Paste the new release's `DropTrace-RMM.ps1` into your RMM and run its `Upgrade` action. Each copy installs only its own release (it's pinned to its MSIs' SHA-256). |
 
 Update checks are **off by default** (`UPDATE_CHECK`), and only the desktop apps ever check. The service never goes online for updates.
 

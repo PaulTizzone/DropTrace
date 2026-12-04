@@ -9,11 +9,14 @@
   NinjaOne script variable of the same name.
 
   Actions
-    Install      Download the latest MSI for this machine (x64 or ARM64), check it
-                 against the release's SHA256SUMS, install the WebView2 Runtime if
-                 the tray app will need it, and install. Settings apply to a new
-                 config only (use SetConfig to change an existing one).
+    Install      Download the MSI of the release this script came from, for this
+                 machine (x64 or ARM64), check it against the SHA-256 written into
+                 this script, install the WebView2 Runtime if the tray app will
+                 need it, and install. Settings apply to a new config only (use
+                 SetConfig to change an existing one).
     Upgrade      Same as Install; the MSI upgrades in place and keeps the config.
+                 To move to a newer version, paste in that release's copy of this
+                 script.
     Repair       Reinstall the same version (fixes missing files or service).
     Uninstall    Remove it. -Purge also deletes the config and logs.
     Status       Service state, the connection right now, today's dropouts.
@@ -29,6 +32,14 @@
     GetConfig    Show every setting and where it came from.
     TestWebhook  Send a test alert to WEBHOOK_URL.
     Version      Show the installed version and the latest release.
+
+  Pinned downloads: each release's copy of this script carries the version and
+  the SHA-256 of its MSIs (see "Pinned release" below), so it installs exactly
+  those files. A changed file on GitHub, even one with a matching SHA256SUMS,
+  is refused. -ReleaseTag for another version, or a copy without a pinned
+  release (straight from the repository), downloads only with -AllowUnpinned,
+  and then checks the release's own SHA256SUMS. -MsiSource installs your own
+  copy of an MSI as it is.
 
   Exit codes: 0 = OK, 1 = a problem was found (useful as an alert condition),
   2 = the action failed or DropTrace isn't installed.
@@ -53,7 +64,8 @@ param(
     [string] $ServiceAccount = '',   # Install: LocalService (default) or LocalSystem
     [string] $NinjaField = '',       # Status/HealthCheck: NinjaOne text custom field to fill
     [string] $MsiSource = '',        # Install: a local or UNC path to an MSI instead of downloading
-    [string] $ReleaseTag = ''        # Install: a specific release, e.g. v0.1.0 (default: latest)
+    [string] $ReleaseTag = '',       # Install: another release, e.g. v1.0.1 (needs -AllowUnpinned)
+    [switch] $AllowUnpinned          # Install: allow a download this script has no SHA-256 for
 )
 
 # ===== Optional defaults =====================================================
@@ -61,6 +73,12 @@ param(
 # parameters each time. Parameters and NinjaOne script variables win.
 $DefaultAction   = 'Status'
 $DefaultSettings = ''          # e.g. 'WEBHOOK_URL=https://ntfy.sh/your-topic; KEEP_DAYS=180'
+# =============================================================================
+
+# ===== Pinned release (written by the release build; leave as it is) =========
+$PinnedTag = ''
+$PinnedMsi = @{
+}
 # =============================================================================
 
 $ErrorActionPreference = 'Stop'
@@ -89,6 +107,7 @@ $ServiceAccount = Get-Opt 'ServiceAccount' $ServiceAccount
 $NinjaField = Get-Opt 'NinjaField' $NinjaField
 $MsiSource = Get-Opt 'MsiSource' $MsiSource
 $ReleaseTag = Get-Opt 'ReleaseTag' $ReleaseTag
+$AllowUnpinnedOn = [bool](@($true, 'true', '1', 'yes') -contains (Get-Opt 'AllowUnpinned' $AllowUnpinned))
 
 # ---- Run as 64-bit PowerShell, even when the RMM agent is 32-bit ----
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
@@ -103,6 +122,7 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     if ($NinjaField) { $argList += @('-NinjaField', $NinjaField) }
     if ($MsiSource) { $argList += @('-MsiSource', $MsiSource) }
     if ($ReleaseTag) { $argList += @('-ReleaseTag', $ReleaseTag) }
+    if ($AllowUnpinnedOn) { $argList += '-AllowUnpinned' }
     & $ps @argList
     exit $LASTEXITCODE
 }
@@ -178,14 +198,26 @@ function Do-Install([switch] $Repair) {
             $msi = $MsiSource
             Say "Using $msi"
         } else {
-            $rel = Get-Release $ReleaseTag
+            $tag = if ($ReleaseTag) { $ReleaseTag } else { $PinnedTag }
+            $pinned = $PinnedTag -and $tag -eq $PinnedTag
+            if (-not $pinned -and -not $AllowUnpinnedOn) {
+                if ($PinnedTag) { Fail "this script is pinned to $PinnedTag. For $tag, use that release's copy of this script, or add -AllowUnpinned to trust its SHA256SUMS." }
+                Fail 'this copy of the script isn''t pinned to a release (use the DropTrace-RMM.ps1 attached to a release), or add -AllowUnpinned (with -ReleaseTag, or for the latest release) to trust the release''s SHA256SUMS.'
+            }
+            $rel = Get-Release $tag
             $asset = $rel.assets | Where-Object { $_.name -like "*-$arch.msi" } | Select-Object -First 1
             $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
             if (-not $asset) { Fail "release $($rel.tag_name) has no $arch MSI" }
             $msi = Join-Path $work $asset.name
             Say "Downloading $($asset.name) ($($rel.tag_name))..."
             Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile $msi
-            if ($sums) {
+            if ($pinned) {
+                $want = $PinnedMsi[$asset.name]
+                $got = (Get-FileHash -Algorithm SHA256 $msi).Hash
+                if (-not $want) { Fail "this script has no SHA-256 for $($asset.name)" }
+                if ($want.ToUpper() -ne $got.ToUpper()) { Fail "$($asset.name) doesn't match the SHA-256 in this script (expected $want, got $got). Not installing it." }
+                Say 'Checksum OK (pinned in this script).'
+            } elseif ($sums) {
                 $sumFile = Join-Path $work 'SHA256SUMS'
                 Invoke-WebRequest -UseBasicParsing $sums.browser_download_url -OutFile $sumFile
                 $want = (Get-Content $sumFile | Where-Object { $_ -match [regex]::Escape($asset.name) + '$' } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
@@ -332,8 +364,9 @@ switch ($Action) {
     'Version' {
         $have = if (Test-Installed) { (& $Exe version) -replace '^droptrace\s+', '' } else { 'not installed' }
         try { $latest = (Get-Release '').tag_name } catch { $latest = "unknown ($($_.Exception.Message))" }
-        Say "Installed: $have"
-        Say "Latest:    $latest"
+        Say "Installed:   $have"
+        Say "This script: $(if ($PinnedTag) { $PinnedTag } else { 'not pinned to a release' })"
+        Say "Latest:      $latest"
         exit 0
     }
     default { Fail "unknown action '$Action'" }
