@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -124,7 +125,8 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		}
 		pl.Spark = append([]float64(nil), p.spark...)
 		n, lost, sum, ok := 0, 0, 0.0, 0
-		for i := len(p.spark) - 1; i >= 0 && n < 60; i-- {
+		perMin := max(1, int(math.Ceil(60/m.cfg.PingEvery.Seconds()))) // the last minute of pings
+		for i := len(p.spark) - 1; i >= 0 && n < perMin; i-- {
 			n++
 			if p.spark[i] < 0 {
 				lost++

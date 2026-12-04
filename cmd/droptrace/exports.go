@@ -154,7 +154,8 @@ func summaryText(rep *Report) string {
 				fmtDur(time.Duration(g.End-g.Start)*time.Second), gapWhy(g))
 		}
 	}
-	fmt.Fprintf(&b, "\nHow it's measured: every target is pinged every second. A dropout is declared\n"+
+	fmt.Fprintf(&b, "\nHow it's measured: every target is pinged at a fixed interval\n"+
+		"(every 2 seconds unless changed). A dropout is declared\n"+
 		"when ALL internet targets miss %s pings in a row, and ends at the first reply.\n"+
 		"Your router and the first ISP hops are pinged too, which is how each dropout is\n"+
 		"placed: in your home network, between your router and the ISP, or inside the ISP.\n", "the configured number of")

@@ -617,7 +617,7 @@ func renderPDF(rep *Report) []byte {
 	}
 
 	p.heading("How this was measured")
-	p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "Every internet target, your router and the first ISP hops are pinged once a second, and a reply has to arrive within one second. A dropout starts when every internet target misses pings in a row, and ends at the first reply. Using several independent targets means one provider's problem can't look like your connection failing. Traceroutes run on a schedule and at the start and end of every dropout. DNS lookups and TCP connections are tested separately to catch problems that pings can't see. Timestamps come from this machine's clock and include the UTC offset.")
+	p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "Every internet target, your router and the first ISP hops are pinged at a fixed interval (every 2 seconds unless changed), and a reply has to arrive within the timeout (1 second unless changed). A dropout starts when every internet target misses pings in a row, and ends at the first reply. Using several independent targets means one provider's problem can't look like your connection failing. Traceroutes run on a schedule and at the start and end of every dropout. DNS lookups and TCP connections are tested separately to catch problems that pings can't see. Timestamps come from this machine's clock and include the UTC offset.")
 
 	return p.bytes(rep)
 }

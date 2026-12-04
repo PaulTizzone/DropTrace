@@ -16,6 +16,14 @@ import (
 
 const histLen = 7200 // seconds of per-probe history kept in memory (for verdicts)
 
+const sparkLen = 120 // pings shown in each probe's sparkline
+
+// minSent is how many internet pings a minute needs before its quality is
+// judged: half a minute's worth at one target, at least 3.
+func (m *Monitor) minSent() int {
+	return max(3, int(30/m.cfg.PingEvery.Seconds()))
+}
+
 // ---- per-probe bookkeeping ----
 
 type acc struct {
@@ -80,7 +88,7 @@ type probe struct {
 	acc       acc
 	sentTotal uint64
 	lostTotal uint64
-	spark     []float64 // last 120 seconds, -1 = lost
+	spark     []float64 // the last sparkLen pings, -1 = lost
 }
 
 func (p *probe) name() string {
@@ -99,12 +107,18 @@ func (p *probe) name() string {
 	return p.ip.String()
 }
 
+// record adds one ping. The history is kept per second; when PING_EVERY is
+// under a second, a second only counts as answered if every ping in it was.
 func (p *probe) record(t int64, ok bool, rtt float64) {
 	i := t % histLen
-	p.histT[i] = t
-	if ok {
-		p.hist[i] = 1
-	} else {
+	switch {
+	case p.histT[i] != t:
+		p.histT[i] = t
+		p.hist[i] = 0
+		if ok {
+			p.hist[i] = 1
+		}
+	case !ok:
 		p.hist[i] = 0
 	}
 	p.acc.add(ok, rtt)
@@ -117,8 +131,8 @@ func (p *probe) record(t int64, ok bool, rtt float64) {
 		rtt = round2(rtt)
 	}
 	p.spark = append(p.spark, rtt)
-	if len(p.spark) > 120 {
-		p.spark = p.spark[len(p.spark)-120:]
+	if len(p.spark) > sparkLen {
+		p.spark = p.spark[len(p.spark)-sparkLen:]
 	}
 }
 
@@ -195,8 +209,8 @@ type Monitor struct {
 	inet      group
 	inet6     group
 	minute    int64
-	minDown   int
-	minDown6  int
+	minDown   float64 // seconds with no target answering, this minute
+	minDown6  float64
 	inetAcc   acc
 	inet6Acc  acc
 	degraded  bool
@@ -482,7 +496,8 @@ func (m *Monitor) Run(ctx context.Context) {
 	results := make(chan round, 4)
 	go func() {
 		for {
-			next := time.Now().Truncate(time.Second).Add(time.Second)
+			// Rounds line up on PING_EVERY, so every probe is pinged at once.
+			next := time.Now().Truncate(m.cfg.PingEvery).Add(m.cfg.PingEvery)
 			select {
 			case <-ctx.Done():
 				return
@@ -502,7 +517,7 @@ func (m *Monitor) Run(ctx context.Context) {
 				wg.Add(1)
 				go func(i int, p *probe) {
 					defer wg.Done()
-					r, ok, _ := m.pinger.Probe(p.ip, 0, time.Second)
+					r, ok, _ := m.pinger.Probe(p.ip, 0, m.cfg.PingTimeout)
 					res[i] = pingResult{p: p, ok: ok && r.Kind == kindEcho, rtt: float64(r.RTT.Microseconds()) / 1000}
 				}(i, p)
 			}
@@ -568,7 +583,7 @@ func (m *Monitor) processRound(t time.Time, res []pingResult) {
 	}
 	// A long pause between rounds means the computer slept (or the process was
 	// frozen) without telling us. Treat it like waking up.
-	if !m.lastRound.IsZero() && t.Sub(m.lastRound) > 30*time.Second {
+	if !m.lastRound.IsZero() && t.Sub(m.lastRound) > max(30*time.Second, 5*m.cfg.PingEvery) {
 		m.afterPause(t, fmt.Sprintf("no pings ran for %s (the computer was probably asleep or paused)", fmtDur(t.Sub(m.lastRound))))
 	}
 	m.lastRound = t
@@ -611,7 +626,7 @@ func (m *Monitor) processRound(t time.Time, res []pingResult) {
 
 // handleGroup works out dropouts for a set of targets: a dropout is only
 // declared when every target in the set misses DROP_AFTER pings in a row.
-func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*probe]pingResult, ga *acc, minDown *int) {
+func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*probe]pingResult, ga *acc, minDown *float64) {
 	var members []pingResult
 	for p, r := range got {
 		if p.kind == kind {
@@ -628,13 +643,13 @@ func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*probe
 		}
 	}
 	if allFail {
-		*minDown++
+		*minDown += m.cfg.PingEvery.Seconds()
 		if g.consec == 0 {
 			g.firstFail = t
 		}
 		g.consec++
 		if !g.down {
-			m.logf(t, "MISSED all %s targets (no reply within 1s)", strings.ToLower(g.name))
+			m.logf(t, "MISSED all %s targets (no reply within %s)", strings.ToLower(g.name), fmtSecs(m.cfg.PingTimeout))
 		}
 		if !g.down && g.consec >= m.cfg.DropAfter {
 			m.startDropout(t, g)
@@ -684,7 +699,7 @@ func (m *Monitor) handleSingle(t time.Time, p *probe, ok bool, kind string) {
 	if p.down {
 		return
 	}
-	m.logf(t, "MISSED %s (no reply within 1s)", p.name())
+	m.logf(t, "MISSED %s (no reply within %s)", p.name(), fmtSecs(m.cfg.PingTimeout))
 	if p.consec >= m.cfg.DropAfter {
 		p.down = true
 		if kind == "gateway" {
@@ -878,7 +893,7 @@ func (m *Monitor) flushMinute(next time.Time) {
 	}
 	mt := time.Unix(m.minute, 0)
 	hhmm := mt.Format("15:04")
-	rec := Rec{K: "m", U: m.minute, P: map[string]Stat{}, Down: m.minDown, Down6: m.minDown6}
+	rec := Rec{K: "m", U: m.minute, P: map[string]Stat{}, Down: min(60, int(math.Round(m.minDown))), Down6: min(60, int(math.Round(m.minDown6)))}
 	logLine := func(name string, s Stat) {
 		if s.Sent == 0 {
 			return
@@ -903,7 +918,7 @@ func (m *Monitor) flushMinute(next time.Time) {
 		rec.I = &is
 		line := ""
 		if m.minDown > 0 {
-			line = fmt.Sprintf(" (+%ds with no target answering)", m.minDown)
+			line = fmt.Sprintf(" (+%ds with no target answering)", rec.Down)
 		}
 		logLine("internet"+line, is)
 	}
@@ -951,7 +966,8 @@ func (m *Monitor) flushMinute(next time.Time) {
 	}
 	// Degraded: judged on the seconds the connection was up.
 	why := ""
-	if is.Sent >= 30 {
+	enough := is.Sent >= m.minSent()
+	if enough {
 		var reasons []string
 		if m.cfg.DegLoss > 0 && is.Loss() >= m.cfg.DegLoss {
 			reasons = append(reasons, fmt.Sprintf("loss %.1f%%", is.Loss()))
@@ -981,7 +997,7 @@ func (m *Monitor) flushMinute(next time.Time) {
 		m.event(next, Rec{Type: "degraded_start", ID: m.degID, Start: mt.Unix(), Title: "Degraded connection", Detail: why})
 	} else if why != "" {
 		m.degWhy = why
-	} else if why == "" && m.degraded && is.Sent >= 30 {
+	} else if why == "" && m.degraded && enough {
 		m.degraded = false
 		d := mt.Sub(m.degStart)
 		m.logf(next, "DEGRADED END (lasted %s)", fmtDur(d))

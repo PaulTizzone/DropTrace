@@ -8,7 +8,7 @@
 > [!WARNING]
 > **Not tested on real systems yet.** DropTrace combines three earlier projects, none of which had been run on a real network, and the Linux desktop app is new and hasn't even been compiled outside CI. See [testing status](docs/testing.md), try it somewhere that doesn't matter first, and please [open an issue](https://github.com/PaulTizzone/droptrace/issues) if something breaks.
 
-DropTrace logs intermittent internet dropouts as evidence for your ISP. It pings several internet targets, your router and the ISP's first few hops every second, and runs a traceroute the moment a dropout starts and again when the connection comes back. For each dropout it records **where** it happened: your home network, between your router and the ISP (the NBN connection or the line), or inside the ISP. It then turns all of that into a PDF report you can send to your ISP.
+DropTrace logs intermittent internet dropouts as evidence for your ISP. It pings several internet targets, your router and the ISP's first few hops every couple of seconds, and runs a traceroute the moment a dropout starts and again when the connection comes back. For each dropout it records **where** it happened: your home network, between your router and the ISP (the NBN connection or the line), or inside the ISP. It then turns all of that into a PDF report you can send to your ISP.
 
 ## Pick an edition
 
