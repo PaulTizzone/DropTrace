@@ -493,12 +493,22 @@ func TestPDFIsValid(t *testing.T) {
 	if !bytes.HasPrefix(b, []byte("%PDF-1.4")) || !bytes.HasSuffix(b, []byte("%%EOF\n")) {
 		t.Fatal("not a PDF")
 	}
-	if !bytes.Contains(b, []byte(`Test \(with brackets\) and a \\ backslash -> arrow`)) {
-		t.Error("text wasn't escaped properly")
+	for _, want := range []string{`Test \(with brackets\)`, `a \\ backslash`, `->`} { // the verdict wraps in its column
+		if !bytes.Contains(b, []byte(want)) {
+			t.Errorf("text wasn't escaped properly: no %s", want)
+		}
 	}
 	var zb bytes.Buffer
 	if err := writeZip(&zb, cfg, store, rep); err != nil || zb.Len() < 100 {
 		t.Errorf("zip failed: %v", err)
+	}
+	// A dropout with no incident record (older data) still shows as one.
+	var cb bytes.Buffer
+	if err := writeCSV(&cb, "incidents", rep, store); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(cb.Bytes(), []byte("high,Dropout")) || !bytes.Contains(cb.Bytes(), []byte("Router to ISP")) {
+		t.Errorf("incidents.csv:\n%s", cb.String())
 	}
 }
 

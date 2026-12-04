@@ -279,10 +279,10 @@ type Config struct {
 
 // ServiceDetails are what report.conf says about the internet service.
 type ServiceDetails struct {
-	Customer   string
-	ISP        string
-	ServiceID  string
-	Connection string
+	Customer   string `json:"customer,omitempty"`
+	ISP        string `json:"isp,omitempty"`
+	ServiceID  string `json:"service_id,omitempty"`
+	Connection string `json:"connection,omitempty"`
 }
 
 // The latency limits used when LATENCY_HIGH / LATENCY_SEVERE are "auto" and

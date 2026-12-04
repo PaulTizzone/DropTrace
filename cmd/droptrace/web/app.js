@@ -1016,6 +1016,7 @@ function updateExportLinks() {
   $("#ex-pdf").href = "/export/report.pdf?" + qs;
   $("#ex-zip").href = "/export/logs.zip?" + qs;
   $("#ex-sum").href = "/export/summary.txt?" + qs;
+  $("#ex-csv").href = "/export/table.csv?table=incidents&" + qs;
   $("#ex-log").href = "/export/log.txt?" + qs;
   $("#ex-evlog").href = "/export/log.txt?format=txt&kind=events&" + qs;
 }

@@ -42,7 +42,13 @@ func summaryText(rep *Report) string {
 	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
 	tt := rep.Totals
 	line := strings.Repeat("=", 72)
-	fmt.Fprintf(&b, "%s\nINTERNET CONNECTION REPORT\n%s\n\n", line, line)
+	fmt.Fprintf(&b, "%s\nINTERNET FAULT REPORT\n%s\n\n", line, line)
+	sv := rep.Service
+	for _, kv := range [][2]string{{"Account holder", sv.Customer}, {"Provider", sv.ISP}, {"Service number", sv.ServiceID}, {"Connection", sv.Connection}} {
+		if kv[1] != "" {
+			fmt.Fprintf(&b, "%-15s%s\n", kv[0]+":", kv[1])
+		}
+	}
 	fmt.Fprintf(&b, "Period:        %s to %s (%s)\n", from.Format("2006-01-02 15:04"), to.Format("2006-01-02 15:04"), rep.TZ)
 	fmt.Fprintf(&b, "Monitored by:  %s (droptrace %s)\n", rep.Host, rep.Version)
 	fmt.Fprintf(&b, "Targets:       %s\n", strings.Join(rep.Targets, ", "))
@@ -91,6 +97,38 @@ func summaryText(rep *Report) string {
 				d.UptimePct, fmtMs(d.AvgLatency), d.Loss, fmtMs(d.Jitter))
 		}
 	}
+	incs := reportIncidents(rep)
+	if len(incs) > 0 {
+		fs := faultSummary(rep, incs)
+		fmt.Fprintf(&b, "\nINCIDENTS BY SEVERITY\n---------------------\n")
+		for _, sev := range severityOrder {
+			if n := fs.BySeverity[sev]; n > 0 {
+				fmt.Fprintf(&b, "%-10s %d\n", capFirst(sev)+":", n)
+			}
+		}
+		if len(fs.Worst) > 0 {
+			fmt.Fprintf(&b, "\nWorst hours:\n  %s\n", strings.Join(fs.Worst, "\n  "))
+		}
+		fmt.Fprintf(&b, "\nINCIDENTS\n---------\n")
+		for i := len(incs) - 1; i >= 0; i-- {
+			in := incs[i]
+			fmt.Fprintf(&b, "%s  %-8s %s (%s)", time.Unix(in.Start, 0).Format("2006-01-02 15:04:05"), in.Sev, in.Title,
+				fmtDur(time.Duration(incEnd(in.Rec, rep.Generated)-in.Start)*time.Second))
+			if c := in.chain(); c != in.Title && c != "" {
+				fmt.Fprintf(&b, ": %s", c)
+			}
+			if in.Location != "" && in.Location != "ongoing" {
+				fmt.Fprintf(&b, " [%s]", layerNames[in.Location])
+			}
+			b.WriteString("\n")
+		}
+	}
+	if len(rep.SpeedTests) > 0 {
+		fmt.Fprintf(&b, "\nSPEED TESTS\n-----------\n")
+		for _, st := range rep.SpeedTests {
+			fmt.Fprintf(&b, "%s  %s\n", time.Unix(st.At, 0).Format("2006-01-02 15:04"), st.Summary())
+		}
+	}
 	fmt.Fprintf(&b, "\nDROPOUTS\n--------\n")
 	n := 0
 	for _, e := range rep.Events {
@@ -126,7 +164,7 @@ func summaryText(rep *Report) string {
 	fmt.Fprintf(&b, "\nOTHER EVENTS\n------------\n")
 	m := 0
 	for _, e := range rep.Events {
-		if e.Type == "dropout" || e.Type == "monitor" {
+		if e.Type == "dropout" || e.Type == "monitor" || e.Type == "incident" {
 			continue
 		}
 		m++
@@ -154,11 +192,12 @@ func summaryText(rep *Report) string {
 				fmtDur(time.Duration(g.End-g.Start)*time.Second), gapWhy(g))
 		}
 	}
-	fmt.Fprintf(&b, "\nHow it's measured: every target is pinged at a fixed interval\n"+
-		"(every 2 seconds unless changed). A dropout is declared\n"+
-		"when ALL internet targets miss %s pings in a row, and ends at the first reply.\n"+
+	fmt.Fprintf(&b, "\nHow it's measured: every target is pinged every %s (reply within %s).\n"+
+		"A dropout is declared when ALL internet targets miss %d pings in a row, and\n"+
+		"ends at the first reply.\n"+
 		"Your router and the first ISP hops are pinged too, which is how each dropout is\n"+
-		"placed: in your home network, between your router and the ISP, or inside the ISP.\n", "the configured number of")
+		"placed: in your home network, between your router and the ISP, or inside the ISP.\n",
+		fmtSecs(time.Duration(rep.Method.PingEvery*float64(time.Second))), fmtSecs(time.Duration(rep.Method.PingTimeout*float64(time.Second))), rep.Method.DropAfter)
 	return b.String()
 }
 
@@ -196,10 +235,23 @@ func writeZip(w io.Writer, cfg *Config, store *Store, rep *Report) error {
 	if err := add("summary.txt", []byte(summaryText(rep))); err != nil {
 		return err
 	}
+	for _, t := range csvTables {
+		f, err := zw.CreateHeader(&zip.FileHeader{Name: "tables/" + t + ".csv", Method: zip.Deflate, Modified: time.Now()})
+		if err != nil {
+			return err
+		}
+		if err := writeCSV(f, t, rep, store); err != nil {
+			return err
+		}
+	}
 	readme := `This ZIP was made by droptrace.
 
-report.pdf     The report: summary, charts, and every dropout with where it happened
+report.pdf     The ISP fault report: service details, how it was tested, normal
+               vs observed, the fault summary, every incident with where it
+               happened, supporting evidence and an appendix
 summary.txt    The same summary as plain text
+tables/        The same evidence as spreadsheets (CSV): incidents, events,
+               per-minute numbers and speed tests
 logs/          The full log for each day (human-readable), and each day's
                events log (just the EVENT and INCIDENT lines)
 data/          The per-minute data behind the charts (JSON lines)

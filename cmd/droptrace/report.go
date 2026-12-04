@@ -119,6 +119,9 @@ type Report struct {
 	Events     []Rec                   `json:"events"`
 	Traces     []Rec                   `json:"traces"`
 	SpeedTests []*SpeedResult          `json:"speed_tests"` // oldest first
+	Service    ServiceDetails          `json:"service"`
+	Method     ReportMethod            `json:"method"`
+	Baseline   *Baseline               `json:"baseline,omitempty"`
 	Gaps       []Gap                   `json:"gaps"`
 	Thresholds map[string]float64      `json:"thresholds"`
 }
@@ -188,6 +191,9 @@ func buildReport(cfg *Config, store *Store, from, to time.Time, live LiveView) *
 		rep.Targets = append(rep.Targets, tg.Name())
 	}
 	rep.Totals.Verdicts = map[string]int{}
+	rep.Service = cfg.Service
+	rep.Baseline, _ = loadBaseline(cfg.LogDir)
+	rep.Method = reportMethod(cfg, rep.Baseline, events)
 
 	// Live, still-open events from the running monitor (they have no end record yet).
 	if live != nil {

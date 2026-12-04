@@ -83,9 +83,13 @@ func newApp(cfgPath string) *app {
 func (a *app) config() (*Config, *Store) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	// The newest change to any of the config files (events.conf and
+	// report.conf count too).
 	var mod time.Time
-	if fi, err := os.Stat(a.cfgPath); err == nil {
-		mod = fi.ModTime()
+	for _, p := range configPaths(a.cfgPath) {
+		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(mod) {
+			mod = fi.ModTime()
+		}
 	}
 	if a.mon != nil {
 		// Serving the running monitor: show the settings it's actually using.
@@ -249,6 +253,28 @@ func (a *app) routes() http.Handler {
 		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("summary", from, to)+`.txt"`)
 		rw.Write([]byte(summaryText(rep)))
+	})
+	mux.HandleFunc("/export/table.csv", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		table := r.URL.Query().Get("table")
+		if table == "" {
+			table = "incidents"
+		}
+		cfg, store := a.config()
+		_, live := a.live()
+		rep := buildReport(cfg, store, from, to, live)
+		var buf bytes.Buffer
+		if err := writeCSV(&buf, table, rep, store); err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		rw.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName(table, from, to)+`.csv"`)
+		rw.Write(buf.Bytes())
 	})
 	mux.HandleFunc("/export/logs.zip", func(rw http.ResponseWriter, r *http.Request) {
 		from, to, err := parseRange(r)

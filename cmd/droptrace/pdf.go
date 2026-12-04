@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 )
@@ -179,7 +180,7 @@ func (p *pdf) para(x, width, size float64, font string, c rgb, s string) {
 }
 
 func (p *pdf) heading(s string) {
-	p.ensure(60)
+	p.ensure(110) // room for the heading and the start of what follows
 	p.y += 10
 	p.text(margin, p.y+13, 13, "F2", cInk, s)
 	p.y += 20
@@ -401,12 +402,144 @@ func renderPDF(rep *Report) []byte {
 
 	// Title block
 	p.rect(0, 0, pageW, 92, rgb{0.10, 0.13, 0.20})
-	p.text(margin, 38, 20, "F2", rgb{1, 1, 1}, "Internet Connection Report")
+	p.text(margin, 38, 20, "F2", rgb{1, 1, 1}, "Internet Fault Report")
 	p.text(margin, 57, 10, "F1", rgb{0.80, 0.84, 0.92}, fmt.Sprintf("%s  to  %s   (%s)", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
-	p.text(margin, 74, 8.5, "F1", rgb{0.65, 0.70, 0.80}, fmt.Sprintf("Monitored from %s  ·  targets %s", rep.Host, strings.Join(rep.Targets, ", ")))
+	sub := "Monitored from " + rep.Host
+	if sv := rep.Service; sv.ISP != "" || sv.ServiceID != "" {
+		sub = strings.Trim(strings.Join([]string{sv.ISP, sv.ServiceID, sv.Connection}, "  ·  "), " ·")
+		sub = strings.ReplaceAll(sub, "  ·    ·  ", "  ·  ")
+	}
+	p.text(margin, 74, 8.5, "F1", rgb{0.65, 0.70, 0.80}, sub)
 	p.y = 108
 
-	// Headline numbers
+	// 1 Service details
+	sv := rep.Service
+	p.heading("1  Service details")
+	kv := [][]string{}
+	add := func(k, v string) {
+		if v != "" {
+			kv = append(kv, []string{k, v})
+		}
+	}
+	add("Account holder", sv.Customer)
+	add("Internet provider", sv.ISP)
+	add("Service / account number", sv.ServiceID)
+	add("Connection type", sv.Connection)
+	add("Monitored from", rep.Host+" (droptrace "+rep.Version+")")
+	add("Period", fmt.Sprintf("%s to %s, %s", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
+	p.kvTable(kv)
+	if sv.Customer == "" && sv.ISP == "" && sv.ServiceID == "" {
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Service details aren't filled in. Add them in Settings > Your service (or report.conf) so the ISP can find the service.")
+	}
+
+	// 2 Test method
+	md := rep.Method
+	p.heading("2  How it was tested")
+	gw := "your router (found automatically)"
+	switch md.Gateway {
+	case "off":
+		gw = "not pinged"
+	case "auto", "":
+	default:
+		gw = "your router at " + md.Gateway
+	}
+	kv = nil
+	add("Internet targets", strings.Join(rep.Targets, ", "))
+	add("Also pinged", fmt.Sprintf("%s, and the first %d hops of the route", gw, md.HopCount))
+	add("Ping interval", fmt.Sprintf("every %s, reply needed within %s", fmtSecs(time.Duration(md.PingEvery*float64(time.Second))), fmtSecs(time.Duration(md.PingTimeout*float64(time.Second)))))
+	add("A dropout is", fmt.Sprintf("every internet target missing %d pings in a row; it ends at the first reply", md.DropAfter))
+	other := []string{fmt.Sprintf("traceroute every %s and at the start and end of every dropout", fmtDur(time.Duration(md.TraceEvery)*time.Second))}
+	if md.DNSEvery > 0 {
+		other = append(other, "DNS lookups every "+fmtDur(time.Duration(md.DNSEvery)*time.Second))
+	}
+	if md.TCPEvery > 0 {
+		other = append(other, "TCP connections every "+fmtDur(time.Duration(md.TCPEvery)*time.Second))
+	}
+	if md.PublicIPEvery > 0 {
+		other = append(other, "public IP every "+fmtDur(time.Duration(md.PublicIPEvery)*time.Second))
+	}
+	add("Other checks", strings.Join(other, "; "))
+	add("Latency limits", md.LatencyLimits)
+	conn := md.Connection
+	if conn == "" {
+		conn = "not known"
+	}
+	add("This computer's link", conn)
+	clock := "no warnings in this period"
+	if md.ClockWarnings > 0 {
+		clock = fmt.Sprintf("reported as not synchronised %s in this period", plural("time", md.ClockWarnings))
+	}
+	add("Clock", clock+"; timestamps include the UTC offset")
+	mon := fmtDur(time.Duration(tt.MonitoredSec) * time.Second)
+	if tt.NoDataSec > 0 {
+		mon += fmt.Sprintf(", not monitored for %s (listed in the appendix)", fmtDur(time.Duration(tt.NoDataSec)*time.Second))
+	}
+	add("Time monitored", mon)
+	p.kvTable(kv)
+	if strings.HasPrefix(conn, "Wi-Fi") {
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "This computer used Wi-Fi. Wi-Fi drops are recorded separately and placed in the local network, so they aren't blamed on the ISP.")
+	}
+
+	// 3 Baseline vs observed
+	p.heading("3  Normal for this connection vs what was seen")
+	if bl := rep.Baseline; bl != nil {
+		var rows [][]string
+		var colors []rgb
+		obs := map[string]ProbeInfo{}
+		for _, pr := range rep.Probes {
+			obs[pr.Key] = pr
+		}
+		order := map[string]int{"internet": 0, "target": 1, "target6": 2, "gateway": 3, "hop": 4}
+		keys := sortedKeys(bl.Probes)
+		sort.SliceStable(keys, func(a, b int) bool { return order[bl.Probes[keys[a]].Kind] < order[bl.Probes[keys[b]].Kind] })
+		for _, k := range keys {
+			b := bl.Probes[k]
+			if b.Kind == "ipv6" || (b.Kind == "hop" && k != bl.ISPHop) || b.Median == 0 {
+				continue
+			}
+			name := b.Name
+			switch {
+			case b.Kind == "internet":
+				name = "Internet (all targets)"
+			case b.Kind == "gateway":
+				name = "Your router"
+			case k == bl.ISPHop:
+				name = "ISP's first router (" + b.Name + ")"
+			}
+			var lat, loss, jit float64
+			has := false
+			if b.Kind == "internet" {
+				lat, loss, jit, has = tt.AvgLatency, tt.AvgLoss, tt.AvgJitter, tt.MonitoredSec > 0
+			} else if o, ok := obs[k]; ok {
+				lat, loss, jit, has = o.Avg, o.Loss, o.Jit, o.Sent > 0
+			}
+			seen := []string{"no data", "", ""}
+			col := cGreen
+			if has {
+				seen = []string{fmtMs(lat) + " ms", fmt.Sprintf("%.2f%%", loss), fmtMs(jit) + " ms"}
+				switch {
+				case lat > b.Severe || loss >= 5:
+					col = cRed
+				case lat > b.High || loss >= 1 || jit > b.JitLimit:
+					col = cAmber
+				}
+			} else {
+				col = cMuted
+			}
+			rows = append(rows, []string{name, fmtMs(b.Median) + " ms", fmtMs(b.High) + " / " + fmtMs(b.Severe) + " ms", fmtMs(b.Jitter) + " ms", seen[0], seen[1], seen[2]})
+			colors = append(colors, col)
+		}
+		p.table([]string{"", "Normal", "Slow / severe", "Jitter", "Seen", "Seen loss", "Seen jitter"}, []float64{.26, .1, .16, .1, .12, .13, .13}, rows, colors)
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, fmt.Sprintf("\"Normal\" and its jitter were measured over %s on %s while the connection was healthy%s. \"Seen\" is the average over this report's period, including slow times; loss for each probe includes dropouts. Green: within normal; amber: above the slow limit or 1%% loss; red: above the severe limit or 5%% loss.",
+			fmtDur(time.Duration(bl.Seconds)*time.Second), time.Unix(bl.Measured, 0).Format("2 Jan 2006 15:04"), map[bool]string{true: " over " + bl.Connection, false: ""}[bl.Connection != ""]))
+	} else {
+		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "The connection hasn't been measured, so standard limits were used (slow from 150 ms, severe from 400 ms). Averages for this period: latency "+fmtMs(tt.AvgLatency)+" ms, loss "+fmt.Sprintf("%.2f%%", tt.AvgLoss)+", jitter "+fmtMs(tt.AvgJitter)+" ms.")
+	}
+
+	// 4 Fault summary
+	incs := reportIncidents(rep)
+	fs := faultSummary(rep, incs)
+	p.heading("4  Fault summary")
 	bw := (pageW - 2*margin - 3*8) / 4
 	upColor := cGreen
 	if tt.UptimePct < 99.9 {
@@ -419,29 +552,38 @@ func renderPDF(rep *Report) []byte {
 	if tt.Dropouts > 0 {
 		dropColor = cRed
 	}
+	p.ensure(124)
 	p.statBox(margin, p.y, bw, "Uptime", fmt.Sprintf("%.3f%%", tt.UptimePct), "of the time monitored", upColor)
 	p.statBox(margin+(bw+8), p.y, bw, "Dropouts", fmt.Sprint(tt.Dropouts), "all targets unreachable", dropColor)
 	p.statBox(margin+2*(bw+8), p.y, bw, "Time down", fmtDur(time.Duration(tt.DownSec)*time.Second), "longest "+fmtDur(time.Duration(tt.LongestSec)*time.Second), dropColor)
-	p.statBox(margin+3*(bw+8), p.y, bw, "Degraded", fmt.Sprintf("%d min", tt.DegradedMin), fmt.Sprintf("%s", plural("period", tt.Degraded)), cAmber)
+	p.statBox(margin+3*(bw+8), p.y, bw, "Incidents", fmt.Sprint(fs.Incidents), fmt.Sprintf("%d critical · %d high", fs.BySeverity["critical"], fs.BySeverity["high"]), sevColor["high"])
 	p.y += 60
 	p.statBox(margin, p.y, bw, "Latency", fmtMs(tt.AvgLatency)+" ms", "95% under "+fmtMs(tt.P95Latency)+" ms", cBlue)
 	p.statBox(margin+(bw+8), p.y, bw, "Packet loss", fmt.Sprintf("%.2f%%", tt.AvgLoss), "while connected", cBlue)
 	p.statBox(margin+2*(bw+8), p.y, bw, "Jitter", fmtMs(tt.AvgJitter)+" ms", "average", cBlue)
-	p.statBox(margin+3*(bw+8), p.y, bw, "Public IP changes", fmt.Sprint(tt.IPChanges), fmt.Sprintf("DNS outages %d · TCP %d", tt.DNSOutages, tt.TCPOutages), cPurple)
+	p.statBox(margin+3*(bw+8), p.y, bw, "Degraded", fmt.Sprintf("%d min", tt.DegradedMin), plural("period", tt.Degraded), cAmber)
 	p.y += 64
-	if tt.NoDataSec > 0 {
-		p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("Note: there's no data for %s of this period, when the monitor wasn't running or the computer was asleep (listed at the end). Uptime only counts time that was monitored.", fmtDur(time.Duration(tt.NoDataSec)*time.Second)))
-	}
 
-	// Where dropouts happened
+	if fs.Incidents > 0 {
+		p.subhead("Incidents by severity")
+		x, full := margin, pageW-2*margin
+		for _, s := range severityOrder {
+			if n := fs.BySeverity[s]; n > 0 {
+				w := full * float64(n) / float64(fs.Incidents)
+				p.rect(x, p.y, w, 10, sevColor[s])
+				x += w
+			}
+		}
+		p.y += 18
+		p.legend(severityOrder, func(k string) (string, rgb, int) { return capFirst(k), sevColor[k], fs.BySeverity[k] })
+	}
 	if tt.Dropouts > 0 {
-		p.heading("Where the dropouts happened")
+		p.subhead("Where the dropouts happened")
 		total := 0
 		for _, n := range tt.Verdicts {
 			total += n
 		}
-		x := margin
-		full := pageW - 2*margin
+		x, full := margin, pageW-2*margin
 		order := []string{"lan", "line", "isp", "icmp", "unknown", "ongoing"}
 		for _, k := range order {
 			if n := tt.Verdicts[k]; n > 0 {
@@ -451,25 +593,24 @@ func renderPDF(rep *Report) []byte {
 			}
 		}
 		p.y += 18
-		lx := margin
-		for _, k := range order {
-			if n := tt.Verdicts[k]; n > 0 {
-				name := layerNames[k]
-				if k == "ongoing" {
-					name = "Still going"
-				}
-				s := fmt.Sprintf("%s: %d", name, n)
-				p.rect(lx, p.y-6, 7, 7, layerColor[k])
-				p.text(lx+10, p.y, 8.5, "F1", cInk, s)
-				lx += 26 + textWidth(s, 8.5, "F1")
+		p.legend(order, func(k string) (string, rgb, int) {
+			if k == "ongoing" {
+				return "Still going", layerColor[k], tt.Verdicts[k]
 			}
+			return layerNames[k], layerColor[k], tt.Verdicts[k]
+		})
+		p.para(margin, full, 7.5, "F1", cMuted, "Local network: your router stopped answering too, or this computer's Wi-Fi or adapter dropped. Router to ISP: your router answered but the ISP's first router didn't (usually the line or the NBN connection). Inside the ISP: the ISP's first routers answered but nothing beyond them did. Pings only: pings failed but TCP connections still worked.")
+	}
+	if tt.DownSec > 0 || fs.Incidents > 0 {
+		p.subhead("Time of day")
+		p.hourBars(fs.HourDown, fs.HourInc)
+		if len(fs.Worst) > 0 {
+			p.para(margin, pageW-2*margin, 8, "F1", cInk, "Worst hours: "+strings.Join(fs.Worst, "; ")+".")
 		}
-		p.y += 10
-		p.para(margin, full, 8, "F1", cMuted, "Local network: your router stopped answering too, or this computer's Wi-Fi or adapter dropped. Router to ISP: your router answered but the ISP's first hop didn't (usually the line or NBN connection). Inside the ISP: the ISP's first hops answered but nothing beyond them did. Pings only: pings failed but TCP connections still worked.")
 	}
 
 	// Charts
-	p.heading("Over time")
+	p.subhead("Over time")
 	n := len(rep.Series)
 	lat := chartSeries{vals: make([]float64, n), has: make([]bool, n), color: cBlue, name: "IPv4"}
 	loss := chartSeries{vals: make([]float64, n), has: make([]bool, n), color: cRed, name: "loss"}
@@ -498,7 +639,7 @@ func renderPDF(rep *Report) []byte {
 	if any6 {
 		latS = append(latS, lat6)
 	}
-	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Red shading marks time when no internet target answered. The dashed amber line is the degraded threshold.")
+	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Red shading marks time when no internet target answered. The dashed amber line is the slow-connection threshold.")
 	p.y += 4
 	p.chart(rep, "Latency (average across targets)", "ms", latS, down, rep.Thresholds["latency"], 92)
 	p.chart(rep, "Packet loss while connected", "%", []chartSeries{loss}, down, rep.Thresholds["loss"], 70)
@@ -507,82 +648,63 @@ func renderPDF(rep *Report) []byte {
 		p.chart(rep, "DNS lookup and TCP connect time", "ms", []chartSeries{dns, tcp}, down, 0, 70)
 	}
 
-	// Per day
-	if len(rep.Days) > 1 {
-		p.heading("By day")
-		var rows [][]string
-		for _, d := range rep.Days {
-			if d.MonitoredSec == 0 {
-				rows = append(rows, []string{d.Day, "no data", "", "", "", "", ""})
-				continue
-			}
-			rows = append(rows, []string{d.Day, fmt.Sprint(d.Dropouts), fmtDur(time.Duration(d.DownSec) * time.Second), fmt.Sprintf("%.3f%%", d.UptimePct),
-				fmtMs(d.AvgLatency) + " ms", fmt.Sprintf("%.2f%%", d.Loss), fmtMs(d.Jitter) + " ms"})
-		}
-		p.table([]string{"Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter"}, []float64{.18, .12, .14, .14, .14, .14, .14}, rows, nil)
-	}
-
-	// Probes
-	if len(rep.Probes) > 0 {
-		p.heading("Each target, your router and the ISP hops")
-		var rows [][]string
-		for _, pr := range rep.Probes {
-			kind := map[string]string{"gateway": "Your router", "hop": "Route hop", "target": "Internet target", "target6": "IPv6 target"}[pr.Kind]
-			rows = append(rows, []string{pr.Name, kind, fmtMs(pr.Avg) + " ms", fmt.Sprintf("%.2f%%", pr.Loss), fmtMs(pr.Jit) + " ms", fmt.Sprint(pr.Sent)})
-		}
-		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings"}, []float64{.34, .16, .13, .12, .12, .13}, rows, nil)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Loss figures include dropouts. Many ISP routers give pings to themselves a low priority, so some loss on a middle hop is normal when the hops after it are fine.")
-	}
-
-	// Dropouts
-	p.heading(fmt.Sprintf("Dropouts (%d)", tt.Dropouts))
+	// 5 Every incident
+	p.heading(fmt.Sprintf("5  Every incident (%d)", len(incs)))
 	var rows [][]string
 	var colors []rgb
-	shown := 0
-	for _, e := range rep.Events {
-		if e.Type != "dropout" {
-			continue
+	for i := len(incs) - 1; i >= 0 && len(rows) < 400; i-- { // newest first
+		in := incs[i]
+		end := "still going"
+		if in.End != 0 {
+			end = time.Unix(in.End, 0).Format("15:04:05")
 		}
-		shown++
-		if shown > 400 {
-			continue
+		what := in.Title
+		if c := in.chain(); c != "" && c != in.Title {
+			what += "\n" + c
 		}
-		layer := e.Layer
-		if layer == "" {
-			layer = "ongoing"
+		if f := in.failing(); f != "" {
+			what += "\n" + f
 		}
-		where := layerNames[layer]
-		if layer == "ongoing" {
-			where = "Still going"
+		where := ""
+		if in.Location != "" {
+			where = layerNames[in.Location]
+			if in.Location == "ongoing" {
+				where = "Still going"
+			}
+			if in.Verdict != "" {
+				where += "\n" + in.Verdict
+			}
 		}
-		v := e.Verdict
-		if len(e.Hops) > 0 {
+		if len(in.Hops) > 0 {
 			var hs []string
-			for _, h := range e.Hops {
+			for _, h := range in.Hops {
 				if h.IP == "" {
 					hs = append(hs, fmt.Sprintf("%d *", h.TTL))
 				} else {
 					hs = append(hs, fmt.Sprintf("%d %s", h.TTL, h.IP))
 				}
 			}
-			v += "\nTraceroute: " + strings.Join(hs, " · ")
+			where += "\nTraceroute: " + strings.Join(hs, " · ")
 		}
-		rows = append(rows, []string{time.Unix(e.Start, 0).Format("2006-01-02 15:04:05"), evDur(e), where, v})
-		colors = append(colors, layerColor[layer])
+		dur := fmtDur(time.Duration(incEnd(in.Rec, rep.Generated)-in.Start) * time.Second)
+		rows = append(rows, []string{time.Unix(in.Start, 0).Format("2006-01-02 15:04:05") + "\nto " + end, dur, capFirst(in.Sev), what, where})
+		colors = append(colors, sevColor[in.Sev])
 	}
-	if shown == 0 {
-		p.para(margin, pageW-2*margin, 9, "F1", cInk, "No dropouts in this period.")
+	if len(incs) == 0 {
+		p.para(margin, pageW-2*margin, 9, "F1", cInk, "No incidents in this period.")
 	} else {
-		p.table([]string{"Started", "Lasted", "Where", "Verdict"}, []float64{.17, .11, .15, .57}, rows, colors)
-		if shown > 400 {
-			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("Only the first 400 of %d dropouts are listed. The full list is in the logs.", shown))
+		p.table([]string{"When", "Lasted", "Severity", "What happened", "Where, and the verdict"}, []float64{.15, .09, .09, .33, .34}, rows, colors)
+		if len(incs) > 400 {
+			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d incidents are listed; the rest are in incidents.csv in the evidence pack.", len(incs)))
 		}
 	}
 
-	// Other events
-	rows, colors = nil, nil
+	// 6 Supporting evidence
+	p.heading("6  Supporting evidence")
+	rows = nil
 	for _, e := range rep.Events {
-		if e.Type == "dropout" || e.Type == "monitor" || e.Type == "trace" {
+		switch e.Type {
+		case "dropout", "monitor", "trace", "incident", "baseline", "clock", "cleanup":
 			continue
 		}
 		if len(rows) >= 300 {
@@ -601,25 +723,147 @@ func renderPDF(rep *Report) []byte {
 		}
 		rows = append(rows, []string{time.Unix(evStart(e), 0).Format("2006-01-02 15:04:05"), e.Title, d, capFirst(strings.TrimPrefix(detail, ". "))})
 	}
+	p.subhead(fmt.Sprintf("Public IP changes %d · route changes %d · DNS outages %d · TCP outages %d · router outages %d", tt.IPChanges, tt.RouteChanges, tt.DNSOutages, tt.TCPOutages, tt.GatewayDowns))
 	if len(rows) > 0 {
-		p.heading("Other events")
 		p.table([]string{"When", "Event", "Lasted", "Details"}, []float64{.17, .23, .11, .49}, rows, nil)
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP change usually means the connection dropped and re-authenticated, even if pings barely missed. DNS and TCP failures while pings worked show real traffic failing on a connection that looked up.")
+	} else {
+		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "No other events in this period.")
+	}
+	p.subhead("Speed tests")
+	if len(rep.SpeedTests) == 0 {
+		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "None run in this period. Speed tests only run on request (droptrace speedtest, or the buttons in the app).")
+	} else {
+		rows = nil
+		for i := len(rep.SpeedTests) - 1; i >= 0; i-- {
+			s := rep.SpeedTests[i]
+			mb := func(v float64, c bool) string {
+				if c {
+					return fmtMbps(v, false) + " (capped)"
+				}
+				return fmtMbps(v, false)
+			}
+			via := strings.Trim(s.Connection+", Cloudflare "+s.Server, ", ")
+			rows = append(rows, []string{time.Unix(s.At, 0).Format("2006-01-02 15:04"), mb(s.DownMbps, s.DownCapped), mb(s.UpMbps, s.UpCapped),
+				fmtMsShort(s.IdleMs) + " / " + fmtMsShort(math.Max(s.DownLoadMs, s.UpLoadMs)), via + " · " + s.Mode})
+		}
+		p.table([]string{"When", "Download", "Upload", "Latency idle / loaded", "Via"}, []float64{.18, .19, .19, .19, .25}, rows, nil)
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Tested against Cloudflare's speed test servers over six connections. \"Capped\" means the test reached its data limit before the speed settled, so the real speed may be higher.")
 	}
 
-	// Gaps
+	// 7 Appendix
+	p.heading("7  Appendix")
+	if len(rep.Probes) > 0 {
+		p.subhead("Each target, your router and the route hops")
+		rows = nil
+		for _, pr := range rep.Probes {
+			kind := map[string]string{"gateway": "Your router", "hop": "Route hop", "target": "Internet target", "target6": "IPv6 target"}[pr.Kind]
+			rows = append(rows, []string{pr.Name, kind, fmtMs(pr.Avg) + " ms", fmt.Sprintf("%.2f%%", pr.Loss), fmtMs(pr.Jit) + " ms", fmt.Sprint(pr.Sent)})
+		}
+		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings"}, []float64{.34, .16, .13, .12, .12, .13}, rows, nil)
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Loss figures include dropouts. Many ISP routers give pings to themselves a low priority, so some loss on a middle hop is normal when the hops after it are fine.")
+	}
+	if len(rep.Days) > 1 {
+		p.subhead("By day")
+		rows = nil
+		for _, d := range rep.Days {
+			if d.MonitoredSec == 0 {
+				rows = append(rows, []string{d.Day, "no data", "", "", "", "", "", ""})
+				continue
+			}
+			rows = append(rows, []string{d.Day, fmt.Sprint(d.Dropouts), fmtDur(time.Duration(d.DownSec) * time.Second), fmt.Sprintf("%.3f%%", d.UptimePct),
+				fmtMs(d.AvgLatency) + " ms", fmt.Sprintf("%.2f%%", d.Loss), fmtMs(d.Jitter) + " ms", fmt.Sprintf("%d min", d.DegradedMin)})
+		}
+		p.table([]string{"Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.16, .11, .13, .13, .12, .11, .12, .12}, rows, nil)
+	}
 	if len(rep.Gaps) > 0 {
-		p.heading("No data (monitor not running, or the computer asleep)")
+		p.subhead("No data (monitor not running, or the computer asleep)")
 		rows = nil
 		for _, g := range rep.Gaps {
 			rows = append(rows, []string{time.Unix(g.Start, 0).Format("2006-01-02 15:04"), time.Unix(g.End, 0).Format("2006-01-02 15:04"), fmtDur(time.Duration(g.End-g.Start) * time.Second), gapWhy(g)})
 		}
 		p.table([]string{"From", "To", "Length", "Why"}, []float64{.25, .25, .2, .3}, rows, nil)
 	}
-
-	p.heading("How this was measured")
-	p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "Every internet target, your router and the first ISP hops are pinged at a fixed interval (every 2 seconds unless changed), and a reply has to arrive within the timeout (1 second unless changed). A dropout starts when every internet target misses pings in a row, and ends at the first reply. Using several independent targets means one provider's problem can't look like your connection failing. Traceroutes run on a schedule and at the start and end of every dropout. DNS lookups and TCP connections are tested separately to catch problems that pings can't see. Timestamps come from this machine's clock and include the UTC offset.")
+	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "The evidence pack (ZIP) has every log line, the per-minute data, and these tables as CSV files.")
 
 	return p.bytes(rep)
+}
+
+var sevColor = map[string]rgb{"critical": rgb{0.78, 0.12, 0.14}, "high": rgb{0.93, 0.45, 0.22}, "medium": rgb{0.93, 0.68, 0.10}, "low": cBlue, "info": cMuted}
+
+// subhead is a small heading inside a section.
+func (p *pdf) subhead(s string) {
+	p.ensure(40)
+	p.y += 6
+	p.text(margin, p.y+9, 9.5, "F2", cInk, s)
+	p.y += 16
+}
+
+// kvTable is label: value rows, without lines.
+func (p *pdf) kvTable(rows [][]string) {
+	full := pageW - 2*margin
+	lw := 150.0
+	for _, r := range rows {
+		ls := wrapText(r[1], full-lw, 8.5, "F1")
+		p.ensure(float64(len(ls))*11 + 4)
+		p.text(margin, p.y+9, 8.5, "F2", cMuted, r[0])
+		for j, l := range ls {
+			p.text(margin+lw, p.y+9+float64(j)*11, 8.5, "F1", cInk, l)
+		}
+		p.y += float64(len(ls))*11 + 4
+	}
+	p.y += 2
+}
+
+// legend draws coloured keys with counts on one line, skipping zero counts.
+func (p *pdf) legend(keys []string, info func(string) (string, rgb, int)) {
+	lx := margin
+	for _, k := range keys {
+		name, c, n := info(k)
+		if n == 0 {
+			continue
+		}
+		s := fmt.Sprintf("%s: %d", name, n)
+		p.rect(lx, p.y-6, 7, 7, c)
+		p.text(lx+10, p.y, 8.5, "F1", cInk, s)
+		lx += 26 + textWidth(s, 8.5, "F1")
+	}
+	p.y += 10
+}
+
+// hourBars shows downtime (red bars) and incidents (amber dots) by hour of day.
+func (p *pdf) hourBars(down [24]float64, inc [24]int) {
+	h := 46.0
+	p.ensure(h + 30)
+	full := pageW - 2*margin
+	bw := full / 24
+	mx := 0.0
+	for _, d := range down {
+		mx = math.Max(mx, d)
+	}
+	top := p.y
+	p.line(margin, top+h, margin+full, top+h, 0.4, cRule)
+	for i := 0; i < 24; i++ {
+		x := margin + float64(i)*bw
+		if down[i] > 0 && mx > 0 {
+			bh := math.Max(2, h*down[i]/mx)
+			p.rect(x+1.5, top+h-bh, bw-3, bh, cRed)
+		}
+		if inc[i] > 0 {
+			s := fmt.Sprint(inc[i])
+			p.rect(x+bw/2-5, top-2, 10, 9, cAmber)
+			p.text(x+bw/2-textWidth(s, 6, "F2")/2, top+5, 6, "F2", rgb{1, 1, 1}, s)
+		}
+		if i%3 == 0 {
+			p.text(x+1, top+h+9, 6.5, "F1", cMuted, fmt.Sprintf("%02d:00", i))
+		}
+	}
+	p.y = top + h + 14
+	note := "Red bars: time down in each hour of the day"
+	if mx > 0 {
+		note += " (tallest " + fmtDur(time.Duration(mx)*time.Second) + ")"
+	}
+	p.para(margin, full, 7, "F1", cMuted, note+". Amber boxes: medium or worse incidents that started in that hour.")
 }
 
 func (p *pdf) bytes(rep *Report) []byte {
@@ -642,7 +886,7 @@ func (p *pdf) bytes(rep *Report) []byte {
 	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
 	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
 	obj(fmt.Sprintf("<< /Title (%s) /Producer (droptrace %s) /CreationDate (D:%s) >>",
-		pdfEsc("Internet Connection Report"), pdfEsc(version), time.Unix(rep.Generated, 0).UTC().Format("20060102150405Z")))
+		pdfEsc("Internet Fault Report"), pdfEsc(version), time.Unix(rep.Generated, 0).UTC().Format("20060102150405Z")))
 	for i, pg := range p.pages {
 		p.cur = pg
 		foot := fmt.Sprintf("droptrace  ·  %s  ·  page %d of %d", rep.Host, i+1, np)

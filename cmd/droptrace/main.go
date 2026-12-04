@@ -41,6 +41,11 @@ Usage: %s <command> [options]
                       Test download and upload speed with Cloudflare. Uses up
                       to 250 MB (--quick: 50 MB). Saved to the logs and the
                       report unless --no-save (as root/administrator).
+  export pdf|zip|csv|txt|log [--days N | --from DATE [--to DATE]] [--out FILE]
+                      Make what the Export page makes: the ISP fault report (pdf),
+                      the evidence pack (zip), a table as CSV (--table incidents,
+                      events, minutes or speedtests), the text summary or the log.
+                      The last 7 days unless --days or --from; --out - prints it.
   collect [--days N] [--out FILE.zip]
                       Save the last N days (default 7) as a ZIP: PDF report,
                       logs and data. The same as the ZIP export on the dashboard.
@@ -120,6 +125,8 @@ func main() {
 		os.Exit(cmdSaveRecord(cfgPath, cmd, opts))
 	case "speedtest", "speed-test":
 		os.Exit(cmdSpeedtest(cfgPath, opts))
+	case "export":
+		os.Exit(cmdExport(cfgPath, opts))
 	case "collect":
 		cmdCollect(cfgPath, opts)
 	case "cleanup":
