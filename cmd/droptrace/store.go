@@ -75,6 +75,8 @@ type Rec struct {
 	Reason  string  `json:"reason,omitempty"`
 	Hops    []Hop   `json:"hops,omitempty"`
 	TraceID string  `json:"trace,omitempty"` // a trace event linked to this event
+
+	Speed *SpeedResult `json:"speed,omitempty"` // speed test records (type "speedtest")
 }
 
 // WifiStat is the Wi-Fi signal over a minute, when the internet goes over Wi-Fi.

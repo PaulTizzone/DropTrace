@@ -118,6 +118,7 @@ type Report struct {
 	ProbeData  map[string][]ProbePoint `json:"probe_series"`
 	Events     []Rec                   `json:"events"`
 	Traces     []Rec                   `json:"traces"`
+	SpeedTests []*SpeedResult          `json:"speed_tests"` // oldest first
 	Gaps       []Gap                   `json:"gaps"`
 	Thresholds map[string]float64      `json:"thresholds"`
 }
@@ -432,6 +433,11 @@ func buildReport(cfg *Config, store *Store, from, to time.Time, live LiveView) *
 		switch e.Type {
 		case "trace":
 			rep.Traces = append(rep.Traces, e)
+			continue
+		case "speedtest":
+			if e.Speed != nil {
+				rep.SpeedTests = append(rep.SpeedTests, e.Speed)
+			}
 			continue
 		case "dropout":
 			rep.Totals.Dropouts++

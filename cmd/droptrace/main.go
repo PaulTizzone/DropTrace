@@ -37,6 +37,10 @@ Usage: %s <command> [options]
   setup [--yes]       Measure the connection for a minute and save it as the baseline
                       the "auto" latency limits use (as root/administrator). Shows
                       the old and new numbers and asks first, unless --yes.
+  speedtest [--quick] [--json] [--no-save]
+                      Test download and upload speed with Cloudflare. Uses up
+                      to 250 MB (--quick: 50 MB). Saved to the logs and the
+                      report unless --no-save (as root/administrator).
   collect [--days N] [--out FILE.zip]
                       Save the last N days (default 7) as a ZIP: PDF report,
                       logs and data. The same as the ZIP export on the dashboard.
@@ -112,6 +116,8 @@ func main() {
 		os.Exit(cmdCheck(cfgPath))
 	case "setup", "calibrate":
 		os.Exit(cmdSetup(cfgPath, opts))
+	case "speedtest", "speed-test":
+		os.Exit(cmdSpeedtest(cfgPath, opts))
 	case "collect":
 		cmdCollect(cfgPath, opts)
 	case "cleanup":
