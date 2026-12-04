@@ -174,7 +174,7 @@ func scopeOf(w string) string {
 	return "connection"
 }
 
-// limit is the latency limit a condition uses for a subject, in ms: a
+// limit is the latency or jitter limit a condition uses for a subject, in ms: a
 // number set in the config, or else (for "auto") the subject's own from the
 // baseline, or else the fallback.
 func (e *engine) limit(c Condition, s subject) float64 {
@@ -195,6 +195,14 @@ func (e *engine) limit(c Condition, s subject) float64 {
 			return v
 		}
 		return fallbackLatencySevere
+	case limitJitter:
+		if e.cfg.JitterHigh > 0 {
+			return e.cfg.JitterHigh
+		}
+		if v := e.base.jitterLimit(s.key); v > 0 {
+			return v
+		}
+		return fallbackJitterHigh
 	}
 	return c.Value
 }

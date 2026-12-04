@@ -171,7 +171,8 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		"disk_min_free": m.cfg.DiskMinFree.String(), "log_dir": m.cfg.LogDir,
 		"ping_every": fmtSecs(m.cfg.PingEvery), "ping_timeout": fmtSecs(m.cfg.PingTimeout),
 		"latency_high": latencyText(m.cfg.LatencyHigh, fallbackLatencyHigh), "latency_severe": latencyText(m.cfg.LatencySevere, fallbackLatencySevere),
-		"deg_loss": fmtNum(m.cfg.DegLoss), "deg_latency": fmtNum(m.cfg.DegLatency), "deg_jitter": fmtNum(m.cfg.DegJitter),
+		"jitter_high": latencyText(m.cfg.JitterHigh, fallbackJitterHigh),
+		"deg_loss":    fmtNum(m.cfg.DegLoss), "deg_latency": fmtNum(m.cfg.DegLatency), "deg_jitter": fmtNum(m.cfg.DegJitter),
 	}
 	if m.cfg.MaxLogSize > 0 {
 		s.Settings["max_log_size"] = humanBytes(m.cfg.MaxLogSize)

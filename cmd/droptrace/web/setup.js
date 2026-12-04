@@ -161,6 +161,7 @@
     add("Slow from", pi && pi.high_ms, ni && ni.high_ms, "ms");
     add("Severe from", pi && pi.severe_ms, ni && ni.severe_ms, "ms");
     add("Jitter", pi && pi.jitter_ms, ni && ni.jitter_ms, "ms");
+    add("High jitter from", pi && pi.jitter_limit, ni && ni.jitter_limit, "ms");
     const keys = Object.keys((n && n.probes) || {}).filter(k => k !== "internet" && k !== "ipv6");
     const order = { target: 0, target6: 1, gateway: 2, hop: 3 };
     keys.sort((a, b) => order[n.probes[a].kind] - order[n.probes[b].kind]);
@@ -212,7 +213,7 @@
         } }, "Save the new one");
         const st = state.status || {};
         m.box.replaceChildren(head, compareGrid(j.old, j.result),
-          st.settings && st.settings.latency_high && !/^auto/.test(st.settings.latency_high) ? el("div", { class: "note small", text: "High and severe latency are set to numbers in Settings, which win over measured limits." }) : null,
+          st.settings && [st.settings.latency_high, st.settings.latency_severe, st.settings.jitter_high].some(v => v && !/^auto/.test(v)) ? el("div", { class: "note small", text: "Some latency or jitter limits are set to numbers in Settings, which win over measured limits." }) : null,
           el("div", { class: "muted small", text: userMode ? "" : "Saving asks for an administrator, because the baseline belongs to the service." }),
           el("div", { class: "dlg-btns" }, el("button", { class: "btn", onclick: m.close }, "Keep the old one"), save));
       }
@@ -295,9 +296,9 @@
           })())];
         case 2: return [
           el("p", { class: "wz-title", text: "Learn what's normal for your connection" }),
-          el("p", { class: "muted small", text: "A one-minute measurement sets the \"slow\" and \"severe\" latency limits for your line, instead of guessing." }),
+          el("p", { class: "muted small", text: "A one-minute measurement sets the latency and jitter limits for your line, instead of guessing." }),
           choice("measure", WZ_ICONS.gauge, "Measure my connection", "about 1 minute", w.measure === "measure" ? measureState() : null),
-          choice("standard", WZ_ICONS.sliders, "Use standard settings", "slow 150 ms · severe 400 ms")];
+          choice("standard", WZ_ICONS.sliders, "Use standard settings", "slow 150 ms · severe 400 ms · jitter 30 ms")];
         case 3: {
           const sev = (key, opts) => {
             const s = el("select", null, opts.map(([val, t]) => el("option", { value: val, selected: val === w[key] }, t)));
@@ -326,8 +327,8 @@
     async function finish(btn) {
       const values = {};
       for (const k of ["CUSTOMER_NAME", "ISP_NAME", "SERVICE_ID", "CONNECTION_TYPE", "NOTIFY_SEVERITY", "WEBHOOK_URL", "WEBHOOK_SEVERITY"]) values[k] = w[k].trim();
-      if (w.measure === "standard") Object.assign(values, { LATENCY_HIGH: "150", LATENCY_SEVERE: "400", DYNAMIC_SETUP: "off" });
-      else Object.assign(values, { LATENCY_HIGH: "auto", LATENCY_SEVERE: "auto", DYNAMIC_SETUP: "on" });
+      if (w.measure === "standard") Object.assign(values, { LATENCY_HIGH: "150", LATENCY_SEVERE: "400", JITTER_HIGH: "30", DYNAMIC_SETUP: "off" });
+      else Object.assign(values, { LATENCY_HIGH: "auto", LATENCY_SEVERE: "auto", JITTER_HIGH: "auto", DYNAMIC_SETUP: "on" });
       btn.disabled = true;
       const r = await NT.native("save-settings", { values }).catch(e => ({ error: e.message }));
       btn.disabled = false;

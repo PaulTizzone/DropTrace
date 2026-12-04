@@ -50,6 +50,7 @@ Tools that change the files only touch the lines for the settings they change: c
 | `PING_TIMEOUT` | `1` | Seconds to wait for a reply before it counts as lost. No more than `PING_EVERY`. |
 | `LATENCY_HIGH` | `auto` | Latency in ms that counts as high, for rules that say `LATENCY_HIGH`. `auto` works it out per target from the baseline, or uses 150 ms until there is one. A number always wins. |
 | `LATENCY_SEVERE` | `auto` | The same for `LATENCY_SEVERE`; 400 ms until there's a baseline. |
+| `JITTER_HIGH` | `auto` | Jitter in ms that counts as high, for rules that say `JITTER_HIGH`. `auto` works it out per target from the baseline, or uses 30 ms until there is one. A number always wins. |
 | `DYNAMIC_SETUP` | `on` | Measure the connection for about a minute on first start (only while it's healthy) and save a [baseline](#baseline) for the `auto` thresholds. It never re-runs by itself: `droptrace setup` (or Re-measure in the app) does that. |
 
 **Traceroute**
@@ -111,9 +112,9 @@ For each target, your router, the watched hops and the internet as a whole it re
 |---|---|
 | High latency | the larger of 1.5 × the 95th percentile, or the median + 20 ms |
 | Severe latency | 2.5 × high |
-| Jitter limit | the larger of 3 × the jitter, or 10 ms (recorded for the report) |
+| High jitter | the larger of 3 × the jitter, or 10 ms |
 
-`LATENCY_HIGH="auto"` and `LATENCY_SEVERE="auto"` use these per target, so a rule like `1 reply over LATENCY_HIGH` means "slow for this target". A number set in `LATENCY_HIGH` or `LATENCY_SEVERE` always wins. The baseline also records DNS lookup and TCP connect times, whether IPv6 works, CGNAT, the first hop past your network, and whether the connection is wired or Wi-Fi. `droptrace check` shows it. Turn it off with `DYNAMIC_SETUP="off"`, `install --no-dynamic-setup`, the MSI's `DYNAMIC_SETUP=off`, or `DT_DYNAMIC_SETUP=off` in Docker.
+`LATENCY_HIGH="auto"`, `LATENCY_SEVERE="auto"` and `JITTER_HIGH="auto"` use these per target, so a rule like `1 reply over LATENCY_HIGH` means "slow for this target". A number set in any of them always wins. The baseline also records DNS lookup and TCP connect times, whether IPv6 works, CGNAT, the first hop past your network, and whether the connection is wired or Wi-Fi. `droptrace check` shows it. Turn it off with `DYNAMIC_SETUP="off"`, `install --no-dynamic-setup`, the MSI's `DYNAMIC_SETUP=off`, or `DT_DYNAMIC_SETUP=off` in Docker.
 
 ## Alerts
 
@@ -140,7 +141,7 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 |---|---|
 | severity | `info`, `low`, `medium`, `high`, `critical`, `off` |
 | watch | `any target`, `all targets`, `target <ip>`, `router`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter` (Windows), `system` |
-| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [in a row \| within T]`, `loss over X% for T`, `latency over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> for T`, `jitter over <ms> for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops` |
+| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [in a row \| within T]`, `loss over X% for T`, `latency over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> for T`, `jitter over <ms \| JITTER_HIGH> for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops` |
 | options | `alert=always` or `alert=never` (ignore the severity settings), `cooldown=T` (quiet time before it shows or alerts again) |
 
 Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PING_EVERY`. The shipped rules:
@@ -153,7 +154,7 @@ Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PI
 | `EVENT_REPEATED_LATENCY_SPIKES` | `medium \| any target \| 4 replies over LATENCY_HIGH within 60s` |
 | `EVENT_SEVERE_LATENCY` | `high \| internet \| latency over LATENCY_SEVERE for 2m` |
 | `EVENT_HEAVY_PACKET_LOSS` | `high \| internet \| loss over 10% for 5m` |
-| `EVENT_HIGH_JITTER` | `low \| internet \| jitter over 30ms for 1m` |
+| `EVENT_HIGH_JITTER` | `low \| internet \| jitter over JITTER_HIGH for 1m` |
 | `EVENT_DROPOUT` | `high \| all targets \| 3 lost in a row` |
 | `EVENT_EXTENDED_OUTAGE` | `critical \| all targets \| down for 60s` |
 | `EVENT_REPEATED_DROPOUTS` | `critical \| internet \| 3 dropouts within 1h` |
@@ -177,7 +178,7 @@ In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_
 
 ## Removed in v1.0
 
-`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules and `LATENCY_HIGH`), `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`), and `TARGET` and `TRACE_PROTOCOL` (now only in the [scripts'](scripts.md#settings) own `droptrace-scripts.conf`). They're ignored, and `check` says so.
+`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules, `LATENCY_HIGH` and `JITTER_HIGH`), `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`), and `TARGET` and `TRACE_PROTOCOL` (now only in the [scripts'](scripts.md#settings) own `droptrace-scripts.conf`). They're ignored, and `check` says so.
 
 ## Where files go
 

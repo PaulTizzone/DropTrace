@@ -41,12 +41,13 @@
         { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
         { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
       ] },
-    { id: "timing", title: "Timing & thresholds", intro: "How often everything is pinged, and what counts as slow. Automatic latency limits come from measuring your connection when it's healthy.",
+    { id: "timing", title: "Timing & thresholds", intro: "How often everything is pinged, and what counts as slow or unsteady. Automatic latency and jitter limits come from measuring your connection when it's healthy.",
       fields: [
         { key: "PING_EVERY", label: "Ping every", type: "number", min: 0.5, max: 60, step: 0.5, unit: "seconds" },
         { key: "PING_TIMEOUT", label: "Reply timeout", type: "number", min: 0.1, max: 60, step: 0.1, unit: "seconds" },
         { key: "LATENCY_HIGH", label: "High latency", type: "auto", unit: "ms", def: "150" },
         { key: "LATENCY_SEVERE", label: "Severe latency", type: "auto", unit: "ms", def: "400" },
+        { key: "JITTER_HIGH", label: "High jitter", type: "auto", unit: "ms", def: "30" },
         { key: "DYNAMIC_SETUP", label: "Measure the connection on first start", type: "toggle" },
       ] },
     { id: "alerts", title: "Alerts", intro: "Every event is logged. These decide which ones tell you. Webhook alerts wait in a queue during a dropout and go out when the internet is back.",
@@ -368,7 +369,9 @@
     const d = {
       name: "", severity: info.severity || "medium", watch: info.watch || "any target", ip: info.ip || "", hop: info.hop || 2,
       cond: info.cond || "lost", count: info.count || 4, mode: info.in_a_row ? "row" : info.window ? "within" : (info.cond ? "each" : "row"),
-      window: info.window || "60s", for: info.for || "2m", value: info.value || "", limit: info.limit || (info.value ? "" : "LATENCY_HIGH"),
+      window: info.window || "60s", for: info.for || "2m", value: info.value || "",
+      limit: info.limit && info.limit !== "JITTER_HIGH" ? info.limit : (info.value && info.cond !== "jitter" ? "" : "LATENCY_HIGH"),
+      jlimit: info.cond === "jitter" ? (info.limit || "") : "JITTER_HIGH",
       alert: info.alert || "", cooldown: info.cooldown || "",
     };
     let result = null, timer = null;
@@ -384,7 +387,7 @@
         slow: n + (n === 1 ? " reply" : " replies") + " over " + limit + tail,
         loss: "loss over " + d.value + "% for " + d.for.trim(),
         latency: "latency over " + limit + " for " + d.for.trim(),
-        jitter: "jitter over " + d.value + "ms for " + d.for.trim(),
+        jitter: "jitter over " + (d.jlimit || d.value + "ms") + " for " + d.for.trim(),
         down: "down for " + d.for.trim(),
         dropouts: n + " dropouts within " + d.window.trim(),
       }[d.cond] || d.cond;
@@ -452,13 +455,14 @@
           (counted && d.mode === "within") || d.cond === "dropouts" ? text(d.window, { class: "num", placeholder: "60s" }, upd("window")) : null) : null,
         latencyLimit ? field("Slower than", limitSel, !d.limit ? numberInput(d.value, { min: 1, class: "num" }, upd("value")) : null, !d.limit ? h("span", { class: "muted", text: "ms" }) : null) : null,
         d.cond === "loss" ? field("More than", numberInput(d.value || "10", { min: 0.1, max: 99, step: 0.5, class: "num" }, upd("value")), h("span", { class: "muted", text: "% of pings" })) : null,
-        d.cond === "jitter" ? field("More than", numberInput(d.value || "30", { min: 1, class: "num" }, upd("value")), h("span", { class: "muted", text: "ms" })) : null,
+        d.cond === "jitter" ? field("More than", select([["JITTER_HIGH", "High jitter limit"], ["", "A set number…"]], d.jlimit, v => { d.jlimit = v; if (!v && !d.value) d.value = "30"; draw(); }),
+          !d.jlimit ? numberInput(d.value || "30", { min: 1, class: "num" }, upd("value")) : null, !d.jlimit ? h("span", { class: "muted", text: "ms" }) : null) : null,
         ["loss", "latency", "jitter", "down"].includes(d.cond) ? field("For", text(d.for, { class: "num", placeholder: "2m" }, upd("for")), h("span", { class: "muted small", text: "e.g. 30s, 5m, 1h" })) : null,
         field("Alerts", segmented([["", "By severity"], ["always", "Always"], ["never", "Never"]], d.alert, upd("alert", true))),
         field("Cooldown", text(d.cooldown, { class: "num", placeholder: "5m" }, upd("cooldown")), h("span", { class: "muted small", text: "before a repeat is shown or alerts again" })),
       ].filter(Boolean));
       if (d.cond === "loss" && !d.value) d.value = "10";
-      if (d.cond === "jitter" && !d.value) d.value = "30";
+      if (d.cond === "jitter" && !d.jlimit && !d.value) d.value = "30";
       check();
     }
 

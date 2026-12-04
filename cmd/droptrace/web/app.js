@@ -554,16 +554,16 @@ function renderBaseline(s) {
   if (b && b.probes && b.probes.internet) {
     const i = b.probes.internet;
     parts = [el("b", { text: "Normal for this connection: " + fmtMs(i.median_ms) + " ms" }),
-      el("span", { text: "slow from " + fmtMs(i.high_ms) + " ms · severe from " + fmtMs(i.severe_ms) + " ms · jitter " + fmtMs(i.jitter_ms) + " ms" }),
+      el("span", { text: "slow from " + fmtMs(i.high_ms) + " ms · severe from " + fmtMs(i.severe_ms) + " ms · jitter " + fmtMs(i.jitter_ms) + " ms (high from " + fmtMs(i.jitter_limit) + " ms)" }),
       el("span", { class: "muted", text: "measured " + fmtWhen(b.measured) + (b.connection ? " over " + b.connection : "") })];
   } else if (s.baseline_state === "measuring") {
     const left = Math.max(0, s.baseline_at - s.now);
     parts = [el("b", { text: "Measuring your connection…" }), el("span", { class: "muted", text: left ? "about " + fmtDur(left) + " to go" : "finishing" }),
       el("div", { class: "meter" }, el("div", { style: "width:" + Math.min(100, 100 - left / 60 * 100) + "%" }))];
   } else if (s.baseline_state === "postponed") {
-    parts = [el("b", { text: "Not measured yet:" }), el("span", { text: "the connection wasn't steady enough. Trying again at " + fmtClock(s.baseline_at) + "; standard limits (150 / 400 ms) until then." })];
+    parts = [el("b", { text: "Not measured yet:" }), el("span", { text: "the connection wasn't steady enough. Trying again at " + fmtClock(s.baseline_at) + "; standard limits (latency 150 / 400 ms, jitter 30 ms) until then." })];
   } else if (s.baseline_state === "off") {
-    parts = [el("b", { text: "No baseline:" }), el("span", { text: "standard limits (slow from 150 ms, severe from 400 ms). DYNAMIC_SETUP is off." })];
+    parts = [el("b", { text: "No baseline:" }), el("span", { text: "standard limits (slow from 150 ms, severe from 400 ms, jitter from 30 ms). DYNAMIC_SETUP is off." })];
   }
   if (parts && !s.web_page && window.openRemeasure && s.baseline_state !== "measuring")
     parts.push(el("span", { class: "grow" }), el("button", { class: "btn small-btn", onclick: () => window.openRemeasure() }, b ? "Re-measure" : "Measure now"));

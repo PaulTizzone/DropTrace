@@ -13,7 +13,7 @@ import (
 
 // Dynamic setup measures the connection once, while it's healthy, and keeps
 // the result as baseline.json beside the logs (it's state, not config). The
-// "auto" latency limits (LATENCY_HIGH, LATENCY_SEVERE) come from it, per
+// "auto" limits (LATENCY_HIGH, LATENCY_SEVERE, JITTER_HIGH) come from it, per
 // target. It locks in: nothing re-measures by itself once it has succeeded.
 // Only `droptrace setup` (or Re-measure in the app) does.
 //
@@ -96,6 +96,14 @@ func (bl *Baseline) limit(key string, severe bool) float64 {
 		return p.Severe
 	}
 	return p.High
+}
+
+// jitterLimit is the baseline's jitter limit for a subject, or 0.
+func (bl *Baseline) jitterLimit(key string) float64 {
+	if bl == nil {
+		return 0
+	}
+	return bl.Probes[key].JitLimit
 }
 
 // ---- measuring ----

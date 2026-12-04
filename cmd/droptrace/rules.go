@@ -128,11 +128,13 @@ var phraseWatches = map[string][]string{
 	condMonitorStart: {watchSystem},
 }
 
-// Latency limits can name LATENCY_HIGH or LATENCY_SEVERE instead of a number,
-// so "auto" (per target, from the baseline) flows into the rules.
+// Latency and jitter limits can name LATENCY_HIGH, LATENCY_SEVERE or
+// JITTER_HIGH instead of a number, so "auto" (per target, from the baseline)
+// flows into the rules.
 const (
 	limitHigh   = "LATENCY_HIGH"
 	limitSevere = "LATENCY_SEVERE"
+	limitJitter = "JITTER_HIGH"
 )
 
 type Condition struct {
@@ -142,7 +144,7 @@ type Condition struct {
 	Window time.Duration // lost, slow ("within"), dropouts
 	For    time.Duration // loss, latency, jitter, down
 	Value  float64       // ms or %, when Limit is ""
-	Limit  string        // limitHigh or limitSevere
+	Limit  string        // limitHigh, limitSevere or limitJitter
 }
 
 func (c Condition) String() string {
@@ -175,7 +177,7 @@ func (c Condition) String() string {
 	case condLatency:
 		return "latency over " + limit() + " for " + fmtRuleDur(c.For)
 	case condJitter:
-		return "jitter over " + fmtNum(c.Value) + "ms for " + fmtRuleDur(c.For)
+		return "jitter over " + limit() + " for " + fmtRuleDur(c.For)
 	case condDown:
 		return "down for " + fmtRuleDur(c.For)
 	case condDropouts:
@@ -340,6 +342,9 @@ func parseCondition(s string) (Condition, error) {
 			if c.Value, c.Limit, err = parseLimit(m[3], "ms"); err != nil {
 				return c, fmt.Errorf("%q: %v", s, err)
 			}
+			if c.Limit == limitJitter {
+				return c, fmt.Errorf("%q: JITTER_HIGH is for jitter; slow replies use LATENCY_HIGH or LATENCY_SEVERE", s)
+			}
 		}
 		switch {
 		case m[4] == "in a row":
@@ -363,7 +368,13 @@ func parseCondition(s string) (Condition, error) {
 		if c.Value, c.Limit, err = parseLimit(m[2], unit); err != nil {
 			return c, fmt.Errorf("%q: %v", s, err)
 		}
-		if c.Limit != "" && c.Kind != condLatency {
+		if c.Kind == condJitter && c.Limit == limitHigh && strings.ToUpper(m[2]) == "HIGH" {
+			c.Limit = limitJitter // "jitter over high" means JITTER_HIGH
+		}
+		switch {
+		case c.Limit == limitJitter && c.Kind != condJitter:
+			return c, fmt.Errorf("%q: only jitter can use JITTER_HIGH", s)
+		case c.Limit != "" && c.Limit != limitJitter && c.Kind != condLatency:
 			return c, fmt.Errorf("%q: only latency can use %s", s, c.Limit)
 		}
 		if c.Kind == condLoss && c.Value >= 100 {
@@ -395,13 +406,16 @@ func parseCondition(s string) (Condition, error) {
 	return c, fmt.Errorf("don't understand the condition %q (e.g. \"4 lost in a row\", \"latency over 150ms for 2m\", \"down for 60s\")", s)
 }
 
-// parseLimit reads "150ms", "150", "10%", "LATENCY_HIGH" or "LATENCY_SEVERE".
+// parseLimit reads "150ms", "150", "10%", "LATENCY_HIGH", "LATENCY_SEVERE" or
+// "JITTER_HIGH".
 func parseLimit(s, unit string) (float64, string, error) {
 	switch strings.ToUpper(s) {
 	case limitHigh, "HIGH":
 		return 0, limitHigh, nil
 	case limitSevere, "SEVERE":
 		return 0, limitSevere, nil
+	case limitJitter:
+		return 0, limitJitter, nil
 	}
 	v, err := strconv.ParseFloat(strings.TrimSuffix(s, unit), 64)
 	if err != nil || v <= 0 {
@@ -538,6 +552,12 @@ func (c *Config) deriveInterim() {
 			c.DegLoss = r.Cond.Value
 		case r.Cond.Kind == condJitter && c.DegJitter == 0:
 			c.DegJitter = r.Cond.Value
+			if r.Cond.Limit == limitJitter {
+				c.DegJitter = c.JitterHigh
+				if c.DegJitter == 0 {
+					c.DegJitter = fallbackJitterHigh
+				}
+			}
 		}
 	}
 }
@@ -588,6 +608,8 @@ func (r Rule) sentence() string {
 		limit = "the high latency limit"
 	case limitSevere:
 		limit = "the severe latency limit"
+	case limitJitter:
+		limit = "the high jitter limit"
 	}
 	var what string
 	switch c.Kind {
@@ -600,7 +622,7 @@ func (r Rule) sentence() string {
 	case condLatency:
 		what = "averages slower than " + limit + " for " + fmtRuleDur(c.For)
 	case condJitter:
-		what = "has jitter over " + fmtNum(c.Value) + " ms for " + fmtRuleDur(c.For)
+		what = "has jitter over " + limit + " for " + fmtRuleDur(c.For)
 	case condDown:
 		what = "is down for " + fmtRuleDur(c.For)
 	case condDropouts:

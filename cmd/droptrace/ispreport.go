@@ -45,12 +45,12 @@ func reportMethod(cfg *Config, bl *Baseline, events []Rec) ReportMethod {
 		m.Connection = wiredOrWifi(cfg.Interface)
 	}
 	switch {
-	case cfg.LatencyHigh > 0 || cfg.LatencySevere > 0:
+	case cfg.LatencyHigh > 0 || cfg.LatencySevere > 0 || cfg.JitterHigh > 0:
 		m.LatencyLimits = "set by hand"
 	case bl != nil:
 		m.LatencyLimits = "measured from this connection on " + time.Unix(bl.Measured, 0).Format("2 Jan 2006")
 	default:
-		m.LatencyLimits = "standard (150 / 400 ms)"
+		m.LatencyLimits = "standard (latency 150 / 400 ms, jitter 30 ms)"
 	}
 	for _, e := range events {
 		if e.Type == "clock" {

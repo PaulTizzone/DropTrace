@@ -355,12 +355,13 @@ func cmdCheck(cfgPath string) int {
 		d, _ := cfg.Rule("EVENT_DROPOUT")
 		fmt.Printf("Pinging every %s (timeout %s). %d of %d event rules on; the internet counts as down after %s.\n",
 			fmtSecs(cfg.PingEvery), fmtSecs(cfg.PingTimeout), on, len(cfg.Rules), d.Cond.String())
-		fmt.Printf("Latency: high %s, severe %s. Alerts: notifications %s and up, webhooks %s and up.\n\n",
+		fmt.Printf("Latency: high %s, severe %s. Jitter: high %s. Alerts: notifications %s and up, webhooks %s and up.\n\n",
 			latencyText(cfg.LatencyHigh, fallbackLatencyHigh), latencyText(cfg.LatencySevere, fallbackLatencySevere),
+			latencyText(cfg.JitterHigh, fallbackJitterHigh),
 			cfg.NotifySeverity, cfg.WebhookSeverity)
 		switch bl, err := loadBaseline(cfg.LogDir); {
 		case bl != nil:
-			fmt.Println("Baseline (\"auto\" latency limits come from it; \"droptrace setup\" measures again):")
+			fmt.Println("Baseline (\"auto\" latency and jitter limits come from it; \"droptrace setup\" measures again):")
 			fmt.Println(bl.describe())
 		case err != nil && !os.IsNotExist(err):
 			fmt.Printf("Baseline: %v\n\n", err)

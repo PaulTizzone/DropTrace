@@ -206,3 +206,31 @@ func TestSignalsAndCustomRules(t *testing.T) {
 		t.Error("stopping should close every incident")
 	}
 }
+
+// JITTER_HIGH works like LATENCY_HIGH: a number wins, then the subject's own
+// limit from the baseline, then 30 ms.
+func TestJitterLimit(t *testing.T) {
+	c := Condition{Kind: condJitter, Limit: limitJitter, For: time.Minute}
+	te := newTestEngine(t, nil)
+	if v := te.limit(c, inet); v != fallbackJitterHigh {
+		t.Errorf("no baseline: %v, want %v", v, fallbackJitterHigh)
+	}
+	te.base = &Baseline{Probes: map[string]ProbeBase{"internet": {JitLimit: 12}}}
+	if v := te.limit(c, inet); v != 12 {
+		t.Errorf("baseline: %v, want 12", v)
+	}
+	if v := te.limit(c, tgtA); v != fallbackJitterHigh {
+		t.Errorf("a subject the baseline doesn't have: %v, want %v", v, fallbackJitterHigh)
+	}
+	te = newTestEngine(t, map[string]string{"JITTER_HIGH": "45"})
+	te.base = &Baseline{Probes: map[string]ProbeBase{"internet": {JitLimit: 12}}}
+	if v := te.limit(c, inet); v != 45 {
+		t.Errorf("a number should win: %v, want 45", v)
+	}
+	if r, _ := te.cfg.Rule("EVENT_HIGH_JITTER"); r.Cond.Limit != limitJitter {
+		t.Errorf("EVENT_HIGH_JITTER should use JITTER_HIGH: %s", r.Cond)
+	}
+	if te.cfg.DegJitter != 45 {
+		t.Errorf("the chart's jitter line should follow JITTER_HIGH: %v", te.cfg.DegJitter)
+	}
+}

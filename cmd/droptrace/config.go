@@ -74,6 +74,8 @@ var coreDefs = withFile(fileCore, []settingDef{
 		Help: "Latency (ms) that counts as high, used by rules that say LATENCY_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n150 ms until there is one. A number always wins."},
 	{Key: "LATENCY_SEVERE", Default: "auto", Section: "Timing and thresholds",
 		Help: "Latency (ms) that counts as severe, used by rules that say LATENCY_SEVERE.\n\"auto\" works it out from the baseline, or uses 400 ms until there is one."},
+	{Key: "JITTER_HIGH", Default: "auto", Section: "Timing and thresholds",
+		Help: "Jitter (ms) that counts as high, used by rules that say JITTER_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n30 ms until there is one. A number always wins."},
 	{Key: "DYNAMIC_SETUP", Default: "on", Section: "Timing and thresholds",
 		Help: "on or off. When on, the first start measures the connection for about a minute\n(only while it's healthy) and saves a baseline that \"auto\" thresholds use. It\nnever re-runs by itself: run \"droptrace setup\" (or Re-measure in the app) for that."},
 
@@ -144,7 +146,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_REPEATED_LATENCY_SPIKES", Default: "medium | any target | 4 replies over LATENCY_HIGH within 60s", Help: "Slow replies that keep coming."},
 	{Key: "EVENT_SEVERE_LATENCY", Default: "high | internet | latency over LATENCY_SEVERE for 2m", Help: "The connection as a whole very slow for a while."},
 	{Key: "EVENT_HEAVY_PACKET_LOSS", Default: "high | internet | loss over 10% for 5m", Help: "Sustained packet loss."},
-	{Key: "EVENT_HIGH_JITTER", Default: "low | internet | jitter over 30ms for 1m", Help: "Unsteady latency (bad for calls and games)."},
+	{Key: "EVENT_HIGH_JITTER", Default: "low | internet | jitter over JITTER_HIGH for 1m", Help: "Unsteady latency (bad for calls and games)."},
 	{Key: "EVENT_DROPOUT", Default: "high | all targets | 3 lost in a row",
 		Help: "A dropout: when the internet counts as down. This rule decides uptime, the\nreport's dropout list and the verdicts, so it can't be turned off."},
 	{Key: "EVENT_EXTENDED_OUTAGE", Default: "critical | all targets | down for 60s", Help: "A dropout that lasts."},
@@ -235,6 +237,7 @@ type Config struct {
 	PingTimeout   time.Duration
 	LatencyHigh   float64 // ms; 0 means auto
 	LatencySevere float64 // ms; 0 means auto
+	JitterHigh    float64 // ms; 0 means auto
 	DynamicSetup  bool
 	TraceEvery    time.Duration
 	TraceMaxHops  int
@@ -282,11 +285,12 @@ type ServiceDetails struct {
 	Connection string `json:"connection,omitempty"`
 }
 
-// The latency limits used when LATENCY_HIGH / LATENCY_SEVERE are "auto" and
-// there's no baseline yet.
+// The limits used when LATENCY_HIGH / LATENCY_SEVERE / JITTER_HIGH are "auto"
+// and there's no baseline yet.
 const (
 	fallbackLatencyHigh   = 150.0
 	fallbackLatencySevere = 400.0
+	fallbackJitterHigh    = 30.0
 )
 
 // SizeOrPct is either a percentage of the disk or a number of bytes.
@@ -717,6 +721,7 @@ func (c *Config) parse() []string {
 	}
 	c.LatencyHigh = autoMs("LATENCY_HIGH")
 	c.LatencySevere = autoMs("LATENCY_SEVERE")
+	c.JitterHigh = autoMs("JITTER_HIGH")
 	if c.LatencyHigh > 0 && c.LatencySevere > 0 && c.LatencySevere <= c.LatencyHigh {
 		bad("LATENCY_SEVERE", "must be more than LATENCY_HIGH")
 	}
@@ -960,7 +965,7 @@ var configHeaders = map[string]string{
 #            N replies over <ms | LATENCY_HIGH | LATENCY_SEVERE> [in a row | within <time>]
 #            loss over X% for <time>
 #            latency over <ms | LATENCY_HIGH | LATENCY_SEVERE> for <time>
-#            jitter over <ms> for <time>
+#            jitter over <ms | JITTER_HIGH> for <time>
 #            down for <time>
 #            N dropouts within <time>
 #            fails, all lookups fail, system fails, any check fails, changes,
