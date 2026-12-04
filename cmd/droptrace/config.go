@@ -64,8 +64,8 @@ var coreDefs = withFile(fileCore, []settingDef{
 		Help: "IPv6 targets, used when IPv6 testing is on. IPv6 is only down when ALL of them fail."},
 	{Key: "GATEWAY", Default: "auto", Section: "What to test",
 		Help: "Your router: auto (detect the default gateway), an IP address, or off.\nPinging it is how a LAN fault is told apart from an internet fault."},
-	{Key: "HOP_COUNT", Default: "3", Section: "What to test",
-		Help: "How many hops along the route to ping, found automatically by traceroute\n(hop 1 is usually your router). 0 turns hop monitoring off."},
+	{Key: "HOP_COUNT", Default: "auto", Section: "What to test",
+		Help: "How many hops along the route to ping, found by traceroute (hop 1 is usually\nyour router). auto watches up to the first ISP hop (the first public or CGNAT\naddress, past any modem or second router) and one more, at most 6. A number\nfrom 1 to 10 watches that many; 0 turns hop monitoring off."},
 	{Key: "INTERFACE", Default: "", Section: "What to test",
 		Help: "Network interface to test from: e.g. eth0 (Linux), en0 (macOS), or the adapter's\nname in Network Connections, like Ethernet or Wi-Fi (Windows). Empty uses the\ndefault route."},
 
@@ -235,7 +235,8 @@ type Config struct {
 	IPv6          string
 	Targets6      []Target
 	Gateway       string // "auto", "off" or an IP
-	HopCount      int
+	HopCount      int    // hops to watch at most (maxAutoHops with "auto")
+	HopAuto       bool   // HOP_COUNT="auto": up to the first ISP hop and one more
 	Interface     string
 	PingEvery     time.Duration
 	PingTimeout   time.Duration
@@ -711,7 +712,11 @@ func (c *Config) parse() []string {
 			bad("GATEWAY", "must be auto, off or an IPv4 address")
 		}
 	}
-	c.HopCount = intIn("HOP_COUNT", 0, 10)
+	if strings.EqualFold(strings.TrimSpace(c.Raw["HOP_COUNT"]), "auto") {
+		c.HopAuto, c.HopCount = true, maxAutoHops
+	} else {
+		c.HopCount = intIn("HOP_COUNT", 0, 10)
+	}
 	c.Interface = strings.TrimSpace(c.Raw["INTERFACE"])
 	if c.Interface != "" {
 		if _, e := net.InterfaceByName(c.Interface); e != nil {
@@ -729,7 +734,7 @@ func (c *Config) parse() []string {
 	c.DynamicSetup = onOff("DYNAMIC_SETUP")
 	c.TraceEvery = secs("TRACE_EVERY", 30, 86400)
 	c.TraceMaxHops = intIn("TRACE_MAX_HOPS", 1, 64)
-	if c.HopCount > c.TraceMaxHops {
+	if c.HopCount > c.TraceMaxHops && !c.HopAuto {
 		bad("HOP_COUNT", "can't be more than TRACE_MAX_HOPS")
 	}
 	c.DNSNames = splitList(c.Raw["DNS_CHECK_NAMES"])

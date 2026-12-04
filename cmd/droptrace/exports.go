@@ -147,6 +147,9 @@ func summaryText(rep *Report) string {
 		if e.Verdict != "" {
 			fmt.Fprintf(&b, "    Verdict: %s\n", wrap(e.Verdict, 62, "             "))
 		}
+		if e.Evidence != "" {
+			fmt.Fprintf(&b, "    Evidence: %s\n", wrap(e.Evidence, 61, "              "))
+		}
 		if len(e.Hops) > 0 {
 			fmt.Fprintf(&b, "    Traceroute during the dropout:\n")
 			for _, h := range e.Hops {

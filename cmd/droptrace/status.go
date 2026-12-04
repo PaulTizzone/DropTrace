@@ -166,7 +166,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	s.LastTrace = m.lastTrace
 	s.DNS, s.TCP = m.lastDNS, m.lastTCP
 	s.Settings = map[string]string{
-		"drop_after": strconv.Itoa(m.cfg.DropAfter), "hop_count": strconv.Itoa(m.cfg.HopCount),
+		"drop_after": strconv.Itoa(m.cfg.DropAfter), "hop_count": m.hopsText(),
 		"trace_every": fmtDur(m.cfg.TraceEvery), "keep_days": strconv.Itoa(m.cfg.KeepDays),
 		"disk_min_free": m.cfg.DiskMinFree.String(), "log_dir": m.cfg.LogDir,
 		"ping_every": fmtSecs(m.cfg.PingEvery), "ping_timeout": fmtSecs(m.cfg.PingTimeout),

@@ -22,6 +22,7 @@ type ReportMethod struct {
 	PingTimeout   float64 `json:"ping_timeout"`
 	DropAfter     int     `json:"drop_after"`
 	HopCount      int     `json:"hop_count"`
+	HopAuto       bool    `json:"hop_auto,omitempty"`
 	Gateway       string  `json:"gateway"`
 	TraceEvery    float64 `json:"trace_every"`
 	DNSEvery      float64 `json:"dns_every"`
@@ -34,7 +35,7 @@ type ReportMethod struct {
 
 func reportMethod(cfg *Config, bl *Baseline, events []Rec) ReportMethod {
 	m := ReportMethod{PingEvery: cfg.PingEvery.Seconds(), PingTimeout: cfg.PingTimeout.Seconds(), DropAfter: cfg.DropAfter,
-		HopCount: cfg.HopCount, Gateway: cfg.Gateway, TraceEvery: cfg.TraceEvery.Seconds(), DNSEvery: cfg.DNSEvery.Seconds(), TCPEvery: cfg.TCPEvery.Seconds()}
+		HopCount: cfg.HopCount, HopAuto: cfg.HopAuto, Gateway: cfg.Gateway, TraceEvery: cfg.TraceEvery.Seconds(), DNSEvery: cfg.DNSEvery.Seconds(), TCPEvery: cfg.TCPEvery.Seconds()}
 	if cfg.PublicIP {
 		m.PublicIPEvery = cfg.PublicIPEvery.Seconds()
 	}
@@ -65,6 +66,7 @@ type IncidentRow struct {
 	Rec
 	Location string // lan, line, isp, icmp, unknown, or "" (no dropout)
 	Verdict  string
+	Evidence string
 	Hops     []Hop
 }
 
@@ -128,7 +130,7 @@ func reportIncidents(rep *Report) []IncidentRow {
 		end := incEnd(e, rep.Generated)
 		for _, d := range drops {
 			if d.Start >= e.Start-10 && d.Start <= end {
-				row.Location, row.Verdict, row.Hops = d.Layer, d.Verdict, d.Hops
+				row.Location, row.Verdict, row.Evidence, row.Hops = d.Layer, d.Verdict, d.Evidence, d.Hops
 				if row.Location == "" {
 					row.Location = "ongoing"
 				}
@@ -153,7 +155,7 @@ func reportIncidents(rep *Report) []IncidentRow {
 			if loc == "" {
 				loc = "ongoing"
 			}
-			out = append(out, IncidentRow{Rec: r, Location: loc, Verdict: d.Verdict, Hops: d.Hops})
+			out = append(out, IncidentRow{Rec: r, Location: loc, Verdict: d.Verdict, Evidence: d.Evidence, Hops: d.Hops})
 		}
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Start < out[b].Start })
@@ -258,7 +260,7 @@ func writeCSV(w io.Writer, table string, rep *Report, store *Store) error {
 	f1 := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 	switch table {
 	case "incidents":
-		c.Write([]string{"start", "end", "duration_s", "severity", "title", "steps", "location", "verdict", "failing", "traceroute"})
+		c.Write([]string{"start", "end", "duration_s", "severity", "title", "steps", "location", "verdict", "evidence", "failing", "traceroute"})
 		for _, in := range reportIncidents(rep) {
 			end := incEnd(in.Rec, rep.Generated)
 			var hops []string
@@ -269,11 +271,11 @@ func writeCSV(w io.Writer, table string, rep *Report, store *Store) error {
 			if in.Location != "" {
 				loc = layerNames[in.Location]
 			}
-			c.Write([]string{ts(in.Start), ts(in.End), strconv.FormatInt(end-in.Start, 10), in.Sev, in.Title, in.chain(), loc, in.Verdict,
+			c.Write([]string{ts(in.Start), ts(in.End), strconv.FormatInt(end-in.Start, 10), in.Sev, in.Title, in.chain(), loc, in.Verdict, in.Evidence,
 				strings.ReplaceAll(in.failing(), "\n", "; "), strings.Join(hops, " | ")})
 		}
 	case "events":
-		c.Write([]string{"start", "end", "duration_s", "type", "title", "detail", "location", "verdict", "during_dropout"})
+		c.Write([]string{"start", "end", "duration_s", "type", "title", "detail", "location", "verdict", "evidence", "during_dropout"})
 		for _, e := range rep.Events {
 			if e.Type == "incident" {
 				continue
@@ -286,7 +288,7 @@ func writeCSV(w io.Writer, table string, rep *Report, store *Store) error {
 			if e.Layer != "" {
 				loc = layerNames[e.Layer]
 			}
-			c.Write([]string{ts(evStart(e)), ts(e.End), dur, e.Type, e.Title, e.Detail, loc, e.Verdict, strconv.FormatBool(e.Reason == "during-dropout")})
+			c.Write([]string{ts(evStart(e)), ts(e.End), dur, e.Type, e.Title, e.Detail, loc, e.Verdict, e.Evidence, strconv.FormatBool(e.Reason == "during-dropout")})
 		}
 	case "minutes":
 		c.Write([]string{"minute", "pings_sent", "replies", "loss_pct", "latency_avg_ms", "latency_min_ms", "latency_max_ms", "jitter_ms",

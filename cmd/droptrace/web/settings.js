@@ -26,7 +26,8 @@
     { id: "route", title: "Router & route", intro: "Pinging your router and the ISP's first routers is how the program tells where a dropout happened.",
       fields: [
         { key: "GATEWAY", label: "Your router", type: "gateway" },
-        { key: "HOP_COUNT", label: "Route hops to watch", type: "slider", min: 0, max: 10, zero: "Off" },
+        { key: "HOP_COUNT", label: "Route hops to watch", type: "auto", unit: "hops", def: "3", min: 0, max: 10, step: 1,
+          autoText: "Up to the first ISP hop and one more (past any modem or second router). 0 turns hop monitoring off." },
         { key: "TRACE_EVERY", label: "Traceroute every", type: "seconds", min: 30, max: 86400 },
         { key: "TRACE_MAX_HOPS", label: "Traceroute max hops", type: "number", min: 1, max: 64, unit: "hops" },
       ] },
@@ -574,8 +575,8 @@
     auto(f, v) {
       const auto = (v || "auto").toLowerCase() === "auto";
       const parts = [segmented([["auto", "Automatic"], ["set", "Set by hand"]], auto ? "auto" : "set", m => set(f.key, m === "auto" ? "auto" : f.def, true))];
-      if (auto) parts.push(h("span", { class: "muted small", text: "From the measured baseline, or " + f.def + " " + f.unit + " until there is one" }));
-      else parts.push(numberInput(v, { min: 1, step: 10, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: f.unit }));
+      if (auto) parts.push(h("span", { class: "muted small", text: f.autoText || "From the measured baseline, or " + f.def + " " + f.unit + " until there is one" }));
+      else parts.push(numberInput(v, { min: f.min ?? 1, max: f.max, step: f.step || 10, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: f.unit }));
       return h("div", { class: "row" }, parts);
     },
 

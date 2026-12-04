@@ -114,8 +114,10 @@ func measureBaseline(ctx context.Context, cfg *Config, old *Baseline, progress f
 	progress(0, "finding the route")
 	var hopList []Hop
 	if cfg.HopCount > 0 {
-		for _, h := range pinger.Traceroute(cfg.Targets[0].IP, cfg.TraceMaxHops) {
-			if h.TTL > cfg.HopCount || h.Reached {
+		trace := pinger.Traceroute(cfg.Targets[0].IP, cfg.TraceMaxHops)
+		limit := hopLimit(cfg, gwIP, trace)
+		for _, h := range trace {
+			if h.TTL > limit || h.Reached {
 				break
 			}
 			if h.IP == "" {

@@ -400,6 +400,7 @@ function eventRow(e, nowSec) {
   const meta = el("div", { class: "ev-meta", text: fmtWhen(start) + (e.end ? " → " + fmtClockS(e.end) : "") + (e.detail && e.type !== "dropout" ? " · " + e.detail : "") });
   const body = el("div", null, titleEl, meta);
   if (e.verdict && e.reason !== "during-dropout") body.append(el("div", { class: "ev-verdict", text: e.verdict }));
+  if (e.evidence && e.reason !== "during-dropout") body.append(el("div", { class: "ev-meta mono small", text: "Evidence: " + e.evidence }));
   if (e.hops && e.hops.length) {
     const d = el("details", null, el("summary", { text: e.type === "dropout" ? "Traceroute taken during the dropout" : "Traceroute" }), hopsTable(e.hops));
     body.append(d);
@@ -582,6 +583,7 @@ function incidentRow(inc, drops, nowSec) {
   const body = el("div", null, titleEl,
     el("div", { class: "ev-meta", text: fmtWhen(inc.start) + (inc.end ? " → " + fmtClockS(inc.end) : "") + " · " + stepChain(inc) }));
   if (drop && drop.verdict) body.append(el("div", { class: "ev-verdict", text: drop.verdict }));
+  if (drop && drop.evidence) body.append(el("div", { class: "ev-meta mono small", text: "Evidence: " + drop.evidence }));
   const list = el("div", { class: "steps" }, steps.map(x => el("div", { class: "step" + (x.end ? " end" : "") },
     el("span", { class: "mono small", text: fmtClockS(x.t) }), el("span", { class: "sev-dot sev-" + x.sev }),
     el("span", null, el("b", { text: (x.end ? "Ended: " : "") + x.title }), x.detail ? " · " + x.detail : "", x.repeats ? el("span", { class: "muted", text: " (+" + x.repeats + " repeats)" }) : null))));

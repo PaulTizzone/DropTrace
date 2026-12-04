@@ -64,19 +64,20 @@ type Rec struct {
 	Steps []IncStep `json:"steps,omitempty"`
 
 	// event records
-	ID      string  `json:"id,omitempty"`
-	Type    string  `json:"type,omitempty"`
-	Start   int64   `json:"start,omitempty"`
-	End     int64   `json:"end,omitempty"`
-	Dur     float64 `json:"dur,omitempty"`
-	Title   string  `json:"title,omitempty"`
-	Detail  string  `json:"detail,omitempty"`
-	Layer   string  `json:"layer,omitempty"`
-	Verdict string  `json:"verdict,omitempty"`
-	Target  string  `json:"target,omitempty"`
-	Reason  string  `json:"reason,omitempty"`
-	Hops    []Hop   `json:"hops,omitempty"`
-	TraceID string  `json:"trace,omitempty"` // a trace event linked to this event
+	ID       string  `json:"id,omitempty"`
+	Type     string  `json:"type,omitempty"`
+	Start    int64   `json:"start,omitempty"`
+	End      int64   `json:"end,omitempty"`
+	Dur      float64 `json:"dur,omitempty"`
+	Title    string  `json:"title,omitempty"`
+	Detail   string  `json:"detail,omitempty"`
+	Layer    string  `json:"layer,omitempty"`
+	Verdict  string  `json:"verdict,omitempty"`
+	Evidence string  `json:"evidence,omitempty"` // the numbers behind the verdict
+	Target   string  `json:"target,omitempty"`
+	Reason   string  `json:"reason,omitempty"`
+	Hops     []Hop   `json:"hops,omitempty"`
+	TraceID  string  `json:"trace,omitempty"` // a trace event linked to this event
 
 	Speed *SpeedResult `json:"speed,omitempty"` // speed test records (type "speedtest")
 }

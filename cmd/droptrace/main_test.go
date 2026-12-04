@@ -392,9 +392,101 @@ func TestStatusFileRoundTrip(t *testing.T) {
 func TestVerdictPingsOnly(t *testing.T) {
 	m, _, _, _ := fakeMonitor(t)
 	base := int64(1_800_000_000)
+	m.tcpHist = []tcpSample{{t: base + 610, ok: true}, {t: base + 612, ok: true}, {t: base + 614, ok: false}}
+	v := m.verdict(&m.inet, time.Unix(base+600, 0), time.Unix(base+660, 0))
+	if v.Layer != "icmp" {
+		t.Errorf("most TCP checks working during the dropout should give icmp, got %s", v.Layer)
+	}
+	if !strings.Contains(v.Evidence, "TCP 2/3 worked") {
+		t.Errorf("evidence = %q", v.Evidence)
+	}
+	// One success isn't enough, nor is a minority.
 	m.tcpHist = []tcpSample{{t: base + 610, ok: true}}
-	if v := m.verdict(&m.inet, time.Unix(base+600, 0), time.Unix(base+660, 0)); v.Layer != "icmp" {
-		t.Errorf("TCP working during the dropout should give icmp, got %s", v.Layer)
+	if v := m.verdict(&m.inet, time.Unix(base+600, 0), time.Unix(base+660, 0)); v.Layer == "icmp" {
+		t.Error("a single TCP success shouldn't give icmp")
+	}
+	m.tcpHist = []tcpSample{{t: base + 610, ok: true}, {t: base + 612, ok: false}, {t: base + 614, ok: false}}
+	if v := m.verdict(&m.inet, time.Unix(base+600, 0), time.Unix(base+660, 0)); v.Layer == "icmp" {
+		t.Error("TCP mostly failing shouldn't give icmp")
+	}
+}
+
+// Double NAT: the ISP's modem (a private address past your router) keeps
+// answering when the line drops. That's the line, not inside the ISP.
+func TestVerdictDoubleNAT(t *testing.T) {
+	base := int64(1_800_000_000)
+	start, end := base+600, base+660
+	setup := func(modemOK, ispOK bool) verdict {
+		m, gw, _, tgts := fakeMonitor(t)
+		modem := &probe{key: "h2:192.168.0.1", kind: "hop", ttl: 2, ip: net.ParseIP("192.168.0.1")}
+		isp := &probe{key: "h3:100.64.1.1", kind: "hop", ttl: 3, ip: net.ParseIP("100.64.1.1")}
+		m.probes = []*probe{gw, modem, isp, tgts[0], tgts[1]}
+		for _, p := range m.probes {
+			fill(p, base, start, true)
+		}
+		fill(gw, start, end, true)
+		fill(modem, start, end, modemOK)
+		fill(isp, start, end, ispOK)
+		for _, p := range tgts {
+			fill(p, start, end, false)
+		}
+		return m.verdict(&m.inet, time.Unix(start, 0), time.Unix(end, 0))
+	}
+	if v := setup(true, false); v.Layer != "line" || !strings.Contains(v.Text, "192.168.0.1") {
+		t.Errorf("modem up, ISP hop down: got %s (%s)", v.Layer, v.Text)
+	}
+	if v := setup(false, false); v.Layer != "lan" {
+		t.Errorf("modem down: got %s (%s)", v.Layer, v.Text)
+	}
+	v := setup(true, false)
+	if !strings.Contains(v.Evidence, "router 192.168.1.1 60/60") || !strings.Contains(v.Evidence, "hop 3 100.64.1.1 0/60") {
+		t.Errorf("evidence = %q", v.Evidence)
+	}
+}
+
+// HOP_COUNT=auto watches up to the first ISP hop and one more.
+func TestHopLimitAuto(t *testing.T) {
+	m, _, _, _ := fakeMonitor(t)
+	m.cfg.HopAuto, m.cfg.HopCount = true, maxAutoHops
+	route := func(ips ...string) []Hop {
+		var hs []Hop
+		for i, ip := range ips {
+			hs = append(hs, Hop{TTL: i + 1, IP: ip})
+		}
+		return hs
+	}
+	if n := m.hopLimit(route("192.168.1.1", "100.64.0.1", "203.0.113.1", "203.0.113.2")); n != 3 {
+		t.Errorf("single NAT: %d, want 3", n)
+	}
+	if n := m.hopLimit(route("192.168.1.1", "192.168.0.1", "", "203.0.113.1", "203.0.113.2")); n != 5 {
+		t.Errorf("double NAT with a silent hop: %d, want 5", n)
+	}
+	if n := m.hopLimit(route("192.168.1.1", "10.0.0.1", "10.1.0.1", "10.2.0.1", "10.3.0.1", "10.4.0.1", "8.8.8.8")); n != maxAutoHops {
+		t.Errorf("all private: %d, want %d", n, maxAutoHops)
+	}
+	m.cfg.HopAuto, m.cfg.HopCount = false, 2
+	if n := m.hopLimit(route("192.168.1.1", "100.64.0.1", "203.0.113.1")); n != 2 {
+		t.Errorf("a set number: %d, want 2", n)
+	}
+}
+
+// A hop whose address changes (load-balanced routers) keeps its history.
+func TestHopKeepsHistoryWhenAddressChanges(t *testing.T) {
+	m, _, _, _ := fakeMonitor(t)
+	m.probes = nil
+	m.cfg.HopAuto, m.cfg.HopCount = false, 3
+	t0 := time.Unix(1_800_000_000, 0)
+	m.updateHops(t0, []Hop{{TTL: 1, IP: "192.168.1.1"}, {TTL: 2, IP: "203.0.113.1"}, {TTL: 3, IP: "203.0.113.9"}})
+	var h2 *probe
+	for _, p := range m.probes {
+		if p.kind == "hop" && p.ttl == 2 {
+			h2 = p
+		}
+	}
+	fill(h2, t0.Unix()-100, t0.Unix(), true)
+	m.updateHops(t0, []Hop{{TTL: 1, IP: "192.168.1.1"}, {TTL: 2, IP: "203.0.113.5"}, {TTL: 3, IP: "203.0.113.9"}})
+	if _, n := h2.tally(t0.Unix()-100, t0.Unix()); n != 100 || h2.ip.String() != "203.0.113.5" || h2.key != "h2:203.0.113.5" {
+		t.Errorf("after the change: %d samples, ip %s, key %s", n, h2.ip, h2.key)
 	}
 }
 

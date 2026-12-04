@@ -132,10 +132,18 @@ func (p *probe) record(t int64, ok bool, rtt float64) {
 
 // rate returns the share of answered pings in [from, to), and how many were sent.
 func (p *probe) rate(from, to int64) (float64, int) {
+	ok, n := p.tally(from, to)
+	if n == 0 {
+		return 0, 0
+	}
+	return float64(ok) / float64(n), n
+}
+
+// tally counts the answered and sent pings in [from, to).
+func (p *probe) tally(from, to int64) (ok, n int) {
 	if to-from > histLen {
 		from = to - histLen
 	}
-	n, ok := 0, 0
 	for t := from; t < to; t++ {
 		i := t % histLen
 		if p.histT[i] != t {
@@ -146,10 +154,7 @@ func (p *probe) rate(from, to int64) (float64, int) {
 			ok++
 		}
 	}
-	if n == 0 {
-		return 0, 0
-	}
-	return float64(ok) / float64(n), n
+	return ok, n
 }
 
 // ---- dropout groups (all IPv4 targets, all IPv6 targets) ----
@@ -197,43 +202,44 @@ type Monitor struct {
 	eng    *engine
 	ipv6   bool
 
-	mu        sync.RWMutex
-	started   time.Time
-	probes    []*probe
-	gwIP      net.IP
-	inet      group
-	inet6     group
-	minute    int64
-	minDown   float64 // seconds with no target answering, this minute
-	minDown6  float64
-	inetAcc   acc
-	inet6Acc  acc
-	degraded  bool
-	degStart  time.Time
-	degWhy    string
-	degID     string
-	dnsAcc    CheckStat
-	dnsMsSum  float64
-	tcpAcc    CheckStat
-	tcpMsSum  float64
-	dnsOut    outage
-	dnsSysOut outage
-	tcpOut    outage
-	tcpHist   []tcpSample
-	lastDNS   []checkResult
-	lastTCP   []checkResult
-	publicIP  string
-	publicAt  time.Time
-	pipFailAt time.Time
-	cgnat     string
-	clockOK   int // 1 synced, 0 not, -1 unknown
-	lastTrace *Rec
-	routeSig  []string
-	recent    []Rec
-	notes     []Note // the latest alert notes, for the desktop apps
-	noteSeq   int64
-	day       string
-	cleanup   CleanupResult
+	mu          sync.RWMutex
+	started     time.Time
+	probes      []*probe
+	gwIP        net.IP
+	inet        group
+	inet6       group
+	minute      int64
+	minDown     float64 // seconds with no target answering, this minute
+	minDown6    float64
+	inetAcc     acc
+	inet6Acc    acc
+	degraded    bool
+	degStart    time.Time
+	degWhy      string
+	degID       string
+	dnsAcc      CheckStat
+	dnsMsSum    float64
+	tcpAcc      CheckStat
+	tcpMsSum    float64
+	dnsOut      outage
+	dnsSysOut   outage
+	tcpOut      outage
+	tcpHist     []tcpSample
+	hopsWatched int // hops being pinged now (HOP_COUNT, or what "auto" chose)
+	lastDNS     []checkResult
+	lastTCP     []checkResult
+	publicIP    string
+	publicAt    time.Time
+	pipFailAt   time.Time
+	cgnat       string
+	clockOK     int // 1 synced, 0 not, -1 unknown
+	lastTrace   *Rec
+	routeSig    []string
+	recent      []Rec
+	notes       []Note // the latest alert notes, for the desktop apps
+	noteSeq     int64
+	day         string
+	cleanup     CleanupResult
 
 	dropoutsTotal    int
 	dropoutSecsTotal float64
@@ -408,7 +414,50 @@ func (m *Monitor) sortProbes() {
 	})
 }
 
-// updateHops points hop monitoring at the first HOP_COUNT hops of a traceroute.
+// maxAutoHops is the most hops HOP_COUNT="auto" watches.
+const maxAutoHops = 6
+
+// homeAddr says whether an address is on the customer's side of the line:
+// private (RFC 1918, IPv6 ULA) or link-local. A modem or second router in a
+// double-NAT setup has one. CGNAT (100.64.0.0/10) belongs to the ISP.
+func homeAddr(ip net.IP) bool {
+	return ip != nil && (ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLoopback())
+}
+
+// hopLimit is how many hops of this traceroute to watch: HOP_COUNT, or with
+// "auto" up to the first ISP hop (public or CGNAT) and one more, so a break on
+// the line can be told from one inside the ISP.
+func (m *Monitor) hopLimit(hops []Hop) int {
+	return hopLimit(m.cfg, m.gwIP, hops)
+}
+
+func hopLimit(cfg *Config, gw net.IP, hops []Hop) int {
+	if !cfg.HopAuto {
+		return cfg.HopCount
+	}
+	n := min(maxAutoHops, cfg.TraceMaxHops)
+	for _, h := range hops {
+		ip := net.ParseIP(h.IP)
+		if ip == nil || homeAddr(ip) || (gw != nil && ip.Equal(gw)) {
+			continue
+		}
+		return min(n, h.TTL+1)
+	}
+	return n
+}
+
+// hopsText describes the hops being watched, for the log and the status.
+func (m *Monitor) hopsText() string {
+	if m.cfg.HopAuto {
+		if m.hopsWatched == 0 {
+			return "auto"
+		}
+		return fmt.Sprintf("auto (%d)", m.hopsWatched)
+	}
+	return fmt.Sprint(m.cfg.HopCount)
+}
+
+// updateHops points hop monitoring at the first hops of a traceroute.
 func (m *Monitor) updateHops(t time.Time, hops []Hop) {
 	if m.cfg.HopCount == 0 {
 		return
@@ -422,8 +471,15 @@ func (m *Monitor) updateHops(t time.Time, hops []Hop) {
 	if !any {
 		return
 	}
+	limit := m.hopLimit(hops)
+	m.hopsWatched = limit
+	for _, p := range append([]*probe(nil), m.probes...) {
+		if p.kind == "hop" && p.ttl > limit {
+			m.removeProbe(p)
+		}
+	}
 	reached := false
-	for ttl := 1; ttl <= m.cfg.HopCount; ttl++ {
+	for ttl := 1; ttl <= limit; ttl++ {
 		var ip net.IP
 		if ttl <= len(hops) && hops[ttl-1].IP != "" && !hops[ttl-1].Reached {
 			ip = net.ParseIP(hops[ttl-1].IP)
@@ -452,9 +508,14 @@ func (m *Monitor) updateHops(t time.Time, hops []Hop) {
 		if ip == nil && hp.ip != nil {
 			continue // a hop that went quiet in one traceroute keeps its last address
 		}
+		// A new address at the same hop (load-balanced ISP routers often take
+		// turns) keeps the hop's reply history, so it stays usable for verdicts.
+		// Per-minute stats and baseline limits follow the address (the key).
+		if hp.ip == nil {
+			hp.hist, hp.histT = [histLen]int8{}, [histLen]int64{}
+		}
 		hp.ip = ip
 		hp.key = fmt.Sprintf("h%d:%s", ttl, ip)
-		hp.hist, hp.histT = [histLen]int8{}, [histLen]int64{}
 		hp.consec, hp.spark, hp.acc = 0, nil, acc{}
 		if m.gwIP != nil && ip != nil && ip.Equal(m.gwIP) {
 			hp.label = "your router"
@@ -503,7 +564,7 @@ func (m *Monitor) Run(ctx context.Context) {
 		gw = m.gwIP.String()
 	}
 	m.shared(now, "%s", startedLine(m.cfg, "app"))
-	m.logf(now, "MONITOR STARTED (version %s; targets %s; gateway %s; hops %d)", version, strings.Join(names, ", "), gw, m.cfg.HopCount)
+	m.logf(now, "MONITOR STARTED (version %s; targets %s; gateway %s; hops %s)", version, strings.Join(names, ", "), gw, m.hopsText())
 	m.event(now, Rec{Type: "monitor", Title: "Monitor started", Detail: "version " + version})
 	m.eng.signal(now, watchSystem, condMonitorStart, false, true, "monitor started (version "+version+")")
 	m.minute = now.Unix() / 60 * 60
@@ -860,8 +921,39 @@ func (m *Monitor) startDropout(t time.Time, g *group) {
 	}
 	if g.evType == "dropout" {
 		go m.runTrace("dropout", pd)
+		if m.cfg.TCPEvery > 0 && len(m.cfg.TCPChecks) > 0 {
+			go m.tcpBurst(pd)
+		}
 	} else {
 		pd.traceDone = true
+	}
+}
+
+// tcpBurst starts the TCP checks every 2 s while a dropout lasts (the usual
+// ones are 30 s apart, so a short dropout would have none). The verdict uses
+// them to tell a real outage from pings alone being dropped.
+func (m *Monitor) tcpBurst(pd *pendingDrop) {
+	tk := time.NewTicker(2 * time.Second)
+	defer tk.Stop()
+	for {
+		m.mu.RLock()
+		still := m.inet.pending == pd && !pd.ended
+		checks, iface := m.cfg.TCPChecks, m.cfg.Interface
+		m.mu.RUnlock()
+		if !still {
+			return
+		}
+		go func(t0 time.Time) {
+			res := runTCPChecks(checks, iface)
+			ok := false
+			for _, r := range res {
+				ok = ok || r.OK
+			}
+			m.mu.Lock()
+			m.tcpHist = append(m.tcpHist, tcpSample{t: t0.Unix(), ok: ok})
+			m.mu.Unlock()
+		}(time.Now())
+		<-tk.C
 	}
 }
 
@@ -887,7 +979,7 @@ func (m *Monitor) endDropout(t time.Time, g *group, stopping bool) {
 		m.shared(t, "*** CONNECTION RESTORED *** (down for %s)%s", fmtDur(d), note)
 	}
 	m.logf(t, "*** %s *** (down for %s)%s", map[string]string{"dropout": "CONNECTION RESTORED", "ipv6": "IPV6 RESTORED"}[g.evType], fmtDur(d), note)
-	m.logf(t, "VERDICT %s", pd.verdict.Text)
+	m.logf(t, "VERDICT %s (evidence: %s)", pd.verdict.Text, pd.verdict.Evidence)
 	if g.evType == "dropout" && !stopping {
 		go m.runTrace("restored", nil)
 	}
@@ -924,7 +1016,7 @@ func (m *Monitor) writeDropout(t time.Time, pd *pendingDrop) {
 		end = t
 	}
 	m.event(t, Rec{Type: pd.evType, ID: pd.id, Start: pd.start.Unix(), End: end.Unix(), Dur: round1(end.Sub(pd.start).Seconds()),
-		Title: title, Layer: v.Layer, Verdict: v.Text, Hops: pd.hops})
+		Title: title, Layer: v.Layer, Verdict: v.Text, Evidence: v.Evidence, Hops: pd.hops})
 	if pd.evType == "dropout" {
 		m.eng.dropoutEnd(t, end.Sub(pd.start), strings.ToLower(layerNames[v.Layer]))
 	}
@@ -933,8 +1025,9 @@ func (m *Monitor) writeDropout(t time.Time, pd *pendingDrop) {
 // ---- verdicts: where did it break? ----
 
 type verdict struct {
-	Layer string // lan, line, isp, icmp, unknown
-	Text  string
+	Layer    string // lan, line, isp, icmp, unknown
+	Text     string
+	Evidence string // the numbers behind it: replies per probe, TCP checks
 }
 
 var layerNames = map[string]string{
@@ -945,6 +1038,10 @@ var layerNames = map[string]string{
 	"unknown": "Unknown",
 }
 
+// verdict works out where a dropout most likely broke, from which probes kept
+// answering during it. A router that answers pings sent to it is up, but that
+// doesn't prove traffic passes through it, so verdicts say "most likely" and
+// carry the numbers they're based on.
 func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 	from, to := start.Unix(), end.Unix()
 	if to <= from {
@@ -959,56 +1056,107 @@ func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 		r, n := p.rate(from, to)
 		return n > 0 && r >= 0.5
 	}
+
+	// The evidence: replies from the router and each hop during the dropout,
+	// and the TCP checks that ran in it.
+	var ev []string
+	gp := m.gatewayProbe()
+	tallyOf := func(name string, p *probe) {
+		ok, n := p.tally(from, to)
+		s := fmt.Sprintf("%s %d/%d", name, ok, n)
+		if !reliable(p) {
+			s += " (not answering reliably before)"
+		}
+		ev = append(ev, s)
+	}
+	if gp != nil {
+		tallyOf(fmt.Sprintf("router %s", gp.ip), gp)
+	}
+	var home, isp []*probe
+	for _, p := range m.probes {
+		if p.kind != "hop" || p.ip == nil || (m.gwIP != nil && p.ip.Equal(m.gwIP)) {
+			continue
+		}
+		tallyOf(fmt.Sprintf("hop %d %s", p.ttl, p.ip), p)
+		if !reliable(p) {
+			continue
+		}
+		if homeAddr(p.ip) {
+			home = append(home, p)
+		} else {
+			isp = append(isp, p)
+		}
+	}
+	tcpOK, tcpN := 0, 0
+	for _, s := range m.tcpHist {
+		if s.t >= from && s.t < to {
+			tcpN++
+			if s.ok {
+				tcpOK++
+			}
+		}
+	}
+	if tcpN > 0 {
+		ev = append(ev, fmt.Sprintf("TCP %d/%d worked", tcpOK, tcpN))
+	}
+	ev = append(ev, fmt.Sprintf("replies counted over %ds", to-from))
+	v := func(layer, text string) verdict {
+		return verdict{layer, text, strings.Join(ev, ", ")}
+	}
+
 	if lk := m.linkDuring(start, end); lk != nil {
 		what := "network adapter " + lk.name + " went down"
 		if lk.kind == "wifi" {
 			what = "Wi-Fi (" + lk.name + ") disconnected"
 		}
-		return verdict{"lan", fmt.Sprintf("This computer's %s during the dropout, so the fault was this machine's own connection: the Wi-Fi signal or access point, the cable, or the adapter. It says nothing about the ISP.", what)}
+		ev = append([]string{what}, ev...)
+		return v("lan", fmt.Sprintf("This computer's %s during the dropout, so the fault was this machine's own connection: the Wi-Fi signal or access point, the cable, or the adapter. It says nothing about the ISP.", what))
 	}
-	if g.evType == "dropout" {
-		for _, s := range m.tcpHist {
-			if s.ok && s.t >= from && s.t < to {
-				return verdict{"icmp", "Pings to every target failed, but TCP connections still worked during this time, so real traffic was probably flowing. This looks like pings being blocked or deprioritised rather than a true outage."}
-			}
-		}
+	// Most of the TCP checks during the dropout (it runs them every 2 s while
+	// it lasts) working means real traffic flowed and only pings were lost.
+	if g.evType == "dropout" && tcpN >= 2 && tcpOK*2 > tcpN {
+		return v("icmp", fmt.Sprintf("Pings to every target failed, but %d of the %d TCP connection checks during this time worked, so real traffic was most likely flowing. This looks like pings being blocked or deprioritised rather than a true outage.", tcpOK, tcpN))
 	}
-	gp := m.gatewayProbe()
 	if gp != nil && reliable(gp) && !answered(gp) {
-		return verdict{"lan", fmt.Sprintf("Your router (%s) stopped answering too, so the fault was inside your home network: the router itself, cabling, Wi-Fi, a switch, or this machine's own connection.", gp.ip)}
-	}
-	var hops []*probe
-	for _, p := range m.probes {
-		if p.kind == "hop" && p.ip != nil && (m.gwIP == nil || !p.ip.Equal(m.gwIP)) && reliable(p) {
-			hops = append(hops, p)
-		}
+		return v("lan", fmt.Sprintf("Your router (%s) stopped answering too, so the fault was most likely inside your home network: the router itself, cabling, Wi-Fi, a switch, or this machine's own connection.", gp.ip))
 	}
 	gwOK := gp != nil && reliable(gp) && answered(gp)
-	if len(hops) == 0 {
-		if gwOK {
-			return verdict{"isp", fmt.Sprintf("Your router (%s) kept answering, so your home network was fine. The fault was beyond your router: the line, the NBN or the ISP. (No ISP hops answered pings reliably beforehand, so it can't be narrowed down further.)", gp.ip)}
+	// Hops with private addresses past your router are still on your side of
+	// the line: usually the ISP's modem, or a second router (double NAT).
+	side := ""
+	if gwOK {
+		side = fmt.Sprintf("your router (%s)", gp.ip)
+	}
+	for _, h := range home {
+		if !answered(h) {
+			return v("lan", fmt.Sprintf("Your router kept answering, but hop %d (%s), a private address past it, didn't. That's still on your side of the line (usually the ISP's modem or a second router), so the fault was most likely that device or the cable to it.", h.ttl, h.ip))
+		}
+		side = fmt.Sprintf("hop %d (%s, the last device on your side)", h.ttl, h.ip)
+	}
+	if len(isp) == 0 {
+		if side != "" {
+			return v("isp", fmt.Sprintf("%s kept answering, so your home network was fine. The fault was most likely beyond it: the line, the NBN or the ISP. (No ISP hops answered pings reliably beforehand, so it can't be narrowed down further.)", capFirst(side)))
 		}
 		if gp == nil {
-			return verdict{"unknown", "Gateway monitoring is off, so it can't be told whether the fault was in your home network or beyond it."}
+			return v("unknown", "Gateway monitoring is off, so it can't be told whether the fault was in your home network or beyond it.")
 		}
-		return verdict{"unknown", "Your router wasn't answering pings reliably before the dropout, so the fault can't be placed."}
+		return v("unknown", "Your router wasn't answering pings reliably before the dropout, so the fault can't be placed.")
+	}
+	if side == "" {
+		side = "your router"
 	}
 	var lastOK *probe
-	for _, h := range hops {
+	for _, h := range isp {
 		if answered(h) {
 			lastOK = h
 			continue
 		}
 		if lastOK == nil {
-			who := "your router"
-			if gwOK {
-				who = fmt.Sprintf("your router (%s)", gp.ip)
-			}
-			return verdict{"line", fmt.Sprintf("%s kept answering, but the first ISP hop (hop %d, %s) didn't. The break was between your router and the ISP: usually the NBN connection, the line, or the ISP's access equipment.", capFirst(who), h.ttl, h.ip)}
+			return v("line", fmt.Sprintf("%s kept answering, but the first ISP hop (hop %d, %s) didn't. The break was most likely between your premises and the ISP: usually the NBN connection, the line, or the ISP's access equipment.", capFirst(side), h.ttl, h.ip))
 		}
-		return verdict{"isp", fmt.Sprintf("ISP hops answered up to hop %d (%s) but hop %d (%s) didn't, so the break was inside the ISP's network.", lastOK.ttl, lastOK.ip, h.ttl, h.ip)}
+		return v("isp", fmt.Sprintf("ISP hops answered up to hop %d (%s) but hop %d (%s) didn't, so the break was most likely inside the ISP's network.", lastOK.ttl, lastOK.ip, h.ttl, h.ip))
 	}
-	return verdict{"isp", fmt.Sprintf("Your router and the ISP's routers up to hop %d (%s) kept answering, but none of the internet targets did. The fault was inside the ISP's network or further out.", lastOK.ttl, lastOK.ip)}
+	return v("isp", fmt.Sprintf("Your router and the ISP's routers up to hop %d (%s) kept answering, but none of the internet targets did. The fault was most likely inside the ISP's network or further out (a router answering pings shows it's up, not that traffic is passing through it).", lastOK.ttl, lastOK.ip))
 }
 
 func capFirst(s string) string {
@@ -1279,7 +1427,7 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 }
 
 func (m *Monitor) checkRoute(t time.Time, hops []Hop) {
-	n := m.cfg.HopCount + 3
+	n := max(m.hopsWatched, 3) + 3
 	sig := make([]string, 0, n)
 	for i := 0; i < n && i < len(hops); i++ {
 		sig = append(sig, hops[i].IP)

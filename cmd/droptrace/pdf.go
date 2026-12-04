@@ -445,7 +445,13 @@ func renderPDF(rep *Report) []byte {
 	}
 	kv = nil
 	add("Internet targets", strings.Join(rep.Targets, ", "))
-	add("Also pinged", fmt.Sprintf("%s, and the first %d hops of the route", gw, md.HopCount))
+	hops := fmt.Sprintf("the first %d hops of the route", md.HopCount)
+	if md.HopAuto {
+		hops = "the route's hops up to the first ISP hop and one more"
+	} else if md.HopCount == 0 {
+		hops = "no route hops"
+	}
+	add("Also pinged", fmt.Sprintf("%s, and %s", gw, hops))
 	add("Ping interval", fmt.Sprintf("every %s, reply needed within %s", fmtSecs(time.Duration(md.PingEvery*float64(time.Second))), fmtSecs(time.Duration(md.PingTimeout*float64(time.Second)))))
 	add("A dropout is", fmt.Sprintf("every internet target missing %d pings in a row; it ends at the first reply", md.DropAfter))
 	other := []string{fmt.Sprintf("traceroute every %s and at the start and end of every dropout", fmtDur(time.Duration(md.TraceEvery)*time.Second))}
@@ -673,6 +679,9 @@ func renderPDF(rep *Report) []byte {
 			}
 			if in.Verdict != "" {
 				where += "\n" + in.Verdict
+			}
+			if in.Evidence != "" {
+				where += "\nEvidence: " + in.Evidence
 			}
 		}
 		if len(in.Hops) > 0 {
