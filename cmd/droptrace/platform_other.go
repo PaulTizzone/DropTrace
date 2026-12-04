@@ -41,3 +41,5 @@ func clockStatus() (int, string) { return -1, "" }
 func platformAdapters() []adapterInfo { return listAdapters() }
 
 func runWarning() string { return "" }
+
+func wiredOrWifi(string) string { return "" }

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -66,3 +67,14 @@ func plural(word string, n int) string {
 }
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+// parseIPOrNil reads an IP address, or gives nil (for "auto", "off" or junk).
+func parseIPOrNil(s string) net.IP { return net.ParseIP(strings.Trim(strings.TrimSpace(s), "[]")) }

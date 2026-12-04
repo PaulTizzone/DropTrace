@@ -107,6 +107,7 @@ type EngineOut struct {
 
 type engine struct {
 	cfg      *Config
+	base     *Baseline // the measured normal, for "auto" latency limits
 	out      EngineOut
 	rules    []Rule
 	st       map[string]*ruleState
@@ -172,17 +173,25 @@ func scopeOf(w string) string {
 	return "connection"
 }
 
-// limit is the latency limit a condition uses for a subject, in ms.
-func (e *engine) limit(c Condition, _ subject) float64 {
+// limit is the latency limit a condition uses for a subject, in ms: a
+// number set in the config, or else (for "auto") the subject's own from the
+// baseline, or else the fallback.
+func (e *engine) limit(c Condition, s subject) float64 {
 	switch c.Limit {
 	case limitHigh:
 		if e.cfg.LatencyHigh > 0 {
 			return e.cfg.LatencyHigh
 		}
+		if v := e.base.limit(s.key, false); v > 0 {
+			return v
+		}
 		return fallbackLatencyHigh
 	case limitSevere:
 		if e.cfg.LatencySevere > 0 {
 			return e.cfg.LatencySevere
+		}
+		if v := e.base.limit(s.key, true); v > 0 {
+			return v
 		}
 		return fallbackLatencySevere
 	}

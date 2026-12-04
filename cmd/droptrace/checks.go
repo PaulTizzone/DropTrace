@@ -126,6 +126,9 @@ func (m *Monitor) dnsLoop(ctx context.Context) {
 
 func (m *Monitor) processDNS(t time.Time, res []checkResult) {
 	m.lastDNS = res
+	if m.coll != nil {
+		m.coll.checks(res, false)
+	}
 	allFail, sysAll, otherOK, hasSys := true, true, false, false
 	for _, r := range res {
 		m.dnsAcc.N++
@@ -296,6 +299,9 @@ func (m *Monitor) tcpLoop(ctx context.Context) {
 
 func (m *Monitor) processTCP(t time.Time, res []checkResult) {
 	m.lastTCP = res
+	if m.coll != nil {
+		m.coll.checks(res, true)
+	}
 	allFail := true
 	for _, r := range res {
 		m.tcpAcc.N++

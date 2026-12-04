@@ -34,6 +34,9 @@ Usage: %s <command> [options]
                       service does the same thing in the background.
 %s  status              Is it running, and what's the connection doing right now.
   check               Check the config and show every setting and where it came from.
+  setup [--yes]       Measure the connection for a minute and save it as the baseline
+                      the "auto" latency limits use (as root/administrator). Shows
+                      the old and new numbers and asks first, unless --yes.
   collect [--days N] [--out FILE.zip]
                       Save the last N days (default 7) as a ZIP: PDF report,
                       logs and data. The same as the ZIP export on the dashboard.
@@ -107,6 +110,8 @@ func main() {
 		os.Exit(cmdStatus(cfgPath))
 	case "check":
 		os.Exit(cmdCheck(cfgPath))
+	case "setup", "calibrate":
+		os.Exit(cmdSetup(cfgPath, opts))
 	case "collect":
 		cmdCollect(cfgPath, opts)
 	case "cleanup":
@@ -338,6 +343,19 @@ func cmdCheck(cfgPath string) int {
 		fmt.Printf("Latency: high %s, severe %s. Alerts: notifications %s and up, webhooks %s and up.\n\n",
 			latencyText(cfg.LatencyHigh, fallbackLatencyHigh), latencyText(cfg.LatencySevere, fallbackLatencySevere),
 			cfg.NotifySeverity, cfg.WebhookSeverity)
+		switch bl, err := loadBaseline(cfg.LogDir); {
+		case bl != nil:
+			fmt.Println("Baseline (\"auto\" latency limits come from it; \"droptrace setup\" measures again):")
+			fmt.Println(bl.describe())
+		case err != nil && !os.IsNotExist(err):
+			fmt.Printf("Baseline: %v\n\n", err)
+		case cfg.DynamicSetup:
+			fmt.Println("Baseline: not measured yet. The monitor measures the connection in its first healthy minute.")
+			fmt.Println()
+		default:
+			fmt.Println("Baseline: none (DYNAMIC_SETUP is off; \"droptrace setup\" measures it by hand).")
+			fmt.Println()
+		}
 	}
 	for _, w := range warnings {
 		fmt.Println("warning: " + w)

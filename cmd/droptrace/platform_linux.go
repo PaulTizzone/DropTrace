@@ -669,3 +669,28 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	fmt.Println("Uninstalled.")
 	return 0
 }
+
+// wiredOrWifi says how this machine reaches the internet: the interface
+// given, or the one with the default route.
+func wiredOrWifi(iface string) string {
+	if iface == "" {
+		b, err := os.ReadFile("/proc/net/route")
+		if err != nil {
+			return ""
+		}
+		for _, l := range strings.Split(string(b), "\n")[1:] {
+			f := strings.Fields(l)
+			if len(f) > 2 && f[1] == "00000000" {
+				iface = f[0]
+				break
+			}
+		}
+	}
+	if iface == "" {
+		return ""
+	}
+	if _, err := os.Stat("/sys/class/net/" + iface + "/wireless"); err == nil {
+		return "Wi-Fi (" + iface + ")"
+	}
+	return "wired (" + iface + ")"
+}

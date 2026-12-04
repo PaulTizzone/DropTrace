@@ -191,3 +191,6 @@ func writeEvent(kind uint16, id uint32, text string) {
 func logError(text string) { writeEvent(evError, 3, text) }
 func logInfo(text string)  { writeEvent(evInfo, 1, text) }
 func logWarn(text string)  { writeEvent(evWarning, 2, text) }
+
+// wiredOrWifi is left to the adapter watcher on Windows (see connectionKind).
+func wiredOrWifi(string) string { return "" }

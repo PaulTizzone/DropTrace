@@ -247,7 +247,11 @@ type Monitor struct {
 	links      []*linkSpan // recent adapter / Wi-Fi outages, for verdicts
 	linkDown   map[string]*linkSpan
 	wifi       WifiLive // latest Wi-Fi state
-	wifiAcc    wifiAcc  // this minute's Wi-Fi signal
+	base       *Baseline
+	baseMod    time.Time  // baseline.json's time, to notice `droptrace setup` changing it
+	coll       *collector // measuring the baseline
+	collRetry  time.Time  // when to try measuring again
+	wifiAcc    wifiAcc    // this minute's Wi-Fi signal
 }
 
 // linkSpan is a time an adapter (or its Wi-Fi) was disconnected.
@@ -499,6 +503,13 @@ func (m *Monitor) Run(ctx context.Context) {
 	m.checkClock(now)
 	m.mu.Unlock()
 
+	m.mu.Lock()
+	m.loadBaselineFile(now)
+	if m.base == nil && m.cfg.DynamicSetup {
+		m.coll = newCollector(now)
+		m.logf(now, "BASELINE measuring the connection for a minute (DYNAMIC_SETUP)")
+	}
+	m.mu.Unlock()
 	m.maintenance(now)
 	go m.runTrace("startup", nil)
 	go m.traceLoop(ctx)
@@ -648,6 +659,12 @@ func (m *Monitor) processRound(t time.Time, res []pingResult) {
 		}
 	}
 	m.feedEngine(t, res)
+	if m.coll != nil {
+		m.coll.round(res)
+		if m.coll.done(t) {
+			m.finishBaseline(t)
+		}
+	}
 }
 
 // feedEngine gives the rules engine this round's pings: each probe, and the
@@ -1117,6 +1134,13 @@ func (m *Monitor) maintenance(t time.Time) {
 		}
 		m.mu.Unlock()
 	}
+	m.mu.Lock()
+	m.loadBaselineFile(t)
+	if m.coll == nil && m.base == nil && m.cfg.DynamicSetup && !m.collRetry.IsZero() && !t.Before(m.collRetry) {
+		m.coll = newCollector(t)
+		m.logf(t, "BASELINE measuring the connection for a minute (trying again)")
+	}
+	m.mu.Unlock()
 	// Drop TCP samples older than the in-memory history.
 	m.mu.Lock()
 	cut := t.Unix() - histLen
@@ -1330,6 +1354,9 @@ func (m *Monitor) afterPause(t time.Time, why string) {
 	m.graceUntil = t.Add(60 * time.Second)
 	m.lastRound = t
 	m.eng.reset()
+	if m.coll != nil {
+		m.coll = newCollector(t.Add(60 * time.Second)) // start again once the network is back
+	}
 	for _, g := range []*group{&m.inet, &m.inet6} {
 		if !g.down {
 			g.consec = 0

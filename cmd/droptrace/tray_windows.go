@@ -282,14 +282,6 @@ func notify(title, text string) {
 	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
 }
 
-func truncate(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n-1]) + "…"
-	}
-	return s
-}
-
 // refreshTray reads the service's status and sets the icon and tooltip.
 func refreshTray() {
 	s, _ := tray.app.live()
