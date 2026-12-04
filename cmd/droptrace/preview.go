@@ -156,9 +156,9 @@ func cmdPreview(_ string, opts []string) int {
 		}
 		m.mu.Lock()
 		m.processRound(t, res)
-		if m.base == nil { // the first minute makes the baseline, as dynamic setup would
+		if m.base == nil { // the first minutes make the baseline, as dynamic setup would
 			if m.coll == nil {
-				m.coll = newCollector(t)
+				m.coll = newCollector(t, baselineFor(cfg))
 			}
 			m.coll.round(res)
 			if m.coll.done(t) {
