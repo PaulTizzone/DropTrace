@@ -1186,6 +1186,20 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 	}
 	dst := m.cfg.Targets[0].IP
 	started := time.Now()
+	if m.pinger.Unprivileged() {
+		m.mu.Lock()
+		if reason == "startup" {
+			m.logf(started, "NOTE traceroutes and hop monitoring need raw ICMP sockets, which this app doesn't have (it pings without special rights); targets and your router are still pinged")
+		}
+		if pd != nil {
+			pd.traceDone = true
+			if pd.ended {
+				m.writeDropout(started, pd)
+			}
+		}
+		m.mu.Unlock()
+		return
+	}
 	hops := m.pinger.Traceroute(dst, m.cfg.TraceMaxHops)
 	t := time.Now()
 	m.mu.Lock()

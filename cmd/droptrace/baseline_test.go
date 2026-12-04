@@ -69,3 +69,21 @@ func TestBaselineFile(t *testing.T) {
 		t.Errorf("%+v %v", got, err)
 	}
 }
+
+// In user mode (the Flatpak) the config and logs are the person's own.
+func TestUserModePaths(t *testing.T) {
+	t.Setenv("DT_CONFIG", "")
+	t.Setenv("DT_USER_MODE", "1")
+	t.Setenv("XDG_CONFIG_HOME", "/home/paul/.config")
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("HOME", "/home/paul")
+	if p := defaultConfigPath(); p != "/home/paul/.config/droptrace/droptrace.conf" {
+		t.Errorf("config %s", p)
+	}
+	if p := defaultLogDir(); p != "/home/paul/.local/state/droptrace" {
+		t.Errorf("logs %s", p)
+	}
+	if p := systemLogDir(); p == defaultLogDir() {
+		t.Error("the system's log folder is still the system's")
+	}
+}

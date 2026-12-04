@@ -80,7 +80,7 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | `Dockerfile`, `docker-compose.yml` | The Docker image (the CLI packaged), and a ready-to-use Compose file |
 | `cmd/droptrace/` | The program (all editions) |
 | `cmd/droptrace/web/` | The dashboard page, shared by the web page and both desktop apps |
-| `cmd/droptrace/desktop/` | The Linux desktop files (menu entry, autostart, polkit policy, icon), embedded in the program |
+| `cmd/droptrace/desktop/` | The Linux desktop files (menu entry and icon named after the app ID `io.github.paultizzone.DropTrace`, autostart, polkit policy), embedded in the program |
 | `scripts/` | The scripts edition: `engine/` (bash and PowerShell), installers, `rmm/` scripts, `tools/build-scripts.sh` |
 | `packaging/windows/` | The MSI (WiX), its build script, `install.ps1`, and the RMM script for the desktop app |
 | `.github/workflows/` | CI, the release, and the Docker image |
@@ -92,7 +92,9 @@ Inside `cmd/droptrace/`:
 | `main.go` | Commands |
 | `config.go`, `rules.go`, `settings.go` | The config: defaults, the three files, `DT_` variables, the event rule parser, the careful config writer, and the Settings page's checks |
 | `monitor.go`, `probe.go`, `checks.go` | The monitor: pings, traceroutes, dropouts, verdicts, degraded minutes, DNS / TCP / public IP checks |
-| `icmp_other.go`, `icmp_windows.go` | Ping and traceroute: raw sockets on Linux, the IP Helper API on Windows |
+| `icmp_other.go`, `icmp_windows.go` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows |
+| `usermode.go` | User mode (the Flatpak): the person's own folders, the monitor in the app |
+| `engine.go`, `baseline.go`, `setup.go` | The rules engine and incidents; the measured baseline and `droptrace setup` |
 | `store.go`, `report.go`, `status.go`, `cleanup.go` | The daily files, the numbers for a period, the live status file, log cleanup |
 | `pdf.go`, `exports.go`, `notify.go` | The PDF report, the text summary and ZIP, webhook alerts |
 | `app.go`, `traystate.go`, `icon.go` | The dashboard's API (used by every front end), the tray icon's state, the icons |

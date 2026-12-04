@@ -43,13 +43,32 @@ type app struct {
 
 	native http.Handler // things only the desktop app can do: dialogs, elevation, service control
 
-	mon      *Monitor // the running monitor, when this process is the service (server edition)
+	mon      *Monitor // the running monitor, when this process runs it (the service, or the app in user mode)
 	readOnly bool     // no Settings page at all (the server's web page)
 }
 
 type cachedReport struct {
 	at  time.Time
 	rep *Report
+}
+
+// monitor is the monitor running in this process, if any. The desktop app in
+// user mode starts and restarts its own, so it's read under the lock.
+func (a *app) monitor() *Monitor {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.mon
+}
+
+// setMonitor swaps the monitor (nil when it stops), and with it the settings
+// shown, which are the ones it's actually using.
+func (a *app) setMonitor(m *Monitor) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.mon, a.cfg, a.cache = m, nil, map[string]cachedReport{}
+	if m != nil {
+		a.cfg, a.store = m.cfg, m.store
+	}
 }
 
 func newApp(cfgPath string) *app {
@@ -88,10 +107,10 @@ func (a *app) config() (*Config, *Store) {
 // live is the running monitor's own state (server), or else the service's
 // status file (desktop apps).
 func (a *app) live() (*StatusSnapshot, LiveView) {
-	if a.mon != nil {
-		s := a.mon.Snapshot()
+	if mon := a.monitor(); mon != nil {
+		s := mon.Snapshot()
 		s.Service = "running"
-		return &s, a.mon
+		return &s, mon
 	}
 	cfg, _ := a.config()
 	s, fresh := readStatus(cfg.LogDir)
@@ -125,7 +144,7 @@ func (a *app) routes() http.Handler {
 	mux.Handle("/static/", http.StripPrefix("/static/", static))
 	mux.HandleFunc("/api/status", func(rw http.ResponseWriter, r *http.Request) {
 		s, live := a.live()
-		if a.mon == nil { // the server reports on itself; the desktop app asks the system
+		if a.monitor() == nil { // a monitor in this process reports on itself; the desktop app asks the system
 			s.Service = serviceStateText()
 		}
 		if previewService != "" {

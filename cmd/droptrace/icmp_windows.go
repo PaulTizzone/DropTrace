@@ -278,3 +278,6 @@ func defaultGateway(iface string) net.IP {
 	binary.LittleEndian.PutUint32(ip, routes[0].NextHop)
 	return ip
 }
+
+// Unprivileged is false: Windows' ICMP API needs no special rights.
+func (p *Pinger) Unprivileged() bool { return false }

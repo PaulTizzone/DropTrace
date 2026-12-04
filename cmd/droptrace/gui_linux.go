@@ -176,7 +176,7 @@ func goWindowClosed() {
 
 func refreshTray() {
 	s, _ := gui.d.app.live()
-	svc := serviceStateText()
+	svc := gui.d.serviceState()
 	state, tip := trayView(s, svc)
 	var title, body string
 	var notifyNow bool
@@ -194,7 +194,11 @@ func refreshTray() {
 			C.free(unsafe.Pointer(ci))
 			C.free(unsafe.Pointer(ct))
 		}
-		label := C.CString("Service: " + svc)
+		what := "Service: "
+		if userMode() && !gui.d.viewer {
+			what = "Monitor: "
+		}
+		label := C.CString(what + svc)
 		C.dt_set_label(menuService, label)
 		C.free(unsafe.Pointer(label))
 		running := svc == "running"
@@ -233,6 +237,15 @@ func goMenu(id C.int) {
 		openPath(cfg.LogDir)
 	case menuStart, menuRestart, menuStop:
 		action := map[int]string{menuStart: "start", menuRestart: "restart", menuStop: "stop"}[int(id)]
+		if userMode() {
+			go func() {
+				if err := gui.d.inAppControl(action); err != nil {
+					message("The monitor didn't " + action + ": " + err.Error())
+				}
+				refreshTray()
+			}()
+			break
+		}
 		go func() {
 			code, err := gui.d.asAdmin("service-control", action)
 			if err != errCancelled && (err != nil || code != 0) {
@@ -328,6 +341,9 @@ func cmdTray(cfgPath string, opts []string) int {
 	if ln != nil {
 		defer ln.Close()
 	}
+	cid := C.CString(appID)
+	C.dt_set_app_id(cid)
+	C.free(unsafe.Pointer(cid))
 	C.gtk_init(nil, nil)
 	icons, err := trayIconFiles()
 	if err != nil {
@@ -336,6 +352,12 @@ func cmdTray(cfgPath string, opts []string) int {
 	}
 	gui.icons, gui.state = icons, -1
 	gui.d = newLinuxDesktop(cfgPath, gtkUI{})
+	if userMode() {
+		if err := gui.d.startUserMode(); err != nil {
+			message("DropTrace couldn't start monitoring: " + err.Error())
+		}
+		defer gui.d.stopInApp()
+	}
 	gui.hasTray = C.dt_has_tray() != 0
 	if gui.hasTray {
 		ci := C.CString(icons[iconStopped])

@@ -20,10 +20,10 @@ This installs the service (`/usr/local/bin/droptrace`) and the desktop app (`/us
 
 | What | Where |
 |---|---|
-| Applications menu entry ("DropTrace", with a **Settings** action) | `/usr/share/applications/droptrace.desktop` |
-| Tray icon at sign-in, for everyone | `/etc/xdg/autostart/droptrace.desktop` |
+| Applications menu entry ("DropTrace", with a **Settings** action) | `/usr/share/applications/io.github.paultizzone.DropTrace.desktop` |
+| Tray icon at sign-in, for everyone | `/etc/xdg/autostart/io.github.paultizzone.DropTrace.desktop` |
 | The admin prompt for saving settings and controlling the service | `/usr/share/polkit-1/actions/io.github.paultizzone.droptrace.policy` |
-| Icons | `/usr/share/icons/hicolor/{scalable,48x48,128x128}/apps/droptrace.*` |
+| Icons | `/usr/share/icons/hicolor/{scalable,48x48,128x128}/apps/io.github.paultizzone.DropTrace.*` |
 
 Prebuilt for x86-64 and ARM64. On other CPUs, [build it yourself](building.md).
 
@@ -79,6 +79,16 @@ The dashboard and the Settings page are the same as on Windows: see [Dashboard, 
 The prompt is the policy `io.github.paultizzone.droptrace.admin`. Like any polkit action, an administrator can change who's allowed (e.g. no password for one user) with a rule in `/etc/polkit-1/rules.d/`.
 
 Without the app, the same change from a terminal is `sudo droptrace set KEY=value`.
+
+## User mode (for the Flatpak)
+
+The Flatpak (coming after v1.0) runs the desktop app in **user mode**, as you rather than as a system service. You can try it now with `DT_USER_MODE=1 droptrace-gui`:
+
+- Settings live in `~/.config/droptrace/` and logs in `~/.local/state/droptrace/` (in a Flatpak, the app's own folders).
+- The app runs the monitor itself while it's open, and saves settings without an admin prompt. The tray menu's Start, Stop and Restart act on it.
+- It pings without special rights through the kernel's "ping sockets" (`net.ipv4.ping_group_range`, on by default on Fedora, Ubuntu and Arch). Those can't see traceroute replies, so there are no traceroutes or hop monitoring in user mode: targets and your router are still pinged, and verdicts are less precise.
+- If a system service is running and the app can see its live status, the app shows that instead of monitoring twice (its settings then need `sudo droptrace set`).
+- In a Flatpak it asks once to start with your desktop (the Background portal); your desktop's settings can change that later.
 
 ## Removing it
 

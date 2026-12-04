@@ -333,6 +333,9 @@ func defaultConfigPath() string {
 	if p := os.Getenv(envPrefix + "CONFIG"); p != "" {
 		return p
 	}
+	if userMode() {
+		return filepath.Join(userConfigDir(), fileCore)
+	}
 	switch runtime.GOOS {
 	case "windows":
 		return filepath.Join(dataDir(), fileCore)
@@ -358,6 +361,14 @@ func configPaths(main string) map[string]string {
 
 // defaultLogDir is where logs go when LOG_DIR is empty.
 func defaultLogDir() string {
+	if userMode() {
+		return userStateDir()
+	}
+	return systemLogDir()
+}
+
+// systemLogDir is where a system service keeps its logs on this platform.
+func systemLogDir() string {
 	switch runtime.GOOS {
 	case "windows":
 		return filepath.Join(dataDir(), "logs")

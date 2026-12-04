@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -42,6 +43,115 @@ type linuxDesktop struct {
 	ui      desktopUI
 	watch   trayWatch
 	update  *releaseInfo
+
+	// User mode (see usermode.go): the app runs the monitor itself, or
+	// only shows a system service it can see (viewer).
+	inAppMu sync.Mutex
+	inApp   *runner
+	viewer  bool
+}
+
+// ---- user mode: the monitor inside the app ----
+
+// startInApp starts the monitor in this process, writing the default config
+// files first if there are none.
+func (d *linuxDesktop) startInApp() error {
+	d.inAppMu.Lock()
+	defer d.inAppMu.Unlock()
+	if d.inApp != nil {
+		return nil
+	}
+	if err := saveConfigSet(d.cfgPath, nil, true); err != nil {
+		return err
+	}
+	cfg, _, err := LoadConfig(d.cfgPath)
+	if err != nil {
+		return err
+	}
+	applyTimezone(cfg)
+	r, err := startMonitor(cfg)
+	if err != nil {
+		return err
+	}
+	d.inApp = r
+	d.app.setMonitor(r.mon)
+	return nil
+}
+
+func (d *linuxDesktop) stopInApp() {
+	d.inAppMu.Lock()
+	defer d.inAppMu.Unlock()
+	if d.inApp != nil {
+		d.app.setMonitor(nil)
+		d.inApp.stop()
+		d.inApp = nil
+	}
+}
+
+// startUserMode starts the desktop app in user mode: if a system service is
+// running and its live status can be seen, the app just shows it (it can
+// read but not change it); otherwise it runs the monitor itself. The first
+// time, it also asks to start with the desktop.
+func (d *linuxDesktop) startUserMode() error {
+	if s, fresh := readStatus(systemLogDir()); s != nil && fresh {
+		os.Setenv(envPrefix+"LOG_DIR", systemLogDir())
+		d.viewer = true
+		d.app.setMonitor(nil) // re-read the settings with the system's logs
+		return nil
+	}
+	requestAutostart()
+	return d.startInApp()
+}
+
+// requestAutostart asks the desktop (through the Flatpak Background portal)
+// to start the app, in the tray, when the person logs in. It's asked once;
+// the answer is the person's to give, and a refusal is final until they
+// change it in their desktop's settings.
+func requestAutostart() {
+	if os.Getenv("FLATPAK_ID") == "" {
+		return
+	}
+	marker := filepath.Join(userConfigDir(), ".autostart-asked")
+	if fileExists(marker) {
+		return
+	}
+	if _, err := exec.LookPath("gdbus"); err != nil {
+		return
+	}
+	os.MkdirAll(userConfigDir(), 0o755)
+	os.WriteFile(marker, []byte("asked\n"), 0o644)
+	go exec.Command("gdbus", "call", "--session",
+		"--dest", "org.freedesktop.portal.Desktop",
+		"--object-path", "/org/freedesktop/portal/desktop",
+		"--method", "org.freedesktop.portal.Background.RequestBackground", "",
+		"{'reason': <'Keep logging internet dropouts after you log in'>, 'autostart': <true>, 'commandline': <['droptrace-gui', '--background']>, 'dbus-activatable': <false>}").Run()
+}
+
+// inAppControl starts, stops or restarts the in-app monitor.
+func (d *linuxDesktop) inAppControl(action string) error {
+	if d.viewer {
+		return errors.New("this app is showing the system service; control it with: sudo droptrace " + action)
+	}
+	if action != "start" {
+		d.stopInApp()
+	}
+	if action == "stop" {
+		return nil
+	}
+	return d.startInApp()
+}
+
+// serviceState is what the tray and page say about the monitor.
+func (d *linuxDesktop) serviceState() string {
+	if !userMode() || d.viewer {
+		return serviceStateText()
+	}
+	d.inAppMu.Lock()
+	defer d.inAppMu.Unlock()
+	if d.inApp != nil {
+		return "running"
+	}
+	return "stopped"
 }
 
 var errCancelled = errors.New("cancelled")
@@ -194,6 +304,23 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["errors"] = errorsByKey(err)
 				break
 			}
+			if userMode() { // the person's own files: no administrator needed
+				if d.viewer {
+					out["error"] = "This app is showing the system service, whose settings need an administrator: sudo droptrace set KEY=value"
+					break
+				}
+				if err := applySettings(d.cfgPath, changes); err != nil {
+					out["error"] = err.Error()
+					break
+				}
+				if err := d.inAppControl("restart"); err != nil {
+					out["ok"], out["warning"] = true, "Saved, but the monitor didn't restart: "+err.Error()
+				} else {
+					out["ok"] = true
+				}
+				out["changed"] = len(changes)
+				break
+			}
 			b, _ := json.Marshal(changes)
 			code, err := d.asAdmin("apply-config", base64.RawURLEncoding.EncodeToString(b))
 			if err != nil {
@@ -217,6 +344,12 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["error"] = "unknown action"
 				break
 			}
+			if userMode() {
+				err := d.inAppControl(action)
+				fail(err)
+				out["ok"], out["service"] = err == nil, d.serviceState()
+				break
+			}
 			code, err := d.asAdmin("service-control", action)
 			fail(err)
 			if err == nil && code != 0 {
@@ -225,6 +358,12 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			out["ok"] = err == nil && code == 0
 			out["service"] = serviceStateText()
 		case "cleanup":
+			if userMode() && !d.viewer {
+				cfg, store := d.app.config()
+				runCleanupPass(cfg, store, time.Now())
+				out["ok"] = true
+				break
+			}
 			code, err := d.asAdmin("cleanup")
 			fail(err)
 			out["ok"] = err == nil && code == 0
@@ -380,7 +519,7 @@ func trayIconFiles() (map[iconState]string, error) {
 
 // ---- desktop integration: menu entry, autostart, admin prompt, icon ----
 
-//go:embed desktop/droptrace.desktop
+//go:embed desktop/io.github.paultizzone.DropTrace.desktop
 var desktopEntry []byte
 
 //go:embed desktop/droptrace-autostart.desktop
@@ -389,7 +528,7 @@ var autostartEntry []byte
 //go:embed desktop/io.github.paultizzone.droptrace.policy
 var polkitPolicy []byte
 
-//go:embed desktop/droptrace.svg
+//go:embed desktop/io.github.paultizzone.DropTrace.svg
 var desktopIcon []byte
 
 const guiBinPath = "/usr/local/bin/droptrace-gui"
@@ -398,13 +537,23 @@ const guiBinPath = "/usr/local/bin/droptrace-gui"
 // The same places on every distro and desktop (GNOME, KDE, XFCE, Cinnamon...).
 func desktopFiles() map[string][]byte {
 	return map[string][]byte{
-		"/usr/share/applications/droptrace.desktop":                          desktopEntry,
-		"/etc/xdg/autostart/droptrace.desktop":                               autostartEntry,
+		"/usr/share/applications/" + appID + ".desktop":                      desktopEntry,
+		"/etc/xdg/autostart/" + appID + ".desktop":                           autostartEntry,
 		"/usr/share/polkit-1/actions/io.github.paultizzone.droptrace.policy": polkitPolicy,
-		"/usr/share/icons/hicolor/scalable/apps/droptrace.svg":               desktopIcon,
-		"/usr/share/icons/hicolor/128x128/apps/droptrace.png":                iconPNG(iconApp, 128),
-		"/usr/share/icons/hicolor/48x48/apps/droptrace.png":                  iconPNG(iconApp, 48),
+		"/usr/share/icons/hicolor/scalable/apps/" + appID + ".svg":           desktopIcon,
+		"/usr/share/icons/hicolor/128x128/apps/" + appID + ".png":            iconPNG(iconApp, 128),
+		"/usr/share/icons/hicolor/48x48/apps/" + appID + ".png":              iconPNG(iconApp, 48),
 	}
+}
+
+// oldDesktopFiles are the names used before the app ID, removed on install
+// and uninstall.
+var oldDesktopFiles = []string{
+	"/usr/share/applications/droptrace.desktop",
+	"/etc/xdg/autostart/droptrace.desktop",
+	"/usr/share/icons/hicolor/scalable/apps/droptrace.svg",
+	"/usr/share/icons/hicolor/128x128/apps/droptrace.png",
+	"/usr/share/icons/hicolor/48x48/apps/droptrace.png",
 }
 
 // cmdDesktopInstall sets up the desktop app: `droptrace desktop-install`
@@ -414,6 +563,9 @@ func cmdDesktopInstall(_ string, opts []string) int {
 	if _, err := os.Stat(guiBinPath); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %s isn't there: install the desktop app first (install.sh --gui)\n", progName, guiBinPath)
 		return 1
+	}
+	for _, path := range oldDesktopFiles {
+		os.Remove(path)
 	}
 	for path, data := range desktopFiles() {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -436,6 +588,11 @@ func cmdDesktopInstall(_ string, opts []string) int {
 // removeDesktop takes the desktop app away again (uninstall does this too).
 func removeDesktop() bool {
 	found := false
+	for _, path := range oldDesktopFiles {
+		if os.Remove(path) == nil {
+			found = true
+		}
+	}
 	for path := range desktopFiles() {
 		if os.Remove(path) == nil {
 			found = true

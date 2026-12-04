@@ -185,3 +185,9 @@ void dt_message(const char *text) {
 	gtk_dialog_run(GTK_DIALOG(d));
 	gtk_widget_destroy(d);
 }
+
+// dt_set_app_id names the program after its app ID (io.github.paultizzone.DropTrace),
+// so desktops match its windows to the .desktop file and icon. Call before gtk_init.
+void dt_set_app_id(const char *id) {
+    g_set_prgname(id);
+}

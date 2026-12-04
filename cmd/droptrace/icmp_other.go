@@ -17,7 +17,11 @@ import (
 
 // Raw-socket ping engine for Linux (and, later, macOS). Raw sockets need
 // root or the CAP_NET_RAW capability (which Docker and LXC containers give
-// root). Windows uses icmp_windows.go.
+// root). Without them (the desktop app in a Flatpak, running as the person)
+// it falls back to unprivileged "ping sockets" (SOCK_DGRAM ICMP, allowed by
+// net.ipv4.ping_group_range on most distros). Those answer pings but the
+// kernel keeps "time exceeded" replies to itself, so traceroutes and hop
+// monitoring don't work with them. Windows uses icmp_windows.go.
 
 type pendingKey struct {
 	v6  bool
@@ -30,7 +34,8 @@ type pendingProbe struct {
 }
 
 type Pinger struct {
-	conn4, conn6 *net.IPConn
+	conn4, conn6 net.PacketConn
+	dgram        bool // unprivileged ping sockets: the kernel picks the echo ID
 	id           uint16
 	sendMu       sync.Mutex
 	mu           sync.Mutex
@@ -57,22 +62,57 @@ func NewPinger(iface string, want6 bool) (*Pinger, error) {
 	}}
 	c4, err := lc.ListenPacket(context.Background(), "ip4:icmp", "0.0.0.0")
 	if err != nil {
-		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+		if !errors.Is(err, syscall.EPERM) && !errors.Is(err, syscall.EACCES) {
+			return nil, fmt.Errorf("opening ICMP socket: %v", err)
+		}
+		d4, derr := pingSocket(false, iface)
+		if derr != nil {
 			return nil, errNoRawSocket
 		}
-		return nil, fmt.Errorf("opening ICMP socket: %v", err)
+		c4, p.dgram = d4, true
 	}
-	p.conn4 = c4.(*net.IPConn)
+	p.conn4 = c4
 	go p.readLoop(p.conn4, false)
 	if want6 {
-		c6, err := lc.ListenPacket(context.Background(), "ip6:ipv6-icmp", "::")
+		var c6 net.PacketConn
+		var err error
+		if p.dgram {
+			c6, err = pingSocket(true, iface)
+		} else {
+			c6, err = lc.ListenPacket(context.Background(), "ip6:ipv6-icmp", "::")
+		}
 		if err == nil {
-			p.conn6 = c6.(*net.IPConn)
+			p.conn6 = c6
 			go p.readLoop(p.conn6, true)
 		}
 	}
 	return p, nil
 }
+
+// pingSocket opens an unprivileged ICMP "ping socket".
+func pingSocket(v6 bool, iface string) (net.PacketConn, error) {
+	fam, proto := syscall.AF_INET, syscall.IPPROTO_ICMP
+	if v6 {
+		fam, proto = syscall.AF_INET6, syscall.IPPROTO_ICMPV6
+	}
+	fd, err := syscall.Socket(fam, syscall.SOCK_DGRAM, proto)
+	if err != nil {
+		return nil, err
+	}
+	syscall.CloseOnExec(fd)
+	if iface != "" {
+		if err := bindToInterface(fd, iface); err != nil {
+			syscall.Close(fd)
+			return nil, err
+		}
+	}
+	f := os.NewFile(uintptr(fd), "icmp")
+	defer f.Close()
+	return net.FilePacketConn(f)
+}
+
+// Unprivileged says the pinger uses ping sockets, so traceroutes can't work.
+func (p *Pinger) Unprivileged() bool { return p.dgram }
 
 func (p *Pinger) Has6() bool { return p.conn6 != nil }
 
@@ -146,7 +186,11 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 		setHopLimit(conn, v6, ttl)
 	}
 	pp.sent = time.Now()
-	_, err := conn.WriteTo(msg, &net.IPAddr{IP: ip})
+	var to net.Addr = &net.IPAddr{IP: ip}
+	if p.dgram {
+		to = &net.UDPAddr{IP: ip}
+	}
+	_, err := conn.WriteTo(msg, to)
 	if ttl > 0 {
 		setHopLimit(conn, v6, 64)
 	}
@@ -162,8 +206,12 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 	}
 }
 
-func setHopLimit(conn *net.IPConn, v6 bool, ttl int) {
-	rc, err := conn.SyscallConn()
+func setHopLimit(conn net.PacketConn, v6 bool, ttl int) {
+	sc, ok := conn.(syscall.Conn)
+	if !ok {
+		return
+	}
+	rc, err := sc.SyscallConn()
 	if err != nil {
 		return
 	}
@@ -176,7 +224,7 @@ func setHopLimit(conn *net.IPConn, v6 bool, ttl int) {
 	})
 }
 
-func (p *Pinger) readLoop(conn *net.IPConn, v6 bool) {
+func (p *Pinger) readLoop(conn net.PacketConn, v6 bool) {
 	buf := make([]byte, 1600)
 	for {
 		n, addr, err := conn.ReadFrom(buf)
@@ -233,11 +281,17 @@ func (p *Pinger) readLoop(conn *net.IPConn, v6 bool) {
 				continue
 			}
 		}
-		if binary.BigEndian.Uint16(inner[4:]) != p.id {
+		if !p.dgram && binary.BigEndian.Uint16(inner[4:]) != p.id { // a ping socket only gets its own
 			continue
 		}
 		seq := binary.BigEndian.Uint16(inner[6:])
-		from := addr.(*net.IPAddr).IP
+		var from net.IP
+		switch a := addr.(type) {
+		case *net.IPAddr:
+			from = a.IP
+		case *net.UDPAddr:
+			from = a.IP
+		}
 		p.mu.Lock()
 		pp := p.pending[pendingKey{v6, seq}]
 		p.mu.Unlock()

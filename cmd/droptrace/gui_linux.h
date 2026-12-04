@@ -19,5 +19,6 @@ void dt_set_visible(int id, int on);
 int dt_has_tray(void);
 char *dt_file_dialog(int mode, const char *title, const char *suggested);
 void dt_message(const char *text);
+void dt_set_app_id(const char *id);
 
 #endif

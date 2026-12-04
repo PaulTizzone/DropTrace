@@ -35,6 +35,9 @@ type Hop struct {
 // Traceroute probes every TTL at once (twice for silent hops), which takes a
 // couple of seconds instead of the minute a classic traceroute can take.
 func (p *Pinger) Traceroute(dst net.IP, maxHops int) []Hop {
+	if p.Unprivileged() {
+		return nil // ping sockets never see "time exceeded" replies
+	}
 	hops := make([]Hop, maxHops)
 	for i := range hops {
 		hops[i].TTL = i + 1

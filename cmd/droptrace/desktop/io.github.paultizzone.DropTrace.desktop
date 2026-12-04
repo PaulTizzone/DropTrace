@@ -4,12 +4,12 @@ Name=DropTrace
 GenericName=Internet dropout monitor
 Comment=Logs internet dropouts as evidence for your ISP
 Exec=/usr/local/bin/droptrace-gui
-Icon=droptrace
+Icon=io.github.paultizzone.DropTrace
 Terminal=false
 Categories=Network;Monitor;
 Keywords=internet;dropout;nbn;isp;ping;traceroute;
 StartupNotify=true
-StartupWMClass=droptrace-gui
+StartupWMClass=io.github.paultizzone.DropTrace
 Actions=settings;
 
 [Desktop Action settings]
