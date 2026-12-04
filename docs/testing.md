@@ -26,6 +26,11 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | Flatpak / user mode | Not tested yet (no Flatpak built yet) |
 | PDF report in viewers | Rendered from simulated data in the sandbox; not yet with real data |
 | Webhooks: Discord, Slack, ntfy, Gotify | Generic JSON only, to a local test server |
+| Verdicts on a real dropout (pull the modem's WAN cable), including double NAT and `HOP_COUNT=auto` | Not tested yet (unit tests with simulated probes) |
+| TCP checks every 2 s during a dropout | Not tested yet (unit tests only) |
+| Ping reply checks: echo replies, time exceeded, unreachable | Echo replies on loopback only |
+| Web page login (`WEB_USER` / `WEB_PASSWORD`) in browsers | Not tested yet (unit tests only) |
+| RMM script pinned to a real release | Not tested yet (the pinning tool is tested; no release yet) |
 
 ## What was checked in the sandbox
 
