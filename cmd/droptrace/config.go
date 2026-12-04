@@ -1268,7 +1268,7 @@ func redactURL(u string) string {
 // scripts' own.
 var scriptsDefs = []settingDef{
 	{Key: "TARGETS", Default: "8.8.8.8 Google",
-		Help: "The internet target to ping: an IP with an optional label, written the same way\nas in droptrace.conf. The scripts ping one target: given a list, they use the\nlast one. Use an IP, so a DNS fault can't look like a dropout."},
+		Help: "The internet target to ping: an IP with an optional label, written the same way\nas in droptrace.conf. The scripts ping one target: given a list, they use the\nlast one. Use an IP, so a DNS fault can't look like a dropout. IPv4 by default;\nan IPv6 address works too (ping6 / traceroute6 on Linux and macOS)."},
 	{Key: "INTERFACE",
 		Help: "Network interface to test from: e.g. eth0 (Linux) or en0 (macOS). Empty uses the\ndefault route. Windows always uses the default route."},
 	{Key: "PING_EVERY", Help: "Seconds between pings (0.5 to 60)."},

@@ -179,6 +179,14 @@ function Test-MicrosoftSigned([string] $Path) {
     return ($sig.Status -eq 'Valid' -and $sig.SignerCertificate -and $sig.SignerCertificate.Subject -match '(^|,\s*)O=Microsoft Corporation(,|$)')
 }
 
+# The installed version's tag, e.g. v1.0.0 ('droptrace version' prints
+# "droptrace v1.0.0 cli windows/amd64").
+function Get-InstalledVersion {
+    $out = [string](& $Exe version)
+    if ($out -match '(v\d+\.\d+\.\d+\S*)') { return $Matches[1] }
+    return ($out -replace '^droptrace\s+', '').Trim()
+}
+
 function Install-WebView2IfNeeded {
     $keys = @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
               'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}')
@@ -218,7 +226,7 @@ function Do-Install([switch] $Repair) {
     $arch = Get-Arch
     if ($Repair -and -not $ReleaseTag -and -not $MsiSource) {
         # Repair reinstalls the version that's there, not the newest one.
-        $script:ReleaseTag = ((& $Exe version) -replace '^droptrace\s+', '').Trim()
+        $script:ReleaseTag = Get-InstalledVersion
     }
     $work = Join-Path $env:TEMP ("droptrace-install-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
@@ -392,7 +400,7 @@ switch ($Action) {
     'GetConfig' { & $Exe check; exit $(if ($LASTEXITCODE) { 1 } else { 0 }) }
     'TestWebhook' { & $Exe test-webhook; exit $(if ($LASTEXITCODE) { 2 } else { 0 }) }
     'Version' {
-        $have = if (Test-Installed) { (& $Exe version) -replace '^droptrace\s+', '' } else { 'not installed' }
+        $have = if (Test-Installed) { Get-InstalledVersion } else { 'not installed' }
         try { $latest = (Get-Release '').tag_name } catch { $latest = "unknown ($($_.Exception.Message))" }
         Say "Installed:   $have"
         Say "This script: $(if ($PinnedTag) { $PinnedTag } else { 'not pinned to a release' })"

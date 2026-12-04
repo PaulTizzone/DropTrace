@@ -138,7 +138,8 @@ function Set-PingTarget {
     $last = ($S.TARGETS -split ',')[-1].Trim()
     $parts = $last -split '\s+', 2
     $script:PingTarget = $parts[0].Trim('[', ']')
-    $script:PingLabel = if ($parts.Count -gt 1) { $parts[1].Trim() } else { '' }
+    # "8.8.8.8 (Google)" is written like "8.8.8.8 Google"
+    $script:PingLabel = if ($parts.Count -gt 1) { $parts[1].Trim().TrimStart('(').TrimEnd(')') } else { '' }
     $script:PingName = if ($script:PingLabel) { '{0} ({1})' -f $script:PingTarget, $script:PingLabel } else { $script:PingTarget }
 }
 
@@ -189,7 +190,11 @@ function Test-Settings {
     if (-not $free) { Fail "DISK_MIN_FREE must be a % like 10%, a size like 500M or 2G, or 0 (it's '$($S.DISK_MIN_FREE)')" }
     if ($free.Pct -ge 100) { Fail 'DISK_MIN_FREE must be below 100%' }
     Set-PingTarget
-    if ($script:PingTarget -notmatch '^[0-9A-Fa-f][0-9A-Fa-f.:]*$') { Fail "TARGETS must be an IP address with an optional label (it's '$($S.TARGETS)')" }
+    # IPv4, or (optionally) IPv6: Windows pings and traces either the same way
+    $ipOk = $null
+    if (-not [Net.IPAddress]::TryParse($script:PingTarget, [ref]$ipOk) -or $script:PingTarget -notmatch '^[0-9A-Fa-f:.]+$' -or $script:PingTarget -notmatch '[.:]') {
+        Fail "TARGETS must be an IPv4 or IPv6 address with an optional label (it's '$($S.TARGETS)')"
+    }
     if ($S.TRACE_PROTOCOL -notmatch '^(udp|icmp|tcp)$') { Fail "TRACE_PROTOCOL must be icmp, udp or tcp (it's '$($S.TRACE_PROTOCOL)')" }
     if (-not [IO.Path]::IsPathRooted($S.LOG_DIR)) { Fail "LOG_DIR must be a full path (it's '$($S.LOG_DIR)')" }
 }
@@ -727,7 +732,8 @@ function Get-DefaultConfig {
         ''
         '# The internet target to ping: an IP with an optional label, written the same way'
         '# as in droptrace.conf. The scripts ping one target: given a list, they use the'
-        '# last one. Use an IP, so a DNS fault can''t look like a dropout.'
+        '# last one. Use an IP, so a DNS fault can''t look like a dropout. IPv4 by default;'
+        '# an IPv6 address works too (ping6 / traceroute6 on Linux and macOS).'
         'TARGETS="8.8.8.8 Google"'
         ''
         '# Network interface to test from: e.g. eth0 (Linux) or en0 (macOS). Empty uses the'

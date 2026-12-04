@@ -118,7 +118,7 @@ In `droptrace-scripts.conf`. Each means the same as the [setting](configuration.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TARGETS` | `8.8.8.8 Google` | The IP to ping, with an optional label, written as in `droptrace.conf`. Given a list, the last one is used |
+| `TARGETS` | `8.8.8.8 Google` | The IP to ping, with an optional label, written as in `droptrace.conf`. Given a list, the last one is used. IPv4 by default; an IPv6 address works too (`ping6` / `traceroute6` on Linux and macOS, the same ping and trace on Windows) |
 | `PING_EVERY` | `1` | Seconds between pings, 0.5 to 60 |
 | `PING_TIMEOUT` | `1` | Seconds to wait for each reply, no more than `PING_EVERY` |
 | `INTERFACE` | | Network interface to test from (Linux and macOS). Empty uses the default route |
@@ -159,7 +159,7 @@ The `scripts/rmm` folder has scripts to paste into an RMM tool (NinjaOne, Datto 
 
 **The install scripts are self-contained:** the whole engine is embedded in them (by `scripts/tools/build-scripts.sh`), so nothing is downloaded from GitHub, which client networks often block. The other scripts use the installed copy.
 
-**Settings**, first found wins: script parameters (`-Target 1.1.1.1` on Windows, `--target 1.1.1.1` on Linux/macOS); RMM script variables or environment variables with the same names (NinjaOne: `Target`, `PingEvery`, `KeepDays`, `MaxLogSize`, `DiskMinFree`...; Linux/macOS: `target`, `ping_every`, `keep_days`, `max_log_size`, `disk_min_free`; the older `Targets` still works); the **Settings** block at the top of each script.
+**Settings**, first found wins: script parameters (`-Target 1.1.1.1` on Windows, `--target 1.1.1.1` on Linux/macOS); RMM script variables or environment variables with the same names (NinjaOne: `Target`, `PingEvery`, `KeepDays`, `MaxLogSize`, `DiskMinFree`...; Linux/macOS: `target`, `ping_every`, `keep_days`, `max_log_size`, `disk_min_free`; the older `Targets` still works); the **Settings** block at the top of each script. A setting left empty there keeps what the device already has (the default on a new install, the same as `droptrace-scripts.conf`: one ping a second), so running the install script again to update never resets settings changed since.
 
 **Exit codes:** `0` = done (status: running), `1` = failed (status: not running, so you can alert on it), `2` = not installed.
 

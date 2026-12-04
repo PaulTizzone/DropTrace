@@ -150,6 +150,7 @@ pick_target() {
   TARGET=${last%%[[:space:]]*}
   TARGET=${TARGET#\[}; TARGET=${TARGET%\]}
   label=${last#"${last%%[[:space:]]*}"}; label=${label#"${label%%[![:space:]]*}"}
+  label=${label#\(}; label=${label%\)}   # "8.8.8.8 (Google)" is written like "8.8.8.8 Google"
   TARGET_LABEL=$label TARGET_NAME=$TARGET${label:+ ($label)}
 }
 
@@ -196,7 +197,8 @@ check_settings() {
   spec=$(size_spec "$MAX_LOG_SIZE") && [[ $spec != pct* ]] || die "MAX_LOG_SIZE must be a size like 500M or 2G, or 0 (it's '$MAX_LOG_SIZE')"
   spec=$(size_spec "$DISK_MIN_FREE") || die "DISK_MIN_FREE must be a % like 10%, a size like 500M or 2G, or 0 (it's '$DISK_MIN_FREE')"
   [[ $spec != pct* ]] || awk -v p="${spec#pct }" 'BEGIN { exit !(p < 100) }' || die "DISK_MIN_FREE must be below 100%"
-  [[ $TARGET =~ ^[0-9A-Fa-f][0-9A-Fa-f.:]*$ ]] || die "TARGETS must be an IP address with an optional label (it's '$TARGETS')"
+  [[ $TARGET =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || ( $TARGET == *:* && $TARGET =~ ^[0-9A-Fa-f:.]+$ ) ]] \
+    || die "TARGETS must be an IPv4 or IPv6 address with an optional label (it's '$TARGETS')"
   [[ $INTERFACE =~ ^[A-Za-z0-9._:@-]*$ ]] || die "INTERFACE has characters an interface name can't have ('$INTERFACE')"
   [[ $LOG_DIR == /* ]] || die "LOG_DIR must be a full path (it's '$LOG_DIR')"
   case $TRACE_PROTOCOL in udp|icmp|tcp) ;; *) die "TRACE_PROTOCOL must be udp, icmp or tcp (it's '$TRACE_PROTOCOL')" ;; esac
@@ -289,29 +291,43 @@ read_log_dir() {
 }
 
 # --- Probes ---------------------------------------------------------------------------
+# An IPv6 target (optional: the default is IPv4) uses ping6 / traceroute6, or
+# ping -6 / traceroute -6 where those are one program.
 build_commands() {
-  local wait
+  local wait v6=0 ping=(ping) tr=(traceroute)
+  [[ $TARGET == *:* ]] && v6=1
+  if [ $v6 -eq 1 ]; then
+    if command -v ping6 >/dev/null 2>&1; then ping=(ping6); else ping=(ping -6); fi
+    if command -v traceroute6 >/dev/null 2>&1; then tr=(traceroute6); else tr=(traceroute -6); fi
+  fi
+  PING_TIMER=0
   if [ "$OS" = macos ]; then
     wait=$(awk -v t="$PING_TIMEOUT" 'BEGIN { w = int(t); if (w < t) w++; print w }')   # macOS: whole seconds
-    PING_CMD=(ping -n -c 1 -t "$wait")
-    [ -n "$INTERFACE" ] && PING_CMD+=(-b "$INTERFACE")
+    if [ $v6 -eq 1 ]; then
+      PING_CMD=("${ping[@]}" -n -c 1) PING_TIMER=1   # macOS ping6 has no timeout: ping_once adds one
+      [ -n "$INTERFACE" ] && PING_CMD+=(-I "$INTERFACE")
+    else
+      PING_CMD=(ping -n -c 1 -t "$wait")
+      [ -n "$INTERFACE" ] && PING_CMD+=(-b "$INTERFACE")
+    fi
   else
     wait=$PING_TIMEOUT
     # Older iputils only take whole seconds
     if [[ $wait == *.* ]] && ! ping -n -c 1 -W "$wait" 127.0.0.1 >/dev/null 2>&1; then
       wait=$(awk -v t="$PING_TIMEOUT" 'BEGIN { w = int(t); if (w < t) w++; print w }')
     fi
-    PING_CMD=(ping -n -c 1 -W "$wait")
+    PING_CMD=("${ping[@]}" -n -c 1 -W "$wait")
     [ -n "$INTERFACE" ] && PING_CMD+=(-I "$INTERFACE")
   fi
   PING_WAIT=$wait
-  TRACE_CMD=(traceroute -n -q 1 -w 1 -m "$TRACE_MAX_HOPS")
+  TRACE_CMD=("${tr[@]}" -n -q 1 -w 1 -m "$TRACE_MAX_HOPS")
   TRACE_NOTE="" TRACE_USED=$TRACE_PROTOCOL
   case $TRACE_PROTOCOL in
     icmp|tcp)
       if [ "$OS" = linux ] && [ $IS_ROOT -eq 0 ]; then
         TRACE_NOTE=" ($TRACE_PROTOCOL traceroutes need root on Linux, so using udp)" TRACE_USED=udp
       elif [ "$TRACE_PROTOCOL" = icmp ]; then TRACE_CMD+=(-I)
+      elif [ "$OS" = macos ] && [ $v6 -eq 1 ]; then TRACE_NOTE=" (macOS traceroute6 has no tcp, so using udp)" TRACE_USED=udp
       elif [ "$OS" = macos ]; then TRACE_CMD+=(-P tcp)
       else TRACE_CMD+=(-T)
       fi ;;
@@ -321,10 +337,23 @@ build_commands() {
 
 ERROR_PATTERN='unreachable|no route|sendmsg|sendto|unknown host|cannot resolve|not known|temporary failure|network is down|name or service|bad address'
 
+# with_timeout <seconds> <command...>: runs it, ending it after that long.
+with_timeout() {
+  local secs=$1 p w rc
+  shift
+  "$@" & p=$!
+  ( sleep "$secs"; kill "$p" 2>/dev/null ) >/dev/null 2>&1 & w=$!
+  wait "$p"; rc=$?
+  kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
+  return $rc
+}
+
 # One ping. Sets RESULT (reply/miss/error), RTT and MSG.
 ping_once() {
   local out rc t
-  out=$("${PING_CMD[@]}" "$TARGET" 2>&1); rc=$?
+  if [ "$PING_TIMER" = 1 ]; then out=$(with_timeout "$PING_WAIT" "${PING_CMD[@]}" "$TARGET" 2>&1); rc=$?
+  else out=$("${PING_CMD[@]}" "$TARGET" 2>&1); rc=$?
+  fi
   RTT="" MSG=""
   if [ $rc -eq 0 ] && [[ $out == *"time="* ]]; then
     t=${out#*time=}; t=${t%% *}; t=${t%ms}
@@ -414,6 +443,8 @@ do_cleanup() {
   for f in "$dir"/droptrace-*.log; do
     [ -f "$f" ] || continue
     [ "$(day_of "$f")" = "$today" ] && continue
+    # Just written (yesterday's last summary, a late traceroute): next time
+    [ -n "$(find "$f" -mmin -2 2>/dev/null)" ] && continue
     gzip -9c "$f" >> "$f.gz" && rm -f "$f"
   done
   # Each day's size, oldest first
@@ -465,7 +496,16 @@ cmd_run() {
   echo $$ > "$PIDFILE"
   [ -t 1 ] && ECHO=1
 
-  local seq="" misses=0 first_miss=0 down=0 last_trace=0 last_cleanup began
+  local seq="" misses=0 first_miss=0 down=0 last_trace=0 last_cleanup began trace_pids=()
+  # start_trace <why>: a traceroute in the background, at most 5 at once
+  start_trace() {
+    local p live=()
+    for p in ${trace_pids[@]+"${trace_pids[@]}"}; do kill -0 "$p" 2>/dev/null && live+=("$p"); done
+    trace_pids=(${live[@]+"${live[@]}"})
+    [ ${#trace_pids[@]} -ge 5 ] && return 0
+    trace "$1" </dev/null &
+    trace_pids+=($!)
+  }
   local now minute day d started took every_ms sent_at sent_ts timeout_txt
   # The SUMMARY line for the minute that's ending, into that minute's day file
   write_summary() {
@@ -500,8 +540,8 @@ cmd_run() {
   while :; do
     now=$(date +%s)
     if [ $(( now - last_trace )) -ge "$TRACE_EVERY" ]; then
-      if [ $last_trace -eq 0 ]; then trace startup </dev/null &
-      elif [ $down -eq 0 ]; then trace scheduled </dev/null &
+      if [ $last_trace -eq 0 ]; then start_trace startup
+      elif [ $down -eq 0 ]; then start_trace scheduled
       fi
       last_trace=$now
     fi
@@ -515,7 +555,7 @@ cmd_run() {
         if [ $down -eq 1 ]; then
           down=0
           log "[$sent_ts] *** CONNECTION RESTORED *** (down for $(fmt_dur $(( sent_at - first_miss ))))"
-          trace restored </dev/null &
+          start_trace restored
         fi ;;
       miss|error)
         if [ "$RESULT" = miss ]; then MSG="no reply within ${timeout_txt}s"; fi
@@ -526,7 +566,7 @@ cmd_run() {
         if [ $down -eq 0 ] && [ $misses -ge "$DROP_AFTER" ]; then
           down=1
           log "[$sent_ts] *** DROPOUT DETECTED *** (first missed ping at $(fmt_epoch %H:%M:%S "$first_miss"))"
-          trace dropout </dev/null &
+          start_trace dropout
         fi ;;
     esac
 
@@ -789,7 +829,8 @@ default_config() {
 
 # The internet target to ping: an IP with an optional label, written the same way
 # as in droptrace.conf. The scripts ping one target: given a list, they use the
-# last one. Use an IP, so a DNS fault can't look like a dropout.
+# last one. Use an IP, so a DNS fault can't look like a dropout. IPv4 by default;
+# an IPv6 address works too (ping6 / traceroute6 on Linux and macOS).
 TARGETS="8.8.8.8 Google"
 
 # Network interface to test from: e.g. eth0 (Linux) or en0 (macOS). Empty uses the
@@ -1025,7 +1066,7 @@ cmd_uninstall() {
   if [ $purge -eq 1 ]; then
     rm -f "$conf"
     case ${LOG_DIR##*/} in
-      *droptrace*) rm -rf "$LOG_DIR" ;;
+      *[Dd]rop[Tt]race*) rm -rf "$LOG_DIR" ;;
       *) rm -f "$LOG_DIR"/droptrace-*.log "$LOG_DIR"/droptrace-*.log.gz "$LOG_DIR/.droptrace.pid" ;;
     esac
     rmdir "$(dirname "$conf")" 2>/dev/null   # only if nothing else is in it

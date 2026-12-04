@@ -23,6 +23,7 @@ engine="$here/engine/droptrace.sh"
 if [ ! -f "$engine" ]; then
   # Running on its own (e.g. piped from curl): fetch the engine
   tmp=$(mktemp -d) || exit 1
+  trap 'rm -rf "$tmp"' EXIT   # so no exec below: the folder goes when this ends
   echo "==> Downloading droptrace from github.com/$REPO"
   curl -fsSL "https://raw.githubusercontent.com/$REPO/$BRANCH/scripts/engine/droptrace.sh" -o "$tmp/droptrace.sh" \
     || { echo "The download failed." >&2; exit 1; }
@@ -34,6 +35,6 @@ xattr -d com.apple.quarantine "$engine" 2>/dev/null
 
 if [ "${1:-}" = --uninstall ]; then
   shift
-  exec /bin/bash "$engine" uninstall "$@"
+  /bin/bash "$engine" uninstall "$@"; exit $?
 fi
-exec /bin/bash "$engine" install "$@"
+/bin/bash "$engine" install "$@"; exit $?
