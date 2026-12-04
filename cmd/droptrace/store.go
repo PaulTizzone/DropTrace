@@ -13,9 +13,10 @@ import (
 	"time"
 )
 
-// Each day gets two files in LOG_DIR:
-//   droptrace-YYYY-MM-DD.log    the human-readable log (same format as droptrace)
-//   droptrace-YYYY-MM-DD.jsonl  one JSON record per minute and per event, for the web page
+// Each day gets up to three files in LOG_DIR:
+//   droptrace-YYYY-MM-DD.log         the human-readable log, everything
+//   droptrace-YYYY-MM-DD.events.log  just the events (EVENT lines) and incidents
+//   droptrace-YYYY-MM-DD.jsonl       one JSON record per minute and per event, for the web page
 // Finished days are gzipped (.log.gz, .jsonl.gz).
 
 const filePrefix = "droptrace-"
@@ -55,6 +56,11 @@ type Rec struct {
 	Deg   string          `json:"deg,omitempty"`   // why the minute counted as degraded
 	Wifi  *WifiStat       `json:"wifi,omitempty"`  // Windows only: Wi-Fi signal this minute
 
+	// incident records (type "incident")
+	Sev   string    `json:"sev,omitempty"`
+	Scope string    `json:"scope,omitempty"`
+	Steps []IncStep `json:"steps,omitempty"`
+
 	// event records
 	ID      string  `json:"id,omitempty"`
 	Type    string  `json:"type,omitempty"`
@@ -85,6 +91,7 @@ type Store struct {
 	day    string
 	logF   *os.File
 	dataF  *os.File
+	evF    *os.File // the events log, opened when there's an event
 	logBuf *bufio.Writer
 }
 
@@ -125,6 +132,10 @@ func (s *Store) closeFiles() {
 		s.dataF.Close()
 		s.dataF = nil
 	}
+	if s.evF != nil {
+		s.evF.Close()
+		s.evF = nil
+	}
 }
 
 func (s *Store) Close() {
@@ -141,6 +152,25 @@ func (s *Store) Log(t time.Time, text string) {
 		return
 	}
 	s.logF.WriteString("[" + t.Format(tsFormat) + "] " + text + "\n")
+}
+
+// Event writes a line to the day's events log (and the verbose log).
+func (s *Store) Event(t time.Time, text string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.open(t); err != nil {
+		return
+	}
+	line := "[" + t.Format(tsFormat) + "] " + text + "\n"
+	s.logF.WriteString(line)
+	if s.evF == nil {
+		f, err := os.OpenFile(filepath.Join(s.dir, filePrefix+s.day+".events.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			return
+		}
+		s.evF = f
+	}
+	s.evF.WriteString(line)
 }
 
 func (s *Store) Data(t time.Time, r Rec) {
@@ -189,7 +219,7 @@ func listDays(dir string) []DayFile {
 		}
 		ext := rest[10:]
 		switch ext {
-		case ".log", ".log.gz", ".jsonl", ".jsonl.gz":
+		case ".log", ".log.gz", ".jsonl", ".jsonl.gz", ".events.log", ".events.log.gz":
 		default:
 			continue
 		}

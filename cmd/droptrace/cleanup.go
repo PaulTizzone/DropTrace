@@ -17,6 +17,7 @@ type CleanupResult struct {
 	Deleted  []string  `json:"deleted,omitempty"`
 	Log      []string  `json:"-"`
 	Warn     string    `json:"warn,omitempty"`
+	LowSpace bool      `json:"low_space,omitempty"` // free space was below DISK_MIN_FREE
 	LogBytes int64     `json:"log_bytes"`
 	Free     int64     `json:"disk_free"`
 	Total    int64     `json:"disk_total"`
@@ -69,6 +70,7 @@ func runCleanupPass(cfg *Config, store *Store, now time.Time) CleanupResult {
 	}
 	free, size, err := diskSpace(cfg.LogDir)
 	if err == nil && !cfg.DiskMinFree.Off() {
+		r.LowSpace = lowOnSpace(cfg.DiskMinFree, free, size)
 		for len(kept) > 0 && lowOnSpace(cfg.DiskMinFree, free, size) && kept[0].Day < today {
 			remove(kept[0], fmt.Sprintf("disk free space below DISK_MIN_FREE (%s)", cfg.DiskMinFree))
 			kept = kept[1:]

@@ -151,6 +151,18 @@ func (m *Monitor) processDNS(t time.Time, res []checkResult) {
 			}
 		}
 	}
+	var failed []string
+	for _, r := range res {
+		if !r.OK {
+			failed = append(failed, r.Label+" ("+r.Err+")")
+		}
+	}
+	anyText := "DNS lookups working again"
+	if len(failed) > 0 {
+		anyText = fmt.Sprintf("%d of %d lookups failed: %s", len(failed), len(res), strings.Join(failed, ", "))
+	}
+	m.eng.signal(t, watchDNS, condFails, len(failed) > 0, false, anyText)
+	m.eng.signal(t, watchDNS, condAnyFails, len(failed) > 0, false, anyText)
 	m.trackOutage(t, &m.dnsOut, allFail, inetUp, "dns", "DNS OUTAGE", "DNS outage",
 		"every DNS lookup failed on every server",
 		"Pings kept working, but every DNS lookup failed. Websites and apps would have looked down even though the connection was up.")
@@ -174,6 +186,9 @@ func (m *Monitor) trackOutage(t time.Time, o *outage, failing, inetUp bool, typ,
 			suffix = " (during an internet dropout)"
 		}
 		m.logf(t, "*** %s *** %s%s", logName, startDetail, suffix)
+		if w, c := outageRule(typ); w != "" {
+			m.eng.signal(t, w, c, true, false, startDetail+suffix)
+		}
 		m.event(t, Rec{Type: typ + "_start", ID: o.id, Start: t.Unix(), Title: title, Detail: startDetail, Reason: reason})
 		return
 	}
@@ -191,8 +206,24 @@ func (m *Monitor) trackOutage(t time.Time, o *outage, failing, inetUp bool, typ,
 			layer = typ
 		}
 		m.logf(t, "%s ENDED (lasted %s)", logName, fmtDur(d))
+		if w, c := outageRule(typ); w != "" {
+			m.eng.signal(t, w, c, false, false, strings.ToLower(title)+" ended")
+		}
 		m.event(t, Rec{Type: typ, ID: o.id, Start: o.start.Unix(), End: t.Unix(), Dur: round1(d.Seconds()), Title: title, Detail: startDetail, Verdict: v, Layer: layer, Reason: reason})
 	}
+}
+
+// outageRule is the watch and condition an outage's rules use.
+func outageRule(typ string) (string, string) {
+	switch typ {
+	case "dns":
+		return watchDNS, condAllLookups
+	case "dns_system":
+		return watchDNS, condSystemFails
+	case "tcp":
+		return watchTCP, condFails
+	}
+	return "", ""
 }
 
 // targetRate is the share of seconds in [from, to) when at least one internet target answered.
@@ -283,6 +314,17 @@ func (m *Monitor) processTCP(t time.Time, res []checkResult) {
 			}
 		}
 	}
+	var failed []string
+	for _, r := range res {
+		if !r.OK {
+			failed = append(failed, r.Label+" ("+r.Err+")")
+		}
+	}
+	anyText := "TCP connections working again"
+	if len(failed) > 0 {
+		anyText = fmt.Sprintf("%d of %d connections failed: %s", len(failed), len(res), strings.Join(failed, ", "))
+	}
+	m.eng.signal(t, watchTCP, condAnyFails, len(failed) > 0, false, anyText)
 	m.trackOutage(t, &m.tcpOut, allFail, inetUp, "tcp", "TCP FAILING", "TCP connections failing",
 		"every TCP connection check failed",
 		"Pings kept working, but no TCP connection could be opened. Real traffic (web, apps) was broken even though the connection looked up: something was blocking or breaking it, such as a firewall, the ISP, or a half-working connection.")
@@ -332,6 +374,7 @@ func (m *Monitor) publicIPLoop(ctx context.Context) {
 }
 
 func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {
+	m.eng.signal(t, watchPublicIP, condFails, err != nil && !m.inet.down, false, publicIPText(err))
 	if err != nil {
 		if !m.inet.down && t.Sub(m.pipFailAt) > time.Hour {
 			m.pipFailAt = t
@@ -342,6 +385,7 @@ func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {
 	if m.publicIP != "" && ip != m.publicIP {
 		d := fmt.Sprintf("from %s to %s", m.publicIP, ip)
 		m.logf(t, "PUBLIC IP CHANGED %s (the connection probably re-authenticated: a line drop or ISP reset)", d)
+		m.eng.signal(t, watchPublicIP, condChanges, false, true, d)
 		m.event(t, Rec{Type: "public_ip", Title: "Public IP changed", Detail: d,
 			Verdict: "A new public IP usually means your connection to the ISP was re-established: the line dropped, the modem or router reconnected, or the ISP reset the session."})
 	} else if m.publicIP == "" {
@@ -349,4 +393,11 @@ func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {
 	}
 	m.publicIP, m.publicAt = ip, t
 	m.saveState()
+}
+
+func publicIPText(err error) string {
+	if err == nil {
+		return "the public IP check works again"
+	}
+	return "the public IP check failed (" + shortErr(err) + ")"
 }

@@ -161,7 +161,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_ADAPTER_DOWN", Default: "medium | adapter | goes down", Help: "Windows: the network adapter disconnected."},
 	{Key: "EVENT_CLOCK_NOT_SYNCED", Default: "low | system | clock not synced", Help: "The clock isn't synchronised, so times may be off."},
 	{Key: "EVENT_LOW_DISK_SPACE", Default: "medium | system | disk below DISK_MIN_FREE", Help: "Old logs are being deleted for space."},
-	{Key: "EVENT_MONITOR_STOPPED", Default: "info | system | monitor starts or stops", Help: "The monitor started or stopped."},
+	{Key: "EVENT_MONITOR", Default: "info | system | monitor starts or stops", Help: "The monitor started or stopped."},
 }
 
 func inSection(section string, defs []settingDef) []settingDef {
@@ -269,8 +269,9 @@ type Config struct {
 	// report.conf
 	Service ServiceDetails
 
-	// Until the rules engine runs the monitor (v1 commit 4), the monitor's
-	// older logic is fed from the rules: see deriveInterim.
+	// Worked out from the rules (see deriveInterim): the dropout count, the
+	// charts' threshold lines, and which webhook kinds to send until alerts
+	// follow severities.
 	DropAfter     int
 	DegLoss       float64
 	DegLatency    float64

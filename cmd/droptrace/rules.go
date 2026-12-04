@@ -516,8 +516,8 @@ func (c *Config) Rule(key string) (Rule, bool) {
 	return Rule{}, false
 }
 
-// interimKinds maps the monitor's current event kinds to the rules that
-// stand for them. Used only until the rules engine (v1 commit 4).
+// interimKinds maps the monitor's event kinds to the rules that stand for
+// them, for webhooks, until alerts follow severities (v1 commit 5).
 var interimKinds = map[string][]string{
 	"dropout":   {"EVENT_DROPOUT", "EVENT_EXTENDED_OUTAGE", "EVENT_REPEATED_DROPOUTS"},
 	"degraded":  {"EVENT_HEAVY_PACKET_LOSS", "EVENT_SEVERE_LATENCY", "EVENT_HIGH_JITTER"},
@@ -527,12 +527,14 @@ var interimKinds = map[string][]string{
 	"tcp":       {"EVENT_TCP_FAILING"},
 	"public_ip": {"EVENT_PUBLIC_IP_CHANGED"},
 	"route":     {"EVENT_ROUTE_CHANGED"},
-	"monitor":   {"EVENT_MONITOR_STOPPED"},
+	"monitor":   {"EVENT_MONITOR"},
 	"cleanup":   {"EVENT_LOW_DISK_SPACE"},
 	"adapter":   {"EVENT_ADAPTER_DOWN"},
 }
 
-// deriveInterim fills the settings the monitor still uses from the rules.
+// deriveInterim fills in what's worked out from the rules: the dropout count
+// (EVENT_DROPOUT, also used for single targets and the router going down),
+// the charts' threshold lines, and the webhook kinds.
 func (c *Config) deriveInterim() {
 	c.DropAfter = 3
 	if r, ok := c.Rule("EVENT_DROPOUT"); ok && r.Cond.Count > 0 {

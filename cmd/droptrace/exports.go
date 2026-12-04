@@ -200,7 +200,8 @@ func writeZip(w io.Writer, cfg *Config, store *Store, rep *Report) error {
 
 report.pdf     The report: summary, charts, and every dropout with where it happened
 summary.txt    The same summary as plain text
-logs/          The full log for each day (human-readable, one line per event)
+logs/          The full log for each day (human-readable), and each day's
+               events log (just the EVENT and INCIDENT lines)
 data/          The per-minute data behind the charts (JSON lines)
 
 Timestamps include the UTC offset, e.g. +1100.
@@ -208,7 +209,7 @@ Timestamps include the UTC offset, e.g. +1100.
 	add("README.txt", []byte(readme))
 	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
 	for _, day := range daysBetween(from, to.Add(-time.Second)) {
-		for _, kind := range []struct{ ext, dir string }{{".log", "logs/"}, {".jsonl", "data/"}} {
+		for _, kind := range []struct{ ext, dir string }{{".log", "logs/"}, {".events.log", "logs/"}, {".jsonl", "data/"}} {
 			rc, err := openMaybeGz(filepath.Join(store.dir, filePrefix+day+kind.ext))
 			if err != nil {
 				continue

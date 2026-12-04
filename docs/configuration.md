@@ -154,7 +154,7 @@ Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PI
 | `EVENT_ADAPTER_DOWN` | `medium \| adapter \| goes down` |
 | `EVENT_CLOCK_NOT_SYNCED` | `low \| system \| clock not synced` |
 | `EVENT_LOW_DISK_SPACE` | `medium \| system \| disk below DISK_MIN_FREE` |
-| `EVENT_MONITOR_STOPPED` | `info \| system \| monitor starts or stops` |
+| `EVENT_MONITOR` | `info \| system \| monitor starts or stops` |
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row`.
 

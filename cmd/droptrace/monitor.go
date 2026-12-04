@@ -18,12 +18,6 @@ const histLen = 7200 // seconds of per-probe history kept in memory (for verdict
 
 const sparkLen = 120 // pings shown in each probe's sparkline
 
-// minSent is how many internet pings a minute needs before its quality is
-// judged: half a minute's worth at one target, at least 3.
-func (m *Monitor) minSent() int {
-	return max(3, int(30/m.cfg.PingEvery.Seconds()))
-}
-
 // ---- per-probe bookkeeping ----
 
 type acc struct {
@@ -200,6 +194,7 @@ type Monitor struct {
 	store  *Store
 	pinger *Pinger
 	notify *Notifier
+	eng    *engine
 	ipv6   bool
 
 	mu        sync.RWMutex
@@ -277,6 +272,14 @@ type wifiAcc struct {
 
 func NewMonitor(cfg *Config, store *Store, pinger *Pinger, notify *Notifier) *Monitor {
 	m := &Monitor{cfg: cfg, store: store, pinger: pinger, notify: notify, clockOK: -1, linkDown: map[string]*linkSpan{}}
+	m.eng = newEngine(cfg, EngineOut{
+		Line: store.Event,
+		Incident: func(t time.Time, r Rec) {
+			r.K, r.U = "e", t.Unix()
+			store.Data(t, r)
+			m.recent = append(m.recent, r)
+		},
+	})
 	m.inet = group{name: "internet", evType: "dropout"}
 	m.inet6 = group{name: "IPv6", evType: "ipv6"}
 	for _, t := range cfg.Targets {
@@ -472,6 +475,7 @@ func (m *Monitor) Run(ctx context.Context) {
 	}
 	m.logf(now, "MONITOR STARTED (version %s; targets %s; gateway %s; hops %d)", version, strings.Join(names, ", "), gw, m.cfg.HopCount)
 	m.event(now, Rec{Type: "monitor", Title: "Monitor started", Detail: "version " + version})
+	m.eng.signal(now, watchSystem, condMonitorStart, false, true, "monitor started (version "+version+")")
 	m.minute = now.Unix() / 60 * 60
 	m.checkClock(now)
 	m.mu.Unlock()
@@ -566,7 +570,9 @@ func (m *Monitor) stop(t time.Time) {
 			m.handleSingle(t, p, true, map[bool]string{true: "gateway", false: "target"}[p.kind == "gateway"])
 		}
 	}
+	m.eng.tick(t, true)
 	m.flushMinute(t)
+	m.eng.signal(t, watchSystem, condMonitorStart, false, true, "monitor stopped (ran for "+fmtDur(t.Sub(m.started))+")")
 	m.logf(t, "MONITOR STOPPED (ran for %s)", fmtDur(t.Sub(m.started)))
 	m.event(t, Rec{Type: "monitor", Title: "Monitor stopped", Detail: "ran for " + fmtDur(t.Sub(m.started))})
 	m.saveState()
@@ -622,6 +628,43 @@ func (m *Monitor) processRound(t time.Time, res []pingResult) {
 			m.handleSingle(t, gp, r.ok, "gateway")
 		}
 	}
+	m.feedEngine(t, res)
+}
+
+// feedEngine gives the rules engine this round's pings: each probe, and the
+// internet and IPv6 as a whole.
+func (m *Monitor) feedEngine(t time.Time, res []pingResult) {
+	var v4, v6 []sample
+	allFail := true
+	type fed struct {
+		s subject
+		x sample
+	}
+	var each []fed
+	for _, r := range res {
+		p := r.p
+		x := m.eng.probeSample(p.key, r.ok, r.rtt)
+		each = append(each, fed{subject{key: p.key, name: p.name(), kind: p.kind, ip: p.ip, ttl: p.ttl}, x})
+		switch p.kind {
+		case "target":
+			v4 = append(v4, x)
+			allFail = allFail && !r.ok
+		case "target6":
+			v6 = append(v6, x)
+		}
+	}
+	allFail = allFail && len(v4) > 0
+	down := m.inet.down
+	if len(v4) > 0 {
+		m.eng.ping(t, subject{key: "internet", name: "internet", kind: "internet"}, groupSample(v4), down, allFail)
+	}
+	if len(v6) > 0 {
+		m.eng.ping(t, subject{key: "ipv6", name: "IPv6", kind: "ipv6"}, groupSample(v6), down, false)
+	}
+	for _, f := range each {
+		m.eng.ping(t, f.s, f.x, down, allFail)
+	}
+	m.eng.tick(t, false)
 }
 
 // handleGroup works out dropouts for a set of targets: a dropout is only
@@ -725,6 +768,7 @@ func (m *Monitor) startDropout(t time.Time, g *group) {
 	m.event(t, Rec{Type: g.evType + "_start", ID: g.id, Start: g.start.Unix(), Title: title})
 	pd := &pendingDrop{id: g.id, start: g.start, evType: g.evType}
 	g.pending = pd
+	m.eng.dropout(t, map[string]string{"dropout": "internet", "ipv6": "ipv6"}[g.evType], g.start)
 	// Clear single-target states: they're all down together now.
 	for _, p := range m.probes {
 		if (g.evType == "dropout" && p.kind == "target") || (g.evType == "ipv6" && p.kind == "target6") {
@@ -795,6 +839,9 @@ func (m *Monitor) writeDropout(t time.Time, pd *pendingDrop) {
 	}
 	m.event(t, Rec{Type: pd.evType, ID: pd.id, Start: pd.start.Unix(), End: end.Unix(), Dur: round1(end.Sub(pd.start).Seconds()),
 		Title: title, Layer: v.Layer, Verdict: v.Text, Hops: pd.hops})
+	if pd.evType == "dropout" {
+		m.eng.dropoutEnd(t, end.Sub(pd.start), strings.ToLower(layerNames[v.Layer]))
+	}
 }
 
 // ---- verdicts: where did it break? ----
@@ -964,22 +1011,8 @@ func (m *Monitor) flushMinute(next time.Time) {
 		}
 		rec.TCP = &c
 	}
-	// Degraded: judged on the seconds the connection was up.
-	why := ""
-	enough := is.Sent >= m.minSent()
-	if enough {
-		var reasons []string
-		if m.cfg.DegLoss > 0 && is.Loss() >= m.cfg.DegLoss {
-			reasons = append(reasons, fmt.Sprintf("loss %.1f%%", is.Loss()))
-		}
-		if m.cfg.DegLatency > 0 && is.Recv > 0 && is.Avg >= m.cfg.DegLatency {
-			reasons = append(reasons, fmt.Sprintf("latency %s ms", fmtMs(is.Avg)))
-		}
-		if m.cfg.DegJitter > 0 && is.Jit >= m.cfg.DegJitter {
-			reasons = append(reasons, fmt.Sprintf("jitter %s ms", fmtMs(is.Jit)))
-		}
-		why = strings.Join(reasons, ", ")
-	}
+	// Degraded: an internet quality rule (loss, latency or jitter) was active.
+	why := m.eng.qualityTitles()
 	rec.Deg = why
 	if w := m.wifiAcc; w.n > 0 || w.offSecs > 0 {
 		ws := &WifiStat{Name: w.name, Min: w.min, Off: w.offSecs}
@@ -997,7 +1030,7 @@ func (m *Monitor) flushMinute(next time.Time) {
 		m.event(next, Rec{Type: "degraded_start", ID: m.degID, Start: mt.Unix(), Title: "Degraded connection", Detail: why})
 	} else if why != "" {
 		m.degWhy = why
-	} else if why == "" && m.degraded && enough {
+	} else if why == "" && m.degraded {
 		m.degraded = false
 		d := mt.Sub(m.degStart)
 		m.logf(next, "DEGRADED END (lasted %s)", fmtDur(d))
@@ -1028,6 +1061,7 @@ func (m *Monitor) checkClock(t time.Time) {
 	m.clockWhy = why
 	if ok == 0 && m.clockOK != 0 {
 		m.logf(t, "WARNING the system clock isn't synchronised (%s), so timestamps may drift", why)
+		m.eng.signal(t, watchSystem, condClock, false, true, "the system clock isn't synchronised ("+why+")")
 		m.event(t, Rec{Type: "clock", Title: "Clock not synchronised", Detail: "Windows Time reports: " + why + ". Turn on time sync (Settings > Time & language, or w32tm /resync), so the timestamps can be trusted."})
 	} else if ok == 1 && m.clockOK == 0 {
 		m.logf(t, "Clock synchronised again")
@@ -1054,6 +1088,7 @@ func (m *Monitor) maintenance(t time.Time) {
 		if r.Warn != "" && r.Warn != m.cleanup.Warn {
 			m.logf(t, "WARNING %s", r.Warn)
 		}
+		m.eng.signal(t, watchSystem, condDisk, r.LowSpace, false, "free disk space below DISK_MIN_FREE ("+m.cfg.DiskMinFree.String()+")")
 		m.cleanup = r
 		for _, line := range r.Log {
 			m.logf(t, "%s", line)
@@ -1172,6 +1207,7 @@ func (m *Monitor) checkRoute(t time.Time, hops []Hop) {
 			d := strings.Join(changes, ", ")
 			m.logf(t, "ROUTE CHANGED: %s", d)
 			m.event(t, Rec{Type: "route", Title: "Route changed", Detail: d, Hops: hops})
+			m.eng.signal(t, watchRoute, condChanges, false, true, d)
 		}
 	}
 	// Keep known addresses for hops that were silent this time.
@@ -1274,6 +1310,7 @@ func (m *Monitor) afterPause(t time.Time, why string) {
 	}
 	m.graceUntil = t.Add(60 * time.Second)
 	m.lastRound = t
+	m.eng.reset()
 	for _, g := range []*group{&m.inet, &m.inet6} {
 		if !g.down {
 			g.consec = 0
@@ -1322,6 +1359,7 @@ func (m *Monitor) Link(t time.Time, ev LinkEvent) {
 			m.logf(t, "*** ADAPTER DOWN *** %s %s", ev.Adapter, paren(ev.Detail))
 		}
 		m.event(t, Rec{Type: ev.Kind + "_start", ID: ls.id, Start: t.Unix(), Title: title, Target: ev.Adapter, Detail: ev.Detail})
+		m.eng.signal(t, watchAdapter, condGoesDown, true, false, strings.TrimSpace(ev.Adapter+" "+paren(ev.Detail)))
 		return
 	}
 	if ls == nil {
@@ -1343,6 +1381,9 @@ func (m *Monitor) Link(t time.Time, ev LinkEvent) {
 		m.logf(t, "ADAPTER UP %s (down for %s)", ev.Adapter, fmtDur(d))
 	}
 	m.event(t, Rec{Type: ev.Kind, ID: ls.id, Start: ls.start.Unix(), End: t.Unix(), Dur: round1(d.Seconds()), Title: title, Target: ev.Adapter, Detail: ls.detail})
+	if len(m.linkDown) == 0 {
+		m.eng.signal(t, watchAdapter, condGoesDown, false, false, ev.Adapter+" connected again")
+	}
 }
 
 // WifiSignal records the current Wi-Fi state, about every 10 seconds.
