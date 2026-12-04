@@ -6,8 +6,9 @@
 #   curl -fsSL .../install.sh | sudo sh -s -- --gui
 #
 #   --cli      the command-line program and service (the default)
-#   --server   the CLI plus the read-only web page (WEB_PORT, default 80)
+#   --server   the CLI with its read-only web page turned on (port 80 unless WEB_PORT is given)
 #   --gui      the CLI service plus the desktop app (tray icon, dashboard, settings)
+#   --no-dynamic-setup  don't measure the connection on first start
 #   --from-source       build the chosen edition with Go instead of downloading it
 #                       (run from a cloned repo: sudo ./install.sh --from-source --server)
 #   --uninstall [--purge]   remove DropTrace (--purge also deletes the config and logs)
@@ -43,17 +44,18 @@ uninstall=0
 for a in "$@"; do
 	case $a in
 		--cli) edition=cli ;;
-		--server) edition=server ;;
+		--server) ;; # passed on: "droptrace install --server" turns the web page on
 		--gui) edition=gui ;;
 		--from-source) source=1 ;;
 		--uninstall) uninstall=1 ;;
 	esac
 done
-# What's left (KEY=value settings, --no-start, --purge) goes to droptrace.
+# What's left (KEY=value settings, --server, --no-dynamic-setup, --no-start,
+# --purge) goes to droptrace.
 n=$#
 while [ "$n" -gt 0 ]; do
 	a=$1; shift; n=$((n - 1))
-	case $a in --cli | --server | --gui | --from-source | --uninstall) ;; *) set -- "$@" "$a" ;; esac
+	case $a in --cli | --gui | --from-source | --uninstall) ;; *) set -- "$@" "$a" ;; esac
 done
 
 if [ $uninstall -eq 1 ]; then
@@ -64,17 +66,15 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# The service always runs the CLI or server program as $BIN/droptrace; the
-# desktop app is droptrace-gui next to it.
-service_edition=$edition
-[ "$edition" = gui ] && service_edition=cli
+# The service always runs the CLI as $BIN/droptrace; the desktop app is
+# droptrace-gui next to it.
 
 if [ $source -eq 1 ]; then
 	here=$(cd "$(dirname "$0")" && pwd)
 	[ -f "$here/go.mod" ] || die "--from-source needs to be run from inside the cloned repo."
 	command -v go >/dev/null 2>&1 || die "--from-source needs Go 1.22 or newer (https://go.dev/dl/)."
 	say "Building from source"
-	(cd "$here" && sh ./build.sh "$service_edition" && cp "dist/droptrace-$service_edition" "$tmp/droptrace")
+	(cd "$here" && sh ./build.sh cli && cp dist/droptrace "$tmp/droptrace")
 	if [ "$edition" = gui ]; then
 		(cd "$here" && sh ./build.sh gui && cp dist/droptrace-gui "$tmp/droptrace-gui")
 	fi
@@ -111,7 +111,7 @@ else
 			fi
 		fi
 	}
-	get "droptrace-$service_edition-linux-$arch" droptrace
+	get "droptrace-linux-$arch" droptrace
 	if [ "$edition" = gui ]; then get "droptrace-gui-linux-$arch" droptrace-gui; fi
 	if [ -s "$tmp/SHA256SUMS" ]; then say "Checksums OK"; fi
 fi

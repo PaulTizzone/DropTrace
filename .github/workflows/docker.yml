@@ -43,7 +43,7 @@ jobs:
             type=raw,value=manual-${{ github.run_number }},enable=${{ github.event_name == 'workflow_dispatch' }}
           labels: |
             org.opencontainers.image.title=DropTrace
-            org.opencontainers.image.description=DropTrace server edition: logs internet dropouts, works out where they happened, and serves a read-only report page with graphs and PDF/ZIP exports
+            org.opencontainers.image.description=DropTrace: logs internet dropouts, works out where they happened, and serves a read-only report page with graphs and PDF/ZIP exports
             org.opencontainers.image.licenses=Unlicense
       - name: Build (and publish on a version tag)
         uses: docker/build-push-action@v6

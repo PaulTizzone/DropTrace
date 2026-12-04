@@ -1,6 +1,6 @@
-# Server edition (Linux)
+# Server install (Linux)
 
-The server edition sits on its own small server (a Proxmox container, a VM, a Raspberry Pi or any Linux machine) and runs all the time. Instead of reading log files, you open the server's address in any browser: a dashboard with graphs, every dropout with a verdict on **where** it happened, and one-click downloads of a PDF report, the logs or a ZIP of everything.
+A server install is the CLI with its read-only web page turned on (`WEB_PORT`). It sits on its own small server (a Proxmox container, a VM, a Raspberry Pi or any Linux machine) and runs all the time. Instead of reading log files, you open the server's address in any browser: a dashboard with graphs, every dropout with a verdict on **where** it happened, and one-click downloads of a PDF report, the logs or a ZIP of everything.
 
 It's one program with no dependencies (no `ping`, `traceroute` or libraries), so the same file runs on any distro. It's also a [Docker image](docker.md).
 
@@ -29,7 +29,7 @@ git clone https://github.com/PaulTizzone/droptrace.git
 cd droptrace && sudo ./install.sh --from-source --server
 ```
 
-**Without the installer:** download `droptrace-server-linux-<cpu>` from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest), then `chmod +x` it and run `sudo ./droptrace-server-linux-amd64 install` (the same thing the installer does).
+**Without the installer:** download `droptrace-linux-<cpu>` from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest), then `chmod +x` it and run `sudo ./droptrace-linux-amd64 install --server` (the same thing the installer does).
 
 > [!NOTE]
 > The one-line installer downloads from the latest GitHub release. Until the first release is published, install from source.

@@ -1,5 +1,3 @@
-//go:build web
-
 package main
 
 import (
@@ -12,14 +10,11 @@ import (
 	"time"
 )
 
-// The server edition's web page: the same dashboard as the desktop apps,
-// served over HTTP, read-only (no Settings tab, nothing can be changed from
-// the page), with live data straight from the running monitor. There's no
-// login, so it belongs on a trusted network only.
-//
-// Built only with -tags web (the droptrace-server binary and the Docker image).
-
-const hasWebServer = true
+// The web page: the same dashboard as the desktop apps, served over HTTP by
+// the service, read-only (no Settings tab, nothing can be changed from the
+// page), with live data straight from the running monitor. There's no login,
+// so it belongs on a trusted network only. Every build has it; it's off
+// until WEB_PORT is set ("server" is just an install option that sets it).
 
 // startWebServer serves the page while the monitor runs. It returns a func
 // that shuts it down, or nil when WEB_PORT is 0.

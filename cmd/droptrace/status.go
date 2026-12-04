@@ -69,11 +69,12 @@ type StatusSnapshot struct {
 	TZ         string            `json:"tz"`
 	Wifi       *WifiLive         `json:"wifi,omitempty"`
 	Asleep     bool              `json:"asleep,omitempty"`
-	Waking     bool              `json:"waking,omitempty"`  // waiting for the network after a sleep
-	Stopped    bool              `json:"stopped,omitempty"` // the monitor's last word before stopping
-	Edition    string            `json:"edition"`           // cli, server or gui: which build is reporting
-	OS         string            `json:"os"`                // linux, windows, darwin
-	Metrics    bool              `json:"metrics,omitempty"` // the server is serving /metrics
+	Waking     bool              `json:"waking,omitempty"`   // waiting for the network after a sleep
+	Stopped    bool              `json:"stopped,omitempty"`  // the monitor's last word before stopping
+	Edition    string            `json:"edition"`            // cli or gui: which build is reporting
+	WebPage    bool              `json:"web_page,omitempty"` // served by the service's read-only web page
+	OS         string            `json:"os"`                 // linux, windows, darwin
+	Metrics    bool              `json:"metrics,omitempty"`  // the server is serving /metrics
 
 	// Filled in by the tray app, not the service.
 	Service string `json:"service,omitempty"` // running, stopped, not installed, ...
@@ -87,7 +88,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	host, _ := os.Hostname()
 	s := StatusSnapshot{Version: version, Host: host, Now: now.Unix(), Started: m.started.Unix(), UptimeSec: int64(now.Sub(m.started).Seconds()),
 		IPv6On: m.ipv6, PublicIP: m.publicIP, CGNAT: m.cgnat, Clock: m.clockOK, ClockWhy: m.clockWhy, Cleanup: m.cleanup, Alerts: m.notify.Status(),
-		Asleep: !m.sleepAt.IsZero(), Waking: !m.graceUntil.IsZero(), Edition: edition(), OS: runtime.GOOS, Metrics: hasWebServer && m.cfg.Metrics}
+		Asleep: !m.sleepAt.IsZero(), Waking: !m.graceUntil.IsZero(), Edition: edition(), OS: runtime.GOOS, Metrics: m.cfg.Metrics && m.cfg.WebPort > 0}
 	zone, _ := now.Zone()
 	s.TZ = zone
 	if !m.publicAt.IsZero() {

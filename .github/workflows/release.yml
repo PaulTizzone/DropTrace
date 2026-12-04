@@ -27,7 +27,7 @@ env:
 
 jobs:
   cli-server:
-    name: CLI and server (Linux, every CPU) and scripts
+    name: CLI (Linux, every CPU) and scripts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
         with:
           go-version: stable
       - name: Test
-        run: go test ./... && go test -tags web ./...
+        run: go test ./...
       - name: Build
         run: VERSION="$TAG" sh build.sh --all
       - name: Scripts ZIP (stamped with the version)
@@ -54,8 +54,7 @@ jobs:
         with:
           name: linux
           path: |
-            dist/droptrace-cli-linux-*
-            dist/droptrace-server-linux-*
+            dist/droptrace-linux-*
             dist/droptrace-scripts-*.zip
 
   gui-linux:
@@ -123,7 +122,7 @@ jobs:
           path: |
             dist/*.msi
             dist/*.zip
-            dist/droptrace-cli-windows-*.exe
+            dist/droptrace-windows-*.exe
             dist/*.ps1
 
   publish:

@@ -34,7 +34,7 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 msiexec /i DropTrace-v1.0.0-x64.msi /qn TARGETS="1.1.1.1 Cloudflare, 8.8.8.8 Google" WEBHOOK_URL="https://ntfy.sh/your-topic"
 ```
 
-**CLI only:** download `droptrace-cli-windows-amd64.exe` (or `-arm64.exe`), rename it `droptrace.exe`, and in an administrator PowerShell run `.\droptrace.exe install`. That installs the service with no tray icon or window; everything else is the [`droptrace` command](commands.md). The MSI is still the tidier way on most machines (use `TRAY=0` for no tray icon).
+**CLI only:** download `droptrace-windows-amd64.exe` (or `-arm64.exe`), rename it `droptrace.exe`, and in an administrator PowerShell run `.\droptrace.exe install`. That installs the service with no tray icon or window; everything else is the [`droptrace` command](commands.md). The MSI is still the tidier way on most machines (use `TRAY=0` for no tray icon).
 
 **Portable:** `DropTrace-vX.Y.Z-x64.zip` has both programs and the WebView2 loader, to run without installing.
 

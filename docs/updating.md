@@ -10,7 +10,7 @@ Every edition is released together, from one tag, with one version number. Updat
 | **Docker** | `docker compose pull && docker compose up -d`. To update automatically, run [Watchtower](https://containrrr.dev/watchtower/) or similar, or pin a minor version tag (`:1.0`) to take only bug fixes. |
 | **Windows desktop app** | Run the newer MSI, or the RMM script's `Upgrade` action, or turn on **update checks** (Settings → Updates): once a day the tray app asks GitHub for the latest release and, when there's one, offers **Install update** in its menu. That downloads the MSI, checks it against `SHA256SUMS`, and runs it through UAC. |
 | **Linux desktop app** | Re-run `install.sh --gui`. With update checks on, the tray menu shows **Update available** and links to the release. |
-| **Windows CLI** | Download the new `droptrace-cli-windows-*.exe` and run its `install` again as administrator. |
+| **Windows CLI** | Download the new `droptrace-windows-*.exe` and run its `install` again as administrator. |
 | **Scripts** | Run the setup or the RMM install script again: it updates in place and keeps the config. |
 | **Many Windows machines** | The RMM script's `Upgrade` action, on a schedule. |
 

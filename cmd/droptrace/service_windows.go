@@ -35,6 +35,7 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"set":             cmdSet,
 	"msi-configure":   cmdMSIConfigure,
 	"msi-purge":       cmdMSIPurge,
+	"msi-remove":      cmdMSIRemove,
 	"tray":            cmdTray,
 }
 
@@ -520,6 +521,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 	}
 	overrides := map[string]string{}
 	tray := true
+	opts = installFlags(cfgPath, opts, overrides)
 	for _, o := range opts {
 		if o == "--no-tray" {
 			tray = false
@@ -561,6 +563,13 @@ func cmdInstall(cfgPath string, opts []string) int {
 	}
 	if code := configure(cfgPath, overrides, ""); code != 0 {
 		return code
+	}
+	if cfg, _, err := LoadConfig(cfgPath); err == nil {
+		if err := syncFirewall(cfg); err != nil {
+			fmt.Fprintln(os.Stderr, "warning:", err)
+		} else if line := webPageLine(cfg); line != "" {
+			fmt.Println(line)
+		}
 	}
 	registerEventSource()
 	if err := createOrUpdateService(exe, "NT AUTHORITY\\LocalService"); err != nil {
@@ -663,6 +672,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	os.Remove(startMenuShortcut())
 	regDeleteTree(eventSourceKey)
 	regDeleteTree(uninstallKey)
+	syncFirewall(nil)
 	dir := programDir()
 	removeFromPath(dir)
 	if purge {
@@ -831,6 +841,10 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 		return code
 	}
 	registerEventSource()
+	cfg, _, _ := LoadConfig(cfgPath)
+	if err := syncFirewall(cfg); err != nil {
+		logWarn(err.Error())
+	}
 	if scm, svc, err := openService(0xF01FF); err == nil {
 		setServiceExtras(svc)
 		closeService(scm, svc)
@@ -843,6 +857,13 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 		}
 	}
 	logInfo("DropTrace " + version + " installed.")
+	return 0
+}
+
+// cmdMSIRemove is the MSI's custom action on a full uninstall: it removes
+// what Windows keeps outside the program's files (the firewall rule).
+func cmdMSIRemove(_ string, _ []string) int {
+	syncFirewall(nil)
 	return 0
 }
 
@@ -941,6 +962,9 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	logInfo("Settings changed in the tray app: " + strings.Join(keys, ", "))
 	if cfg, _, err := LoadConfig(cfgPath); err == nil {
 		if e := prepareFolders(cfg); e != nil {
+			logWarn(e.Error())
+		}
+		if e := syncFirewall(cfg); e != nil {
 			logWarn(e.Error())
 		}
 	}

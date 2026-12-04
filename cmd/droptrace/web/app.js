@@ -1,5 +1,5 @@
 /* DropTrace dashboard. Plain JavaScript, no libraries, so it works when the
-   internet is down. One page for every edition: the server edition serves it
+   internet is down. One page for every edition: the service's web page serves it
    over HTTP (read-only, no Settings tab); the desktop apps show it in their
    own window and talk to the program through bridge.js, with no web server. */
 "use strict";
@@ -437,7 +437,7 @@ function renderStatus() {
   if (!s) return;
   $("#host").textContent = s.host + " · " + s.tz;
   $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
-  const server = s.edition === "server";
+  const server = !!s.web_page;
   $("#foot-note").textContent = server ? "Read-only page with no login: keep it on your own network."
     : "Reads this computer's logs directly: nothing is served on the network or uploaded.";
   const setTab = document.querySelector('[data-tab="settings"]');

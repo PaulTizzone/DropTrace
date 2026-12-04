@@ -1,5 +1,3 @@
-//go:build web
-
 package main
 
 import (
@@ -43,7 +41,7 @@ func TestServerPageIsReadOnlyAndLive(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &s) != nil {
 		t.Fatalf("status: %d %s", code, body)
 	}
-	if s.Service != "running" || s.Stale || s.Edition != "server" || len(s.Probes) != 5 {
+	if s.Service != "running" || s.Stale || !s.WebPage || len(s.Probes) != 5 {
 		t.Errorf("status should come live from the monitor: %+v", s)
 	}
 	if code, _ := get("/app/settings"); code == 200 {

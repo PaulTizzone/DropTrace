@@ -11,7 +11,7 @@ The CLI edition is just this command and the service, with no web page and no wi
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh
 ```
 
-On Windows, download `droptrace-cli-windows-amd64.exe` (or `-arm64.exe`) from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest), rename it `droptrace.exe`, and run `.\droptrace.exe install` in an administrator PowerShell.
+On Windows, download `droptrace-windows-amd64.exe` (or `-arm64.exe`) from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest), rename it `droptrace.exe`, and run `.\droptrace.exe install` in an administrator PowerShell.
 
 Reports come from `droptrace collect` (a ZIP with the PDF report, logs and data) and `droptrace status`.
 

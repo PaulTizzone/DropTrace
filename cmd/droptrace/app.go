@@ -131,6 +131,7 @@ func (a *app) routes() http.Handler {
 		if previewService != "" {
 			s.Service = previewService
 		}
+		s.WebPage = a.readOnly
 		if s.Stale {
 			// Old live data would be misleading: keep who and where, drop the rest.
 			s.Probes, s.Ongoing, s.DNS, s.TCP = nil, nil, nil, nil

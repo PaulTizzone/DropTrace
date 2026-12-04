@@ -8,10 +8,12 @@ package main
 
 const hasGUI = true
 
-const platformUsage = `  install [KEY=value ...] [--no-tray]
+const platformUsage = `  install [KEY=value ...] [--server] [--no-dynamic-setup] [--no-tray]
                       Install as a Windows service that starts at boot, without
                       the MSI (run as administrator). Settings given here are
-                      saved to the config, e.g. install "TARGETS=1.1.1.1 Cloudflare".
+                      saved to a new config, e.g. install "TARGETS=1.1.1.1 Cloudflare".
+                      --server turns on the web page (port 80, with a firewall
+                      rule); --no-dynamic-setup skips measuring the connection.
                       The MSI installer is the recommended way to install.
   uninstall [--purge] Remove what install did. --purge also deletes the config
                       and logs. (Installed with the MSI? Use Apps & features.)

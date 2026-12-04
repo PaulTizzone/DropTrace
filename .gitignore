@@ -6,3 +6,4 @@ dist/
 # go build ./cmd/droptrace leaves the program here
 /droptrace
 /droptrace-*
+/cmd/droptrace/droptrace

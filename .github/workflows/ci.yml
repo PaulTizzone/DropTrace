@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   go:
-    name: Go (tests, vet, every CLI and server build)
+    name: Go (tests, vet, every CLI build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,22 +26,20 @@ jobs:
       - name: Vet (every edition and OS)
         run: |
           go vet ./...
-          go vet -tags web ./...
           go vet -tags preview ./...
           GOOS=windows GOARCH=amd64 go vet -unsafeptr=false ./...
           GOOS=windows GOARCH=arm64 go vet -unsafeptr=false ./...
           GOOS=darwin go vet ./...
-      - name: Test (CLI and server)
+      - name: Test
         run: |
           go test -race ./...
-          go test -race -tags web ./...
       - name: The example configs are the program's own
         run: |
           go run ./cmd/droptrace default-config --out /tmp/droptrace.conf
           go run ./cmd/droptrace default-config events --out /tmp/events.conf
           go run ./cmd/droptrace default-config report --out /tmp/report.conf
           for f in droptrace.conf events.conf report.conf; do diff -u $f /tmp/$f; done
-      - name: Build every CLI and server program
+      - name: Build every CLI program
         run: sh build.sh --all
 
   gui-linux:

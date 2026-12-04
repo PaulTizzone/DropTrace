@@ -65,5 +65,5 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item -Force "$bin\droptrace.exe", "$bin\droptrace-gui.exe", "$bin\WebView2Loader.dll", "$bin\LICENSE.txt", "$bin\droptrace.conf.example", "$bin\events.conf.example", "$bin\report.conf.example" $stage
 Compress-Archive -Force -Path "$stage\*" -DestinationPath $zipOut
 # A bare copy of the program too, for scripts that only need the CLI.
-Copy-Item -Force "$bin\droptrace.exe" (Join-Path $OutDir "droptrace-cli-windows-$goarch.exe")
+Copy-Item -Force "$bin\droptrace.exe" (Join-Path $OutDir "droptrace-windows-$goarch.exe")
 Write-Host "Built $msi and $zipOut"

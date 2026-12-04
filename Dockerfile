@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 #
-# DropTrace server edition as a container: the monitor plus its read-only
-# web page. The program is one static file, so
+# DropTrace as a container: the CLI's monitor, plus its read-only web page
+# when DT_WEB_PORT is set (docker-compose.yml sets it). The program is one
+# static file, so
 # the image is just that file plus CA certificates (for HTTPS webhooks and the
 # public IP check): about 8 MB.
 #
@@ -17,7 +18,7 @@ COPY . .
 ARG TARGETOS TARGETARCH TARGETVARIANT
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} \
-    go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -tags web -o /out/droptrace ./cmd/droptrace \
+    go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/droptrace ./cmd/droptrace \
  && mkdir -p /out/data /out/config
 
 FROM scratch

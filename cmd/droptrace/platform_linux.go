@@ -33,12 +33,14 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"apply-config":    cmdApplyConfig,
 }
 
-const platformUsage = `  install [KEY=value ...] [--no-start]
+const platformUsage = `  install [KEY=value ...] [--server] [--no-dynamic-setup] [--no-start]
                       Install as a service that starts at boot (as root): copies
                       this program to /usr/local/bin/droptrace, writes the config
                       if there isn't one, and sets up systemd, OpenRC, runit or
                       SysV. Settings given here are saved to the config, e.g.
                       install "TARGETS=1.1.1.1 Cloudflare" KEEP_DAYS=30.
+                      --server turns on the web page (port 80 unless WEB_PORT is
+                      given); --no-dynamic-setup skips measuring the connection.
   uninstall [--purge] Remove what install did. --purge also deletes the config and logs.
   start | stop | restart
                       Control the service (as root).
@@ -277,6 +279,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 	needRoot("install")
 	overrides := map[string]string{}
 	noStart := false
+	opts = installFlags(cfgPath, opts, overrides)
 	for _, o := range opts {
 		if o == "--no-start" {
 			noStart = true

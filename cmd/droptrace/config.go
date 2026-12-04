@@ -102,8 +102,8 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks."},
 
 	// Web page
-	{Key: "WEB_PORT", Default: "80", Section: "Web page",
-		Help: "Port for the report page. 0 turns the web page off."},
+	{Key: "WEB_PORT", Default: "0", Section: "Web page",
+		Help: "Port for the read-only web page (the dashboard in a browser), e.g. 80 or 8080.\n0 turns it off. Installing with --server (or the MSI's WEB_PORT=80) sets it."},
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nThere is no login: keep this on a trusted network, never expose it to the internet."},
 	{Key: "METRICS", Default: "off", Section: "Web page",
@@ -202,11 +202,6 @@ var removedKeys = map[string]string{
 func unusedKeys() map[string]string {
 	out := map[string]string{
 		"TRACE_PROTOCOL": "only the scripts use it; the programs always trace with ICMP",
-	}
-	if !hasWebServer {
-		for _, k := range []string{"WEB_PORT", "WEB_BIND", "METRICS"} {
-			out[k] = "only the server edition has a web page"
-		}
 	}
 	if !hasGUI {
 		out["UPDATE_CHECK"] = "only the desktop app checks for updates"
@@ -817,7 +812,7 @@ func (c *Config) parse() []string {
 		bad("WEB_BIND", "must be an IP address, e.g. 0.0.0.0")
 	}
 	c.Metrics = onOff("METRICS")
-	if c.Metrics && c.WebPort == 0 && hasWebServer {
+	if c.Metrics && c.WebPort == 0 {
 		bad("METRICS", "needs the web page on (WEB_PORT isn't 0)")
 	}
 	if p := strings.ToLower(strings.TrimSpace(c.Raw["TRACE_PROTOCOL"])); p != "udp" && p != "icmp" && p != "tcp" {

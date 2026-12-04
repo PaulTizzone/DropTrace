@@ -57,10 +57,7 @@ More: https://github.com/PaulTizzone/droptrace
 
 // edition names this build, as shown by `version` and on the dashboard.
 func edition() string {
-	switch {
-	case hasWebServer:
-		return "server"
-	case hasGUI && defaultCommand == "tray":
+	if hasGUI && defaultCommand == "tray" {
 		return "gui"
 	}
 	return "cli"
@@ -190,14 +187,16 @@ func indent(s string) string {
 	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
 }
 
-// runner is one running monitor: what `run` and the service both start.
+// runner is one running monitor: what `run` and the service both start,
+// with the web page when WEB_PORT is set.
 type runner struct {
-	cfg    *Config
-	store  *Store
-	pinger *Pinger
-	mon    *Monitor
-	cancel context.CancelFunc
-	done   chan struct{}
+	cfg     *Config
+	store   *Store
+	pinger  *Pinger
+	mon     *Monitor
+	cancel  context.CancelFunc
+	done    chan struct{}
+	stopWeb func()
 }
 
 func startMonitor(cfg *Config) (*runner, error) {
@@ -218,11 +217,22 @@ func startMonitor(cfg *Config) (*runner, error) {
 	go func() { mon.Run(ctx); close(r.done) }()
 	go mon.statusLoop(ctx)
 	startPlatformWatchers(ctx, mon, cfg)
+	// A web page that can't start (say, the port is taken) is logged, but the
+	// monitor keeps recording: the evidence matters more than the page.
+	if stop, err := startWebServer(cfg, r); err != nil {
+		logWarn("the web page didn't start: " + err.Error())
+		store.Log(time.Now(), "WARNING the web page didn't start: "+err.Error())
+	} else {
+		r.stopWeb = stop
+	}
 	return r, nil
 }
 
 // stop ends the monitor cleanly: open events are closed and logged.
 func (r *runner) stop() {
+	if r.stopWeb != nil {
+		r.stopWeb()
+	}
 	r.cancel()
 	select {
 	case <-r.done:
@@ -239,11 +249,6 @@ func cmdRun(cfgPath string) {
 	if err != nil {
 		die("%v", err)
 	}
-	stopWeb, err := startWebServer(cfg, r)
-	if err != nil {
-		r.stop()
-		die("%v", err)
-	}
 	fmt.Printf("%s %s: logging to %s (Ctrl+C stops it)\n", progName, version, cfg.LogDir)
 	if w := runWarning(); w != "" {
 		fmt.Println("WARNING: " + w)
@@ -253,9 +258,6 @@ func cmdRun(cfgPath string) {
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM) // SIGTERM: systemd, Docker
 	<-sig
 	fmt.Println("\nstopping...")
-	if stopWeb != nil {
-		stopWeb()
-	}
 	r.stop()
 }
 
@@ -403,6 +405,39 @@ func cmdCheck(cfgPath string) int {
 		return 0
 	}
 	return 1
+}
+
+// installFlags turns the install options every platform shares into
+// settings: --server turns the web page on (port 80, unless a port is given or
+// one is already set), --no-dynamic-setup skips measuring the connection.
+// It returns the options it didn't use.
+func installFlags(cfgPath string, opts []string, overrides map[string]string) []string {
+	var rest []string
+	server := false
+	for _, o := range opts {
+		switch o {
+		case "--server":
+			server = true
+		case "--no-dynamic-setup":
+			overrides["DYNAMIC_SETUP"] = "off"
+		default:
+			rest = append(rest, o)
+		}
+	}
+	if server {
+		cur, _, _ := fileValues(cfgPath)
+		if _, given := overrides["WEB_PORT"]; !given && (cur["WEB_PORT"] == "" || cur["WEB_PORT"] == "0") {
+			hasPort := false
+			for _, o := range rest {
+				k, _, _ := strings.Cut(strings.ToUpper(strings.TrimPrefix(o, "--")), "=")
+				hasPort = hasPort || strings.ReplaceAll(k, "-", "_") == "WEB_PORT"
+			}
+			if !hasPort {
+				overrides["WEB_PORT"] = "80"
+			}
+		}
+	}
+	return rest
 }
 
 func fmtSecs(d time.Duration) string { return fmtNum(d.Seconds()) + "s" }
