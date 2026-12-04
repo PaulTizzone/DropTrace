@@ -84,6 +84,7 @@ Tools that change the files only touch the lines for the settings they change: c
 |---|---|---|
 | `WEB_PORT` | `80` | Port for the web page. `0` turns it off. |
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
+| `WEB_USER`, `WEB_PASSWORD` | empty | A login for the web page: set both to turn it on. Without one, the page's reports leave out your service details. The password is stored as plain text. See [Security](server.md#security). |
 | `METRICS` | `off` | `on` serves [Prometheus metrics](dashboard.md#prometheus-metrics) at `/metrics`. |
 
 **Logs and cleanup**

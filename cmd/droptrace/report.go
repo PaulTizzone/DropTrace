@@ -103,27 +103,28 @@ type LiveView interface {
 }
 
 type Report struct {
-	From       int64                   `json:"from"`
-	To         int64                   `json:"to"`
-	Generated  int64                   `json:"generated"`
-	Host       string                  `json:"host"`
-	Version    string                  `json:"version"`
-	TZ         string                  `json:"tz"`
-	Step       int64                   `json:"step"`
-	Targets    []string                `json:"targets"`
-	Totals     Totals                  `json:"totals"`
-	Days       []DaySummary            `json:"days"`
-	Series     []Point                 `json:"series"`
-	Probes     []ProbeInfo             `json:"probes"`
-	ProbeData  map[string][]ProbePoint `json:"probe_series"`
-	Events     []Rec                   `json:"events"`
-	Traces     []Rec                   `json:"traces"`
-	SpeedTests []*SpeedResult          `json:"speed_tests"` // oldest first
-	Service    ServiceDetails          `json:"service"`
-	Method     ReportMethod            `json:"method"`
-	Baseline   *Baseline               `json:"baseline,omitempty"`
-	Gaps       []Gap                   `json:"gaps"`
-	Thresholds map[string]float64      `json:"thresholds"`
+	From          int64                   `json:"from"`
+	To            int64                   `json:"to"`
+	Generated     int64                   `json:"generated"`
+	Host          string                  `json:"host"`
+	Version       string                  `json:"version"`
+	TZ            string                  `json:"tz"`
+	Step          int64                   `json:"step"`
+	Targets       []string                `json:"targets"`
+	Totals        Totals                  `json:"totals"`
+	Days          []DaySummary            `json:"days"`
+	Series        []Point                 `json:"series"`
+	Probes        []ProbeInfo             `json:"probes"`
+	ProbeData     map[string][]ProbePoint `json:"probe_series"`
+	Events        []Rec                   `json:"events"`
+	Traces        []Rec                   `json:"traces"`
+	SpeedTests    []*SpeedResult          `json:"speed_tests"` // oldest first
+	Service       ServiceDetails          `json:"service"`
+	ServiceHidden bool                    `json:"service_hidden,omitempty"` // left out: a web page with no login
+	Method        ReportMethod            `json:"method"`
+	Baseline      *Baseline               `json:"baseline,omitempty"`
+	Gaps          []Gap                   `json:"gaps"`
+	Thresholds    map[string]float64      `json:"thresholds"`
 }
 
 type bucket struct {

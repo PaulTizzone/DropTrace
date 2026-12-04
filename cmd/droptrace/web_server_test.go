@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The server's page is the shared dashboard, read-only, fed by the running
@@ -55,5 +56,55 @@ func TestServerPageIsReadOnlyAndLive(t *testing.T) {
 	writeMetrics(rec, m)
 	if !strings.Contains(rec.Body.String(), `droptrace_probe_rtt_ms{probe="",kind="target",ip="8.8.8.8"} 12.5`) {
 		t.Errorf("metrics:\n%s", rec.Body.String())
+	}
+}
+
+// WEB_USER and WEB_PASSWORD put a login in front of the page.
+func TestWebLogin(t *testing.T) {
+	ok := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("page")) })
+	srv := httptest.NewServer(withLogin("paul", "s3cret", ok))
+	defer srv.Close()
+	try := func(user, pass string, send bool) int {
+		req, _ := http.NewRequest("GET", srv.URL+"/api/status", nil)
+		if send {
+			req.SetBasicAuth(user, pass)
+		}
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		return r.StatusCode
+	}
+	if c := try("", "", false); c != http.StatusUnauthorized {
+		t.Errorf("no login: %d", c)
+	}
+	if c := try("paul", "wrong", true); c != http.StatusUnauthorized {
+		t.Errorf("wrong password: %d", c)
+	}
+	if c := try("paul", "s3cret", true); c != 200 {
+		t.Errorf("right login: %d", c)
+	}
+	if withLogin("", "", ok) == nil {
+		t.Error("no user means no login")
+	}
+}
+
+// Without a login, the web page's reports leave out the service details.
+func TestWebPageHidesServiceWithoutLogin(t *testing.T) {
+	m, _, _, _ := fakeMonitor(t)
+	store, err := NewStore(m.cfg.LogDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	m.store = store
+	m.cfg.Service = ServiceDetails{Customer: "Paul", ServiceID: "AVC000123"}
+	a := newApp("")
+	a.mon, a.readOnly, a.hideService = m, true, true
+	now := time.Now()
+	rep := a.report(now.Add(-time.Hour), now, time.Second, nil)
+	if rep == nil || rep.Service.ServiceID != "" || !rep.ServiceHidden {
+		t.Errorf("service should be hidden: %+v", rep)
 	}
 }

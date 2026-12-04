@@ -109,7 +109,11 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "WEB_PORT", Default: "0", Section: "Web page",
 		Help: "Port for the read-only web page (the dashboard in a browser), e.g. 80 or 8080.\n0 turns it off. Installing with --server (or the MSI's WEB_PORT=80) sets it."},
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
-		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nThere is no login: keep this on a trusted network, never expose it to the internet."},
+		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
+	{Key: "WEB_USER", Default: "", Section: "Web page",
+		Help: "A user name and password for the web page (a browser login box). Set both to\nturn the login on; empty leaves the page open to anyone on the network. Without\na login, the page leaves your service details (report.conf) out of its reports."},
+	{Key: "WEB_PASSWORD", Default: "", Section: "Web page",
+		Help: "The web page's password, stored here as plain text: use one you don't use\nanywhere else. The page is plain HTTP, so use it on a trusted network only."},
 	{Key: "METRICS", Default: "off", Section: "Web page",
 		Help: "on or off. Serves Prometheus metrics at http://<server>:<WEB_PORT>/metrics."},
 
@@ -257,6 +261,8 @@ type Config struct {
 	WebPort       int
 	WebBind       string
 	Metrics       bool
+	WebUser       string
+	WebPassword   string
 	LogDir        string
 	KeepDays      int
 	DiskMinFree   SizeOrPct
@@ -828,6 +834,10 @@ func (c *Config) parse() []string {
 	}
 	if net.ParseIP(c.WebBind) == nil {
 		bad("WEB_BIND", "must be an IP address, e.g. 0.0.0.0")
+	}
+	c.WebUser, c.WebPassword = strings.TrimSpace(c.Raw["WEB_USER"]), c.Raw["WEB_PASSWORD"]
+	if (c.WebUser == "") != (c.WebPassword == "") {
+		bad("WEB_PASSWORD", "set WEB_USER and WEB_PASSWORD together (or leave both empty for no login)")
 	}
 	c.Metrics = onOff("METRICS")
 	if c.Metrics && c.WebPort == 0 {

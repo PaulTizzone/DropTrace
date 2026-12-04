@@ -46,8 +46,9 @@ type app struct {
 	measureJob job // Re-measure in the app
 	speedJob   job // a speed test run from the app
 
-	mon      *Monitor // the running monitor, when this process runs it (the service, or the app in user mode)
-	readOnly bool     // no Settings page at all (the server's web page)
+	mon         *Monitor // the running monitor, when this process runs it (the service, or the app in user mode)
+	readOnly    bool     // no Settings page at all (the server's web page)
+	hideService bool     // leave report.conf's details out (a web page with no login)
 }
 
 type cachedReport struct {
@@ -326,6 +327,9 @@ func (a *app) report(from, to time.Time, ttl time.Duration, live LiveView) *Repo
 		return c.rep
 	}
 	rep := buildReport(cfg, store, from, to, live)
+	if a.hideService && rep != nil {
+		rep.Service, rep.ServiceHidden = ServiceDetails{}, true
+	}
 	a.mu.Lock()
 	if len(a.cache) > 20 {
 		a.cache = map[string]cachedReport{}

@@ -72,16 +72,20 @@ Hops that never answer pings (many ISP routers ignore them) are left out of the 
 
 ## The web page
 
-Plain HTTP with no login, on port 80 by default (`WEB_PORT`). It loads nothing from outside, so it works during a dropout. What's on it, and the downloads: [Dashboard, exports and alerts](dashboard.md).
+Plain HTTP, on port 80 by default (`WEB_PORT`), with an optional login (below). It loads nothing from outside, so it works during a dropout. What's on it, and the downloads: [Dashboard, exports and alerts](dashboard.md).
 
 It's **read-only**: it has no Settings tab, and nothing on it can change or delete anything. Change settings in `/etc/droptrace/` (or with `sudo droptrace set KEY=value`), then `sudo droptrace restart`.
 
 ## Security
 
-The page has **no login**, by design. Anyone who can reach it can see your connection history, your public IP and your network layout, and download the logs. Keep it on your own network:
+With no login (the default), anyone who can reach the page can see your connection history, your public IP and your network layout, and download the logs. Your service details (`report.conf`: name, ISP, service number) are left out of its reports until a login is set.
+
+To add a login, set both `WEB_USER` and `WEB_PASSWORD` (`sudo droptrace set WEB_USER=paul WEB_PASSWORD=...`, or `DT_WEB_USER` / `DT_WEB_PASSWORD` in Docker). The browser then asks for them, and the reports include the service details. The password sits in the config as plain text and the page is plain HTTP, so use one you don't use anywhere else. `/healthz` stays open for health checks.
+
+Either way, keep it on your own network:
 
 - **Never forward a port to it** from the internet.
-- Set `WEB_BIND` to one IP to limit it to one network, or put it behind a reverse proxy with authentication (HAProxy, nginx, Caddy...) if you need it from elsewhere.
+- Set `WEB_BIND` to one IP to limit it to one network, or put it behind a reverse proxy with HTTPS (HAProxy, nginx, Caddy...) if you need it from elsewhere.
 - It only answers `GET` requests.
 
 Outgoing connections: the public IP check (api.ipify.org or icanhazip.com; `PUBLIC_IP_CHECK="off"` stops it), and your webhook if you set one.

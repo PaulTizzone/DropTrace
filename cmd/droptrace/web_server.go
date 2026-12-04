@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"fmt"
 	"net"
 	"net/http"
@@ -12,9 +14,11 @@ import (
 
 // The web page: the same dashboard as the desktop apps, served over HTTP by
 // the service, read-only (no Settings tab, nothing can be changed from the
-// page), with live data straight from the running monitor. There's no login,
-// so it belongs on a trusted network only. Every build has it; it's off
-// until WEB_PORT is set ("server" is just an install option that sets it).
+// page), with live data straight from the running monitor. WEB_USER and
+// WEB_PASSWORD add a login; without one the page leaves the service details
+// out of its reports. Either way it's plain HTTP, for a trusted network only.
+// Every build has it; it's off until WEB_PORT is set ("server" is just an
+// install option that sets it).
 
 // startWebServer serves the page while the monitor runs. It returns a func
 // that shuts it down, or nil when WEB_PORT is 0.
@@ -24,12 +28,15 @@ func startWebServer(cfg *Config, r *runner) (func(), error) {
 	}
 	a := newApp("")
 	a.mon, a.readOnly = r.mon, true
-	mux := http.NewServeMux()
-	mux.Handle("/", a.routes())
-	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) })
+	a.hideService = cfg.WebUser == ""
+	page := http.NewServeMux()
+	page.Handle("/", a.routes())
 	if cfg.Metrics {
-		mux.HandleFunc("/metrics", func(rw http.ResponseWriter, _ *http.Request) { writeMetrics(rw, r.mon) })
+		page.HandleFunc("/metrics", func(rw http.ResponseWriter, _ *http.Request) { writeMetrics(rw, r.mon) })
 	}
+	mux := http.NewServeMux()
+	mux.Handle("/", withLogin(cfg.WebUser, cfg.WebPassword, page))
+	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
 	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
@@ -172,4 +179,25 @@ func webPageLine(cfg *Config) string {
 		return ""
 	}
 	return "Report page: http://" + displayAddr(cfg) + "/"
+}
+
+// withLogin asks for WEB_USER and WEB_PASSWORD (HTTP basic auth) before
+// anything else, when they're set.
+func withLogin(user, pass string, next http.Handler) http.Handler {
+	if user == "" {
+		return next
+	}
+	wantU, wantP := sha256.Sum256([]byte(user)), sha256.Sum256([]byte(pass))
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		u, p, ok := r.BasicAuth()
+		gotU, gotP := sha256.Sum256([]byte(u)), sha256.Sum256([]byte(p))
+		uOK := subtle.ConstantTimeCompare(gotU[:], wantU[:]) == 1
+		pOK := subtle.ConstantTimeCompare(gotP[:], wantP[:]) == 1
+		if !ok || !uOK || !pOK {
+			rw.Header().Set("WWW-Authenticate", `Basic realm="DropTrace", charset="UTF-8"`)
+			http.Error(rw, "Log in to see this page.", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(rw, r)
+	})
 }

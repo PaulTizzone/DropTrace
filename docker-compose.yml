@@ -39,10 +39,15 @@ services:
       # Port for the report page. Change it if something on the host already uses 80.
       DT_WEB_PORT: "80"
 
+      # A login for the page (set both). Without one, its reports leave out
+      # your service details.
+      # DT_WEB_USER: "paul"
+      # DT_WEB_PASSWORD: "use-one-you-dont-use-elsewhere"
+
       # Any setting in droptrace.conf works here as DT_<SETTING>. Some common ones:
       # DT_TARGETS: "8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9"
       # DT_GATEWAY: "auto"
-      # DT_HOP_COUNT: "3"
+      # DT_HOP_COUNT: "auto"
       # DT_KEEP_DAYS: "90"
       # DT_DISK_MIN_FREE: "10%"
       # DT_WEBHOOK_URL: "https://ntfy.sh/your-secret-topic"
