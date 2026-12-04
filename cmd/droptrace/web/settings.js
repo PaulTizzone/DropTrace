@@ -51,7 +51,7 @@
         { key: "WEBHOOK_FORMAT", label: "Format", type: "select", options: [["auto", "Work it out from the URL"], ["discord", "Discord"], ["slack", "Slack"], ["ntfy", "ntfy"], ["gotify", "Gotify"], ["json", "Plain JSON"]], showIf: v => v.WEBHOOK_URL !== "" },
         { key: "WEBHOOK_SEVERITY", label: "Send alerts for", type: "severity", showIf: v => v.WEBHOOK_URL !== "" },
       ] },
-    { id: "rules", title: "Event rules", intro: "Each rule is \"severity | watch | condition\", saved in events.conf. Set the severity to off to turn one off.",
+    { id: "rules", title: "Event rules", intro: "Every event is logged. A rule's severity decides how it's shown and whether it alerts (see Alerts above). Rules are saved in events.conf.",
       fields: [
         { key: "_RULES", label: "Rules", type: "rules" },
       ] },
@@ -105,6 +105,7 @@
     if (n % 60 === 0) return n / 60 + (n === 60 ? " minute" : " minutes");
     return n + " seconds";
   }
+  const capFirst = s => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
   const helpFor = key => (S.data.help[key] || "").replace(/\n/g, " ");
 
   function set(key, value, rerender) {
@@ -128,6 +129,7 @@
     S.changes = {};
     S.outside = false;
     S.rows = {};
+    S.ruleInfo = Object.assign({}, S.data.rules || {});
     render();
     if (!quiet && Object.keys(S.errors).length) toast("The config file has problems: they're marked below.", "bad");
   }
@@ -298,6 +300,169 @@
     return h("span", { class: "test" }, btn, out);
   }
 
+  /* ---------- event rules ---------- */
+
+  const RULE_GROUPS = [["fix", "Needs fixing"], ["critical", "Critical"], ["high", "High"], ["medium", "Medium"], ["low", "Low"], ["info", "Info"], ["off", "Off"]];
+  const SEVERITIES = ["critical", "high", "medium", "low", "info", "off"];
+  const WATCH_NAMES = {
+    "any target": "Any internet target", "all targets": "All internet targets", "target": "One target…", "router": "Your router",
+    "hop": "One hop…", "any hop": "Any watched hop", "internet": "The internet as a whole", "ipv6": "IPv6", "dns": "DNS",
+    "tcp": "TCP checks", "public ip": "Your public IP", "route": "The route", "adapter": "Network adapter (Windows)", "system": "The monitor itself",
+  };
+  const COND_NAMES = {
+    "lost": "Pings lost", "slow": "Slow replies", "loss": "Packet loss over a time", "latency": "Average latency over a time",
+    "jitter": "Jitter over a time", "down": "Down for a time", "dropouts": "Repeated dropouts", "fails": "Fails",
+    "all lookups fail": "Every lookup fails", "system fails": "Your usual DNS server fails", "any check fails": "Any check fails",
+    "changes": "Changes", "goes down": "Goes down", "clock not synced": "Clock not synchronised",
+    "disk below DISK_MIN_FREE": "Free disk space low", "monitor starts or stops": "Starts or stops",
+  };
+  const isCustom = k => S.data.defaults[k] === undefined;
+  const shippedSeverity = k => (S.data.defaults[k] || "medium |").split("|")[0].trim();
+
+  async function ruleInfo(key, value) {
+    try { return await NT.post("/app/settings/rule", { key, value }); }
+    catch (e) { return { error: e.message, title: key }; }
+  }
+
+  function ruleRow(k) {
+    const info = S.ruleInfo[k] || { title: k };
+    const on = !info.error && info.severity !== "off";
+    const locked = k === "EVENT_DROPOUT";
+    const sw = toggle(on, async val => {
+      const rest = S.values[k].split("|").slice(1).join("|");
+      const value = (val ? shippedSeverity(k) : "off") + " |" + rest;
+      S.ruleInfo[k] = await ruleInfo(k, value);
+      set(k, S.ruleInfo[k].canonical || value, true);
+    });
+    if (locked || info.error) { sw.disabled = true; sw.title = locked ? "The dropout rule decides when the internet counts as down, so it's always on." : "Fix this rule first."; }
+    return h("div", { class: "rule-row set-field", "data-key": k },
+      sw,
+      h("div", { class: "rule-main" },
+        h("div", { class: "rule-title" }, h("span", { text: info.title }), isCustom(k) ? h("span", { class: "badge", text: "yours" }) : null),
+        h("div", { class: "small muted", text: info.error ? S.values[k] : info.sentence }),
+        h("div", { class: "set-error small", "data-err": k })),
+      h("div", { class: "rule-btns" },
+        h("button", { class: "btn small-btn", onclick: () => openRuleDialog(k) }, "Edit"),
+        isCustom(k) ? h("button", { class: "link-btn small", onclick: () => { delete S.ruleInfo[k]; set(k, "", true); } }, "Remove") : null));
+  }
+
+  // The edit dialog: dropdowns that write the EVENT_ line, checked by the
+  // same parser the service uses as you go.
+  function openRuleDialog(key) {
+    const isNew = key === null;
+    const info = isNew ? {} : (S.ruleInfo[key] || {});
+    const locked = key === "EVENT_DROPOUT";
+    const d = {
+      name: "", severity: info.severity || "medium", watch: info.watch || "any target", ip: info.ip || "", hop: info.hop || 2,
+      cond: info.cond || "lost", count: info.count || 4, mode: info.in_a_row ? "row" : info.window ? "within" : (info.cond ? "each" : "row"),
+      window: info.window || "60s", for: info.for || "2m", value: info.value || "", limit: info.limit || (info.value ? "" : "LATENCY_HIGH"),
+      alert: info.alert || "", cooldown: info.cooldown || "",
+    };
+    let result = null, timer = null;
+    const keyFor = () => isNew ? "EVENT_" + d.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") : key;
+
+    function line() {
+      const watch = d.watch === "target" ? "target " + d.ip.trim() : d.watch === "hop" ? "hop " + d.hop : d.watch;
+      const tail = d.mode === "row" ? " in a row" : d.mode === "within" ? " within " + d.window.trim() : "";
+      const limit = d.limit || (d.value + "ms");
+      const n = Number(d.count) || 1;
+      const cond = {
+        lost: n + " lost" + tail,
+        slow: n + (n === 1 ? " reply" : " replies") + " over " + limit + tail,
+        loss: "loss over " + d.value + "% for " + d.for.trim(),
+        latency: "latency over " + limit + " for " + d.for.trim(),
+        jitter: "jitter over " + d.value + "ms for " + d.for.trim(),
+        down: "down for " + d.for.trim(),
+        dropouts: n + " dropouts within " + d.window.trim(),
+      }[d.cond] || d.cond;
+      const opts = [d.alert && "alert=" + d.alert, d.cooldown.trim() && "cooldown=" + d.cooldown.trim()].filter(Boolean);
+      return d.severity + " | " + watch + " | " + cond + (opts.length ? " | " + opts.join(" ") : "");
+    }
+
+    function check() {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const k = keyFor();
+        let r;
+        if (isNew && k === "EVENT_") r = { error: "Give the rule a name." };
+        else if (isNew && (S.values[k] || "").trim()) r = { error: "There's already a rule called " + k + "." };
+        else r = await ruleInfo(k, line());
+        result = r;
+        preview.replaceChildren(
+          h("div", { class: "mono small", text: k + '="' + (r.canonical || line()) + '"' }),
+          r.error ? h("div", { class: "set-error small", text: capFirst(r.error) }) : h("div", { class: "small", text: r.sentence }));
+        apply.disabled = !!r.error;
+      }, 200);
+    }
+
+    const field = (label, ...kids) => h("div", { class: "dlg-field" }, h("label", { text: label }), h("div", { class: "row" }, kids.filter(Boolean)));
+    const select = (opts, value, onchange) => {
+      const s = h("select", null, opts.map(([v, t]) => h("option", { value: v, selected: v === value }, t)));
+      s.addEventListener("change", () => onchange(s.value));
+      return s;
+    };
+    const text = (value, attrs, onchange) => {
+      const i = h("input", Object.assign({ type: "text", value }, attrs));
+      i.addEventListener("input", () => onchange(i.value));
+      return i;
+    };
+    const upd = (k, rerender) => v => { d[k] = v; if (rerender) draw(); else check(); };
+    const body = h("div", { class: "dlg-body" });
+    const preview = h("div", { class: "dlg-preview" });
+    const apply = h("button", { class: "btn primary", onclick: () => {
+      if (!result || result.error) return;
+      const k = keyFor();
+      S.ruleInfo[k] = result;
+      close();
+      set(k, result.canonical, true);
+    } }, isNew ? "Add" : "Apply");
+
+    function draw() {
+      const conds = Object.keys(S.data.conditions).filter(c => S.data.conditions[c].includes(d.watch));
+      if (!conds.includes(d.cond)) d.cond = conds[0];
+      const counted = d.cond === "lost" || d.cond === "slow";
+      if (counted && Number(d.count) > 1 && d.mode === "each") d.mode = "row";
+      const latencyLimit = d.cond === "slow" || d.cond === "latency";
+      const limitSel = select([["LATENCY_HIGH", "High latency limit"], ["LATENCY_SEVERE", "Severe latency limit"], ["", "A set number…"]], d.limit, v => { d.limit = v; if (!v && !d.value) d.value = "200"; draw(); });
+      const sevs = (locked ? SEVERITIES.filter(s => s !== "off") : SEVERITIES).map(s => [s, capFirst(s)]);
+      const watches = locked ? [["all targets", WATCH_NAMES["all targets"]]] : S.data.watches.map(w => [w, WATCH_NAMES[w] || w]);
+      body.replaceChildren(...[
+        isNew ? field("Name", text(d.name, { class: "wide", placeholder: "e.g. Google flaky", autofocus: true }, upd("name"))) : null,
+        field("Severity", select(sevs, d.severity, upd("severity"))),
+        field("Watch", select(watches, d.watch, upd("watch", true)),
+          d.watch === "target" ? text(d.ip, { class: "ip", placeholder: "8.8.8.8" }, upd("ip")) : null,
+          d.watch === "hop" ? numberInput(d.hop, { min: 1, max: 64, class: "num" }, upd("hop")) : null),
+        field("Condition", select((locked ? ["lost"] : conds).map(c => [c, COND_NAMES[c] || c]), d.cond, upd("cond", true))),
+        counted || d.cond === "dropouts" ? field(d.cond === "dropouts" ? "How many" : "How many",
+          numberInput(d.count, { min: 1, max: 10000, class: "num" }, v => { d.count = v; draw(); }),
+          counted ? select((Number(d.count) === 1 && !locked ? [["each", "each one"]] : []).concat([["row", "in a row"]], locked ? [] : [["within", "within…"]]), d.mode, upd("mode", true)) : null,
+          (counted && d.mode === "within") || d.cond === "dropouts" ? text(d.window, { class: "num", placeholder: "60s" }, upd("window")) : null) : null,
+        latencyLimit ? field("Slower than", limitSel, !d.limit ? numberInput(d.value, { min: 1, class: "num" }, upd("value")) : null, !d.limit ? h("span", { class: "muted", text: "ms" }) : null) : null,
+        d.cond === "loss" ? field("More than", numberInput(d.value || "10", { min: 0.1, max: 99, step: 0.5, class: "num" }, upd("value")), h("span", { class: "muted", text: "% of pings" })) : null,
+        d.cond === "jitter" ? field("More than", numberInput(d.value || "30", { min: 1, class: "num" }, upd("value")), h("span", { class: "muted", text: "ms" })) : null,
+        ["loss", "latency", "jitter", "down"].includes(d.cond) ? field("For", text(d.for, { class: "num", placeholder: "2m" }, upd("for")), h("span", { class: "muted small", text: "e.g. 30s, 5m, 1h" })) : null,
+        field("Alerts", segmented([["", "By severity"], ["always", "Always"], ["never", "Never"]], d.alert, upd("alert", true))),
+        field("Cooldown", text(d.cooldown, { class: "num", placeholder: "5m" }, upd("cooldown")), h("span", { class: "muted small", text: "before a repeat is shown or alerts again" })),
+      ].filter(Boolean));
+      if (d.cond === "loss" && !d.value) d.value = "10";
+      if (d.cond === "jitter" && !d.value) d.value = "30";
+      check();
+    }
+
+    const back = h("div", { class: "dlg-back", onclick: e => { if (e.target === back) close(); } },
+      h("div", { class: "card dlg", role: "dialog", "aria-modal": "true" },
+        h("div", { class: "card-head" }, h("h2", { text: isNew ? "Add a rule" : "Edit: " + (info.title || key) })),
+        body, preview,
+        h("div", { class: "dlg-btns" }, h("button", { class: "btn", onclick: () => close() }, "Cancel"), apply)));
+    const onKey = e => { if (e.key === "Escape") close(); };
+    function close() { document.removeEventListener("keydown", onKey); back.remove(); }
+    document.addEventListener("keydown", onKey);
+    document.body.append(back);
+    draw();
+    const first = back.querySelector("input, select");
+    if (first) first.focus();
+  }
+
   /* ---------- controls ---------- */
 
   function rowList(rows, makeRow, addLabel, onAdd) {
@@ -405,14 +570,17 @@
     },
 
     rules() {
-      const keys = Object.keys(S.values).filter(k => k.startsWith("EVENT_"));
-      return h("div", { class: "rows" }, keys.map(k => {
-        const title = k.slice(6).toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
-        const i = h("input", { type: "text", value: S.values[k], class: "wide mono", "aria-label": title });
-        i.addEventListener("input", () => set(k, i.value));
-        return h("div", { class: "set-field", "data-key": k }, h("div", { class: "small", text: title }), i,
-          h("div", { class: "small muted", text: S.data.help[k] || "" }), h("div", { class: "set-error small", "data-err": k }));
-      }));
+      const keys = Object.keys(S.values).filter(k => k.startsWith("EVENT_") && S.values[k].trim() !== "");
+      const groupOf = k => { const i = S.ruleInfo[k]; return !i || i.error ? "fix" : i.severity; };
+      const groups = RULE_GROUPS.map(([sev, title]) => {
+        const ks = keys.filter(k => groupOf(k) === sev);
+        if (!ks.length) return null;
+        return h("div", { class: "rule-group" },
+          h("div", { class: "rule-group-head" }, h("span", { class: "sev-dot sev-" + sev }), h("span", { text: title }), h("span", { class: "muted small", text: String(ks.length) })),
+          ks.map(ruleRow));
+      });
+      return h("div", { class: "rules" }, groups,
+        h("button", { class: "link-btn add", onclick: () => openRuleDialog(null) }, "+ Add rule"));
     },
 
     slider(f, v) {

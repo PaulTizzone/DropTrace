@@ -453,3 +453,34 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
   .set-field { grid-template-columns: 1fr; }
 }
 .set-footer:not(.show) { visibility: hidden; }
+
+/* ---------- event rules ---------- */
+.rules { display: flex; flex-direction: column; gap: 14px; }
+.rule-group { display: flex; flex-direction: column; gap: 2px; }
+.rule-group-head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; padding: 4px 0; }
+.sev-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); flex: none; }
+.sev-dot.sev-critical { background: var(--bad); }
+.sev-dot.sev-high { background: var(--serious); }
+.sev-dot.sev-medium { background: var(--warn); }
+.sev-dot.sev-low { background: var(--accent); }
+.sev-dot.sev-info { background: var(--text-3); }
+.sev-dot.sev-off { background: transparent; border: 2px solid var(--border); width: 8px; height: 8px; }
+.sev-dot.sev-fix { background: transparent; border: 2px solid var(--bad); width: 8px; height: 8px; }
+.rules .rule-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.rule-main { flex: 1; min-width: 0; }
+.rule-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.rule-btns { display: flex; align-items: center; gap: 8px; flex: none; }
+.switch:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.dlg-back { position: fixed; inset: 0; z-index: 50; background: rgba(10, 12, 16, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.dlg { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.dlg-body { display: flex; flex-direction: column; gap: 10px; }
+.dlg-field { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 10px; }
+.dlg-field > label { font-weight: 600; font-size: 13px; }
+.dlg-field .row { flex-wrap: wrap; }
+.dlg-preview { padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.dlg-btns { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 560px) {
+  .dlg-field { grid-template-columns: 1fr; gap: 4px; }
+  .rules .rule-row { flex-wrap: wrap; }
+}

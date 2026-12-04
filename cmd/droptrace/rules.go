@@ -550,3 +550,162 @@ func sortedKeys[V any](m map[string]V) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// ---- for the Settings page ----
+
+// sentence says what a rule does in plain words: "Medium when any internet
+// target loses 4 pings in a row."
+func (r Rule) sentence() string {
+	watch := map[string]string{
+		watchAnyTarget: "any internet target", watchAllTargets: "every internet target", watchRouter: "your router",
+		watchAnyHop: "any watched hop", watchInternet: "the internet as a whole", watchIPv6: "IPv6", watchDNS: "DNS",
+		watchTCP: "the TCP checks", watchPublicIP: "your public IP", watchRoute: "the route", watchAdapter: "the network adapter",
+		watchSystem: "the monitor",
+	}[r.Watch.Kind]
+	switch r.Watch.Kind {
+	case watchTarget:
+		watch = "target " + r.Watch.IP.String()
+	case watchHop:
+		watch = "hop " + strconv.Itoa(r.Watch.Hop)
+	}
+	c := r.Cond
+	plural := func(n int, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return strconv.Itoa(n) + " " + many
+	}
+	tail := ""
+	switch {
+	case c.InARow && c.Count > 1:
+		tail = " in a row"
+	case c.Window > 0:
+		tail = " within " + fmtRuleDur(c.Window)
+	}
+	limit := fmtNum(c.Value) + " ms"
+	switch c.Limit {
+	case limitHigh:
+		limit = "the high latency limit"
+	case limitSevere:
+		limit = "the severe latency limit"
+	}
+	var what string
+	switch c.Kind {
+	case condLost:
+		what = "loses " + plural(c.Count, "ping", "pings") + tail
+	case condSlow:
+		what = "has " + plural(c.Count, "reply", "replies") + " slower than " + limit + tail
+	case condLoss:
+		what = "loses more than " + fmtNum(c.Value) + "% of pings for " + fmtRuleDur(c.For)
+	case condLatency:
+		what = "averages slower than " + limit + " for " + fmtRuleDur(c.For)
+	case condJitter:
+		what = "has jitter over " + fmtNum(c.Value) + " ms for " + fmtRuleDur(c.For)
+	case condDown:
+		what = "is down for " + fmtRuleDur(c.For)
+	case condDropouts:
+		what = "drops out " + plural(c.Count, "time", "times") + " within " + fmtRuleDur(c.Window)
+	case condAllLookups:
+		what = "fails every lookup"
+	case condSystemFails:
+		what = "fails through your usual server while public ones work"
+	case condClock:
+		what = "finds the clock isn't synchronised"
+	case condDisk:
+		what = "finds free disk space below DISK_MIN_FREE"
+	case condMonitorStart:
+		what = "starts or stops"
+	default:
+		what = c.Kind
+	}
+	// Some read better as a whole.
+	whole := map[[2]string]string{
+		{watchDNS, condFails}: "a DNS lookup fails", {watchDNS, condAnyFails}: "a DNS lookup fails",
+		{watchTCP, condFails}: "every TCP check fails", {watchTCP, condAnyFails}: "a TCP check fails",
+		{watchPublicIP, condFails}: "the public IP check fails",
+	}[[2]string{r.Watch.Kind, c.Kind}]
+	if whole == "" {
+		whole = watch + " " + what
+	}
+	sev := strings.ToUpper(r.Severity.String()[:1]) + r.Severity.String()[1:]
+	s := sev + " when " + whole + "."
+	if r.Off() {
+		s = "Off. When on: " + whole + "."
+	}
+	switch r.Alert {
+	case "always":
+		s += " Always alerts."
+	case "never":
+		s += " Never alerts."
+	}
+	if r.Cooldown > 0 {
+		s += " Shown again after " + fmtRuleDur(r.Cooldown) + "."
+	}
+	return s
+}
+
+// RuleInfo is a rule for the Settings page: its parts for the edit dialog,
+// its canonical line and its sentence, or what's wrong with it.
+type RuleInfo struct {
+	Error     string `json:"error,omitempty"`
+	Canonical string `json:"canonical,omitempty"`
+	Title     string `json:"title"`
+	Sentence  string `json:"sentence,omitempty"`
+	Severity  string `json:"severity,omitempty"`
+	Watch     string `json:"watch,omitempty"`
+	IP        string `json:"ip,omitempty"`
+	Hop       int    `json:"hop,omitempty"`
+	Cond      string `json:"cond,omitempty"`
+	Count     int    `json:"count,omitempty"`
+	InARow    bool   `json:"in_a_row,omitempty"`
+	Window    string `json:"window,omitempty"`
+	For       string `json:"for,omitempty"`
+	Value     string `json:"value,omitempty"`
+	Limit     string `json:"limit,omitempty"`
+	Alert     string `json:"alert,omitempty"`
+	Cooldown  string `json:"cooldown,omitempty"`
+}
+
+func ruleInfo(key, value string) RuleInfo {
+	r, err := parseRule(key, value)
+	info := RuleInfo{Title: ruleTitle(key)}
+	if err != nil {
+		info.Error = err.Error()
+		return info
+	}
+	if key == "EVENT_DROPOUT" && (r.Off() || r.Cond.Kind != condLost || !r.Cond.InARow || (r.Watch.Kind != watchAllTargets && r.Watch.Kind != watchInternet)) {
+		info.Error = "the dropout rule must stay on and be \"all targets | N lost in a row\": it decides when the internet counts as down"
+		return info
+	}
+	dur := func(d time.Duration) string {
+		if d == 0 {
+			return ""
+		}
+		return fmtRuleDur(d)
+	}
+	info.Canonical, info.Sentence = r.String(), r.sentence()
+	info.Severity, info.Watch, info.Hop = r.Severity.String(), r.Watch.Kind, r.Watch.Hop
+	if r.Watch.IP != nil {
+		info.IP = r.Watch.IP.String()
+	}
+	c := r.Cond
+	info.Cond, info.Count, info.InARow, info.Window, info.For, info.Limit = c.Kind, c.Count, c.InARow, dur(c.Window), dur(c.For), c.Limit
+	if c.Value > 0 {
+		info.Value = fmtNum(c.Value)
+	}
+	info.Alert, info.Cooldown = r.Alert, dur(r.Cooldown)
+	return info
+}
+
+// ruleConditions says which watches each kind of condition works with, for
+// the edit dialog's lists.
+func ruleConditions() map[string][]string {
+	out := map[string][]string{
+		condLost: pingWatches, condSlow: pingWatches, condLoss: pingWatches, condLatency: pingWatches,
+		condJitter: pingWatches, condDown: pingWatches, condDropouts: {watchInternet, watchAllTargets, watchIPv6},
+	}
+	for p, w := range phraseWatches {
+		out[p] = w
+	}
+	return out
+}

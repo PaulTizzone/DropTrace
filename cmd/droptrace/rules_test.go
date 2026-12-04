@@ -210,3 +210,24 @@ func TestRemovable(t *testing.T) {
 		t.Error("removable is wrong")
 	}
 }
+
+func TestRuleSentences(t *testing.T) {
+	for in, want := range map[string]string{
+		"medium | any target | 4 lost in a row":                           "Medium when any internet target loses 4 pings in a row.",
+		"low | any target | 1 reply over LATENCY_HIGH":                    "Low when any internet target has 1 reply slower than the high latency limit.",
+		"critical | internet | 3 dropouts within 1h | alert=always":       "Critical when the internet as a whole drops out 3 times within 1h. Always alerts.",
+		"off | hop 2 | loss over 5% for 10m":                              "Off. When on: hop 2 loses more than 5% of pings for 10m.",
+		"high | target 1.1.1.1 | latency over 200ms for 2m | cooldown=1h": "High when target 1.1.1.1 averages slower than 200 ms for 2m. Shown again after 1h.",
+	} {
+		r, err := parseRule("EVENT_X", in)
+		if err != nil || r.sentence() != want {
+			t.Errorf("%q:\n got %q (%v)\nwant %q", in, r.sentence(), err, want)
+		}
+	}
+	if i := ruleInfo("EVENT_DROPOUT", "off | all targets | 3 lost in a row"); i.Error == "" {
+		t.Error("the dropout rule can't be off")
+	}
+	if i := ruleInfo("EVENT_X", "low | hop 3 | 2 replies over LATENCY_SEVERE within 30s"); i.Watch != "hop" || i.Hop != 3 || i.Count != 2 || i.Window != "30s" || i.Limit != limitSevere || i.Canonical == "" {
+		t.Errorf("%+v", i)
+	}
+}

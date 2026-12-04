@@ -59,7 +59,7 @@ What's on the dashboard: [Dashboard, exports and alerts](dashboard.md). Light an
 
 ## Settings
 
-The Settings tab changes the config file one section at a time: **Targets**, **Router & route**, **Checks**, **Thresholds**, **Alerts**, **Storage**, **Advanced** and **Updates**. Lists have **+ Add** and **×** buttons, on/off settings have switches, and most rows have a **Test** button: ping a target or your router, look a name up through a DNS server, open a TCP connection, ask a public IP service, or send a test alert. Every setting has **Reset to default**.
+The Settings tab changes the config files one section at a time: **Targets**, **Router & route**, **Checks**, **Timing & thresholds**, **Alerts**, **Event rules**, **Storage**, **Advanced** and **Updates**. **Event rules** lists every rule by severity, each in a sentence ("Medium when any internet target loses 4 pings in a row") with an on/off switch; **Edit** and **+ Add rule** open a dialog of dropdowns that writes the rule's line in `events.conf`, checked as you go. Only your own rules can be removed, and the dropout rule always stays on. Lists have **+ Add** and **×** buttons, on/off settings have switches, and most rows have a **Test** button: ping a target or your router, look a name up through a DNS server, open a TCP connection, ask a public IP service, or send a test alert. Every setting has **Reset to default**.
 
 Changes are checked as you type, with the same rules the service uses, and every problem is shown next to the setting it's about. A bar at the bottom counts unsaved changes, with **Discard** and **Save**.
 

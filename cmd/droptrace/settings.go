@@ -25,28 +25,31 @@ type adapterInfo struct {
 }
 
 type settingsPayload struct {
-	File       string            `json:"file"`
-	Exists     bool              `json:"exists"`
-	Modified   int64             `json:"modified"`
-	Values     map[string]string `json:"values"`   // what the file says, or the default
-	InFile     map[string]bool   `json:"in_file"`  // keys set in the file
-	Defaults   map[string]string `json:"defaults"` //
-	Help       map[string]string `json:"help"`
-	Env        map[string]string `json:"env,omitempty"` // DT_ variables that override the file
-	Errors     map[string]string `json:"errors"`
-	Warnings   []string          `json:"warnings"`
-	Adapters   []adapterInfo     `json:"adapters"`
-	Gateway    string            `json:"gateway,omitempty"` // detected now
-	Files      map[string]string `json:"files"`             // file name -> path
-	FileOf     map[string]string `json:"file_of"`           // key -> file it's written to
-	Severities []string          `json:"severities"`
-	CanSave    bool              `json:"can_save"`
-	LogBytes   int64             `json:"log_bytes"`
-	DiskFree   int64             `json:"disk_free"`
-	DiskTotal  int64             `json:"disk_total"`
-	Version    string            `json:"version"`
-	OS         string            `json:"os"`
-	LogDirAuto string            `json:"log_dir_auto"` // where logs go when LOG_DIR is empty
+	File       string              `json:"file"`
+	Exists     bool                `json:"exists"`
+	Modified   int64               `json:"modified"`
+	Values     map[string]string   `json:"values"`   // what the file says, or the default
+	InFile     map[string]bool     `json:"in_file"`  // keys set in the file
+	Defaults   map[string]string   `json:"defaults"` //
+	Help       map[string]string   `json:"help"`
+	Env        map[string]string   `json:"env,omitempty"` // DT_ variables that override the file
+	Errors     map[string]string   `json:"errors"`
+	Warnings   []string            `json:"warnings"`
+	Adapters   []adapterInfo       `json:"adapters"`
+	Gateway    string              `json:"gateway,omitempty"` // detected now
+	Files      map[string]string   `json:"files"`             // file name -> path
+	FileOf     map[string]string   `json:"file_of"`           // key -> file it's written to
+	Severities []string            `json:"severities"`
+	Rules      map[string]RuleInfo `json:"rules"`      // every EVENT_ setting, as the page shows it
+	Watches    []string            `json:"watches"`    // for the rule dialog
+	Conditions map[string][]string `json:"conditions"` // condition kind -> watches it works with
+	CanSave    bool                `json:"can_save"`
+	LogBytes   int64               `json:"log_bytes"`
+	DiskFree   int64               `json:"disk_free"`
+	DiskTotal  int64               `json:"disk_total"`
+	Version    string              `json:"version"`
+	OS         string              `json:"os"`
+	LogDirAuto string              `json:"log_dir_auto"` // where logs go when LOG_DIR is empty
 }
 
 // fileValues reads the config files' settings (not the environment): all
@@ -63,6 +66,7 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 	p := settingsPayload{File: a.cfgPath, Values: map[string]string{}, InFile: map[string]bool{}, Defaults: map[string]string{},
 		Help: map[string]string{}, Errors: map[string]string{}, Version: version, CanSave: a.native != nil, Severities: append([]string{"off"}, severityNames...),
 		Files: configPaths(a.cfgPath), FileOf: map[string]string{},
+		Rules: map[string]RuleInfo{}, Watches: watchKinds, Conditions: ruleConditions(),
 		OS: runtime.GOOS, LogDirAuto: defaultLogDir()}
 	vals, exists, warns := fileValues(a.cfgPath)
 	p.Exists, p.Warnings = exists, warns
@@ -87,6 +91,9 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 			p.Values[k] = v
 			p.InFile[k] = true
 		}
+		if isEventKey(k) {
+			p.Rules[k] = ruleInfo(k, p.Values[k])
+		}
 		if v, ok := os.LookupEnv(envPrefix + k); ok {
 			if p.Env == nil {
 				p.Env = map[string]string{}
@@ -110,6 +117,25 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 }
 
 // settingsCheck validates a full set of values without saving anything.
+// ruleCheck is POST /app/settings/rule {key, value}: one rule as the edit
+// dialog shows it (its parts, canonical line and sentence, or its problem).
+func (a *app) ruleCheck(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct{ Key, Value string }
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(rw, err.Error(), 400)
+		return
+	}
+	if !isEventKey(req.Key) {
+		writeJSON(rw, RuleInfo{Error: "the name can only use letters, digits and _ (it becomes EVENT_NAME)"})
+		return
+	}
+	writeJSON(rw, ruleInfo(req.Key, req.Value))
+}
+
 func (a *app) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
