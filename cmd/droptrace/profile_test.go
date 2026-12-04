@@ -56,7 +56,7 @@ func TestProfileLayout(t *testing.T) {
 	}
 
 	// A new profile copies another's settings, but not its LOG_DIR.
-	if err := saveConfigSet(defaultConfigPath(), map[string]string{"KEEP_DAYS": "30", "LOG_DIR": "/somewhere/else", "ISP_NAME": "Aussie"}, true); err != nil {
+	if err := saveConfigSet(defaultConfigPath(), map[string]string{"KEEP_DAYS": "30", "LOG_DIR": filepath.Join(t.TempDir(), "elsewhere"), "ISP_NAME": "Aussie"}, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := createProfile("Work", "default"); err != nil {
