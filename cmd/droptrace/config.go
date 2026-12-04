@@ -37,12 +37,15 @@ const (
 	fileCore   = "droptrace.conf"
 	fileEvents = "events.conf"
 	fileReport = "report.conf"
+	// Passwords and webhook URLs: readable only by root / administrators and
+	// the service, so other users of the machine can't see them.
+	fileSecrets = "secrets.conf"
 	// The scripts' own config: not read by the programs, but written from the
 	// same settings so the two can't drift (default-config scripts).
 	fileScripts = "droptrace-scripts.conf"
 )
 
-var configFileNames = []string{fileCore, fileEvents, fileReport}
+var configFileNames = []string{fileCore, fileEvents, fileReport, fileSecrets}
 
 type settingDef struct {
 	Key     string
@@ -52,7 +55,26 @@ type settingDef struct {
 	File    string
 }
 
-var settingDefs = append(coreDefs, append(eventDefs, reportDefs...)...)
+var settingDefs = append(append(append(coreDefs, eventDefs...), reportDefs...), secretDefs...)
+
+// secretDefs live in secrets.conf, which only root / administrators (and the
+// service) can read. The Settings page never shows their values.
+var secretDefs = withFile(fileSecrets, []settingDef{
+	{Key: "WEBHOOK_URL", Default: "", Section: "Alerts",
+		Help: "Where to send webhook alerts (WEBHOOK_SEVERITY and WEBHOOK_FORMAT are in\nevents.conf). Empty turns them off. Works with Discord, Slack, ntfy, Gotify, or\nany service that accepts a JSON POST. The URL is usually the secret itself."},
+	{Key: "WEB_PASSWORD", Default: "", Section: "Web page",
+		Help: "The web page's password (WEB_USER is in droptrace.conf). Set both to turn the\nlogin on. Use one you don't use anywhere else: the page is plain HTTP."},
+})
+
+// isSecretKey says whether a key belongs in secrets.conf.
+func isSecretKey(k string) bool {
+	for _, d := range secretDefs {
+		if d.Key == k {
+			return true
+		}
+	}
+	return false
+}
 
 var coreDefs = withFile(fileCore, []settingDef{
 	// What to test
@@ -111,9 +133,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
 	{Key: "WEB_USER", Default: "", Section: "Web page",
-		Help: "A user name and password for the web page (a browser login box). Set both to\nturn the login on; empty leaves the page open to anyone on the network. Without\na login, the page leaves your service details (report.conf) out of its reports."},
-	{Key: "WEB_PASSWORD", Default: "", Section: "Web page",
-		Help: "The web page's password, stored here as plain text: use one you don't use\nanywhere else. The page is plain HTTP, so use it on a trusted network only."},
+		Help: "A user name and password for the web page (a browser login box). Set both to\nturn the login on; empty leaves the page open to anyone on the network. Without\na login, the page leaves your service details (report.conf) out of its reports.\nThe password, WEB_PASSWORD, is in secrets.conf."},
 	{Key: "METRICS", Default: "off", Section: "Web page",
 		Help: "on or off. Serves Prometheus metrics at http://<server>:<WEB_PORT>/metrics."},
 
@@ -139,8 +159,6 @@ var eventDefs = withFile(fileEvents, append([]settingDef{
 		Help: "Desktop notifications from the app for events of this severity or worse:\ninfo, low, medium, high, critical, or off."},
 	{Key: "WEBHOOK_SEVERITY", Default: "high", Section: "Alerts",
 		Help: "Webhook alerts for events of this severity or worse: info, low, medium, high,\ncritical, or off. Alerts that can't be sent during a dropout go when it ends."},
-	{Key: "WEBHOOK_URL", Default: "", Section: "Alerts",
-		Help: "Where to send webhook alerts. Empty turns them off. Works with Discord, Slack,\nntfy, Gotify, or any service that accepts a JSON POST."},
 	{Key: "WEBHOOK_FORMAT", Default: "auto", Section: "Alerts",
 		Help: "auto (worked out from the URL), discord, slack, ntfy, gotify or json."},
 }, inSection("Event rules", defaultRuleDefs)...))
@@ -265,6 +283,7 @@ type Config struct {
 	Metrics       bool
 	WebUser       string
 	WebPassword   string
+	SecretsHidden bool // secrets.conf couldn't be read (not an administrator)
 	LogDir        string
 	KeepDays      int
 	DiskMinFree   SizeOrPct
@@ -354,9 +373,10 @@ func configPaths(main string) map[string]string {
 	}
 	dir := filepath.Dir(main)
 	return map[string]string{
-		fileCore:   main,
-		fileEvents: filepath.Join(dir, fileEvents),
-		fileReport: filepath.Join(dir, fileReport),
+		fileCore:    main,
+		fileEvents:  filepath.Join(dir, fileEvents),
+		fileReport:  filepath.Join(dir, fileReport),
+		fileSecrets: filepath.Join(dir, fileSecrets),
 	}
 }
 
@@ -466,6 +486,9 @@ type configSet struct {
 	Vals     map[string]map[string]string
 	All      map[string]string
 	Warnings []string
+	// secrets.conf exists but this user can't read it (the desktop app as a
+	// normal user): its values are unknown, not empty.
+	SecretsHidden bool
 }
 
 func (s *configSet) exists(file string) bool { _, ok := s.Text[file]; return ok }
@@ -483,6 +506,10 @@ func readConfigSet(main string) (*configSet, error) {
 		if os.IsNotExist(err) {
 			continue
 		}
+		if f == fileSecrets && os.IsPermission(err) {
+			s.SecretsHidden = true // fine: only administrators and the service read it
+			continue
+		}
 		if err != nil {
 			return s, fmt.Errorf("can't read %s: %v", p, err)
 		}
@@ -493,7 +520,9 @@ func readConfigSet(main string) (*configSet, error) {
 			s.Warnings = append(s.Warnings, p+": "+x)
 		}
 		for k, v := range vals {
-			if home := keyFile(k); home != f {
+			if home := keyFile(k); home != f && home == fileSecrets && v != "" {
+				s.Warnings = append(s.Warnings, fmt.Sprintf("%s: %s is a secret, but anyone on this computer can read this file: move it to %s (droptrace set %s=... does that)", p, k, fileSecrets, k))
+			} else if home != f {
 				s.Warnings = append(s.Warnings, fmt.Sprintf("%s: %s belongs in %s, but is used from here", p, k, home))
 			}
 			s.All[k] = v
@@ -553,7 +582,14 @@ func LoadConfig(path string) (*Config, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	c, err := buildConfig(set.All, true)
+	vals := set.All
+	if set.SecretsHidden && strings.TrimSpace(vals["WEB_USER"]) != "" {
+		// A normal user can't read secrets.conf; the password is there (the
+		// service checks it), so don't call the login half-set.
+		vals = mergeValues(vals, map[string]string{"WEB_PASSWORD": "(hidden)"})
+	}
+	c, err := buildConfig(vals, true)
+	c.SecretsHidden = set.SecretsHidden
 	c.Path, c.Profile = path, profileOf(path)
 	if c.Profile != "" && strings.TrimSpace(c.Raw["LOG_DIR"]) == "" {
 		c.LogDir = profileLogDir(c.Profile) // each profile keeps its own logs
@@ -1001,10 +1037,17 @@ var configHeaders = map[string]string{
 #
 # Printed at the top of the ISP fault report. All optional.
 `,
+	fileSecrets: `# DropTrace secrets
+#
+# The webhook URL and the web page's password. Only root / administrators and
+# the DropTrace service can read this file, so other people using this
+# computer can't see them. The desktop app's Settings page can replace them
+# (after the administrator prompt) but never shows them.
+`,
 }
 
 // defaultConfigText is one of the commented config files written on install:
-// file is fileCore, fileEvents or fileReport. It's the same text everywhere
+// file is fileCore, fileEvents, fileReport or fileSecrets. It's the same text everywhere
 // (and identical to the copies in the repo); on Windows it gets CRLF line
 // endings so Notepad on older Windows Server shows it properly.
 func defaultConfigText(file string, overrides map[string]string) string {
@@ -1148,8 +1191,12 @@ func updateConfigText(text string, changes map[string]string) string {
 // removable says whether setting key to v takes its line out: only the
 // person's own rules can go; a built-in one is turned off instead.
 func removable(key, v string) bool {
-	return isEventKey(key) && !hasDefault(key) && strings.TrimSpace(v) == ""
+	return v == dropKey || (isEventKey(key) && !hasDefault(key) && strings.TrimSpace(v) == "")
 }
+
+// dropKey, as a change, removes the key's line from a file (a secret moving
+// out of droptrace.conf or events.conf into secrets.conf).
+const dropKey = "\x00drop"
 
 // describe lists every setting with its value and where it came from,
 // grouped by file.
@@ -1174,9 +1221,12 @@ func (c *Config) describe() string {
 		fmt.Fprintf(&b, "  %s\n", f)
 		for _, k := range keys[f] {
 			v := c.Raw[k]
-			if k == "WEBHOOK_URL" && v != "" {
+			switch {
+			case isSecretKey(k) && c.SecretsHidden && c.Sources[k] == "default":
+				v = "(only an administrator can see this)"
+			case k == "WEBHOOK_URL" && v != "":
 				v = redactURL(v)
-			} else if k == "WEB_PASSWORD" && v != "" {
+			case k == "WEB_PASSWORD" && v != "":
 				v = "(set, hidden)"
 			}
 			fmt.Fprintf(&b, "    %-*s  %-46s  [%s]\n", width, k, "\""+v+"\"", c.Sources[k])

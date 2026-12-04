@@ -73,7 +73,7 @@ The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
 
 | Option | Default | What it does |
 |---|---|---|
-| Any config setting, e.g. `TARGETS`, `WEBHOOK_URL`, `KEEP_DAYS`, `LOG_DIR` | | Written to the config. **New installs only**: an existing config is never overwritten (use the Settings page, `droptrace set`, or the RMM script's `SetConfig` to change it). |
+| Any setting in `droptrace.conf`, `events.conf`, `report.conf` or `secrets.conf` (except event rules: use `CONFIG_FILE` for those), e.g. `TARGETS`, `WEBHOOK_URL`, `KEEP_DAYS`, `LOG_DIR` | | Written to the config; `WEBHOOK_URL` and `WEB_PASSWORD` go in `secrets.conf` and are kept out of the MSI log. **New installs only**: an existing config is never overwritten (use the Settings page, `droptrace set`, or the RMM script's `SetConfig` to change it). |
 | `CONFIG_FILE` | | A prepared config file to copy in, e.g. `\\server\share\droptrace.conf`. New installs only; settings on the command line are applied on top. |
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). The Start menu shortcut is still there. |
 | `SERVICE_ACCOUNT` | `LocalService` | `LocalSystem` runs the service as SYSTEM instead. LocalService is the safer choice. |

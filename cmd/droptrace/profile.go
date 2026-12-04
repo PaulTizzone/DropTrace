@@ -222,7 +222,17 @@ func createProfile(name, from string) (string, error) {
 			if err != nil {
 				return fail(err)
 			}
-			if err := os.WriteFile(filepath.Join(filepath.Dir(dst), file), b, 0o644); err != nil {
+			out := filepath.Join(filepath.Dir(dst), file)
+			if file == fileSecrets {
+				if err := os.WriteFile(out, b, 0o600); err != nil {
+					return fail(err)
+				}
+				if err := protectSecretFile(out); err != nil {
+					return fail(err)
+				}
+				continue
+			}
+			if err := os.WriteFile(out, b, 0o644); err != nil {
 				return fail(err)
 			}
 		}

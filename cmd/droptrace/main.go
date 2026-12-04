@@ -62,7 +62,7 @@ Usage: %s <command> [options]
   cleanup             Run log cleanup now (it also runs by itself).
   test-webhook        Send a test alert to WEBHOOK_URL.
   healthcheck         Exit 0 if the monitor is running and recording.
-  default-config [events|report] [--out FILE]
+  default-config [events|report|secrets|scripts] [--out FILE]
                       Print (or save) droptrace.conf, events.conf or report.conf
                       with every setting and its default.
   version             Show the version and edition.
@@ -98,7 +98,7 @@ func die(format string, a ...any) {
 // does only these, and only on a profile's config in the system's config
 // folder: a program running as the person can't use the admin prompt to do
 // anything else as root (write other files, read another config).
-var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "save-speedtest": true, "profile": true}
+var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "save-speedtest": true, "profile": true, "test-webhook": true}
 
 func pkexecAllowed(cfgPath string, rest []string) error {
 	if len(rest) == 0 || !pkexecCommands[rest[0]] {
@@ -219,10 +219,12 @@ func cmdDefaultConfig(opts []string) int {
 			file = fileEvents
 		case o == "report" || o == fileReport:
 			file = fileReport
+		case o == "secrets" || o == fileSecrets:
+			file = fileSecrets
 		case o == "scripts" || o == fileScripts:
 			file = fileScripts
 		default:
-			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report, scripts and --out FILE (got %q)\n", progName, o)
+			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report, secrets, scripts and --out FILE (got %q)\n", progName, o)
 			return 1
 		}
 	}
@@ -634,6 +636,9 @@ func cmdCleanup(cfgPath string) {
 
 func cmdTestWebhook(cfgPath string) {
 	cfg := mustConfig(cfgPath)
+	if cfg.WebhookURL == "" && cfg.SecretsHidden {
+		die("only an administrator can read %s, where WEBHOOK_URL is: run this as root / administrator", fileSecrets)
+	}
 	if cfg.WebhookURL == "" {
 		die("WEBHOOK_URL isn't set")
 	}

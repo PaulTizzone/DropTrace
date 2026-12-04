@@ -1023,6 +1023,19 @@ func profileServiceStart() error { return startService() }
 
 // ---- installing an update ----
 
+// sddlSecretFile is secrets.conf: SYSTEM and Administrators, and the service
+// (LocalService) may read it. Not Users, unlike the other config files.
+const sddlSecretFile = "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;LS)"
+
+// protectSecretFile sets secrets.conf's permissions. Run elevated (or as the
+// service); in user mode (no service) the person's own folder is private anyway.
+func protectSecretFile(path string) error {
+	if userMode() {
+		return nil
+	}
+	return setFolderSDDL(path, sddlSecretFile)
+}
+
 // sddlAdminOnly is the updates folder: SYSTEM and Administrators only.
 const sddlAdminOnly = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
 

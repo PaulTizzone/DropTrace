@@ -47,7 +47,7 @@ Then install what you built: `sudo ./install.sh --from-source --gui` (add `--ser
 
 **The scripts:** the engines are edited directly in `scripts/engine/`. Their config, `scripts/droptrace-scripts.conf`, is written by the program from its own settings (`go run ./cmd/droptrace default-config scripts --out scripts/droptrace-scripts.conf`), so the keys, defaults and syntax match `droptrace.conf`. After changing it, an engine, or the RMM templates, run `scripts/tools/build-scripts.sh`: it copies the config into both engines (as the default they write) and rebuilds the self-contained RMM install scripts. CI fails if they're out of date. The shared log lines are in [log-format.md](log-format.md); a test runs the bash engine's formatting against the program's.
 
-**`droptrace.conf`, `events.conf` and `report.conf`** are written by the program: after changing a setting's default or help text in `config.go`, run `go run ./cmd/droptrace default-config --out droptrace.conf` (and `default-config events --out events.conf`, `default-config report --out report.conf`, `default-config scripts --out scripts/droptrace-scripts.conf`). Tests check that they match.
+**`droptrace.conf`, `events.conf`, `report.conf` and `secrets.conf`** are written by the program: after changing a setting's default or help text in `config.go`, run `go run ./cmd/droptrace default-config --out droptrace.conf` (and `default-config events --out events.conf`, `default-config report --out report.conf`, `default-config secrets --out secrets.conf`, `default-config scripts --out scripts/droptrace-scripts.conf`). Tests check that they match.
 
 ## Releasing
 
@@ -74,7 +74,7 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | Path | What it is |
 |---|---|
 | `README.md`, `docs/` | The documentation |
-| `droptrace.conf`, `events.conf`, `report.conf` | The default config files, with every setting explained (written by the program) |
+| `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` | The default config files, with every setting explained (written by the program) |
 | `install.sh` | The Linux installer for every edition (downloads a release, or `--from-source`) |
 | `build.sh` | Builds the programs |
 | `Dockerfile`, `docker-compose.yml` | The Docker image (the CLI packaged), and a ready-to-use Compose file |
@@ -90,7 +90,7 @@ Inside `cmd/droptrace/`:
 | Files | What they do |
 |---|---|
 | `main.go` | Commands |
-| `config.go`, `rules.go`, `settings.go` | The config: defaults, the three files, `DT_` variables, the event rule parser, the careful config writer, and the Settings page's checks |
+| `config.go`, `rules.go`, `settings.go` | The config: defaults, the four files, `DT_` variables, the event rule parser, the careful config writer, and the Settings page's checks |
 | `monitor.go`, `probe.go`, `checks.go` | The monitor: pings, traceroutes, dropouts, verdicts, degraded minutes, DNS / TCP / public IP checks |
 | `icmp_other.go`, `icmp_windows.go` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows |
 | `usermode.go` | User mode (the Flatpak): the person's own folders, the monitor in the app |

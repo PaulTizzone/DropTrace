@@ -51,7 +51,7 @@ Copy-Item -Force "$nuget\runtimes\win-$Arch\native\WebView2Loader.dll" $bin
 
 Set-Content -Encoding ASCII "$bin\installed-by-msi.txt" "Installed by the DropTrace MSI. Remove it in Apps & features."
 Copy-Item -Force LICENSE "$bin\LICENSE.txt"
-foreach ($f in 'droptrace', 'events', 'report') { Copy-Item -Force "$f.conf" "$bin\$f.conf.example" }
+foreach ($f in 'droptrace', 'events', 'report', 'secrets') { Copy-Item -Force "$f.conf" "$bin\$f.conf.example" }
 
 $msi = Join-Path $OutDir "DropTrace-$Version-$Arch.msi"
 wix build packaging\windows\droptrace.wxs -arch $Arch -ext WixToolset.Util.wixext `
@@ -62,7 +62,7 @@ if ($LASTEXITCODE) { throw 'wix build failed' }
 $zipOut = Join-Path $OutDir "DropTrace-$Version-$Arch.zip"
 $stage = Join-Path $OutDir "zip-$Arch"
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
-Copy-Item -Force "$bin\droptrace.exe", "$bin\droptrace-gui.exe", "$bin\WebView2Loader.dll", "$bin\LICENSE.txt", "$bin\droptrace.conf.example", "$bin\events.conf.example", "$bin\report.conf.example" $stage
+Copy-Item -Force "$bin\droptrace.exe", "$bin\droptrace-gui.exe", "$bin\WebView2Loader.dll", "$bin\LICENSE.txt", "$bin\droptrace.conf.example", "$bin\events.conf.example", "$bin\report.conf.example", "$bin\secrets.conf.example" $stage
 Compress-Archive -Force -Path "$stage\*" -DestinationPath $zipOut
 # A bare copy of the program too, for scripts that only need the CLI.
 Copy-Item -Force "$bin\droptrace.exe" (Join-Path $OutDir "droptrace-windows-$goarch.exe")

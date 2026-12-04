@@ -80,7 +80,7 @@ It's **read-only**: it has no Settings tab, and nothing on it can change or dele
 
 With no login (the default), anyone who can reach the page can see your connection history, your public IP and your network layout, and download the logs. Your service details (`report.conf`: name, ISP, service number) are left out of its reports until a login is set.
 
-To add a login, set both `WEB_USER` and `WEB_PASSWORD` (`sudo droptrace set WEB_USER=paul WEB_PASSWORD=...`, or `DT_WEB_USER` / `DT_WEB_PASSWORD` in Docker). The browser then asks for them, and the reports include the service details. The password sits in the config as plain text and the page is plain HTTP, so use one you don't use anywhere else. `/healthz` stays open for health checks.
+To add a login, set both `WEB_USER` and `WEB_PASSWORD` (`sudo droptrace set WEB_USER=paul WEB_PASSWORD=...`, or `DT_WEB_USER` / `DT_WEB_PASSWORD` in Docker). The browser then asks for them, and the reports include the service details. The password goes in `secrets.conf`, which only root and the service can read, but the page is plain HTTP, so use one you don't use anywhere else. `/healthz` stays open for health checks.
 
 Either way, keep it on your own network:
 

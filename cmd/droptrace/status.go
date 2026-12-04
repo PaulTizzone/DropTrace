@@ -84,6 +84,7 @@ type StatusSnapshot struct {
 	Edition       string            `json:"edition"`             // cli or gui: which build is reporting
 	WebPage       bool              `json:"web_page,omitempty"`  // served by the service's read-only web page
 	WebLogin      bool              `json:"web_login,omitempty"` // that page asks for a login
+	Secrets       map[string]bool   `json:"secrets,omitempty"`   // which of secrets.conf's settings are set (never their values)
 	OS            string            `json:"os"`                  // linux, windows, darwin
 	Metrics       bool              `json:"metrics,omitempty"`   // the server is serving /metrics
 
@@ -102,6 +103,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		Asleep: !m.sleepAt.IsZero(), Waking: !m.graceUntil.IsZero(), Edition: edition(), OS: runtime.GOOS, Metrics: m.cfg.Metrics && m.cfg.WebPort > 0, Profile: m.cfg.Profile}
 	zone, _ := now.Zone()
 	s.TZ = zone
+	s.Secrets = map[string]bool{"WEBHOOK_URL": m.cfg.WebhookURL != "", "WEB_PASSWORD": m.cfg.WebPassword != ""}
 	if !m.publicAt.IsZero() {
 		s.PublicIPAt = m.publicAt.Unix()
 	}

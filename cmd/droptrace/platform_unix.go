@@ -2,7 +2,10 @@
 
 package main
 
-import "syscall"
+import (
+	"os"
+	"syscall"
+)
 
 func diskSpace(dir string) (free, total int64, err error) {
 	var st syscall.Statfs_t
@@ -11,3 +14,7 @@ func diskSpace(dir string) (free, total int64, err error) {
 	}
 	return int64(st.Bavail) * int64(st.Bsize), int64(st.Blocks) * int64(st.Bsize), nil
 }
+
+// protectSecretFile: secrets.conf is written mode 0600, so only its owner
+// (root, for the service's files) can read it.
+func protectSecretFile(path string) error { return os.Chmod(path, 0o600) }

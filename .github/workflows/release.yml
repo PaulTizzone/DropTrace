@@ -141,7 +141,7 @@ jobs:
         run: sh scripts/tools/pin-rmm.sh out/DropTrace-RMM.ps1 "$TAG" out/*.msi
       - name: Checksums
         run: |
-          cp install.sh droptrace.conf events.conf report.conf out/
+          cp install.sh droptrace.conf events.conf report.conf secrets.conf out/
           cd out && sha256sum * | sort -k2 > SHA256SUMS && cat SHA256SUMS
       - name: Publish
         env:

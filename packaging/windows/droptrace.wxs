@@ -35,7 +35,8 @@
     <Property Id="SERVICE_ACCOUNT" Value="LocalService" Secure="yes" />
     <Property Id="PURGE" Secure="yes" />
     <Property Id="CONFIG_FILE" Secure="yes" />
-    <!-- Settings: the same keys as droptrace.conf, events.conf and report.conf -->
+    <!-- Settings: the same keys as droptrace.conf, events.conf, report.conf and
+         secrets.conf. The secrets are hidden from the MSI log. -->
     <Property Id="TARGETS" Secure="yes" />
     <Property Id="IPV6" Secure="yes" />
     <Property Id="TARGETS6" Secure="yes" />
@@ -46,6 +47,7 @@
     <Property Id="PING_TIMEOUT" Secure="yes" />
     <Property Id="LATENCY_HIGH" Secure="yes" />
     <Property Id="LATENCY_SEVERE" Secure="yes" />
+    <Property Id="JITTER_HIGH" Secure="yes" />
     <Property Id="DYNAMIC_SETUP" Secure="yes" />
     <Property Id="TRACE_EVERY" Secure="yes" />
     <Property Id="TRACE_MAX_HOPS" Secure="yes" />
@@ -65,10 +67,12 @@
     <Property Id="UPDATE_CHECK" Secure="yes" />
     <Property Id="WEB_PORT" Secure="yes" />
     <Property Id="WEB_BIND" Secure="yes" />
+    <Property Id="WEB_USER" Secure="yes" />
+    <Property Id="WEB_PASSWORD" Secure="yes" Hidden="yes" />
     <Property Id="METRICS" Secure="yes" />
     <Property Id="NOTIFY_SEVERITY" Secure="yes" />
     <Property Id="WEBHOOK_SEVERITY" Secure="yes" />
-    <Property Id="WEBHOOK_URL" Secure="yes" />
+    <Property Id="WEBHOOK_URL" Secure="yes" Hidden="yes" />
     <Property Id="WEBHOOK_FORMAT" Secure="yes" />
     <Property Id="CUSTOMER_NAME" Secure="yes" />
     <Property Id="ISP_NAME" Secure="yes" />
@@ -119,6 +123,9 @@
         <Component Id="ExampleReport" Guid="*">
           <File Id="ExampleReportFile" Source="$(BinDir)\report.conf.example" KeyPath="yes" />
         </Component>
+        <Component Id="ExampleSecrets" Guid="*">
+          <File Id="ExampleSecretsFile" Source="$(BinDir)\secrets.conf.example" KeyPath="yes" />
+        </Component>
 
         <Component Id="PathEntry" Guid="554DC063-3EAC-4C07-9F01-6FE815DC14D3">
           <Environment Id="PathAdd" Name="PATH" Value="[INSTALLFOLDER]" Permanent="no" Part="last" Action="set" System="yes" />
@@ -153,6 +160,7 @@
       <ComponentRef Id="ExampleConfig" />
       <ComponentRef Id="ExampleEvents" />
       <ComponentRef Id="ExampleReport" />
+      <ComponentRef Id="ExampleSecrets" />
       <ComponentRef Id="PathEntry" />
       <ComponentRef Id="EventSource" />
       <ComponentRef Id="StartupShortcut" />
@@ -163,8 +171,8 @@
 
     <!-- Write the config files (only ones not there yet), set folder permissions and
          the web page's firewall rule (WEB_PORT=80 turns the page on), start the service. -->
-    <CustomAction Id="Configure" FileRef="NtExe" Execute="deferred" Impersonate="no" Return="check"
-                  ExeCommand="msi-configure &quot;CONFIG_FILE=[CONFIG_FILE]&quot; &quot;START_SERVICE=[START_SERVICE]&quot; &quot;TARGETS=[TARGETS]&quot; &quot;IPV6=[IPV6]&quot; &quot;TARGETS6=[TARGETS6]&quot; &quot;GATEWAY=[GATEWAY]&quot; &quot;HOP_COUNT=[HOP_COUNT]&quot; &quot;INTERFACE=[INTERFACE]&quot; &quot;PING_EVERY=[PING_EVERY]&quot; &quot;PING_TIMEOUT=[PING_TIMEOUT]&quot; &quot;LATENCY_HIGH=[LATENCY_HIGH]&quot; &quot;LATENCY_SEVERE=[LATENCY_SEVERE]&quot; &quot;DYNAMIC_SETUP=[DYNAMIC_SETUP]&quot; &quot;TRACE_EVERY=[TRACE_EVERY]&quot; &quot;TRACE_MAX_HOPS=[TRACE_MAX_HOPS]&quot; &quot;DNS_CHECK_NAMES=[DNS_CHECK_NAMES]&quot; &quot;DNS_SERVERS=[DNS_SERVERS]&quot; &quot;DNS_EVERY=[DNS_EVERY]&quot; &quot;TCP_CHECKS=[TCP_CHECKS]&quot; &quot;TCP_EVERY=[TCP_EVERY]&quot; &quot;PUBLIC_IP_CHECK=[PUBLIC_IP_CHECK]&quot; &quot;PUBLIC_IP_URLS=[PUBLIC_IP_URLS]&quot; &quot;PUBLIC_IP_EVERY=[PUBLIC_IP_EVERY]&quot; &quot;LOG_DIR=[LOG_DIR]&quot; &quot;KEEP_DAYS=[KEEP_DAYS]&quot; &quot;DISK_MIN_FREE=[DISK_MIN_FREE]&quot; &quot;MAX_LOG_SIZE=[MAX_LOG_SIZE]&quot; &quot;TIMEZONE=[TIMEZONE]&quot; &quot;UPDATE_CHECK=[UPDATE_CHECK]&quot; &quot;WEB_PORT=[WEB_PORT]&quot; &quot;WEB_BIND=[WEB_BIND]&quot; &quot;METRICS=[METRICS]&quot; &quot;NOTIFY_SEVERITY=[NOTIFY_SEVERITY]&quot; &quot;WEBHOOK_SEVERITY=[WEBHOOK_SEVERITY]&quot; &quot;WEBHOOK_URL=[WEBHOOK_URL]&quot; &quot;WEBHOOK_FORMAT=[WEBHOOK_FORMAT]&quot; &quot;CUSTOMER_NAME=[CUSTOMER_NAME]&quot; &quot;ISP_NAME=[ISP_NAME]&quot; &quot;SERVICE_ID=[SERVICE_ID]&quot; &quot;CONNECTION_TYPE=[CONNECTION_TYPE]&quot;" />
+    <CustomAction Id="Configure" FileRef="NtExe" Execute="deferred" Impersonate="no" Return="check" HideTarget="yes"
+                  ExeCommand="msi-configure &quot;CONFIG_FILE=[CONFIG_FILE]&quot; &quot;START_SERVICE=[START_SERVICE]&quot; &quot;TARGETS=[TARGETS]&quot; &quot;IPV6=[IPV6]&quot; &quot;TARGETS6=[TARGETS6]&quot; &quot;GATEWAY=[GATEWAY]&quot; &quot;HOP_COUNT=[HOP_COUNT]&quot; &quot;INTERFACE=[INTERFACE]&quot; &quot;PING_EVERY=[PING_EVERY]&quot; &quot;PING_TIMEOUT=[PING_TIMEOUT]&quot; &quot;LATENCY_HIGH=[LATENCY_HIGH]&quot; &quot;LATENCY_SEVERE=[LATENCY_SEVERE]&quot; &quot;JITTER_HIGH=[JITTER_HIGH]&quot; &quot;DYNAMIC_SETUP=[DYNAMIC_SETUP]&quot; &quot;TRACE_EVERY=[TRACE_EVERY]&quot; &quot;TRACE_MAX_HOPS=[TRACE_MAX_HOPS]&quot; &quot;DNS_CHECK_NAMES=[DNS_CHECK_NAMES]&quot; &quot;DNS_SERVERS=[DNS_SERVERS]&quot; &quot;DNS_EVERY=[DNS_EVERY]&quot; &quot;TCP_CHECKS=[TCP_CHECKS]&quot; &quot;TCP_EVERY=[TCP_EVERY]&quot; &quot;PUBLIC_IP_CHECK=[PUBLIC_IP_CHECK]&quot; &quot;PUBLIC_IP_URLS=[PUBLIC_IP_URLS]&quot; &quot;PUBLIC_IP_EVERY=[PUBLIC_IP_EVERY]&quot; &quot;LOG_DIR=[LOG_DIR]&quot; &quot;KEEP_DAYS=[KEEP_DAYS]&quot; &quot;DISK_MIN_FREE=[DISK_MIN_FREE]&quot; &quot;MAX_LOG_SIZE=[MAX_LOG_SIZE]&quot; &quot;TIMEZONE=[TIMEZONE]&quot; &quot;UPDATE_CHECK=[UPDATE_CHECK]&quot; &quot;WEB_PORT=[WEB_PORT]&quot; &quot;WEB_BIND=[WEB_BIND]&quot; &quot;WEB_USER=[WEB_USER]&quot; &quot;WEB_PASSWORD=[WEB_PASSWORD]&quot; &quot;METRICS=[METRICS]&quot; &quot;NOTIFY_SEVERITY=[NOTIFY_SEVERITY]&quot; &quot;WEBHOOK_SEVERITY=[WEBHOOK_SEVERITY]&quot; &quot;WEBHOOK_URL=[WEBHOOK_URL]&quot; &quot;WEBHOOK_FORMAT=[WEBHOOK_FORMAT]&quot; &quot;CUSTOMER_NAME=[CUSTOMER_NAME]&quot; &quot;ISP_NAME=[ISP_NAME]&quot; &quot;SERVICE_ID=[SERVICE_ID]&quot; &quot;CONNECTION_TYPE=[CONNECTION_TYPE]&quot;" />
     <!-- Full uninstall: remove the web page's firewall rule. -->
     <CustomAction Id="RemoveExtras" FileRef="NtExe" Execute="deferred" Impersonate="no" Return="ignore" ExeCommand="msi-remove" />
     <!-- Uninstall with PURGE=1: delete the config and logs too. -->

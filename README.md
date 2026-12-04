@@ -12,7 +12,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It pings
 
 ## Pick an edition
 
-The programs (CLI, server and desktop app) are one program and read the **same config files** ([`droptrace.conf`](droptrace.conf), [`events.conf`](events.conf), [`report.conf`](report.conf)). Every edition writes the **same daily log files**, so you can start with one and move to another without losing anything.
+The programs (CLI, server and desktop app) are one program and read the **same config files** ([`droptrace.conf`](droptrace.conf), [`events.conf`](events.conf), [`report.conf`](report.conf), [`secrets.conf`](secrets.conf)). Every edition writes the **same daily log files**, so you can start with one and move to another without losing anything.
 
 | Edition | What you get | Linux | Windows | macOS |
 |---|---|:---:|:---:|:---:|

@@ -57,7 +57,7 @@ A rule with `alert=always` alerts whatever its severity, and `alert=never` never
 
 ### Webhooks
 
-Set `WEBHOOK_URL` (or Settings → Alerts in the desktop app). Webhooks are outgoing requests, so they work behind CGNAT without any port forwarding.
+Set `WEBHOOK_URL` (or Settings → Alerts in the desktop app). It's kept in `secrets.conf`, which only administrators can read; the Settings page shows whether one is saved, never the URL itself, and **Test the saved one** sends a test through the administrator prompt. Webhooks are outgoing requests, so they work behind CGNAT without any port forwarding.
 
 | Service | Example `WEBHOOK_URL` |
 |---|---|

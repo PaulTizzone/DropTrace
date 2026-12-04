@@ -1,14 +1,15 @@
 # Configuration
 
-The programs (CLI, server, Docker and the desktop apps) keep their settings in three files side by side, one `KEY="value"` per line, read as data and never run:
+The programs (CLI, server, Docker and the desktop apps) keep their settings in four files side by side, one `KEY="value"` per line, read as data and never run:
 
 | File | What's in it |
 |---|---|
 | [`droptrace.conf`](../droptrace.conf) | The core: what to test, timing and thresholds, checks, the web page, logs |
 | [`events.conf`](../events.conf) | The [event rules](#event-rules) and where alerts go |
 | [`report.conf`](../report.conf) | Optional service details printed on the ISP report |
+| [`secrets.conf`](../secrets.conf) | `WEBHOOK_URL` and `WEB_PASSWORD`. Only root / administrators and the service can read it, so other people using the computer can't see them |
 
-Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another of the three still counts. A setting an edition has no use for (`UPDATE_CHECK` on the CLI) is skipped there, never an error; `droptrace check` lists what this edition skips, and points out settings removed in v1.0.
+Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another still counts, except that a secret found in a file anyone can read is pointed out by `check` and moved to `secrets.conf` by the next save. A setting an edition has no use for (`UPDATE_CHECK` on the CLI) is skipped there, never an error; `droptrace check` lists what this edition skips, and points out settings removed in v1.0.
 
 **Where settings come from**, last found wins:
 
@@ -16,7 +17,7 @@ Commented copies with every default are in the repo, and every edition writes ex
 2. the config files
 3. an environment variable named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEB_PORT` or `DT_EVENT_DROPOUT` (the usual way in Docker, handy for a one-off test, and set by RMM scripts)
 
-Each [profile](#profiles) has its own three files. `DT_CONFIG` (or `--config FILE` on any command) points at a different `droptrace.conf` instead and turns profiles off (Docker does this); the other two are read from the same folder. `DT_` variables apply to every profile.
+Each [profile](#profiles) has its own four files. `DT_CONFIG` (or `--config FILE` on any command) points at a different `droptrace.conf` instead and turns profiles off (Docker does this); the others are read from the same folder. `DT_` variables apply to every profile.
 
 **Changing settings:**
 
@@ -84,7 +85,7 @@ Tools that change the files only touch the lines for the settings they change: c
 |---|---|---|
 | `WEB_PORT` | `0` | Port for the read-only web page, e.g. `80` or `8080`. `0` turns it off. Installing with `--server` (or the MSI's `WEB_PORT=80`) sets it. |
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
-| `WEB_USER`, `WEB_PASSWORD` | empty | A login for the web page: set both to turn it on. Without one, the page's reports leave out your service details. The password is stored as plain text. See [Security](server.md#security). |
+| `WEB_USER`, `WEB_PASSWORD` | empty | A login for the web page: set both to turn it on. Without one, the page's reports leave out your service details. The password goes in `secrets.conf`. See [Security](server.md#security). |
 | `METRICS` | `off` | `on` serves [Prometheus metrics](dashboard.md#prometheus-metrics) at `/metrics`. |
 
 **Logs and cleanup**
@@ -121,13 +122,13 @@ The floors stop a baseline taken on a quiet afternoon from turning ordinary even
 
 ## Alerts
 
-In `events.conf`. Every event is logged whatever its severity; these decide which ones tell you.
+In `events.conf`, except the webhook URL, which is in `secrets.conf`. Every event is logged whatever its severity; these decide which ones tell you.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `NOTIFY_SEVERITY` | `medium` | *Desktop apps:* notifications for events of this severity or worse: `info`, `low`, `medium`, `high`, `critical`, or `off`. |
 | `WEBHOOK_SEVERITY` | `high` | [Webhook alerts](dashboard.md#webhooks) for events of this severity or worse, or `off`. |
-| `WEBHOOK_URL` | *(empty)* | Where to send webhook alerts. Empty turns them off. |
+| `WEBHOOK_URL` | *(empty)* | Where to send webhook alerts. Empty turns them off. In `secrets.conf`: the Settings page never shows it, only whether one is saved, and replaces it when you type a new one. |
 | `WEBHOOK_FORMAT` | `auto` | `auto` (worked out from the URL), `discord`, `slack`, `ntfy`, `gotify` or `json`. |
 
 ## Event rules

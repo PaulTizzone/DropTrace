@@ -315,13 +315,12 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 					}
 				}
 			}
-			cur, _, _ := fileValues(d.app.path())
-			changes := settingsChanges(cur, values)
+			changes, check := pendingSettings(d.app.path(), values)
 			if len(changes) == 0 {
 				out["ok"], out["nothing"] = true, true
 				break
 			}
-			if _, err := buildConfig(mergeValues(cur, changes), false); err != nil {
+			if _, err := buildConfig(check, false); err != nil {
 				out["errors"] = errorsByKey(err)
 				break
 			}
@@ -467,6 +466,31 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["error"] = res[0].Err
 			}
 		case "test-webhook":
+			if str("url") == "" { // the saved one, which only an administrator can read
+				if userMode() {
+					cfg, _, _ := LoadConfig(d.app.path())
+					if cfg == nil || cfg.WebhookURL == "" {
+						out["error"] = "no webhook URL is saved"
+					} else if err := sendTestAlert(cfg.WebhookURL, cfg.WebhookFormat); err != nil {
+						out["error"] = err.Error()
+					} else {
+						out["ok"] = true
+					}
+					break
+				}
+				code, err := d.asAdmin("test-webhook")
+				switch {
+				case errors.Is(err, errCancelled):
+					out["cancelled"] = true
+				case err != nil:
+					out["error"] = err.Error()
+				case code != 0:
+					out["error"] = "it didn't send. To see why, run in a terminal: sudo " + progName + " test-webhook"
+				default:
+					out["ok"] = true
+				}
+				break
+			}
 			if err := sendTestAlert(str("url"), str("format")); err != nil {
 				out["error"] = err.Error()
 			} else {

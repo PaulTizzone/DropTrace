@@ -183,7 +183,7 @@ func TestSettingsChangesAndApply(t *testing.T) {
 	}
 	vals["HOP_COUNT"] = "5"
 	vals["TARGETS"] = "1.1.1.1 Cloudflare"
-	ch := settingsChanges(file, vals)
+	ch := settingsChanges(file, vals, false)
 	if len(ch) != 2 || ch["HOP_COUNT"] != "5" {
 		t.Fatalf("changes = %v", ch)
 	}

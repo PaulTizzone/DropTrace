@@ -55,8 +55,8 @@
       fields: [
         { key: "NOTIFY_SEVERITY", label: "Desktop notifications", type: "severity" },
         { key: "WEBHOOK_URL", label: "Webhook URL", type: "webhook", placeholder: "https://ntfy.sh/your-topic" },
-        { key: "WEBHOOK_FORMAT", label: "Format", type: "select", options: [["auto", "Work it out from the URL"], ["discord", "Discord"], ["slack", "Slack"], ["ntfy", "ntfy"], ["gotify", "Gotify"], ["json", "Plain JSON"]], showIf: v => v.WEBHOOK_URL !== "" },
-        { key: "WEBHOOK_SEVERITY", label: "Send alerts for", type: "severity", showIf: v => v.WEBHOOK_URL !== "" },
+        { key: "WEBHOOK_FORMAT", label: "Format", type: "select", options: [["auto", "Work it out from the URL"], ["discord", "Discord"], ["slack", "Slack"], ["ntfy", "ntfy"], ["gotify", "Gotify"], ["json", "Plain JSON"]], showIf: v => hookOn(v) },
+        { key: "WEBHOOK_SEVERITY", label: "Send alerts for", type: "severity", showIf: v => hookOn(v) },
       ] },
     { id: "rules", title: "Event rules", intro: "Every event is logged. A rule's severity decides how it's shown and whether it alerts (see Alerts above). Rules are saved in events.conf.",
       fields: [
@@ -121,6 +121,11 @@
   }
   const capFirst = s => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
   const helpFor = key => (S.data.help[key] || "").replace(/\n/g, " ");
+
+  // secrets.conf's settings: "set", "not set" or "unknown" (never the value)
+  function secretState(key) { return (S.data && S.data.secrets && S.data.secrets[key]) || "unknown"; }
+  // Whether webhook alerts will be on: a URL typed in, or one already saved.
+  function hookOn(v) { return v.WEBHOOK_URL !== undefined ? v.WEBHOOK_URL !== "" : secretState("WEBHOOK_URL") !== "not set"; }
 
   function set(key, value, rerender) {
     S.values[key] = value;
@@ -259,7 +264,7 @@
     const def = S.data.defaults[f.key];
     const control = (CONTROLS[f.type] || CONTROLS.text)(f, v);
     if (f.type === "rules") return control;
-    const reset = v !== def ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
+    const reset = v !== def && f.type !== "webhook" ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
     const env = S.data.env && S.data.env[f.key] !== undefined ? h("div", { class: "note warn small", text: "Overridden by DT_" + f.key + "=" + S.data.env[f.key] }) : null;
     return h("div", { class: "set-field", "data-key": f.key },
       h("div", { class: "set-label" },
@@ -314,7 +319,7 @@
       try {
         const r = await NT.native("test-" + what, args());
         out.className = "test-out small " + (r.ok ? "good" : "bad");
-        out.textContent = r.ok ? (r.ms !== undefined ? "✓ " + r.ms + " ms" : r.ip ? "✓ " + r.ip : "✓ Sent") : "✗ " + (r.error || "failed");
+        out.textContent = r.ok ? (r.ms !== undefined ? "✓ " + r.ms + " ms" : r.ip ? "✓ " + r.ip : "✓ Sent") : r.cancelled ? "Not sent: the administrator prompt was closed" : "✗ " + (r.error || "failed");
       } catch (e) { out.className = "test-out small bad"; out.textContent = "✗ " + e.message; }
       btn.disabled = false;
     } }, label || "Test");
@@ -653,12 +658,23 @@
       return h("div", { class: "row" }, parts);
     },
 
+    // The webhook URL lives in secrets.conf, which only administrators can
+    // read: the page never shows it. Typing one replaces it; Remove clears it.
     webhook(f, v) {
-      const i = h("input", { type: "url", value: v, placeholder: f.placeholder, class: "wide" });
-      i.addEventListener("input", () => set(f.key, i.value.trim()));
+      const saved = secretState(f.key);
+      const typed = S.values[f.key];
+      const i = h("input", { type: "url", value: typed || "", class: "wide",
+        placeholder: saved === "set" ? "Saved (hidden): type a new one to replace it" : f.placeholder });
+      i.addEventListener("input", () => { if (i.value.trim()) set(f.key, i.value.trim()); else { delete S.values[f.key]; scheduleCheck(); } });
       i.addEventListener("change", () => render());
-      return h("div", null, h("div", { class: "row" }, i, v ? testButton("webhook", () => ({ url: i.value.trim(), format: S.values.WEBHOOK_FORMAT }), "Send test alert") : null),
-        h("div", { class: "small muted", text: "Works with Discord, Slack, ntfy, Gotify, or anything that accepts a JSON POST. Empty turns alerts off." }));
+      const row = [i];
+      if (typed) row.push(testButton("webhook", () => ({ url: i.value.trim(), format: S.values.WEBHOOK_FORMAT }), "Send test alert"));
+      else if (saved !== "not set" && typed === undefined) row.push(testButton("webhook", () => ({ url: "", saved: true }), "Test the saved one"));
+      if (saved !== "not set" && typed !== "") row.push(h("button", { class: "btn small-btn", onclick: () => set(f.key, "", true) }, "Remove"));
+      if (typed === "") row.push(h("span", { class: "small bad", text: "Will be removed when you save" }), h("button", { class: "btn small-btn", onclick: () => { delete S.values[f.key]; scheduleCheck(); render(); } }, "Keep it"));
+      const state = { set: "A webhook is saved.", "not set": "No webhook is set.", unknown: "Only an administrator can see whether one is saved." }[saved] || "";
+      return h("div", null, h("div", { class: "row" }, row),
+        h("div", { class: "small muted", text: state + " It's kept in secrets.conf, which only administrators can read, and never shown here. Works with Discord, Slack, ntfy, Gotify, or anything that accepts a JSON POST." }));
     },
 
     folder(f, v) {

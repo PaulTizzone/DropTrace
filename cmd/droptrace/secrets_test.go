@@ -1,0 +1,98 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// Secrets are written to secrets.conf only, readable by its owner alone, and
+// move there from the other files on any save.
+func TestSecretsFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, fileCore)
+	t.Setenv("DT_LOG_DIR", dir)
+	// An older events.conf with the webhook URL in it, and a password in droptrace.conf.
+	os.WriteFile(filepath.Join(dir, fileEvents), []byte(`WEBHOOK_URL="https://ntfy.sh/old-topic"`+"\n"), 0o644)
+	os.WriteFile(path, []byte(`WEB_USER="paul"`+"\n"+`WEB_PASSWORD="hunter2"`+"\n"), 0o644)
+
+	set, _ := readConfigSet(path)
+	if len(set.Warnings) < 2 || !strings.Contains(strings.Join(set.Warnings, "\n"), "is a secret") {
+		t.Errorf("secrets outside secrets.conf should be pointed out: %v", set.Warnings)
+	}
+	if err := applySettings(path, map[string]string{"KEEP_DAYS": "30"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{fileCore, fileEvents} {
+		b, _ := os.ReadFile(filepath.Join(dir, f))
+		if strings.Contains(string(b), "old-topic") || strings.Contains(string(b), "hunter2") {
+			t.Errorf("%s still has a secret:\n%s", f, b)
+		}
+	}
+	sp := filepath.Join(dir, fileSecrets)
+	b, err := os.ReadFile(sp)
+	if err != nil || !strings.Contains(string(b), `WEBHOOK_URL="https://ntfy.sh/old-topic"`) || !strings.Contains(string(b), `WEB_PASSWORD="hunter2"`) {
+		t.Fatalf("secrets.conf: %v\n%s", err, b)
+	}
+	if fi, _ := os.Stat(sp); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Errorf("secrets.conf is %v, want 0600", fi.Mode().Perm())
+	}
+	c, _, err := LoadConfig(path)
+	if err != nil || c.WebhookURL != "https://ntfy.sh/old-topic" || c.WebPassword != "hunter2" || c.KeepDays != 30 {
+		t.Fatalf("after the move: %v %+v", err, c)
+	}
+
+	// A new secret goes straight to secrets.conf; "" removes it.
+	if err := applySettings(path, map[string]string{"WEBHOOK_URL": "https://ntfy.sh/new-topic"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _, _ := LoadConfig(path); c.WebhookURL != "https://ntfy.sh/new-topic" {
+		t.Errorf("webhook = %q", c.WebhookURL)
+	}
+	if err := applySettings(path, map[string]string{"WEBHOOK_URL": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _, _ := LoadConfig(path); c.WebhookURL != "" {
+		t.Errorf("webhook should be gone: %q", c.WebhookURL)
+	}
+
+	// check doesn't print the password.
+	if c, _, _ := LoadConfig(path); strings.Contains(c.describe(), "hunter2") {
+		t.Error("describe shows the password")
+	}
+
+	// The Settings page never gets a secret's value, only whether it's set.
+	a := newApp(path)
+	rw := httptest.NewRecorder()
+	a.settingsGet(rw, httptest.NewRequest("GET", "/app/settings", nil))
+	if strings.Contains(rw.Body.String(), "hunter2") {
+		t.Error("the Settings page was sent the password")
+	}
+	var p settingsPayload
+	json.Unmarshal(rw.Body.Bytes(), &p)
+	if p.Secrets["WEB_PASSWORD"] != "set" || p.Secrets["WEBHOOK_URL"] != "not set" {
+		t.Errorf("secrets = %v", p.Secrets)
+	}
+	if _, ok := p.Values["WEB_PASSWORD"]; ok {
+		t.Error("WEB_PASSWORD in the page's values")
+	}
+}
+
+// The page sends a secret only when one is typed (or "" to remove it); one it
+// doesn't send is never a change, and one it can't read is always a change.
+func TestSecretChanges(t *testing.T) {
+	file := map[string]string{"WEBHOOK_URL": "https://ntfy.sh/x", "KEEP_DAYS": "30"}
+	if ch := settingsChanges(file, map[string]string{"KEEP_DAYS": "30"}, false); len(ch) != 0 {
+		t.Errorf("no secret sent: %v", ch)
+	}
+	if ch := settingsChanges(file, map[string]string{"WEBHOOK_URL": "https://ntfy.sh/x"}, false); len(ch) != 0 {
+		t.Errorf("same secret: %v", ch)
+	}
+	if ch := settingsChanges(map[string]string{}, map[string]string{"WEBHOOK_URL": ""}, true); ch["WEBHOOK_URL"] != "" || len(ch) != 1 {
+		t.Errorf("removing a secret that can't be read: %v", ch)
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -49,9 +50,12 @@ type settingsPayload struct {
 	DiskTotal  int64               `json:"disk_total"`
 	Version    string              `json:"version"`
 	OS         string              `json:"os"`
-	LogDirAuto string              `json:"log_dir_auto"`             // where logs go when LOG_DIR is empty
-	Profile    string              `json:"profile,omitempty"`        // the profile shown (see profile.go)
-	Active     string              `json:"active_profile,omitempty"` // the one being monitored
+	LogDirAuto string              `json:"log_dir_auto"`      // where logs go when LOG_DIR is empty
+	Profile    string              `json:"profile,omitempty"` // the profile shown (see profile.go)
+	// secrets.conf's settings, never their values: "set", "not set", or
+	// "unknown" when this user can't read the file and the service hasn't said.
+	Secrets map[string]string `json:"secrets"`
+	Active  string            `json:"active_profile,omitempty"` // the one being monitored
 }
 
 // fileValues reads the config files' settings (not the environment): all
@@ -78,8 +82,31 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 	if p.Profile = profileOf(path); p.Profile != "" {
 		p.Active = activeProfile()
 	}
-	vals, exists, warns := fileValues(path)
+	set, err := readConfigSet(path)
+	vals, exists, warns := map[string]string{}, false, []string{}
+	if err != nil {
+		warns = []string{err.Error()}
+	} else {
+		vals, exists, warns = set.All, set.exists(fileCore), set.Warnings
+	}
 	p.Exists, p.Warnings = exists, warns
+	p.Secrets = map[string]string{}
+	var known map[string]bool // what the service says, when it's monitoring this profile
+	if set != nil && set.SecretsHidden && isActiveConfig(path) {
+		if s, _ := a.live(); s != nil && !s.Stale {
+			known = s.Secrets
+		}
+	}
+	for _, d := range secretDefs {
+		switch v, ok := known[d.Key]; {
+		case set == nil || !set.SecretsHidden:
+			p.Secrets[d.Key] = map[bool]string{true: "set", false: "not set"}[strings.TrimSpace(vals[d.Key]) != ""]
+		case ok:
+			p.Secrets[d.Key] = map[bool]string{true: "set", false: "not set"}[v]
+		default:
+			p.Secrets[d.Key] = "unknown"
+		}
+	}
 	if fi, err := os.Stat(path); err == nil {
 		p.Modified = fi.ModTime().UnixMilli()
 	}
@@ -95,8 +122,17 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, k := range keys {
-		p.Values[k] = settingDefault(k)
 		p.FileOf[k] = keyFile(k)
+		if isSecretKey(k) { // never sent to the page; Secrets says whether it's set
+			if _, ok := os.LookupEnv(envPrefix + k); ok {
+				if p.Env == nil {
+					p.Env = map[string]string{}
+				}
+				p.Env[k] = "(set, hidden)"
+			}
+			continue
+		}
+		p.Values[k] = settingDefault(k)
 		if v, ok := vals[k]; ok {
 			p.Values[k] = v
 			p.InFile[k] = true
@@ -111,7 +147,8 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 			p.Env[k] = v
 		}
 	}
-	if _, err := buildConfig(vals, false); err != nil {
+	_, check := pendingSettings(path, nil)
+	if _, err := buildConfig(check, false); err != nil {
 		p.Errors = errorsByKey(err)
 	}
 	p.Adapters = platformAdapters()
@@ -164,9 +201,9 @@ func (a *app) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 		Changes map[string]string `json:"changes"`
 		Format  string            `json:"webhook_format,omitempty"`
 	}{Errors: map[string]string{}}
-	cur, _, _ := fileValues(a.path())
-	out.Changes = settingsChanges(cur, req.Values)
-	if _, err := buildConfig(mergeValues(cur, out.Changes), false); err != nil {
+	changes, check := pendingSettings(a.path(), req.Values)
+	out.Changes = changes
+	if _, err := buildConfig(check, false); err != nil {
 		out.Errors = errorsByKey(err)
 	}
 	out.OK = len(out.Errors) == 0
@@ -178,7 +215,9 @@ func (a *app) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 
 // settingsChanges lists the keys whose new value differs from what's in
 // effect now (the file's value, or the default when the file doesn't say).
-func settingsChanges(file, values map[string]string) map[string]string {
+// The page sends a secret only when one is typed in (or "" to remove it);
+// when secrets.conf can't be read here (hidden), any secret sent is a change.
+func settingsChanges(file, values map[string]string, hidden bool) map[string]string {
 	ch := map[string]string{}
 	for k, v := range values {
 		if !isKnownKey(k) {
@@ -189,11 +228,30 @@ func settingsChanges(file, values map[string]string) map[string]string {
 		if !inFile {
 			cur = settingDefault(k)
 		}
-		if v != cur {
+		if v != cur || (hidden && isSecretKey(k)) {
 			ch[k] = v
 		}
 	}
 	return ch
+}
+
+// pendingSettings is what saving the page's values would change, and the
+// values to check them with. When secrets.conf can't be read (the desktop app
+// as a normal user), a password is assumed to be there while WEB_USER is set;
+// the elevated save checks again with the real values.
+func pendingSettings(path string, values map[string]string) (changes, check map[string]string) {
+	set, err := readConfigSet(path)
+	cur := map[string]string{}
+	hidden := false
+	if err == nil {
+		cur, hidden = set.All, set.SecretsHidden
+	}
+	changes = settingsChanges(cur, values, hidden)
+	check = mergeValues(cur, changes)
+	if _, given := changes["WEB_PASSWORD"]; hidden && !given && strings.TrimSpace(check["WEB_USER"]) != "" {
+		check["WEB_PASSWORD"] = "(hidden)"
+	}
+	return changes, check
 }
 
 func mergeValues(file, changes map[string]string) map[string]string {
@@ -241,6 +299,16 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 	if err != nil {
 		return err
 	}
+	// A secret found in a file anyone can read moves to secrets.conf with
+	// any save (or install).
+	changes = mergeValues(nil, changes)
+	for _, name := range configFileNames {
+		for k, v := range set.Vals[name] {
+			if _, given := changes[k]; name != fileSecrets && isSecretKey(k) && !given {
+				changes[k] = v
+			}
+		}
+	}
 	all := mergeValues(set.All, changes)
 	for k, v := range all {
 		if removable(k, v) {
@@ -263,6 +331,16 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 		per[f][k] = v
 	}
 	for k, v := range changes {
+		if isSecretKey(k) {
+			// Secrets always go to secrets.conf, and leave any other file.
+			add(fileSecrets, k, v)
+			for _, name := range configFileNames {
+				if _, ok := set.Vals[name][k]; ok && name != fileSecrets {
+					add(name, k, dropKey)
+				}
+			}
+			continue
+		}
 		found := false
 		for _, name := range configFileNames {
 			if _, ok := set.Vals[name][k]; ok {
@@ -276,6 +354,9 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 	}
 	type write struct{ path, text string }
 	var writes []write
+	if set.SecretsHidden {
+		return fmt.Errorf("can't read %s: saving needs an administrator", set.Paths[fileSecrets])
+	}
 	for _, f := range configFileNames {
 		ch := per[f]
 		text, exists := set.Text[f]
@@ -295,8 +376,20 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 			return err
 		}
 		tmp := w.path + ".new"
-		if err := os.WriteFile(tmp, []byte(w.text), 0o644); err != nil {
+		mode := os.FileMode(0o644)
+		secret := filepath.Base(w.path) == fileSecrets
+		if secret {
+			mode = 0o600
+			os.Remove(tmp) // WriteFile keeps an existing file's mode
+		}
+		if err := os.WriteFile(tmp, []byte(w.text), mode); err != nil {
 			return err
+		}
+		if secret {
+			if err := protectSecretFile(tmp); err != nil {
+				os.Remove(tmp)
+				return fmt.Errorf("protecting %s: %v", w.path, err)
+			}
 		}
 		if err := replaceFile(tmp, w.path); err != nil {
 			return err

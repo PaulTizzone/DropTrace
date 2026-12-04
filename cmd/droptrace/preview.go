@@ -258,8 +258,7 @@ func previewNative(a *app) http.Handler {
 				Values map[string]string `json:"values"`
 			}
 			decodeJSON(r, &in)
-			cur, _, _ := fileValues(cfgPath)
-			ch := settingsChanges(cur, in.Values)
+			ch, _ := pendingSettings(cfgPath, in.Values)
 			if err := applySettings(cfgPath, ch); err != nil {
 				writeJSON(rw, map[string]any{"errors": errorsByKey(err)})
 				return
