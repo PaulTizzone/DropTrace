@@ -56,6 +56,9 @@ type StatusSnapshot struct {
 	Ongoing    []Rec             `json:"ongoing"`
 	Incidents  []Rec             `json:"incidents"` // incidents still going
 	Notes      []Note            `json:"notes"`     // the latest alert notes, for desktop notifications
+	Baseline   *Baseline         `json:"baseline,omitempty"`
+	BaseState  string            `json:"baseline_state,omitempty"` // measuring, postponed, off
+	BaseAt     int64             `json:"baseline_at,omitempty"`    // measuring: when it finishes; postponed: when it tries again
 	Recent     []Rec             `json:"recent"`
 	LastTrace  *Rec              `json:"last_trace,omitempty"`
 	DNS        []checkResult     `json:"dns"`
@@ -148,6 +151,15 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	s.Ongoing = m.openEvents(now)
 	s.Incidents = m.eng.open()
 	s.Notes = append([]Note(nil), m.notes...)
+	s.Baseline = m.base
+	switch {
+	case m.coll != nil:
+		s.BaseState, s.BaseAt = "measuring", m.coll.start.Add(baselineFor).Unix()
+	case m.base == nil && !m.collRetry.IsZero():
+		s.BaseState, s.BaseAt = "postponed", m.collRetry.Unix()
+	case m.base == nil && !m.cfg.DynamicSetup:
+		s.BaseState = "off"
+	}
 	for i := len(m.recent) - 1; i >= 0 && len(s.Recent) < 40; i-- {
 		s.Recent = append(s.Recent, m.recent[i])
 	}

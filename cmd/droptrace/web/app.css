@@ -484,3 +484,26 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
   .dlg-field { grid-template-columns: 1fr; gap: 4px; }
   .rules .rule-row { flex-wrap: wrap; }
 }
+
+/* ---------- incidents, insights, baseline ---------- */
+.sev-chip { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; padding: 1px 7px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+.steps { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 2px; }
+.step { display: grid; grid-template-columns: 68px 12px 1fr; align-items: baseline; gap: 8px; font-size: 13px; }
+.step.end { color: var(--text-2); }
+.step .sev-dot { align-self: center; }
+.baseline-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; }
+.baseline-strip .meter { flex: 1 1 160px; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.baseline-strip .meter div { height: 100%; background: var(--accent); }
+.ins-grid { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 24px; }
+.ins-grid h3 { font-size: 13px; margin: 0 0 8px; }
+.ins-grid h3:not(:first-child) { margin-top: 18px; }
+.sevbar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; gap: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
+.legend .sev-dot { display: inline-block; vertical-align: middle; }
+.worst { margin: 0; padding-left: 20px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.heat { display: grid; grid-template-columns: 56px repeat(24, minmax(0, 1fr)); gap: 2px; margin-bottom: 8px; }
+.heat-c { aspect-ratio: 1.6; border-radius: 3px; min-height: 10px; }
+.heat-c.nodata { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--grid) 3px 4px) !important; }
+.heat-l { align-self: center; white-space: nowrap; }
+.heat-h { text-align: left; }
+@media (max-width: 860px) { .ins-grid { grid-template-columns: 1fr; } }

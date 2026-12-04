@@ -100,6 +100,19 @@ func cmdPreview(_ string, opts []string) int {
 		}
 		m.mu.Lock()
 		m.processRound(t, res)
+		if m.base == nil { // the first minute makes the baseline, as dynamic setup would
+			if m.coll == nil {
+				m.coll = newCollector(t)
+			}
+			m.coll.round(res)
+			if m.coll.done(t) {
+				if bl, err := m.coll.result(t, cfg); err == nil {
+					bl.Connection, bl.CGNAT, bl.DNSMs, bl.TCPMs = "Wi-Fi (Wi-Fi)", m.cgnat, 12, 11.3
+					m.base, m.eng.base = bl, bl
+				}
+				m.coll = nil
+			}
+		}
 		if t.Second() == 0 {
 			m.dnsAcc = CheckStat{N: 4, OK: 4}
 			m.dnsMsSum = 48

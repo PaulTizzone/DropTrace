@@ -69,7 +69,7 @@ The programs check every ping and check result against the [event rules](configu
 [2026-12-04 10:17:31 +1100] INCIDENT critical Extended outage: 6 events from 10:15:02 to 10:16:31 (1m 29s)
 ```
 
-Events that belong together make one **incident**, from its first event until a minute after the last one ends, at the worst severity it reached. Losses on single targets during a dropout are part of the dropout, not events of their own. DNS, TCP, public IP, route and adapter events join an open connection incident, or else start their own; the monitor's own events (clock, disk space, starting and stopping) are logged but make no incident.
+Events that belong together make one **incident**, from its first event until a minute after the last one ends, at the worst severity it reached. Low and info events join an open incident but don't start one (a lone lost ping isn't an incident): they wait two minutes, and become the opening steps if something medium or worse follows. Losses on single targets during a dropout are part of the dropout, not events of their own. DNS, TCP, public IP, route and adapter events join an open connection incident, or else start their own; the monitor's own events (clock, disk space, starting and stopping) are logged but make no incident.
 
 A rule's **cooldown** (5 minutes unless the rule sets `cooldown=`) only stops a repeat from being shown again: on the dashboard, in the incident (it's counted on the step instead) and in alerts. It's still logged.
 

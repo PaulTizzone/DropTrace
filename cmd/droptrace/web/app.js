@@ -495,12 +495,17 @@ function renderBanner(s) {
   const live = targets.filter(p => p.ok);
   const avg = live.length ? live.reduce((a, p) => a + p.rtt, 0) / live.length : null;
   const deg = (s.ongoing || []).find(e => e.type === "degraded");
+  const inc = worstIncident(s.incidents);
   const other = (s.ongoing || []).filter(e => !["dropout", "degraded"].includes(e.type));
   let cls = "up", icon = ICONS.ok, title = "Internet is up", sub = `${answering} of ${targets.length} targets answering · ${fmtMs(avg)} ms average right now`;
   if (s.internet.down) {
     cls = "down"; icon = ICONS.down;
     title = "Internet is down";
     sub = `No target has answered since ${fmtClockS(s.internet.since)} (${fmtDur(s.now - s.internet.since)}). The verdict appears when it comes back.`;
+  } else if (inc && SEV_RANK[inc.sev] >= 2) {
+    cls = "warn"; icon = ICONS.warn;
+    title = inc.title + " · " + inc.sev;
+    sub = stepChain(inc) + " · since " + fmtClock(inc.start) + " (" + fmtDur(s.now - inc.start) + ")";
   } else if (deg) {
     cls = "warn"; icon = ICONS.warn;
     title = "Connection degraded";
@@ -522,7 +527,152 @@ function renderBanner(s) {
     el("div", { text: "Monitoring for " + fmtDur(s.uptime_sec) }));
 }
 
+/* ---------- incidents and the baseline ---------- */
+
+const SEV_RANK = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+const SEV_COLOR = { critical: "var(--bad)", high: "var(--serious)", medium: "var(--warn)", low: "var(--accent)", info: "var(--text-3)" };
+
+function worstIncident(list) {
+  let w = null;
+  for (const i of list || []) if (!w || SEV_RANK[i.sev] > SEV_RANK[w.sev]) w = i;
+  return w;
+}
+
+// stepChain is "Packet lost → Consecutive loss → Dropout": each kind of step once.
+function stepChain(inc) {
+  return [...new Set((inc.steps || []).filter(x => !x.end).map(x => x.title))].join(" → ");
+}
+
+function sevChip(sev) {
+  return el("span", { class: "sev-chip", style: "--c:" + (SEV_COLOR[sev] || "var(--text-3)"), text: sev });
+}
+
+function renderBaseline(s) {
+  const box = $("#ov-baseline");
+  const b = s.baseline;
+  let parts = null;
+  if (b && b.probes && b.probes.internet) {
+    const i = b.probes.internet;
+    parts = [el("b", { text: "Normal for this connection: " + fmtMs(i.median_ms) + " ms" }),
+      el("span", { text: "slow from " + fmtMs(i.high_ms) + " ms · severe from " + fmtMs(i.severe_ms) + " ms · jitter " + fmtMs(i.jitter_ms) + " ms" }),
+      el("span", { class: "muted", text: "measured " + fmtWhen(b.measured) + (b.connection ? " over " + b.connection : "") })];
+  } else if (s.baseline_state === "measuring") {
+    const left = Math.max(0, s.baseline_at - s.now);
+    parts = [el("b", { text: "Measuring your connection…" }), el("span", { class: "muted", text: left ? "about " + fmtDur(left) + " to go" : "finishing" }),
+      el("div", { class: "meter" }, el("div", { style: "width:" + Math.min(100, 100 - left / 60 * 100) + "%" }))];
+  } else if (s.baseline_state === "postponed") {
+    parts = [el("b", { text: "Not measured yet:" }), el("span", { text: "the connection wasn't steady enough. Trying again at " + fmtClock(s.baseline_at) + "; standard limits (150 / 400 ms) until then." })];
+  } else if (s.baseline_state === "off") {
+    parts = [el("b", { text: "No baseline:" }), el("span", { text: "standard limits (slow from 150 ms, severe from 400 ms). DYNAMIC_SETUP is off; \"droptrace setup\" measures it." })];
+  }
+  box.hidden = !parts || s.stale;
+  if (parts) box.replaceChildren(...parts);
+}
+
+function incidentRow(inc, drops, nowSec) {
+  const open = !inc.end;
+  const end = inc.end || nowSec;
+  const drop = drops.find(d => d.start >= inc.start - 10 && d.start <= end);
+  const layer = drop && drop.layer && LAYERS[drop.layer];
+  const steps = inc.steps || [];
+  const titleEl = el("div", { class: "ev-title" }, sevChip(inc.sev), inc.title,
+    open ? el("span", { class: "badge live", text: "NOW" }) : null, layer ? el("span", { class: "badge", text: layer.name }) : null);
+  const body = el("div", null, titleEl,
+    el("div", { class: "ev-meta", text: fmtWhen(inc.start) + (inc.end ? " → " + fmtClockS(inc.end) : "") + " · " + stepChain(inc) }));
+  if (drop && drop.verdict) body.append(el("div", { class: "ev-verdict", text: drop.verdict }));
+  const list = el("div", { class: "steps" }, steps.map(x => el("div", { class: "step" + (x.end ? " end" : "") },
+    el("span", { class: "mono small", text: fmtClockS(x.t) }), el("span", { class: "sev-dot sev-" + x.sev }),
+    el("span", null, el("b", { text: (x.end ? "Ended: " : "") + x.title }), x.detail ? " · " + x.detail : "", x.repeats ? el("span", { class: "muted", text: " (+" + x.repeats + " repeats)" }) : null))));
+  if (inc.detail) list.append(el("div", { class: "muted small", text: inc.detail }));
+  body.append(el("details", null, el("summary", { text: steps.length + (steps.length === 1 ? " event" : " events") }), list));
+  if (drop && drop.hops && drop.hops.length) body.append(el("details", null, el("summary", { text: "Traceroute taken during the dropout" }), hopsTable(drop.hops)));
+  return el("div", { class: "ev" }, el("div", { class: "ev-bar", style: "background:" + SEV_COLOR[inc.sev] }), body,
+    el("div", { class: "ev-side" }, el("b", { text: fmtDur(open ? nowSec - inc.start : (inc.dur || end - inc.start)) }), open ? "so far" : "long"));
+}
+
+// detailIncidents is every incident in the period, with any still going.
+function detailIncidents(r) {
+  const out = (r.events || []).filter(e => e.type === "incident");
+  const s = state.status;
+  if (s && r.to >= s.now - 60) for (const i of s.incidents || []) if (!out.some(o => o.id === i.id)) out.push(i);
+  return out.sort((a, b) => b.start - a.start);
+}
+
+function renderIncidents() {
+  const r = state.dtReport;
+  if (!r) return;
+  const min = Number($("#inc-filter").value);
+  const now = r.generated;
+  const incs = detailIncidents(r).filter(i => SEV_RANK[i.sev] >= min);
+  const drops = (r.events || []).filter(e => e.type === "dropout");
+  const shown = incs.slice(0, 200);
+  $("#dt-incidents").replaceChildren(...(shown.length ? shown.map(i => incidentRow(i, drops, now))
+    : [el("div", { class: "empty-note", text: "No incidents of this severity in this period." })]));
+  if (incs.length > shown.length) $("#dt-incidents").append(el("div", { class: "empty-note", text: `Showing the newest 200 of ${incs.length}.` }));
+}
+
+// renderInsights: incidents by severity, when downtime happens (day × hour),
+// and the worst hours.
+function renderInsights() {
+  const r = state.dtReport;
+  if (!r) return;
+  const incs = detailIncidents(r);
+  const box = $("#insights");
+  const counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  for (const i of incs) counts[i.sev] = (counts[i.sev] || 0) + 1;
+  const total = incs.length;
+  const sevBar = el("div", { class: "sevbar" }, Object.keys(counts).filter(k => counts[k]).map(k =>
+    el("div", { style: "flex:" + counts[k] + ";background:" + SEV_COLOR[k], title: counts[k] + " " + k })));
+  const legend = el("div", { class: "legend small" }, Object.keys(counts).map(k =>
+    el("span", null, el("span", { class: "sev-dot sev-" + k }), " " + k + " " + counts[k])));
+
+  // Heatmap rows: each day of the period (up to a month), or else days of the week.
+  const days = Math.round((Math.min(r.to, r.generated) - r.from) / 86400);
+  const byDate = days <= 31;
+  const rows = new Map();
+  const rowKey = t => { const d = new Date(t * 1000); return byDate ? isoDay(d) : String((d.getDay() + 6) % 7); };
+  const rowLabel = k => byDate ? fmtDay(new Date(k + "T00:00").getTime() / 1000) : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Number(k)];
+  if (byDate) for (let t = r.from; t < Math.min(r.to, r.generated); t += 86400) rows.set(rowKey(t), []);
+  else for (let i = 0; i < 7; i++) rows.set(String(i), []);
+  const cell = (t) => {
+    const k = rowKey(t);
+    if (!rows.has(k)) rows.set(k, []);
+    const row = rows.get(k), h = new Date(t * 1000).getHours();
+    return row[h] || (row[h] = { down: 0, inc: 0, has: false, t: t - (t % 3600) });
+  };
+  for (const p of r.series || []) { if (!p.has) continue; const c = cell(p.t); c.has = true; c.down += p.down || 0; }
+  for (const i of incs) if (SEV_RANK[i.sev] >= 2) cell(i.start).inc++;
+  const grid = el("div", { class: "heat" }, el("div"), [...Array(24).keys()].map(h => el("div", { class: "heat-h small muted", text: h % 3 ? "" : String(h) })));
+  const cells = [];
+  for (const [k, row] of rows) {
+    grid.append(el("div", { class: "heat-l small muted", text: rowLabel(k) }));
+    for (let h = 0; h < 24; h++) {
+      const c = row[h];
+      let bg = "transparent", tipText = rowLabel(k) + " " + pad(h) + ":00 · no data";
+      if (c && c.has) {
+        bg = "var(--surface-2)";
+        tipText = rowLabel(k) + " " + pad(h) + ":00 · " + (c.down ? fmtDur(c.down) + " down" : "no downtime") + (c.inc ? " · " + c.inc + (c.inc === 1 ? " incident" : " incidents") : "");
+        if (c.down) bg = `color-mix(in srgb, var(--bad) ${Math.round(20 + 80 * Math.min(1, Math.sqrt(c.down / 600)))}%, var(--surface-2))`;
+        else if (c.inc) bg = "color-mix(in srgb, var(--warn) 45%, var(--surface-2))";
+        cells.push({ label: (byDate ? rowLabel(k) : rowLabel(k) + "s") + ", " + pad(h) + ":00–" + pad((h + 1) % 24) + ":00", down: c.down, inc: c.inc });
+      }
+      grid.append(el("div", { class: "heat-c" + (c && c.has ? "" : " nodata"), style: "background:" + bg, title: tipText }));
+    }
+  }
+  const worst = cells.filter(c => c.down || c.inc).sort((a, b) => b.down - a.down || b.inc - a.inc).slice(0, 5);
+  box.replaceChildren(
+    el("div", { class: "ins-grid" },
+      el("div", null, el("h3", { text: "Incidents by severity" }), total ? sevBar : el("div", { class: "muted small", text: "No incidents in this period." }), total ? legend : null,
+        el("h3", { text: "Worst " + (byDate ? "hours" : "times of the week") }),
+        worst.length ? el("ol", { class: "worst" }, worst.map(w => el("li", null, el("b", { text: w.label }), " · " + (w.down ? fmtDur(w.down) + " down" : "no downtime") + (w.inc ? " · " + w.inc + (w.inc === 1 ? " incident" : " incidents") : ""))))
+          : el("div", { class: "muted small", text: "Nothing stands out." })),
+      el("div", null, el("h3", { text: "When it happens" }), grid,
+        el("div", { class: "muted small", text: "Red: time down (darker is longer). Amber: medium or worse incidents without downtime. Blank: not monitored." }))));
+}
+
 function renderPath(s) {
+  const every = (s.settings || {}).ping_every;
+  $("#path-note").textContent = (every ? "Pinged every " + every + " · " : "") + "last " + (every ? fmtDur(Math.round(parseFloat(every) * 60)) : "2 minutes");
   const path = $("#path");
   path.replaceChildren();
   const node = (kind, name, ip, p) => {
@@ -619,6 +769,7 @@ function renderOverview() {
   if (s && s.stale) {
     renderBanner(s);
     renderMonitor(s);
+    renderBaseline(s);
     $("#path").replaceChildren(el("div", { class: "empty-note", text: "The live path appears while the service is recording." }));
     $("#ov-checks").replaceChildren(el("div", { class: "empty-note", text: "No live checks while the service isn't recording." }));
     $("#ov-events").replaceChildren(el("div", { class: "empty-note", text: "See the Details tab for past events." }));
@@ -627,6 +778,7 @@ function renderOverview() {
     renderPath(s);
     renderChecks(s);
     renderMonitor(s);
+    renderBaseline(s);
     const evs = [...(s.ongoing || []), ...(s.recent || []).filter(e => e.type !== "monitor")]
       .filter((e, i, a) => a.findIndex(x => x.id && x.id === e.id) === i || !e.id).slice(0, 8);
     const box = $("#ov-events");
@@ -773,6 +925,8 @@ function renderDetails() {
         : [d.day, num("no data"), "", "", "", "", "", ""])));
   }
   renderDetailEvents();
+  renderInsights();
+  renderIncidents();
 
   // traces
   const tr = $("#dt-traces");
@@ -874,6 +1028,7 @@ $("#cr-go").addEventListener("click", () => {
 });
 $("#range-seg").addEventListener("click", () => { if ($("#range-seg .active").dataset.range === "custom") defaultDates($("#cr-from"), $("#cr-to")); });
 $("#ev-filter").addEventListener("change", renderDetailEvents);
+$("#inc-filter").addEventListener("change", renderIncidents);
 initRangeSeg($("#log-range-seg"), state.log, loadLogs);
 $("#log-kind").addEventListener("change", loadLogs);
 $("#log-q").addEventListener("input", () => { clearTimeout(logTimer); logTimer = setTimeout(loadLogs, 350); });

@@ -112,6 +112,7 @@ type engine struct {
 	rules    []Rule
 	st       map[string]*ruleState
 	inc      map[string]*incident
+	held     map[string][]IncStep // recent low and info steps per scope, waiting to see if an incident follows
 	seq      int
 	prevRTT  map[string]float64
 	dropouts map[string][]time.Time // internet, ipv6: when each dropout started
@@ -119,7 +120,7 @@ type engine struct {
 }
 
 func newEngine(cfg *Config, out EngineOut) *engine {
-	e := &engine{cfg: cfg, out: out, st: map[string]*ruleState{}, inc: map[string]*incident{},
+	e := &engine{cfg: cfg, out: out, st: map[string]*ruleState{}, inc: map[string]*incident{}, held: map[string][]IncStep{},
 		prevRTT: map[string]float64{}, dropouts: map[string][]time.Time{}, quality: map[string]bool{}}
 	for _, r := range cfg.Rules {
 		if !r.Off() {
@@ -473,6 +474,18 @@ func (e *engine) fire(t time.Time, r Rule, s subject, st *ruleState, point bool,
 	}
 	step := IncStep{T: t.Unix(), Sev: r.Severity.String(), Title: r.Title, Detail: detail}
 	in := e.incidentFor(t, r)
+	if in == nil && r.Severity < sevMedium {
+		if !quiet {
+			e.hold(t, scopeOf(r.Watch.Kind), step)
+		} else if h := e.held[scopeOf(r.Watch.Kind)]; len(h) > 0 {
+			for i := len(h) - 1; i >= 0; i-- {
+				if h[i].Title == r.Title {
+					h[i].Repeats++
+					break
+				}
+			}
+		}
+	}
 	if in != nil {
 		if !point {
 			in.active[r.Key+"|"+s.key] = true
@@ -533,6 +546,9 @@ func (in *incident) add(s IncStep) {
 }
 
 // incidentFor finds (or opens) the incident an event of this rule belongs to.
+// Low and info events join an open incident but don't open one: a lone lost
+// ping isn't an incident. They're held for a couple of minutes, and become
+// the opening steps if something medium or worse follows.
 func (e *engine) incidentFor(t time.Time, r Rule) *incident {
 	scope := scopeOf(r.Watch.Kind)
 	if scope == "" {
@@ -544,10 +560,42 @@ func (e *engine) incidentFor(t time.Time, r Rule) *incident {
 	if in := e.inc[scope]; in != nil {
 		return in
 	}
+	if r.Severity < sevMedium {
+		return nil
+	}
 	e.seq++
 	in := &incident{id: fmt.Sprintf("inc-%d-%d", t.Unix(), e.seq), scope: scope, start: t, last: t, sev: r.Severity, active: map[string]bool{}}
+	for _, h := range e.held[scope] {
+		if t.Unix()-h.T <= int64(heldFor/time.Second) {
+			in.add(h)
+			if h.T < in.start.Unix() {
+				in.start = time.Unix(h.T, 0)
+			}
+		}
+	}
+	delete(e.held, scope)
 	e.inc[scope] = in
 	return in
+}
+
+// heldFor is how long low and info events wait for an incident to join.
+const heldFor = 2 * time.Minute
+
+// hold keeps a low or info step that opened no incident, for heldFor.
+func (e *engine) hold(t time.Time, scope string, step IncStep) {
+	if scope == "" {
+		return
+	}
+	h := e.held[scope]
+	i := 0
+	for i < len(h) && t.Unix()-h[i].T > int64(heldFor/time.Second) {
+		i++
+	}
+	h = append(h[i:], step)
+	if len(h) > 20 {
+		h = h[len(h)-20:]
+	}
+	e.held[scope] = h
 }
 
 // tick closes incidents that have been quiet long enough. stopping closes

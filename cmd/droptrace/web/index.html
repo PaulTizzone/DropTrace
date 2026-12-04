@@ -48,9 +48,10 @@
   <div class="card">
     <div class="card-head">
       <h2>Live path</h2>
-      <span class="muted small">Pinged every second · last 2 minutes</span>
+      <span class="muted small" id="path-note">last 2 minutes</span>
     </div>
     <div class="path" id="path"></div>
+    <div class="baseline-strip" id="ov-baseline" hidden></div>
   </div>
 
   <div class="grid-2">
@@ -150,9 +151,26 @@
     <div class="chart short" id="dt-days-chart"></div>
     <div class="table-wrap" id="dt-days"></div>
   </div>
+  <div class="card" id="insights-card">
+    <div class="card-head"><h2>Insights</h2><span class="muted small">for the period above</span></div>
+    <div id="insights"></div>
+  </div>
   <div class="card">
     <div class="card-head">
-      <h2>Events</h2>
+      <h2>Incidents</h2>
+      <select id="inc-filter" aria-label="Filter incidents">
+        <option value="0">All severities</option>
+        <option value="4">Critical</option>
+        <option value="3">High and worse</option>
+        <option value="2">Medium and worse</option>
+        <option value="1">Low and worse</option>
+      </select>
+    </div>
+    <div id="dt-incidents" class="events"></div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <h2>Event log</h2>
       <select id="ev-filter" aria-label="Filter events">
         <option value="">All events</option>
         <option value="dropout">Dropouts</option>
