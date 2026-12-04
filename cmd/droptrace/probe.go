@@ -7,7 +7,8 @@ import (
 )
 
 // What the ping engine needs from the operating system is in icmp_windows.go
-// (the IP Helper API) and icmp_other.go (raw sockets, for testing on Linux).
+// (the IP Helper API) and icmp_other.go (raw sockets on Linux, or unprivileged
+// ping sockets in user mode).
 // Everything here is shared.
 
 type replyKind int

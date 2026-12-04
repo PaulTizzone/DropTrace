@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -29,6 +30,7 @@ type pendingKey struct {
 }
 
 type pendingProbe struct {
+	dst  net.IP // where it was sent: a reply must be from it, or quote it
 	sent time.Time
 	ch   chan icmpReply
 }
@@ -49,7 +51,11 @@ func isNoRawSocket(err error) bool { return errors.Is(err, errNoRawSocket) }
 var errNoRawSocket = errors.New("can't open a raw ICMP socket: run as root, or give the program the CAP_NET_RAW capability (in Docker, don't drop NET_RAW)")
 
 func NewPinger(iface string, want6 bool) (*Pinger, error) {
-	p := &Pinger{id: uint16(os.Getpid() & 0xffff), pending: map[pendingKey]*pendingProbe{}}
+	// A random echo ID rather than the PID: in a container the PID is often 1,
+	// which another pinger on the host may use too.
+	var idb [2]byte
+	rand.Read(idb[:])
+	p := &Pinger{id: binary.BigEndian.Uint16(idb[:]), pending: map[pendingKey]*pendingProbe{}}
 	lc := net.ListenConfig{Control: func(network, address string, c syscall.RawConn) error {
 		if iface == "" {
 			return nil
@@ -153,7 +159,7 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 	if conn == nil {
 		return icmpReply{}, false, errors.New("IPv6 isn't available on this machine")
 	}
-	pp := &pendingProbe{ch: make(chan icmpReply, 1)}
+	pp := &pendingProbe{dst: ip, ch: make(chan icmpReply, 1)}
 	p.mu.Lock()
 	var key pendingKey
 	for i := 0; i < 65536; i++ { // find a free sequence number
@@ -251,7 +257,7 @@ func (p *Pinger) readLoop(conn net.PacketConn, v6 bool) {
 			}
 		}
 		typ := b[0]
-		var inner []byte
+		var inner, quotedDst []byte
 		var kind replyKind
 		switch {
 		case !v6 && typ == 0, v6 && typ == 129:
@@ -269,16 +275,16 @@ func (p *Pinger) readLoop(conn net.PacketConn, v6 bool) {
 				if len(q) < 48 {
 					continue
 				}
-				inner = q[40:]
+				quotedDst, inner = q[24:40], q[40:]
 			} else {
 				if len(q) < 28 {
 					continue
 				}
 				ihl := int(q[0]&0x0f) * 4
-				if len(q) < ihl+8 {
+				if ihl < 20 || len(q) < ihl+8 {
 					continue
 				}
-				inner = q[ihl:]
+				quotedDst, inner = q[16:20], q[ihl:]
 			}
 			if (v6 && inner[0] != 128) || (!v6 && inner[0] != 8) {
 				continue
@@ -298,7 +304,9 @@ func (p *Pinger) readLoop(conn net.PacketConn, v6 bool) {
 		p.mu.Lock()
 		pp := p.pending[pendingKey{v6, seq}]
 		p.mu.Unlock()
-		if pp == nil {
+		// The echo reply must come from the address pinged; an error (time
+		// exceeded, unreachable) must quote a packet that was sent to it.
+		if pp == nil || (kind == kindEcho && !from.Equal(pp.dst)) || (kind != kindEcho && !net.IP(quotedDst).Equal(pp.dst)) {
 			continue
 		}
 		select {
