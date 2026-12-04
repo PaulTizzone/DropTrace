@@ -59,7 +59,7 @@ What's on the dashboard: [Dashboard, exports and alerts](dashboard.md). Light an
 
 ## Settings
 
-The Settings tab changes the config files one section at a time: **Targets**, **Router & route**, **Checks**, **Timing & thresholds**, **Alerts**, **Event rules**, **Storage**, **Advanced** and **Updates**. **Event rules** lists every rule by severity, each in a sentence ("Medium when any internet target loses 4 pings in a row") with an on/off switch; **Edit** and **+ Add rule** open a dialog of dropdowns that writes the rule's line in `events.conf`, checked as you go. Only your own rules can be removed, and the dropout rule always stays on. Lists have **+ Add** and **×** buttons, on/off settings have switches, and most rows have a **Test** button: ping a target or your router, look a name up through a DNS server, open a TCP connection, ask a public IP service, or send a test alert. Every setting has **Reset to default**.
+The Settings tab changes the config files one section at a time: **Targets**, **Router & route**, **Checks**, **Timing & thresholds**, **Alerts**, **Event rules**, **Your service** (the [details on the report](configuration.md#service-details)), **Storage**, **Advanced** and **Updates**. The **Welcome wizard** link at the top reopens the [first-run wizard](dashboard.md#welcome-wizard). **Event rules** lists every rule by severity, each in a sentence ("Medium when any internet target loses 4 pings in a row") with an on/off switch; **Edit** and **+ Add rule** open a dialog of dropdowns that writes the rule's line in `events.conf`, checked as you go. Only your own rules can be removed, and the dropout rule always stays on. Lists have **+ Add** and **×** buttons, on/off settings have switches, and most rows have a **Test** button: ping a target or your router, look a name up through a DNS server, open a TCP connection, ask a public IP service, or send a test alert. Every setting has **Reset to default**.
 
 Changes are checked as you type, with the same rules the service uses, and every problem is shown next to the setting it's about. A bar at the bottom counts unsaved changes, with **Discard** and **Save**.
 
@@ -78,6 +78,8 @@ The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). The Start menu shortcut is still there. |
 | `SERVICE_ACCOUNT` | `LocalService` | `LocalSystem` runs the service as SYSTEM instead. LocalService is the safer choice. |
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
+| `WEB_PORT` | `0` | `80` (or another port) turns on the read-only [web page](server.md), and adds a firewall rule for that port on private and domain networks. The rule follows later changes to `WEB_PORT` and goes on uninstall. |
+| `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start (see [Baseline](configuration.md#baseline)). |
 | `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs. |
 
 If the settings given to the installer have problems, the install stops and rolls back; the MSI log says why (`msiexec /i ... /l*v install.log`).

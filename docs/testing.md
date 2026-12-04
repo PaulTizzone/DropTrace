@@ -20,7 +20,11 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | Scripts: Linux | Sandbox only, with stand-in `ping` and `traceroute` |
 | Scripts: macOS, Windows | Not tested yet |
 | RMM scripts (NinjaOne and others) | Not tested yet |
-| PDF report in viewers | Not tested yet |
+| Dashboard, welcome wizard, Re-measure, speed test card | Sandbox only, in a headless browser with simulated data (light and dark); not yet in WebView2 or WebKitGTK |
+| Speed test against Cloudflare | Not tested yet (only against a stand-in server) |
+| Measuring the baseline on a real connection | Not tested yet (unit tests only) |
+| Flatpak / user mode | Not tested yet (no Flatpak built yet) |
+| PDF report in viewers | Rendered from simulated data in the sandbox; not yet with real data |
 | Webhooks: Discord, Slack, ntfy, Gotify | Generic JSON only, to a local test server |
 
 ## What was checked in the sandbox
@@ -31,7 +35,7 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 - `install.sh --from-source --server` installed and uninstalled cleanly (as a SysV service, since the sandbox has no systemd).
 - `droptrace desktop-install` and `desktop-uninstall` wrote and removed the menu entry, autostart, polkit policy and icons.
 - The Linux desktop app's logic (the page bridge, Save As, Settings, refusing invalid settings) passed its tests with a stand-in for GTK. **Its GTK code was only type-checked**, against hand-written declarations of the GTK, WebKitGTK and AppIndicator functions it uses, because the sandbox has no GTK. CI builds it against the real libraries.
-- The bash engine read a config written by the program, honoured `DT_` variables and `KEEP_DAYS=0`, wrote the same config as the program (byte for byte), and logged with stand-in tools; the program then exported those logs.
+- The bash engine checked its own config (and refused bad values), honoured `DT_` variables, logged a simulated dropout to both logs with stand-in tools, and cleaned up by age, size and free space.
 - The PowerShell scripts weren't run or parsed (no PowerShell in the sandbox); CI parses them and runs the engine's `check` in Windows PowerShell 5.1.
 
 ## macOS

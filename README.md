@@ -8,18 +8,18 @@
 > [!WARNING]
 > **Not tested on real systems yet.** DropTrace combines three earlier projects, none of which had been run on a real network, and the Linux desktop app is new and hasn't even been compiled outside CI. See [testing status](docs/testing.md), try it somewhere that doesn't matter first, and please [open an issue](https://github.com/PaulTizzone/droptrace/issues) if something breaks.
 
-DropTrace logs intermittent internet dropouts as evidence for your ISP. It pings several internet targets, your router and the ISP's first few hops every couple of seconds, and runs a traceroute the moment a dropout starts and again when the connection comes back. For each dropout it records **where** it happened: your home network, between your router and the ISP (the NBN connection or the line), or inside the ISP. It then turns all of that into a PDF report you can send to your ISP.
+DropTrace logs intermittent internet dropouts as evidence for your ISP. It pings several internet targets, your router and the ISP's first few hops every couple of seconds, and runs a traceroute the moment a dropout starts and again when the connection comes back. It measures what's normal for your connection first, so "slow" means slow for you. Problems become events with a severity (a lost ping is low, a dropout high, a long outage critical) that roll up into incidents, each with **where** it happened: your home network, between your router and the ISP (the NBN connection or the line), or inside the ISP. It turns all of that into a technical fault report (PDF) for your ISP, and can alert you by desktop notification or webhook. An on-demand speed test is built in.
 
 ## Pick an edition
 
-Every edition reads the **same config file** ([`droptrace.conf`](droptrace.conf)) and writes the **same daily log files**, so you can start with one and move to another without losing anything.
+The programs (CLI, server and desktop app) are one program and read the **same config files** ([`droptrace.conf`](droptrace.conf), [`events.conf`](events.conf), [`report.conf`](report.conf)). Every edition writes the **same daily log files**, so you can start with one and move to another without losing anything.
 
 | Edition | What you get | Linux | Windows | macOS |
 |---|---|:---:|:---:|:---:|
-| **[Server](docs/server.md)** | The monitor as a service, plus a read-only **web page** with graphs, every dropout and its verdict, and PDF / ZIP / text exports. Also as a **[Docker image](docs/docker.md)**. | ✓ | | |
-| **[Desktop app](docs/gui-linux.md)** | The monitor as a service, plus a **tray icon** and a **dashboard window** (the same page) with a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
-| **[CLI](docs/commands.md)** | The monitor as a service, run and controlled from the command line. One file, no dependencies. | ✓ | ✓ | |
-| **[Scripts](docs/scripts.md)** | Plain bash / PowerShell scripts: nothing to download but the script, nothing installed but the script. Ready-made **RMM scripts** for NinjaOne and similar. | ✓ | ✓ | ✓ |
+| **[CLI](docs/commands.md)** | The monitor as a service, run and controlled from the command line, every export included. One file, no dependencies. | ✓ | ✓ | |
+| **[Server](docs/server.md)** | The CLI installed with its read-only **web page** turned on: graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
+| **[Desktop app](docs/gui-linux.md)** | The monitor as a service, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
+| **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar. | ✓ | ✓ | ✓ |
 
 macOS has the scripts for now; [the programs are to come](docs/testing.md#macos).
 
@@ -56,7 +56,7 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 | [Scripts](docs/scripts.md) | The bash / PowerShell editions and RMM scripts |
 | [Configuration](docs/configuration.md) | Every setting, and where files go |
 | [Commands](docs/commands.md) | The `droptrace` command |
-| [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the downloads, webhooks, Prometheus |
+| [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
 | [Logs and evidence](docs/logs.md) | Reading the logs, cleanup, and getting evidence your ISP will accept |
 | [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date |
 | [Building and releasing](docs/building.md) | Building from source, the release workflow, the repository layout |

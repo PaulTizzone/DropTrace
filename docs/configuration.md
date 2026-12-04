@@ -173,11 +173,11 @@ Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PI
 
 ## Service details
 
-In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number) and `CONNECTION_TYPE` (FTTP, FTTC, FTTN, HFC, Fixed Wireless...).
+In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number) and `CONNECTION_TYPE` (FTTP, FTTC, FTTN, HFC, Fixed Wireless...). The desktop apps ask for them in the [welcome wizard](dashboard.md#welcome-wizard) and under Settings → **Your service**.
 
 ## Removed in v1.0
 
-`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules and `LATENCY_HIGH`) and `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`). They're ignored, and `check` says so.
+`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules and `LATENCY_HIGH`), `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`), and `TARGET` and `TRACE_PROTOCOL` (now only in the [scripts'](scripts.md#settings) own `droptrace-scripts.conf`). They're ignored, and `check` says so.
 
 ## Where files go
 

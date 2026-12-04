@@ -4,8 +4,8 @@ The server edition's web page and the desktop apps' window are **the same dashbo
 
 | Tab | What's on it |
 |---|---|
-| **Overview** | Whether the internet is up right now, today's dropouts, the last 24 hours at a glance (uptime, dropouts, time down, latency, loss, jitter), a live view of the path from this machine through your router and the ISP's hops to each target, the measured [baseline](configuration.md#baseline) under it, any open incident of medium or worse in the banner, latency and loss charts, recent events, the latest DNS / TCP checks, your public IP, and the monitor's own health (service, clock, disk, alerts, Wi-Fi on Windows). |
-| **Details** | Any period from an hour to 90 days, or your own dates. Every number for that period, where the dropouts happened, charts of latency, loss, jitter, downtime, DNS and TCP times, each probe on its own, a day-by-day table, **Insights** (incidents by severity, a day × hour map of when downtime and incidents happen, and the worst hours), every **incident** with its severity, steps, verdict and traceroute (filter by severity), the full event log, and any time with no data, with the reason (monitor not running, or computer asleep). |
+| **Overview** | Whether the internet is up right now, today's dropouts, the last 24 hours at a glance (uptime, dropouts, time down, latency, loss, jitter), a live view of the path from this machine through your router and the ISP's hops to each target, the measured [baseline](configuration.md#baseline) under it (with **Re-measure**), any open incident of medium or worse in the banner, the [speed test](#speed-test) card, latency and loss charts, recent events, the latest DNS / TCP checks, your public IP, and the monitor's own health (service, clock, disk, alerts, Wi-Fi on Windows). |
+| **Details** | Any period from an hour to 90 days, or your own dates. Every number for that period, where the dropouts happened, charts of latency, loss, jitter, downtime, DNS and TCP times, each probe on its own, a day-by-day table, **Insights** (incidents by severity, a day × hour map of when downtime and incidents happen, and the worst hours), every **incident** with its severity, steps, verdict and traceroute (filter by severity), past **speed tests**, the full event log, and any time with no data, with the reason (monitor not running, or computer asleep). |
 | **Logs** | The log for any period, filtered by kind (events, dropouts, missed pings, traceroutes, summaries, DNS, TCP...) and searchable, with a button to download exactly what's shown. |
 | **Export** | Every download below, for any period. |
 | **Settings** | Desktop apps only: see [Windows: Settings](windows.md#settings). |
@@ -14,15 +14,33 @@ The server edition's web page and the desktop apps' window are **the same dashbo
 
 | File | What's in it |
 |---|---|
-| **Report (PDF)** | A printable report: headline numbers, where the dropouts happened, charts, a per-day table, each target and hop, every dropout with its verdict and traceroute, other events, and how it was measured. The one to send your ISP. |
-| **Evidence pack (ZIP)** | The PDF, a text summary, and the full log and data file for each day. |
+| **Fault report (PDF)** | A technical fault report for your ISP, in seven sections: 1 your [service details](configuration.md#service-details); 2 how it was tested (targets, interval, timeout, wired or Wi-Fi, time zone, clock sync, time monitored); 3 the baseline against what was seen, per target, router and ISP hop, coloured against their limits; 4 the fault summary (incidents by severity and by where they happened, total downtime, longest outage, time of day); 5 every incident with its start, end, severity, verdict, failing probes and traceroute; 6 supporting evidence (public IP and route changes, DNS / TCP failures, speed tests); 7 an appendix of per-hop and per-day numbers. The one to send. |
+| **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV (`tables/`: incidents, events, per-minute numbers, speed tests), and the full logs and data for each day. |
 | **Summary (TXT)** | The report as plain text, easy to paste into an email or a support chat. |
+| **Incidents (CSV)** | Every incident with its severity, where it happened and the verdict, for a spreadsheet. |
 | **Full log (.log)** | Every line logged in the period. |
 | **Events log (.txt)** | Just the dropouts, verdicts and other events. |
 
-Without the dashboard (CLI, Server Core, RMM), `droptrace collect --days 7` makes the same evidence ZIP.
+Without the dashboard (CLI, Server Core, RMM), [`droptrace export`](commands.md#exports) makes every one of these.
 
-The report's numbers come from the programs' data files (`.jsonl`). Days logged by the [scripts](scripts.md) have only the text log, so they appear in the ZIP and the log views but not in the charts and totals.
+The report's numbers come from the programs' data files (`.jsonl`). Days logged by the [scripts](scripts.md) have only text logs, so they appear in the ZIP and the log views but not in the charts and totals.
+
+## Welcome wizard
+
+The desktop apps open a short wizard over the dashboard the first time each person starts them: **Welcome**, **Your service** (the details printed on the report), **Measure** (measure the connection for a minute to set the [baseline](configuration.md#baseline), or use standard limits of 150 / 400 ms), and **Alerts** (which severities make desktop notifications, and a webhook with a **Test** button). Everything is saved once, at **Finish**, with one administrator prompt. **Skip setup** keeps the defaults. Reopen it any time from the top of the Settings tab.
+
+**Re-measure**, on the Overview's baseline strip (**Measure now** when there's no baseline yet), measures again and shows the old and new numbers side by side, highlighting big changes, before you save.
+
+## Speed test
+
+On demand only: nothing runs by itself. The Overview's speed test card has two buttons, and `droptrace speedtest` does the same from a terminal.
+
+| | Uses at most | For |
+|---|---|---|
+| **Quick** (`--quick`) | 50 MB | 4G/5G or capped plans |
+| **Full** | 250 MB | Accurate up to gigabit |
+
+It uses Cloudflare's speed test servers (no account): download, then upload, over six connections, stopping when the speed settles, after 8 seconds each, or at the cap. A result that hit the cap before settling is marked "capped: real speed may be higher". Each result shows latency idle and under load, the Cloudflare location, and whether this machine is wired or on Wi-Fi. Results are saved to the logs and appear in the Details tab and the report (from the app this takes an administrator prompt; a declined prompt keeps the result on screen with **Save it**). The server's read-only web page shows past results but can't run one.
 
 ## Alerts
 

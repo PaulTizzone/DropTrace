@@ -13,7 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.
 
 On Windows, download `droptrace-windows-amd64.exe` (or `-arm64.exe`) from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest), rename it `droptrace.exe`, and run `.\droptrace.exe install` in an administrator PowerShell.
 
-Reports come from `droptrace collect` (a ZIP with the PDF report, logs and data) and `droptrace status`.
+Reports come from [`droptrace export`](#exports), and `droptrace status` shows what's happening now.
 
 ## Commands
 
@@ -25,8 +25,10 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `check` | Checks the config and shows every setting and where it came from (default, file, or `DT_` variable), the event rules in use and the [baseline](configuration.md#baseline). |
 | `setup [--yes]` | Measures the connection for a minute and saves it as the [baseline](configuration.md#baseline) (also `calibrate`). Shows the old and new numbers and asks first, unless `--yes`. Run it as root or an administrator. |
 | `set KEY=value ...` | Changes settings and restarts the service. Only those lines of the config change. |
+| `speedtest [--quick] [--json] [--no-save]` | Tests download and upload speed with Cloudflare (at most 250 MB, or 50 MB with `--quick`; see [Speed test](dashboard.md#speed-test)). Saved to the logs and the report unless `--no-save`. |
+| `export ...` | Makes any [export](#exports). |
 | `start`, `stop`, `restart` | Controls the service. (`on` and `off` work too, like the scripts.) |
-| `collect [--days N] [--out FILE.zip]` | Saves the last N days (default 7) as a ZIP: PDF report, text summary, logs and data. |
+| `collect [--days N] [--out FILE.zip]` | Saves the last N days (default 7) as the evidence ZIP (the same as `export zip`). |
 | `cleanup` | Runs log cleanup now. It also runs by itself. |
 | `test-webhook` | Sends a test alert to `WEBHOOK_URL`. |
 | `healthcheck` | Exits 0 if the monitor is running and recording (Docker uses this). |
@@ -42,6 +44,25 @@ Every command takes `--config FILE` to use another config file (or set `DT_CONFI
 
 ```bash
 sudo droptrace set "TARGETS=1.1.1.1 Cloudflare, 9.9.9.9 Quad9" KEEP_DAYS=180
-droptrace collect --days 30 --out ~/isp-evidence.zip
+droptrace export pdf --days 30 --out ~/isp-report.pdf
 droptrace status
+```
+
+## Exports
+
+`droptrace export WHAT [period] [--out FILE]` makes what the dashboard's Export page makes ([what's in each](dashboard.md#downloads)):
+
+| `WHAT` | Makes |
+|---|---|
+| `pdf` | The ISP fault report |
+| `zip` | The evidence pack: the PDF, a text summary, CSV tables, logs and data |
+| `csv` | One table as CSV: `--table incidents` (the default), `events`, `minutes` or `speedtests` |
+| `txt` | The text summary |
+| `log` | The full log |
+
+The period is the last 7 days unless given: `--days N`, or `--from 2026-11-01 [--to 2026-11-30]`. Without `--out` the file is saved in the current folder, named after what it is and the period; `--out -` prints it instead.
+
+```bash
+droptrace export zip --from 2026-11-01 --to 2026-11-30
+droptrace export csv --table speedtests --out -
 ```
