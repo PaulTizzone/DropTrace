@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"os"
@@ -78,3 +79,27 @@ func truncate(s string, n int) string {
 
 // parseIPOrNil reads an IP address, or gives nil (for "auto", "off" or junk).
 func parseIPOrNil(s string) net.IP { return net.ParseIP(strings.Trim(strings.TrimSpace(s), "[]")) }
+
+// writeOutput writes a file the person asked for (an export, a ZIP) through a
+// temporary file, so a failure never leaves a broken one behind.
+func writeOutput(path string, write func(io.Writer) error) error {
+	tmp := path + ".part"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if err := write(f); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}

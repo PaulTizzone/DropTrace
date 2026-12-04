@@ -392,50 +392,51 @@ type LogEntry struct {
 }
 
 // ReadLog returns log entries in [from, to) from the shared log and the
-// details log together, in time order. match filters on the entry text.
+// details log together, in time order. match filters on the entry text. A
+// limit above 0 keeps the first entries; below 0, the last ones (reading day
+// by day and trimming as it goes, so a long range never sits in memory).
 func (s *Store) ReadLog(from, to time.Time, match func(string) bool, limit int) (out []LogEntry, truncated bool) {
-	var files []string
 	for _, day := range daysBetween(from, to) {
-		files = append(files, filePrefix+day+".log", filePrefix+day+".details.log")
-	}
-	for _, name := range files {
-		rc, err := openMaybeGz(filepath.Join(s.dir, name))
-		if err != nil {
-			continue
-		}
-		sc := bufio.NewScanner(rc)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		var cur *LogEntry
-		flush := func() {
-			if cur == nil {
-				return
+		var dayOut []LogEntry
+		for _, name := range []string{filePrefix + day + ".log", filePrefix + day + ".details.log"} {
+			rc, err := openMaybeGz(filepath.Join(s.dir, name))
+			if err != nil {
+				continue
 			}
-			if !cur.T.Before(from) && cur.T.Before(to) && (match == nil || match(cur.Text)) {
-				if limit > 0 && len(out) >= limit {
-					truncated = true
-				} else {
-					out = append(out, *cur)
+			sc := bufio.NewScanner(rc)
+			sc.Buffer(make([]byte, 64*1024), 1024*1024)
+			var cur *LogEntry
+			flush := func() {
+				if cur != nil && !cur.T.Before(from) && cur.T.Before(to) && (match == nil || match(cur.Text)) {
+					dayOut = append(dayOut, *cur)
+				}
+				cur = nil
+			}
+			for sc.Scan() {
+				line := sc.Text()
+				if strings.HasPrefix(line, "[") && len(line) > 27 && line[26] == ']' {
+					flush()
+					t, err := time.Parse(tsFormat, line[1:26])
+					if err != nil {
+						continue
+					}
+					cur = &LogEntry{T: t, Text: line}
+				} else if cur != nil {
+					cur.Text += "\n" + line
 				}
 			}
-			cur = nil
+			flush()
+			rc.Close()
 		}
-		for sc.Scan() {
-			line := sc.Text()
-			if strings.HasPrefix(line, "[") && len(line) > 27 && line[26] == ']' {
-				flush()
-				t, err := time.Parse(tsFormat, line[1:26])
-				if err != nil {
-					continue
-				}
-				cur = &LogEntry{T: t, Text: line}
-			} else if cur != nil {
-				cur.Text += "\n" + line
-			}
+		sort.SliceStable(dayOut, func(a, b int) bool { return dayOut[a].T.Before(dayOut[b].T) })
+		out = append(out, dayOut...)
+		switch {
+		case limit > 0 && len(out) > limit:
+			return out[:limit], true
+		case limit < 0 && len(out) > -limit:
+			out, truncated = append([]LogEntry(nil), out[len(out)+limit:]...), true
 		}
-		flush()
-		rc.Close()
 	}
-	sort.SliceStable(out, func(a, b int) bool { return out[a].T.Before(out[b].T) })
 	return out, truncated
 }
 

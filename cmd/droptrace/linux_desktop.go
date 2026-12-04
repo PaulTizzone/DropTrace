@@ -451,7 +451,7 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			start := time.Now()
-			_, err := resolverFor(server).LookupIP(ctx, "ip4", name)
+			_, err := resolverFor(server, "").LookupIP(ctx, "ip4", name)
 			cancel()
 			if err != nil {
 				out["error"] = shortErr(err)
@@ -497,7 +497,7 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["ok"] = true
 			}
 		case "test-publicip":
-			ip, err := fetchPublicIP([]string{str("url")})
+			ip, err := fetchPublicIP([]string{str("url")}, "")
 			if err != nil {
 				out["error"] = shortErr(err)
 			} else {

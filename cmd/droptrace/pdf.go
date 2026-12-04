@@ -150,7 +150,10 @@ func (p *pdf) line(x1, y1, x2, y2, width float64, c rgb) {
 func wrapText(s string, width, size float64, font string) []string {
 	var lines []string
 	for _, para := range strings.Split(s, "\n") {
-		words := strings.Fields(para)
+		var words []string
+		for _, w := range strings.Fields(para) {
+			words = append(words, breakWord(w, width, size, font)...)
+		}
 		cur := ""
 		for _, w := range words {
 			try := w
@@ -167,6 +170,24 @@ func wrapText(s string, width, size float64, font string) []string {
 		lines = append(lines, cur)
 	}
 	return lines
+}
+
+// breakWord splits a word too wide for a line on its own (an IPv6 address,
+// a long URL or ID) into pieces that fit, so it never runs into the next column.
+func breakWord(w string, width, size float64, font string) []string {
+	if width <= 0 || textWidth(w, size, font) <= width {
+		return []string{w}
+	}
+	var out []string
+	cur := ""
+	for _, r := range w {
+		if cur != "" && textWidth(cur+string(r), size, font) > width {
+			out = append(out, cur)
+			cur = ""
+		}
+		cur += string(r)
+	}
+	return append(out, cur)
 }
 
 // para writes wrapped text at the current position and moves down.
@@ -835,6 +856,11 @@ func (p *pdf) legend(keys []string, info func(string) (string, rgb, int)) {
 			continue
 		}
 		s := fmt.Sprintf("%s: %d", name, n)
+		if w := 10 + textWidth(s, 8.5, "F1"); lx > margin && lx+w > pageW-margin {
+			lx = margin // onto the next line
+			p.y += 12
+		}
+		p.ensure(12)
 		p.rect(lx, p.y-6, 7, 7, c)
 		p.text(lx+10, p.y, 8.5, "F1", cInk, s)
 		lx += 26 + textWidth(s, 8.5, "F1")

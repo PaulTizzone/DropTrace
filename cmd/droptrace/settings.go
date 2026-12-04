@@ -223,7 +223,7 @@ func settingsChanges(file, values map[string]string, hidden bool) map[string]str
 		if !isKnownKey(k) {
 			continue
 		}
-		v = cleanValue(v)
+		v = oneLine(v)
 		cur, inFile := file[k]
 		if !inFile {
 			cur = settingDefault(k)

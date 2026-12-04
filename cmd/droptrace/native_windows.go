@@ -196,15 +196,14 @@ type shellExecuteInfo struct {
 // Yes, or someone types an administrator's name and password. It waits for
 // the program and returns its exit code.
 func runElevated(exe string, args []string, withConfig bool) (int, error) {
+	// Quoted the way Windows splits a command line (empty arguments, quotes
+	// and trailing backslashes included).
 	var params []string
 	if withConfig {
-		params = append(params, "--config", `"`+tray.app.path()+`"`)
+		params = append(params, "--config", syscall.EscapeArg(tray.app.path()))
 	}
 	for _, a := range args {
-		if strings.ContainsAny(a, " \t\"") {
-			a = `"` + strings.ReplaceAll(a, `"`, `\"`) + `"`
-		}
-		params = append(params, a)
+		params = append(params, syscall.EscapeArg(a))
 	}
 	sei := shellExecuteInfo{Mask: 0x40 | 0x100, Verb: u16("runas"), File: u16(exe), Parameters: u16(strings.Join(params, " ")), Show: 0} // NOCLOSEPROCESS | NOASYNC
 	sei.Hwnd = dash.hwnd
@@ -370,7 +369,7 @@ func nativeHandler() http.Handler {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			start := time.Now()
-			_, err := resolverFor(server).LookupIP(ctx, "ip4", name)
+			_, err := resolverFor(server, "").LookupIP(ctx, "ip4", name)
 			cancel()
 			if err != nil {
 				out["error"] = shortErr(err)
@@ -405,7 +404,7 @@ func nativeHandler() http.Handler {
 				out["ok"] = true
 			}
 		case "test-publicip":
-			ip, err := fetchPublicIP([]string{str("url")})
+			ip, err := fetchPublicIP([]string{str("url")}, "")
 			if err != nil {
 				out["error"] = shortErr(err)
 			} else {

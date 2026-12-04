@@ -63,6 +63,7 @@ type StatusSnapshot struct {
 	Baseline      *Baseline         `json:"baseline,omitempty"`
 	BaseState     string            `json:"baseline_state,omitempty"` // measuring, postponed, off
 	BaseAt        int64             `json:"baseline_at,omitempty"`    // measuring: when it finishes; postponed: when it tries again
+	BaseSecs      int64             `json:"baseline_secs,omitempty"`  // measuring: how long it takes in all
 	Recent        []Rec             `json:"recent"`
 	LastTrace     *Rec              `json:"last_trace,omitempty"`
 	DNS           []checkResult     `json:"dns"`
@@ -161,7 +162,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	s.Baseline = m.base
 	switch {
 	case m.coll != nil:
-		s.BaseState, s.BaseAt = "measuring", m.coll.start.Add(m.coll.dur).Unix()
+		s.BaseState, s.BaseAt, s.BaseSecs = "measuring", m.coll.start.Add(m.coll.dur).Unix(), int64(m.coll.dur.Seconds())
 	case m.base == nil && !m.collRetry.IsZero():
 		s.BaseState, s.BaseAt = "postponed", m.collRetry.Unix()
 	case m.base == nil && !m.cfg.DynamicSetup:

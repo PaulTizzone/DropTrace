@@ -194,7 +194,9 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 	if ttl > 0 {
 		setHopLimit(conn, v6, ttl)
 	}
+	p.mu.Lock() // the reader takes the send time under the same lock
 	pp.sent = time.Now()
+	p.mu.Unlock()
 	var to net.Addr = &net.IPAddr{IP: ip}
 	if p.dgram {
 		to = &net.UDPAddr{IP: ip}
@@ -303,14 +305,18 @@ func (p *Pinger) readLoop(conn net.PacketConn, v6 bool) {
 		}
 		p.mu.Lock()
 		pp := p.pending[pendingKey{v6, seq}]
+		var sent time.Time
+		if pp != nil {
+			sent = pp.sent
+		}
 		p.mu.Unlock()
 		// The echo reply must come from the address pinged; an error (time
 		// exceeded, unreachable) must quote a packet that was sent to it.
-		if pp == nil || (kind == kindEcho && !from.Equal(pp.dst)) || (kind != kindEcho && !net.IP(quotedDst).Equal(pp.dst)) {
+		if pp == nil || sent.IsZero() || (kind == kindEcho && !from.Equal(pp.dst)) || (kind != kindEcho && !net.IP(quotedDst).Equal(pp.dst)) {
 			continue
 		}
 		select {
-		case pp.ch <- icmpReply{From: from, RTT: now.Sub(pp.sent), Kind: kind}:
+		case pp.ch <- icmpReply{From: from, RTT: now.Sub(sent), Kind: kind}:
 		default:
 		}
 	}

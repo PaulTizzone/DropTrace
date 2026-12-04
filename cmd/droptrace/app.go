@@ -245,13 +245,9 @@ func (a *app) routes() http.Handler {
 			limit = l
 		}
 		match := logMatcher(r.URL.Query().Get("kind"), r.URL.Query().Get("q"))
-		// Newest entries are the most useful when there are too many, so read
-		// everything that matches and keep the last ones.
-		entries, _ := store.ReadLog(from, to, match, 0)
-		truncated := false
-		if len(entries) > limit {
-			entries, truncated = entries[len(entries)-limit:], true
-		}
+		// Newest entries are the most useful when there are too many: keep
+		// the last ones.
+		entries, truncated := store.ReadLog(from, to, match, -limit)
 		type line struct {
 			T    int64  `json:"t"`
 			Text string `json:"text"`

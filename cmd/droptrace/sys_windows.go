@@ -194,3 +194,8 @@ func logWarn(text string)  { writeEvent(evWarning, 2, text) }
 
 // wiredOrWifi is left to the adapter watcher on Windows (see connectionKind).
 func wiredOrWifi(string) string { return "" }
+
+// clockAdvice is what the "clock not synchronised" event says.
+func clockAdvice(why string) string {
+	return "Windows Time reports: " + why + ". Turn on time sync (Settings > Time & language, or w32tm /resync), so the timestamps can be trusted."
+}

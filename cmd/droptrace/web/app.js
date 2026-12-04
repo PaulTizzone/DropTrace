@@ -71,8 +71,12 @@ const LAYERS = {
 
 /* ---------- data ---------- */
 
+// Go sends an empty list as null; the page always gets an array for these.
+const LIST_FIELDS = ["days", "dns", "events", "gaps", "incidents", "notes", "ongoing", "probes", "profiles", "recent", "series", "speed_tests", "targets", "tcp", "traces"];
 async function api(path) {
-  return NT.get(path);
+  const r = await NT.get(path);
+  if (r && typeof r === "object" && !Array.isArray(r)) for (const k of LIST_FIELDS) if (r[k] === null) r[k] = [];
+  return r;
 }
 
 const state = {
@@ -418,6 +422,7 @@ async function refreshStatus() {
     state.status = s;
     state.statusAt = Date.now();
     renderStatus();
+    document.dispatchEvent(new CustomEvent("nt-status")); // the speed test card and others follow it
   } catch (e) {
     const pill = $("#live-pill");
     pill.className = "pill stale";
@@ -571,7 +576,7 @@ function renderBaseline(s) {
   } else if (s.baseline_state === "measuring") {
     const left = Math.max(0, s.baseline_at - s.now);
     parts = [el("b", { text: "Measuring your connection…" }), el("span", { class: "muted", text: left ? "about " + fmtDur(left) + " to go" : "finishing" }),
-      el("div", { class: "meter" }, el("div", { style: "width:" + Math.min(100, 100 - left / 60 * 100) + "%" }))];
+      el("div", { class: "meter" }, el("div", { style: "width:" + Math.max(0, Math.min(100, 100 - left / (s.baseline_secs || 300) * 100)) + "%" }))];
   } else if (s.baseline_state === "postponed") {
     parts = [el("b", { text: "Not measured yet:" }), el("span", { text: "the connection wasn't steady enough. Trying again at " + fmtClock(s.baseline_at) + "; standard limits (latency 150 / 400 ms, jitter 30 ms) until then." })];
   } else if (s.baseline_state === "off") {
@@ -647,7 +652,11 @@ function renderInsights() {
   const rows = new Map();
   const rowKey = t => { const d = new Date(t * 1000); return byDate ? isoDay(d) : String((d.getDay() + 6) % 7); };
   const rowLabel = k => byDate ? fmtDay(new Date(k + "T00:00").getTime() / 1000) : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Number(k)];
-  if (byDate) for (let t = r.from; t < Math.min(r.to, r.generated); t += 86400) rows.set(rowKey(t), []);
+  // Step by calendar day, not 24 hours, so daylight saving changes don't skip or repeat one.
+  if (byDate) {
+    const end = Math.min(r.to, r.generated) * 1000;
+    for (const d = new Date(r.from * 1000); d.getTime() < end; d.setDate(d.getDate() + 1)) rows.set(rowKey(d.getTime() / 1000), []);
+  }
   else for (let i = 0; i < 7; i++) rows.set(String(i), []);
   const cell = (t) => {
     const k = rowKey(t);

@@ -86,6 +86,7 @@ type Notifier struct {
 	mu          sync.Mutex
 	queue       []*alert
 	wake        chan struct{}
+	done        chan struct{} // closed by Close: the worker stops
 	sent        int
 	failed      int
 	lastErr     string
@@ -93,7 +94,7 @@ type Notifier struct {
 }
 
 func NewNotifier(cfg *Config) *Notifier {
-	n := &Notifier{url: cfg.WebhookURL, format: cfg.WebhookFormat, min: cfg.WebhookSeverity, wake: make(chan struct{}, 1)}
+	n := &Notifier{url: cfg.WebhookURL, format: cfg.WebhookFormat, min: cfg.WebhookSeverity, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	n.host, _ = os.Hostname()
 	if n.format == "auto" {
 		n.format = detectWebhookFormat(n.url)
@@ -102,6 +103,15 @@ func NewNotifier(cfg *Config) *Notifier {
 		go n.worker()
 	}
 	return n
+}
+
+// webhookFormatOf is the format alerts go in: WEBHOOK_FORMAT, or worked out
+// from the URL when it's "auto".
+func webhookFormatOf(cfg *Config) string {
+	if cfg.WebhookFormat == "" || cfg.WebhookFormat == "auto" {
+		return detectWebhookFormat(cfg.WebhookURL)
+	}
+	return cfg.WebhookFormat
 }
 
 func detectWebhookFormat(u string) string {
@@ -150,8 +160,27 @@ func (n *Notifier) Alert(note Note) {
 	}
 }
 
+// Close stops the sending goroutine (when the monitor stops or restarts in
+// the app). Alerts still queued are dropped; they're in the logs anyway.
+func (n *Notifier) Close() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.done != nil {
+		select {
+		case <-n.done:
+		default:
+			close(n.done)
+		}
+	}
+}
+
 func (n *Notifier) worker() {
 	for {
+		select {
+		case <-n.done:
+			return
+		default:
+		}
 		n.mu.Lock()
 		var a *alert
 		wait := time.Minute
@@ -169,6 +198,8 @@ func (n *Notifier) worker() {
 		if a == nil {
 			select {
 			case <-n.wake:
+			case <-n.done:
+				return
 			case <-time.After(wait):
 			}
 			continue
@@ -192,7 +223,8 @@ func (n *Notifier) worker() {
 			a.tries++
 			backoff := []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
 			a.next = time.Now().Add(backoff[minInt(a.tries-1, len(backoff)-1)])
-			n.lastErr = err.Error()
+			// The status file is readable by everyone: keep the URL out.
+			n.lastErr = strings.ReplaceAll(err.Error(), n.url, redactURL(n.url))
 		}
 		n.mu.Unlock()
 	}

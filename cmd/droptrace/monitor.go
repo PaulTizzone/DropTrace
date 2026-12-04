@@ -628,11 +628,14 @@ func (m *Monitor) Run(ctx context.Context) {
 				return
 			case <-time.After(time.Until(next)):
 			}
+			// Each probe's address is copied under the lock: a gateway or hop
+			// change rewrites it while pings are out.
 			m.mu.RLock()
 			ps := make([]*probe, 0, len(m.probes))
+			ips := make([]net.IP, 0, len(m.probes))
 			for _, p := range m.probes {
 				if p.ip != nil && (p.kind != "target6" || m.ipv6) {
-					ps = append(ps, p)
+					ps, ips = append(ps, p), append(ips, p.ip)
 				}
 			}
 			m.mu.RUnlock()
@@ -640,11 +643,11 @@ func (m *Monitor) Run(ctx context.Context) {
 			var wg sync.WaitGroup
 			for i, p := range ps {
 				wg.Add(1)
-				go func(i int, p *probe) {
+				go func(i int, p *probe, ip net.IP) {
 					defer wg.Done()
-					r, ok, _ := m.pinger.Probe(p.ip, 0, m.cfg.PingTimeout)
+					r, ok, _ := m.pinger.Probe(ip, 0, m.cfg.PingTimeout)
 					res[i] = pingResult{p: p, ok: ok && r.Kind == kindEcho, rtt: float64(r.RTT.Microseconds()) / 1000}
-				}(i, p)
+				}(i, p, ips[i])
 			}
 			done := make(chan round, 1)
 			select {
@@ -1248,14 +1251,27 @@ func (m *Monitor) flushMinute(next time.Time) {
 	// Degraded: an internet quality rule (loss, latency or jitter) was active.
 	why := m.eng.qualityTitles()
 	rec.Deg = why
+	// A Wi-Fi disconnection still going counts up to the end of this minute,
+	// and carries on into the next.
+	carryOff := time.Time{}
+	if off := m.wifiAcc.lastOff; !off.IsZero() {
+		end := mt.Add(time.Minute)
+		if off.Before(end) {
+			m.wifiAcc.offSecs += int(end.Sub(off).Seconds())
+		}
+		carryOff = end
+		if off.After(end) {
+			carryOff = off
+		}
+	}
 	if w := m.wifiAcc; w.n > 0 || w.offSecs > 0 {
-		ws := &WifiStat{Name: w.name, Min: w.min, Off: w.offSecs}
+		ws := &WifiStat{Name: w.name, Min: w.min, Off: min(60, w.offSecs)}
 		if w.n > 0 {
 			ws.Q = w.sum / w.n
 		}
 		rec.Wifi = ws
 	}
-	m.wifiAcc = wifiAcc{}
+	m.wifiAcc = wifiAcc{lastOff: carryOff}
 	m.store.Data(next, rec)
 	if why != "" && !m.degraded {
 		m.degraded, m.degStart, m.degWhy = true, mt, why
@@ -1288,15 +1304,15 @@ func mean(v []float64) float64 {
 	return s / float64(len(v))
 }
 
-// checkClock asks Windows Time whether the clock is synchronised. The answer
-// comes from a cache that's refreshed in the background, so this never blocks.
+// checkClock asks the system (Windows Time, or the kernel's NTP state on
+// Linux) whether the clock is synchronised. It never blocks.
 func (m *Monitor) checkClock(t time.Time) {
 	ok, why := clockStatus()
 	m.clockWhy = why
 	if ok == 0 && m.clockOK != 0 {
 		m.logf(t, "WARNING the system clock isn't synchronised (%s), so timestamps may drift", why)
 		m.eng.signal(t, watchSystem, condClock, false, true, "the system clock isn't synchronised ("+why+")")
-		m.event(t, Rec{Type: "clock", Title: "Clock not synchronised", Detail: "Windows Time reports: " + why + ". Turn on time sync (Settings > Time & language, or w32tm /resync), so the timestamps can be trusted."})
+		m.event(t, Rec{Type: "clock", Title: "Clock not synchronised", Detail: clockAdvice(why)})
 	} else if ok == 1 && m.clockOK == 0 {
 		m.logf(t, "Clock synchronised again")
 	}

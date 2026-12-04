@@ -390,22 +390,13 @@ func cmdExport(cfgPath string, opts []string) int {
 		what := map[string]string{"pdf": "report", "zip": "evidence", "txt": "summary", "log": "log", "csv": table}[kind]
 		out = exportName(what, from, to) + ext
 	}
-	var w io.Writer = os.Stdout
-	if out != "-" {
-		f, err := os.Create(out)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
-			return 1
+	write := func(w io.Writer) error {
+		if kind == "log" {
+			writeLogText(w, store, from, to, logMatcher("", ""))
+			return nil
 		}
-		defer f.Close()
-		w = f
-	}
-	var err error
-	switch kind {
-	case "log":
-		writeLogText(w, store, from, to, logMatcher("", ""))
-	default:
 		rep := buildReport(cfg, store, from, to, nil)
+		var err error
 		switch kind {
 		case "pdf":
 			_, err = w.Write(renderPDF(rep))
@@ -416,6 +407,13 @@ func cmdExport(cfgPath string, opts []string) int {
 		case "csv":
 			err = writeCSV(w, table, rep, store)
 		}
+		return err
+	}
+	var err error
+	if out == "-" {
+		err = write(os.Stdout)
+	} else {
+		err = writeOutput(out, write)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)

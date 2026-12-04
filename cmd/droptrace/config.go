@@ -673,6 +673,12 @@ func parseTargets(s string, want6 bool) ([]Target, error) {
 func (c *Config) parse() []string {
 	var errs []string
 	bad := func(key, msg string) { errs = append(errs, key+": "+msg) }
+	// A value sits inside "quotes" in the file, so it can't hold one itself.
+	for _, k := range sortedKeys(c.Raw) {
+		if strings.Contains(c.Raw[k], `"`) {
+			bad(k, `can't contain a double quote (")`)
+		}
+	}
 	intIn := func(key string, min, max int) int {
 		v, err := strconv.Atoi(strings.TrimSpace(c.Raw[key]))
 		if err != nil || v < min || v > max {
@@ -1091,9 +1097,15 @@ func defaultConfigText(file string, overrides map[string]string) string {
 	return b.String()
 }
 
-// cleanValue keeps a value on one line and inside its quotes.
+// cleanValue keeps a value on one line and inside its quotes. Values with a
+// double quote are rejected before they get here (Config.parse); dropping
+// one is only a last resort.
 func cleanValue(v string) string {
-	v = strings.ReplaceAll(v, "\"", "")
+	return strings.ReplaceAll(oneLine(v), "\"", "")
+}
+
+// oneLine puts a value typed on several lines onto one.
+func oneLine(v string) string {
 	v = strings.ReplaceAll(v, "\r", " ")
 	return strings.TrimSpace(strings.ReplaceAll(v, "\n", ", "))
 }
@@ -1106,7 +1118,7 @@ func cleanValue(v string) string {
 // event rule of the person's own set to "" is removed.
 func updateConfigText(text string, changes map[string]string) string {
 	nl := "\n"
-	if strings.Contains(text, "\r\n") || text == "" {
+	if strings.Contains(text, "\r\n") || (text == "" && runtime.GOOS == "windows") {
 		nl = "\r\n"
 	}
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")

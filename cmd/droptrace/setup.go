@@ -140,7 +140,7 @@ func measureBaseline(ctx context.Context, cfg *Config, old *Baseline, progress f
 	var mu sync.Mutex
 	go func() { // DNS and TCP times, a few times while measuring
 		for i := 0; i < 3 && ctx.Err() == nil; i++ {
-			d := runDNSChecks(cfg.DNSServers, cfg.DNSNames)
+			d := runDNSChecks(cfg.DNSServers, cfg.DNSNames, cfg.Interface)
 			t := runTCPChecks(cfg.TCPChecks, cfg.Interface)
 			mu.Lock()
 			c.checks(d, false)

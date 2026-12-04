@@ -63,21 +63,38 @@ func every(ctx context.Context, first, interval time.Duration, fn func()) {
 
 // ---- DNS ----
 
-func resolverFor(server string) *net.Resolver {
-	if server == "system" {
-		return &net.Resolver{PreferGo: true}
-	}
+// resolverFor asks one DNS server directly ("system": this machine's own
+// servers, still asked directly so a cache can't hide an outage), through
+// INTERFACE when it's set.
+func resolverFor(server, iface string) *net.Resolver {
 	addr := server
-	if _, _, err := net.SplitHostPort(server); err != nil {
-		addr = net.JoinHostPort(strings.Trim(server, "[]"), "53")
+	if server != "system" {
+		if _, _, err := net.SplitHostPort(server); err != nil {
+			addr = net.JoinHostPort(strings.Trim(server, "[]"), "53")
+		}
 	}
-	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, network, addr)
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, sysAddr string) (net.Conn, error) {
+		to := addr
+		if server == "system" {
+			to = sysAddr
+		}
+		net6 := network
+		if ip := net.ParseIP(strings.Trim(hostOf(to), "[]")); ip != nil && ip.To4() == nil {
+			net6 += "6"
+		}
+		return ifaceDialer(iface, net6, 0).DialContext(ctx, network, to)
 	}}
 }
 
-func runDNSChecks(servers, names []string) []checkResult {
+func hostOf(hostport string) string {
+	h, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		return hostport
+	}
+	return h
+}
+
+func runDNSChecks(servers, names []string, iface string) []checkResult {
 	var out []checkResult
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -89,7 +106,7 @@ func runDNSChecks(servers, names []string) []checkResult {
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				defer cancel()
 				start := time.Now()
-				_, err := resolverFor(srv).LookupIP(ctx, "ip4", name)
+				_, err := resolverFor(srv, iface).LookupIP(ctx, "ip4", name)
 				r := checkResult{Label: name + " via " + srv, Server: srv, OK: err == nil}
 				if err == nil {
 					r.Ms = round1(float64(time.Since(start).Microseconds()) / 1000)
@@ -117,7 +134,7 @@ func sortChecks(c []checkResult) {
 
 func (m *Monitor) dnsLoop(ctx context.Context) {
 	every(ctx, 5*time.Second, m.cfg.DNSEvery, func() {
-		res := runDNSChecks(m.cfg.DNSServers, m.cfg.DNSNames)
+		res := runDNSChecks(m.cfg.DNSServers, m.cfg.DNSNames, m.cfg.Interface)
 		m.mu.Lock()
 		m.processDNS(time.Now(), res)
 		m.mu.Unlock()
@@ -271,7 +288,11 @@ func runTCPChecks(checks []string, iface string) []checkResult {
 		wg.Add(1)
 		go func(i int, hp string) {
 			defer wg.Done()
-			d := net.Dialer{Timeout: 5 * time.Second}
+			network := "tcp"
+			if ip := net.ParseIP(strings.Trim(hostOf(hp), "[]")); ip != nil && ip.To4() == nil {
+				network = "tcp6"
+			}
+			d := ifaceDialer(iface, network, 5*time.Second)
 			start := time.Now()
 			c, err := d.Dial("tcp", hp)
 			r := checkResult{Label: hp, OK: err == nil}
@@ -338,14 +359,14 @@ func (m *Monitor) processTCP(t time.Time, res []checkResult) {
 
 // ---- public IP ----
 
-func fetchPublicIP(urls []string) (string, error) {
+func fetchPublicIP(urls []string, iface string) (string, error) {
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
 			Proxy: nil, // talk to the service directly: a proxy would report its own IP
 			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-				var d net.Dialer
-				return d.DialContext(ctx, "tcp4", addr) // IPv4 address, not IPv6
+				// IPv4 address, not IPv6, through INTERFACE when it's set
+				return ifaceDialer(iface, "tcp4", 0).DialContext(ctx, "tcp4", addr)
 			},
 		},
 	}
@@ -372,7 +393,7 @@ func fetchPublicIP(urls []string) (string, error) {
 
 func (m *Monitor) publicIPLoop(ctx context.Context) {
 	every(ctx, 10*time.Second, m.cfg.PublicIPEvery, func() {
-		ip, err := fetchPublicIP(m.cfg.PublicIPURLs)
+		ip, err := fetchPublicIP(m.cfg.PublicIPURLs, m.cfg.Interface)
 		m.mu.Lock()
 		m.processPublicIP(time.Now(), ip, err)
 		m.mu.Unlock()

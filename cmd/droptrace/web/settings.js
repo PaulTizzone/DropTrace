@@ -153,6 +153,8 @@
     if (!quiet && Object.keys(S.errors).length) toast("The config file has problems: they're marked below.", "bad");
   }
   window.loadSettings = () => { if (!S.data || !dirty()) load(); };
+  // The Welcome Wizard saved settings: show them (unless there are unsaved edits here).
+  document.addEventListener("nt-settings-saved", () => { if (!dirty()) { S.data = null; if (currentTab() === "settings") load(true); } });
   // Another profile was picked: what was being edited belongs to the old one.
   window.resetSettings = () => { S.data = null; if (currentTab() === "settings") load(true); };
   const otherProfile = () => S.data && S.data.profile && S.data.profile !== S.data.active_profile;
@@ -241,8 +243,7 @@
         " is). Saving them doesn't restart anything: they're used once you switch to " + d.profile + ".") : null,
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + ". Scripts and the RMM script can change the same file."),
       (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; ")) : null,
-      d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null,
-      S.errors._ ? h("div", { class: "note bad", text: S.errors._ }) : null);
+      d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null);
     const body = h("div", { class: "set-body" }, top, SECTIONS.map(renderSection));
     const footer = h("div", { class: "set-footer", id: "set-footer" });
     root().replaceChildren(h("div", { class: "set-layout" }, nav, body), footer);
@@ -275,15 +276,30 @@
   }
 
   function showErrors() {
+    const shown = new Set();
     document.querySelectorAll("[data-err]").forEach(e => {
+      shown.add(e.dataset.err);
       const msg = S.errors[e.dataset.err];
       e.textContent = msg || "";
       e.closest(".set-field").classList.toggle("has-error", !!msg);
     });
+    // Problems with settings this page doesn't show (WEB_USER, a hidden
+    // field, a general one) would otherwise stop Save with nothing to fix.
+    const other = Object.entries(S.errors || {}).filter(([k]) => !shown.has(k));
+    let box = document.getElementById("set-other-errors");
+    if (!box && other.length) {
+      box = h("div", { id: "set-other-errors", class: "note bad set-other-errors" });
+      const body = document.querySelector("#settings-root .set-body");
+      if (body) body.insertBefore(box, body.children[1] || null); // under the intro card
+    }
+    if (box) {
+      box.hidden = !other.length;
+      box.textContent = other.length ? "Settings that aren't shown here have problems: " + other.map(([k, m]) => (k === "_" ? "" : k + ": ") + m).join("; ") + ". Fix them in the config file or with: droptrace set KEY=value" : "";
+    }
   }
 
   function jumpToFirstError() {
-    const f = document.querySelector(".set-field.has-error");
+    const f = document.querySelector(".set-field.has-error") || document.querySelector("#set-other-errors:not([hidden])");
     if (f) f.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 

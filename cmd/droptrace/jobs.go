@@ -51,6 +51,7 @@ type job struct {
 	Result any     `json:"result,omitempty"`
 	Old    any     `json:"old,omitempty"`
 	Start  int64   `json:"start,omitempty"`
+	Secs   int64   `json:"secs,omitempty"` // how long it takes in all, when known
 	cancel context.CancelFunc
 }
 
@@ -160,9 +161,7 @@ func (a *app) jobRoutes(mux *http.ServeMux) {
 func (a *app) runMeasure(ctx context.Context, j *job) (any, error) {
 	cfg, _ := a.config()
 	old, _ := loadBaseline(cfg.LogDir)
-	if old != nil {
-		j.set(func(j *job) { j.Old = old })
-	}
+	j.set(func(j *job) { j.Old, j.Secs = old, int64(baselineFor(cfg).Seconds()) })
 	bl, err := measureRunner(ctx, cfg, old, func(frac float64, note string) {
 		j.set(func(j *job) { j.Frac, j.Note = frac, note })
 	})

@@ -194,10 +194,10 @@
     const draw = j => {
       const head = el("div", { class: "card-head" }, el("h2", { text: j.state === "done" ? "New measurement" : "Measure your connection" }));
       if (j.state === "running" || j.state === "idle") {
-        const left = Math.max(0, Math.round(60 * (1 - (j.frac || 0))));
+        const left = Math.max(0, Math.round((j.secs || 300) * (1 - (j.frac || 0))));
         m.box.replaceChildren(head,
           el("p", { class: "muted small", text: "Pinging for about 5 minutes to learn what's normal. Keep the connection idle for a cleaner result (pause big downloads and streaming)." }),
-          meter(j.frac), el("div", { class: "muted small", text: (j.note ? capFirst(j.note) + " · " : "") + (left ? left + " s to go" : "finishing") }),
+          meter(j.frac), el("div", { class: "muted small", text: (j.note ? capFirst(j.note) + " · " : "") + (left ? fmtDur(left) + " to go" : "finishing") }),
           el("div", { class: "dlg-btns" }, el("button", { class: "btn", onclick: m.close }, "Cancel")));
       } else if (j.state === "failed") {
         m.box.replaceChildren(head,
@@ -271,7 +271,7 @@
       if (b) return el("div", { class: "muted small wz-sub", text: "Measured " + fmtWhen(s.baseline.measured) + ": normal " + fmtMs(b.median_ms) + " ms, slow from " + fmtMs(b.high_ms) + " ms. Re-measure any time from the Overview." });
       if (s.baseline_state === "measuring") {
         const left = Math.max(0, s.baseline_at - s.now);
-        return el("div", { class: "wz-sub" }, meter(1 - left / 60), el("div", { class: "muted small", text: "The monitor is measuring now · " + (left ? "about " + left + " s to go" : "finishing") }));
+        return el("div", { class: "wz-sub" }, meter(1 - left / (s.baseline_secs || 300)), el("div", { class: "muted small", text: "The monitor is measuring now · " + (left ? "about " + fmtDur(left) + " to go" : "finishing") }));
       }
       if (s.baseline_state === "postponed") return el("div", { class: "muted small wz-sub", text: "The connection wasn't steady at first; the monitor tries again at " + fmtClock(s.baseline_at) + ". Standard limits apply until then." });
       return el("div", { class: "muted small wz-sub", text: "The monitor measures for about 5 minutes after you finish, while the connection is healthy." });
@@ -299,7 +299,7 @@
           })())];
         case 2: return [
           el("p", { class: "wz-title", text: "Learn what's normal for your connection" }),
-          el("p", { class: "muted small", text: "A one-minute measurement sets the latency and jitter limits for your line, instead of guessing." }),
+          el("p", { class: "muted small", text: "A measurement of about 5 minutes sets the latency and jitter limits for your line, instead of guessing." }),
           choice("measure", WZ_ICONS.gauge, "Measure my connection", "about 5 minutes", w.measure === "measure" ? measureState() : null),
           choice("standard", WZ_ICONS.sliders, "Use standard settings", "slow 150 ms · severe 400 ms · jitter 30 ms")];
         case 3: {

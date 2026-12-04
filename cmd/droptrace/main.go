@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -272,6 +273,7 @@ type runner struct {
 	store   *Store
 	pinger  *Pinger
 	mon     *Monitor
+	notify  *Notifier
 	cancel  context.CancelFunc
 	done    chan struct{}
 	stopWeb func()
@@ -291,7 +293,7 @@ func startMonitor(cfg *Config) (*runner, error) {
 	notify := NewNotifier(cfg)
 	mon := NewMonitor(cfg, store, pinger, notify)
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &runner{cfg: cfg, store: store, pinger: pinger, mon: mon, cancel: cancel, done: make(chan struct{})}
+	r := &runner{cfg: cfg, store: store, pinger: pinger, mon: mon, notify: notify, cancel: cancel, done: make(chan struct{})}
 	go func() { mon.Run(ctx); close(r.done) }()
 	go mon.statusLoop(ctx)
 	startPlatformWatchers(ctx, mon, cfg)
@@ -317,6 +319,7 @@ func (r *runner) stop() {
 	case <-time.After(5 * time.Second):
 	}
 	r.mon.writeFinalStatus()
+	r.notify.Close()
 	r.pinger.Close()
 	r.store.Close()
 }
@@ -432,7 +435,7 @@ func cmdCheck(cfgPath string) int {
 		case err != nil && !os.IsNotExist(err):
 			fmt.Printf("Baseline: %v\n\n", err)
 		case cfg.DynamicSetup:
-			fmt.Println("Baseline: not measured yet. The monitor measures the connection in its first healthy minute.")
+			fmt.Println("Baseline: not measured yet. The monitor measures the connection over its first healthy few minutes (250 pings per target: about 5 minutes at 1 s pings).")
 			fmt.Println()
 		default:
 			fmt.Println("Baseline: none (DYNAMIC_SETUP is off; \"droptrace setup\" measures it by hand).")
@@ -484,7 +487,7 @@ func cmdCheck(cfgPath string) int {
 		fmt.Printf("- Log folder %s will be created when it starts\n", cfg.LogDir)
 	}
 	if cfg.WebhookURL != "" {
-		fmt.Printf("✓ Alerts go to %s (%s format)\n", redactURL(cfg.WebhookURL), NewNotifier(&Config{WebhookFormat: cfg.WebhookFormat}).format)
+		fmt.Printf("✓ Alerts go to %s (%s format)\n", redactURL(cfg.WebhookURL), webhookFormatOf(cfg))
 	}
 	// The config is shared by every edition: say which settings this one skips.
 	unused := unusedKeys()
@@ -579,20 +582,14 @@ func cmdCollect(cfgPath string, opts []string) {
 	if out == "" {
 		out = fmt.Sprintf("droptrace-report-%s-to-%s.zip", from.Format(dayFormat), to.Format(dayFormat))
 	}
-	f, err := os.Create(out)
-	if err != nil {
-		die("can't create %s: %v", out, err)
-	}
 	var live LiveView
 	if st, fresh := readStatus(cfg.LogDir); fresh {
 		live = statusLive{st}
 	}
 	rep := buildReport(cfg, store, from, to, live)
-	if err := writeZip(f, cfg, store, rep); err != nil {
-		f.Close()
-		die("writing the ZIP failed: %v", err)
+	if err := writeOutput(out, func(w io.Writer) error { return writeZip(w, cfg, store, rep) }); err != nil {
+		die("writing %s failed: %v", out, err)
 	}
-	f.Close()
 	fmt.Printf("Last %s: %s, %s down, uptime %.3f%%\n", plural("day", days), plural("dropout", rep.Totals.Dropouts),
 		fmtDur(time.Duration(rep.Totals.DownSec)*time.Second), rep.Totals.UptimePct)
 	for _, e := range rep.Events {

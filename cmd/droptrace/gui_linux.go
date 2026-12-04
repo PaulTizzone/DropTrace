@@ -381,7 +381,10 @@ func cmdTray(cfgPath string, opts []string) int {
 	gui.d = newLinuxDesktop(cfgPath, gtkUI{})
 	if userMode() {
 		if err := gui.d.startUserMode(); err != nil {
-			message("DropTrace couldn't start monitoring: " + err.Error())
+			// GTK's main loop isn't running yet, so message() (which waits for
+			// it) would hang: queue the message to show once it starts.
+			text := "DropTrace couldn't start monitoring: " + err.Error()
+			go message(text)
 		}
 		defer gui.d.stopInApp()
 	}
