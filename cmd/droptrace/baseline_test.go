@@ -17,7 +17,7 @@ func TestBaselineFromPings(t *testing.T) {
 		c.round([]pingResult{{p: a, ok: true, rtt: 10 + float64(i%3)}, {p: b, ok: true, rtt: 40}})
 	}
 	c.checks([]checkResult{{OK: true, Ms: 12}, {OK: true, Ms: 20}, {OK: false}}, false)
-	if c.done(start.Add(59 * time.Second)) || !c.done(start.Add(60*time.Second)) {
+	if c.done(start.Add(59*time.Second)) || !c.done(start.Add(60*time.Second)) {
 		t.Error("a minute of measuring")
 	}
 	bl, err := c.result(start.Add(60*time.Second), cfg)
