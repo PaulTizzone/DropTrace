@@ -534,7 +534,30 @@ func (m *Monitor) Run(ctx context.Context) {
 		t   time.Time
 		res []pingResult
 	}
+	// Rounds can overlap (PING_TIMEOUT may be longer than PING_EVERY), so each
+	// one reports through its own channel, queued in the order they were sent:
+	// a quick round never overtakes a slower one before it.
+	queue := make(chan chan round, 64)
 	results := make(chan round, 4)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case c := <-queue:
+				select {
+				case <-ctx.Done():
+					return
+				case r := <-c:
+					select {
+					case <-ctx.Done():
+						return
+					case results <- r:
+					}
+				}
+			}
+		}
+	}()
 	go func() {
 		for {
 			// Rounds line up on PING_EVERY, so every probe is pinged at once.
@@ -562,7 +585,13 @@ func (m *Monitor) Run(ctx context.Context) {
 					res[i] = pingResult{p: p, ok: ok && r.Kind == kindEcho, rtt: float64(r.RTT.Microseconds()) / 1000}
 				}(i, p)
 			}
-			go func(t time.Time) { wg.Wait(); results <- round{t, res} }(next)
+			done := make(chan round, 1)
+			select {
+			case <-ctx.Done():
+				return
+			case queue <- done:
+			}
+			go func(t time.Time) { wg.Wait(); done <- round{t, res} }(next)
 		}
 	}()
 	maint := time.NewTicker(time.Minute)

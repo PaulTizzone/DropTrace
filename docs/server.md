@@ -36,7 +36,7 @@ cd droptrace && sudo ./install.sh --from-source --server
 
 ## What it checks
 
-Every `PING_EVERY` seconds (2 by default) it pings:
+Every `PING_EVERY` seconds (1 by default) it pings:
 
 - **Several internet targets** (Google, Cloudflare and Quad9 by default). A dropout is only declared when **all** of them stop answering at once, so one provider having a bad moment can't look like your connection failing.
 - **Your router**, so a fault in your home network can be told apart from an internet fault.

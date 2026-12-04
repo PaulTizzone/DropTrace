@@ -111,7 +111,7 @@ func TestConfigSetAndRules(t *testing.T) {
 	if len(warn) != 1 || !strings.Contains(warn[0], "DROP_AFTER was removed") || !strings.Contains(warn[0], "EVENT_DROPOUT") {
 		t.Errorf("warnings = %v", warn)
 	}
-	if c.PingEvery != 1500*time.Millisecond || c.PingTimeout != time.Second || c.HopCount != 2 || c.Service.ISP != "Example Broadband" {
+	if c.PingEvery != 1500*time.Millisecond || c.PingTimeout != 2*time.Second || c.HopCount != 2 || c.Service.ISP != "Example Broadband" {
 		t.Errorf("ping %v timeout %v hops %d service %+v", c.PingEvery, c.PingTimeout, c.HopCount, c.Service)
 	}
 	if len(c.Files) != 3 {
@@ -140,8 +140,12 @@ func TestConfigSetAndRules(t *testing.T) {
 	}
 	t.Setenv("DT_EVENT_DROPOUT", "high | all targets | 3 lost in a row")
 	t.Setenv("DT_PING_TIMEOUT", "3")
+	if _, _, err := LoadConfig(main); err != nil {
+		t.Errorf("a timeout longer than the interval is allowed (rounds overlap): %v", err)
+	}
+	t.Setenv("DT_PING_TIMEOUT", "11")
 	if _, _, err := LoadConfig(main); err == nil || !strings.Contains(err.Error(), "PING_TIMEOUT") {
-		t.Errorf("a timeout longer than the interval should be an error: %v", err)
+		t.Errorf("a timeout over 10 s should be an error: %v", err)
 	}
 	t.Setenv("DT_PING_TIMEOUT", "1")
 	t.Setenv("DT_LATENCY_HIGH", "200")

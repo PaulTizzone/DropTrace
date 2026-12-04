@@ -44,7 +44,7 @@
     { id: "timing", title: "Timing & thresholds", intro: "How often everything is pinged, and what counts as slow or unsteady. Automatic latency and jitter limits come from measuring your connection when it's healthy.",
       fields: [
         { key: "PING_EVERY", label: "Ping every", type: "number", min: 0.5, max: 60, step: 0.5, unit: "seconds" },
-        { key: "PING_TIMEOUT", label: "Reply timeout", type: "number", min: 0.1, max: 60, step: 0.1, unit: "seconds" },
+        { key: "PING_TIMEOUT", label: "Reply timeout", type: "number", min: 0.1, max: 10, step: 0.1, unit: "seconds" },
         { key: "LATENCY_HIGH", label: "High latency", type: "auto", unit: "ms", def: "150" },
         { key: "LATENCY_SEVERE", label: "Severe latency", type: "auto", unit: "ms", def: "400" },
         { key: "JITTER_HIGH", label: "High jitter", type: "auto", unit: "ms", def: "30" },

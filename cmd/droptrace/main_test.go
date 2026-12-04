@@ -149,7 +149,7 @@ func TestSharedConfigLoadsEverywhere(t *testing.T) {
 // order, unknown keys and line endings.
 func TestUpdateConfigTextKeepsEverythingElse(t *testing.T) {
 	in := "# My notes\r\n# about this box\r\nHOP_COUNT=\"3\"   # was 5\r\nCUSTOM_THING=\"keep\"\r\n\r\n  export KEEP_DAYS=90\r\nHOP_COUNT=\"9\"\r\n"
-	out := updateConfigText(in, map[string]string{"HOP_COUNT": "4", "KEEP_DAYS": "30", "TRACE_EVERY": "300", "PING_EVERY": "2"})
+	out := updateConfigText(in, map[string]string{"HOP_COUNT": "4", "KEEP_DAYS": "30", "TRACE_EVERY": "300", "PING_EVERY": "1"})
 	want := "# My notes\r\n# about this box\r\nHOP_COUNT=\"4\"\r\nCUSTOM_THING=\"keep\"\r\n\r\n  export KEEP_DAYS=\"30\"\r\n" +
 		"# HOP_COUNT=\"9\"   # (replaced by the line above)\r\n"
 	if out != want {

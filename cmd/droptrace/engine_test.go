@@ -73,7 +73,7 @@ func TestConsecutiveLossAndCooldown(t *testing.T) {
 	if te.count("EVENT low Packet lost: 8.8.8.8 (Google), 1 ping lost") != 5 {
 		t.Errorf("every lost ping is logged:\n%s", strings.Join(te.lines, "\n"))
 	}
-	if te.count("EVENT medium Consecutive loss: 8.8.8.8 (Google), 4 lost in a row (8s)") != 1 {
+	if te.count("EVENT medium Consecutive loss: 8.8.8.8 (Google), 4 lost in a row (7s)") != 1 {
 		t.Errorf("consecutive loss should fire once at the 4th:\n%s", strings.Join(te.lines, "\n"))
 	}
 	te.round(20, 20)

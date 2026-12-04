@@ -70,10 +70,10 @@ var coreDefs = withFile(fileCore, []settingDef{
 		Help: "Network interface to test from: e.g. eth0 (Linux), en0 (macOS), or the adapter's\nname in Network Connections, like Ethernet or Wi-Fi (Windows). Empty uses the\ndefault route."},
 
 	// Timing and thresholds
-	{Key: "PING_EVERY", Default: "2", Section: "Timing and thresholds",
+	{Key: "PING_EVERY", Default: "1", Section: "Timing and thresholds",
 		Help: "Seconds between pings to each target, the router and each hop (0.5 to 60).\nRules that count pings (\"4 lost in a row\") count these."},
-	{Key: "PING_TIMEOUT", Default: "1", Section: "Timing and thresholds",
-		Help: "Seconds to wait for each reply before it counts as lost. No more than PING_EVERY."},
+	{Key: "PING_TIMEOUT", Default: "2", Section: "Timing and thresholds",
+		Help: "Seconds to wait for each reply before it counts as lost (0.1 to 10). It can be\nlonger than PING_EVERY, so a busy link's slow replies aren't counted as lost."},
 	{Key: "LATENCY_HIGH", Default: "auto", Section: "Timing and thresholds",
 		Help: "Latency (ms) that counts as high, used by rules that say LATENCY_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n150 ms until there is one. A number always wins."},
 	{Key: "LATENCY_SEVERE", Default: "auto", Section: "Timing and thresholds",
@@ -151,7 +151,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_SEVERE_LATENCY", Default: "high | internet | latency over LATENCY_SEVERE for 2m", Help: "The connection as a whole very slow for a while."},
 	{Key: "EVENT_HEAVY_PACKET_LOSS", Default: "high | internet | loss over 10% for 5m", Help: "Sustained packet loss."},
 	{Key: "EVENT_HIGH_JITTER", Default: "low | internet | jitter over JITTER_HIGH for 1m", Help: "Unsteady latency (bad for calls and games)."},
-	{Key: "EVENT_DROPOUT", Default: "high | all targets | 3 lost in a row",
+	{Key: "EVENT_DROPOUT", Default: "high | all targets | 2 lost in a row",
 		Help: "A dropout: when the internet counts as down. This rule decides uptime, the\nreport's dropout list and the verdicts, so it can't be turned off."},
 	{Key: "EVENT_EXTENDED_OUTAGE", Default: "critical | all targets | down for 60s", Help: "A dropout that lasts."},
 	{Key: "EVENT_REPEATED_DROPOUTS", Default: "critical | internet | 3 dropouts within 1h", Help: "Dropouts that keep happening."},
@@ -719,10 +719,7 @@ func (c *Config) parse() []string {
 		}
 	}
 	c.PingEvery = secsF("PING_EVERY", 0.5, 60)
-	c.PingTimeout = secsF("PING_TIMEOUT", 0.1, 60)
-	if c.PingTimeout > c.PingEvery {
-		bad("PING_TIMEOUT", "can't be longer than PING_EVERY")
-	}
+	c.PingTimeout = secsF("PING_TIMEOUT", 0.1, 10)
 	c.LatencyHigh = autoMs("LATENCY_HIGH")
 	c.LatencySevere = autoMs("LATENCY_SEVERE")
 	c.JitterHigh = autoMs("JITTER_HIGH")
@@ -1198,15 +1195,17 @@ func redactURL(u string) string {
 // scriptsDefs are the scripts' settings (scripts/droptrace-scripts.conf). Each
 // is the programs' setting of the same name, with the same default, syntax and
 // section; only the help is reworded where the scripts do less. TARGETS ships
-// with one target (the scripts use the last one in a list), and TRACE_PROTOCOL
-// is the scripts' own.
+// with one target (the scripts use the last one in a list), PING_TIMEOUT stays
+// within PING_EVERY (the scripts ping one at a time), and TRACE_PROTOCOL is the
+// scripts' own.
 var scriptsDefs = []settingDef{
 	{Key: "TARGETS", Default: "8.8.8.8 Google",
 		Help: "The internet target to ping: an IP with an optional label, written the same way\nas in droptrace.conf. The scripts ping one target: given a list, they use the\nlast one. Use an IP, so a DNS fault can't look like a dropout."},
 	{Key: "INTERFACE",
 		Help: "Network interface to test from: e.g. eth0 (Linux) or en0 (macOS). Empty uses the\ndefault route. Windows always uses the default route."},
 	{Key: "PING_EVERY", Help: "Seconds between pings (0.5 to 60)."},
-	{Key: "PING_TIMEOUT"},
+	{Key: "PING_TIMEOUT", Default: "1",
+		Help: "Seconds to wait for each reply before it counts as lost. No more than PING_EVERY\n(the scripts send one ping at a time)."},
 	{Key: "TRACE_EVERY", Help: "Seconds between scheduled traceroutes. One also runs at the start and end of\nevery dropout."},
 	{Key: "TRACE_MAX_HOPS"},
 	{Key: "TRACE_PROTOCOL", Default: "icmp", Section: "Traceroute",

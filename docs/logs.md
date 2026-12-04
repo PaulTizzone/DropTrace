@@ -71,7 +71,7 @@ The programs check every ping and check result against the [event rules](configu
 ```
 [2026-12-04 10:15:02 +1100] EVENT low Packet lost: 8.8.8.8 (Google), 1 ping lost
 [2026-12-04 10:15:08 +1100] EVENT medium Consecutive loss: 8.8.8.8 (Google), 4 lost in a row (8s)
-[2026-12-04 10:15:10 +1100] EVENT high Dropout: none of the internet targets answered (3 lost in a row)
+[2026-12-04 10:15:10 +1100] EVENT high Dropout: none of the internet targets answered (2 lost in a row)
 [2026-12-04 10:16:08 +1100] EVENT critical Extended outage: internet, down for 1m 0s
 [2026-12-04 10:16:20 +1100] EVENT END critical Extended outage: internet, answering again (down for 1m 12s)
 [2026-12-04 10:16:31 +1100] EVENT END high Dropout: down for 1m 12s, verdict: router to isp

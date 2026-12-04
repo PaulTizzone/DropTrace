@@ -46,8 +46,8 @@ Tools that change the files only touch the lines for the settings they change: c
 
 | Setting | Default | What it does |
 |---|---|---|
-| `PING_EVERY` | `2` | Seconds between pings to each target, the router and each hop, from `0.5` to `60`. Rules that count pings count these. |
-| `PING_TIMEOUT` | `1` | Seconds to wait for a reply before it counts as lost. No more than `PING_EVERY`. |
+| `PING_EVERY` | `1` | Seconds between pings to each target, the router and each hop, from `0.5` to `60`. Rules that count pings count these. |
+| `PING_TIMEOUT` | `2` | Seconds to wait for a reply before it counts as lost, `0.1` to `10`. It can be longer than `PING_EVERY` (pings overlap), so slow replies on a busy link aren't counted as lost. |
 | `LATENCY_HIGH` | `auto` | Latency in ms that counts as high, for rules that say `LATENCY_HIGH`. `auto` works it out per target from the baseline, or uses 150 ms until there is one. A number always wins. |
 | `LATENCY_SEVERE` | `auto` | The same for `LATENCY_SEVERE`; 400 ms until there's a baseline. |
 | `JITTER_HIGH` | `auto` | Jitter in ms that counts as high, for rules that say `JITTER_HIGH`. `auto` works it out per target from the baseline, or uses 30 ms until there is one. A number always wins. |
@@ -155,7 +155,7 @@ Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PI
 | `EVENT_SEVERE_LATENCY` | `high \| internet \| latency over LATENCY_SEVERE for 2m` |
 | `EVENT_HEAVY_PACKET_LOSS` | `high \| internet \| loss over 10% for 5m` |
 | `EVENT_HIGH_JITTER` | `low \| internet \| jitter over JITTER_HIGH for 1m` |
-| `EVENT_DROPOUT` | `high \| all targets \| 3 lost in a row` |
+| `EVENT_DROPOUT` | `high \| all targets \| 2 lost in a row` |
 | `EVENT_EXTENDED_OUTAGE` | `critical \| all targets \| down for 60s` |
 | `EVENT_REPEATED_DROPOUTS` | `critical \| internet \| 3 dropouts within 1h` |
 | `EVENT_ROUTER_UNREACHABLE` | `high \| router \| 3 lost in a row` |

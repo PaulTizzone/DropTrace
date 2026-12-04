@@ -131,7 +131,7 @@ $ScopeDir = if ($IsAdmin -or -not $UsrDir) { $SysDir } else { $UsrDir }
 # syntax as the programs' droptrace.conf, just fewer of them.
 $Defaults = [ordered]@{
     TARGETS        = '8.8.8.8 Google'
-    PING_EVERY     = '2'
+    PING_EVERY     = '1'
     PING_TIMEOUT   = '1'
     INTERFACE      = ''
     TRACE_EVERY    = '300'
@@ -149,7 +149,7 @@ $ParamMap = [ordered]@{
     TraceEvery = 'TRACE_EVERY'; TraceMaxHops = 'TRACE_MAX_HOPS'; TraceProtocol = 'TRACE_PROTOCOL'
     LogDir = 'LOG_DIR'; KeepDays = 'KEEP_DAYS'; MaxLogSize = 'MAX_LOG_SIZE'; DiskMinFree = 'DISK_MIN_FREE'
 }
-$DropAfter = 3   # missed pings in a row before a dropout (the programs' default EVENT_DROPOUT)
+$DropAfter = 3   # missed pings in a row before a dropout (fixed: the scripts watch one target)
 $ConfName  = 'droptrace-scripts.conf'
 
 function Fail([string] $Message) { throw (New-Object System.InvalidOperationException($Message)) }
@@ -738,9 +738,10 @@ function Get-DefaultConfig {
         '# ---- Timing and thresholds ---------------------------------------'
         ''
         '# Seconds between pings (0.5 to 60).'
-        'PING_EVERY="2"'
+        'PING_EVERY="1"'
         ''
-        '# Seconds to wait for each reply before it counts as lost. No more than PING_EVERY.'
+        '# Seconds to wait for each reply before it counts as lost. No more than PING_EVERY'
+        '# (the scripts send one ping at a time).'
         'PING_TIMEOUT="1"'
         ''
         '# ---- Traceroute --------------------------------------------------'

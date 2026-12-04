@@ -91,7 +91,7 @@ esac
 
 # --- Settings (defaults, then the config file, then command-line options) ---------------
 TARGETS="8.8.8.8 Google"
-PING_EVERY=2
+PING_EVERY=1
 PING_TIMEOUT=1
 INTERFACE=""
 TRACE_EVERY=300
@@ -102,7 +102,7 @@ KEEP_DAYS=90
 MAX_LOG_SIZE=0
 DISK_MIN_FREE="10%"
 SETTING_KEYS="TARGETS PING_EVERY PING_TIMEOUT INTERFACE TRACE_EVERY TRACE_MAX_HOPS TRACE_PROTOCOL LOG_DIR KEEP_DAYS MAX_LOG_SIZE DISK_MIN_FREE"
-DROP_AFTER=3   # missed pings in a row before a dropout (the programs' default EVENT_DROPOUT)
+DROP_AFTER=3   # missed pings in a row before a dropout (fixed: the scripts watch one target)
 
 die()  { echo "droptrace: $*" >&2; exit 1; }
 say()  { echo "==> $*"; }
@@ -837,9 +837,10 @@ INTERFACE=""
 # ---- Timing and thresholds ---------------------------------------
 
 # Seconds between pings (0.5 to 60).
-PING_EVERY="2"
+PING_EVERY="1"
 
-# Seconds to wait for each reply before it counts as lost. No more than PING_EVERY.
+# Seconds to wait for each reply before it counts as lost. No more than PING_EVERY
+# (the scripts send one ping at a time).
 PING_TIMEOUT="1"
 
 # ---- Traceroute --------------------------------------------------

@@ -12,7 +12,7 @@ import (
 
 // The scripts' config is written from the programs' settings: same keys,
 // defaults and syntax (TARGETS ships with one target; TRACE_PROTOCOL is the
-// scripts' own).
+// scripts' own; PING_TIMEOUT stays within PING_EVERY).
 func TestScriptsConfigMatchesPrograms(t *testing.T) {
 	b, err := os.ReadFile("../../scripts/droptrace-scripts.conf")
 	if err != nil {
@@ -30,7 +30,7 @@ func TestScriptsConfigMatchesPrograms(t *testing.T) {
 			continue
 		}
 		for _, main := range settingDefs {
-			if main.Key == d.Key && main.Default != d.Default && d.Key != "TARGETS" {
+			if main.Key == d.Key && main.Default != d.Default && d.Key != "TARGETS" && d.Key != "PING_TIMEOUT" {
 				t.Errorf("%s: the scripts' default %q differs from the programs' %q", d.Key, d.Default, main.Default)
 			}
 		}

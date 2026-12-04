@@ -59,6 +59,6 @@ Then install the DropTrace MSI. It keeps the config it finds. RMM: replace `Netw
 
 ## From network-trace (the scripts)
 
-Uninstall the old scripts (`network-trace uninstall`, which keeps the config and logs), then install DropTrace: the [scripts](scripts.md) if you want to stay with scripts, or any program edition. Move the logs as above (`network-trace-*` → `droptrace-*`, from `/var/log/network-trace`, `/Library/Logs/network-trace` or `C:\ProgramData\network-trace\logs`). The scripts' `droptrace-scripts.conf` uses the programs' setting names (`TARGETS`, `TRACE_EVERY`, `KEEP_DAYS` ...), so copy your values across (the old `TARGET` is now `TARGETS`); `DROP_AFTER` is gone (a dropout is 3 missed pings in a row).
+Uninstall the old scripts (`network-trace uninstall`, which keeps the config and logs), then install DropTrace: the [scripts](scripts.md) if you want to stay with scripts, or any program edition. Move the logs as above (`network-trace-*` → `droptrace-*`, from `/var/log/network-trace`, `/Library/Logs/network-trace` or `C:\ProgramData\network-trace\logs`). The scripts' `droptrace-scripts.conf` uses the programs' setting names (`TARGETS`, `TRACE_EVERY`, `KEEP_DAYS` ...), so copy your values across (the old `TARGET` is now `TARGETS`); `DROP_AFTER` is gone (a dropout in the scripts is 3 missed pings in a row).
 
 RMM: replace the `rmm/` scripts with DropTrace's (`Install-NetworkTrace.ps1` is now `Install-DropTrace.ps1`, and so on). Script variables named `Target` still work.

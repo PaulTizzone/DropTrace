@@ -11,7 +11,7 @@ It writes two logs a day, **identical in format to the programs' own** ([Log fil
 
 | File | What's in it |
 |---|---|
-| `droptrace-YYYY-MM-DD.log` | Everything: a summary each minute (including jitter), every missed ping, `DROPOUT` / `RESTORED` lines (3 missed pings in a row, as the programs' default), and every traceroute |
+| `droptrace-YYYY-MM-DD.log` | Everything: a summary each minute (including jitter), every missed ping, `DROPOUT` / `RESTORED` lines (3 missed pings in a row), and every traceroute |
 | `droptrace-YYYY-MM-DD.hits.log` | Just the failures: every missed ping, and the traceroutes taken at dropouts and recoveries |
 
 ```
@@ -119,7 +119,7 @@ In `droptrace-scripts.conf`. Each means the same as the [setting](configuration.
 | Setting | Default | What it does |
 |---|---|---|
 | `TARGETS` | `8.8.8.8 Google` | The IP to ping, with an optional label, written as in `droptrace.conf`. Given a list, the last one is used |
-| `PING_EVERY` | `2` | Seconds between pings, 0.5 to 60 |
+| `PING_EVERY` | `1` | Seconds between pings, 0.5 to 60 |
 | `PING_TIMEOUT` | `1` | Seconds to wait for each reply, no more than `PING_EVERY` |
 | `INTERFACE` | | Network interface to test from (Linux and macOS). Empty uses the default route |
 | `TRACE_EVERY` | `300` | Seconds between scheduled traceroutes |
