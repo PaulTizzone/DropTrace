@@ -52,13 +52,6 @@ func minInt(a, b int) int {
 	return b
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 // plural("dropout", 2) -> "2 dropouts"
 func plural(word string, n int) string {
 	if n == 1 {

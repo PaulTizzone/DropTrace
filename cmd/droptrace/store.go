@@ -92,15 +92,14 @@ type WifiStat struct {
 }
 
 type Store struct {
-	dir    string
-	mu     sync.Mutex
-	day    string
-	logF   *os.File
-	dataF  *os.File
-	evF    *os.File // the events log, opened when there's an event
-	detF   *os.File // the details log, opened when there's a line for it
-	hitF   *os.File // the hits log, opened when there's a failure
-	logBuf *bufio.Writer
+	dir   string
+	mu    sync.Mutex
+	day   string
+	logF  *os.File
+	dataF *os.File
+	evF   *os.File // the events log, opened when there's an event
+	detF  *os.File // the details log, opened when there's a line for it
+	hitF  *os.File // the hits log, opened when there's a failure
 }
 
 func NewStore(dir string) (*Store, error) {

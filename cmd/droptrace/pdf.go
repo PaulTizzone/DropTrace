@@ -43,7 +43,6 @@ type pdf struct {
 	pages []*bytes.Buffer
 	cur   *bytes.Buffer
 	y     float64 // distance from the top of the page
-	foot  string
 }
 
 func toWinAnsi(s string) string {

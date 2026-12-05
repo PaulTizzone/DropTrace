@@ -83,7 +83,8 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		p.Active = activeProfile()
 	}
 	set, err := readConfigSet(path)
-	vals, exists, warns := map[string]string{}, false, []string{}
+	var warns []string
+	vals, exists := map[string]string{}, false
 	if err != nil {
 		warns = []string{err.Error()}
 	} else {

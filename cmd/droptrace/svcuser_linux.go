@@ -165,10 +165,7 @@ func fixServiceOwnership() {
 		}
 	}
 	root := logRoot()
-	dirs := []string{root}
-	for _, d := range allLogDirs(defaultConfigPath()) {
-		dirs = append(dirs, d)
-	}
+	dirs := append([]string{root}, allLogDirs(defaultConfigPath())...)
 	for _, dir := range dirs {
 		fi, err := os.Lstat(dir)
 		if err != nil || !fi.IsDir() {

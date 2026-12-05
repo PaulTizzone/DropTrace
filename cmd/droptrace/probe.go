@@ -130,8 +130,3 @@ func isCGNAT(ip string) bool {
 	p := net.ParseIP(ip)
 	return p != nil && p.To4() != nil && cgnatNet.Contains(p.To4())
 }
-
-func isPrivateOrCGNAT(ip string) bool {
-	p := net.ParseIP(ip)
-	return p != nil && (p.IsPrivate() || p.IsLoopback() || p.IsLinkLocalUnicast() || isCGNAT(ip))
-}
