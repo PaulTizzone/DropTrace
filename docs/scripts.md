@@ -30,7 +30,7 @@ They're the right choice for: machines you can't install a program on, quick one
 **Prerequisites:** Linux needs bash and `curl` or `wget`; setup installs `ping`, `traceroute`, `gzip` and `awk` if they're missing (apt, dnf, yum, pacman or zypper), and service mode needs systemd. To install them yourself: `sudo pacman -S --needed iputils traceroute gzip gawk` (Arch, CachyOS), `sudo apt install iputils-ping traceroute gzip gawk` (Debian, Ubuntu), `sudo dnf install iputils traceroute gzip gawk` (Fedora). macOS 12+ and Windows (PowerShell 5.1) need nothing extra.
 
 > [!NOTE]
-> The one-line Linux and Windows installers below fetch the engine from the repository's `main` branch, not a release, and don't check it against a checksum. For a fixed, versioned copy, use the scripts ZIP from a release.
+> Run on their own (the one-liners below), the installers fetch the engine (`droptrace.sh` or `DropTrace.ps1`) from the latest release and check it against the release's `SHA256SUMS`, stopping if it doesn't match (`--no-verify` / `-NoVerify` skips the check; not recommended). Until the first release is published, run them from a cloned repo.
 
 ### Linux
 
@@ -98,7 +98,7 @@ Options: one for each [setting](#settings), e.g. `--ping-every 1` / `-PingEvery 
 
 On Windows, a scheduled task is used rather than a service, because a PowerShell script can't be a service without an extra program to wrap it. The task behaves like a service: it starts at boot, never times out, and restarts if it stops.
 
-**One DropTrace per machine.** The scripts and the programs use the same names and places on purpose. On Linux and macOS, installing a program replaces the scripts, and installing the scripts replaces a program (both are `/usr/local/bin/droptrace`, the `droptrace` service), with the configs and logs kept. On Windows, the scripts refuse to start while the program's `droptrace` service is installed, since both would write to the same log folder.
+**One DropTrace per machine.** The scripts and the programs use the same names and places on purpose (`/usr/local/bin/droptrace`, the `droptrace` service, the same log folder). Installing a program replaces the scripts, keeping their logs. The scripts refuse to install or start while a program is installed (on Linux, a compiled `/usr/local/bin/droptrace`; on Windows, the `droptrace` service): uninstall it first if you really want the scripts instead.
 
 ## Commands
 
@@ -139,7 +139,7 @@ Cleanup runs at startup, every hour and at midnight: past days are gzipped, then
 
 ## Where files go
 
-**Service mode, or run as root / administrator:** beside the programs' files ([Configuration: where files go](configuration.md#where-files-go)): `/etc/droptrace/droptrace-scripts.conf` and `/var/log/droptrace/` on Linux, `/Library/Application Support/DropTrace/droptrace-scripts.conf` and `/Library/Logs/DropTrace/` on macOS, `C:\ProgramData\DropTrace\droptrace-scripts.conf` and `C:\ProgramData\DropTrace\logs\` on Windows. On Windows the program itself (`DropTrace.ps1` and the `droptrace` command) goes in `C:\Program Files\DropTrace\scripts\`, which only administrators can change, since the SYSTEM task runs it; `C:\ProgramData\DropTrace` is locked the same way as the programs' (administrators change it, everyone else reads it).
+**Service mode, or run as root / administrator:** beside the programs' files ([Configuration: where files go](configuration.md#where-files-go)): `/etc/droptrace/droptrace-scripts.conf` and `/var/log/droptrace/default/` on Linux, `/Library/Application Support/DropTrace/droptrace-scripts.conf` and `/Library/Logs/DropTrace/default/` on macOS, `C:\ProgramData\DropTrace\droptrace-scripts.conf` and `C:\ProgramData\DropTrace\logs\default\` on Windows. The logs go in the same folder as the programs' `default` profile, so a program installed later carries on the history (logs from before, straight in the folder above, are moved there by the next install). On Windows the program itself (`DropTrace.ps1` and the `droptrace` command) goes in `C:\Program Files\DropTrace\scripts\`, which only administrators can change, since the SYSTEM task runs it; `C:\ProgramData\DropTrace` is locked the same way as the programs' (administrators change it, everyone else reads it).
 
 **On-demand or start-at-logon, as a normal user:**
 
@@ -147,7 +147,7 @@ Cleanup runs at startup, every hour and at midnight: past days are gzipped, then
 |---|---|---|---|
 | Program | `~/.local/bin/droptrace` | `~/.local/bin/droptrace` | `%LOCALAPPDATA%\DropTrace\` |
 | Config | `~/.config/droptrace/droptrace-scripts.conf` | `~/Library/Application Support/DropTrace/droptrace-scripts.conf` | `%LOCALAPPDATA%\DropTrace\droptrace-scripts.conf` |
-| Logs | `~/.local/state/droptrace/` | `~/Library/Logs/DropTrace/` | `%LOCALAPPDATA%\DropTrace\logs\` |
+| Logs | `~/.local/state/droptrace/default/` | `~/Library/Logs/DropTrace/default/` | `%LOCALAPPDATA%\DropTrace\logs\default\` |
 
 ## RMM scripts
 

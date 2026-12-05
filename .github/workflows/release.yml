@@ -50,12 +50,17 @@ jobs:
           cp -r scripts/* LICENSE stage/droptrace-scripts/
           rm -rf stage/droptrace-scripts/tools
           (cd stage && zip -qr "../dist/droptrace-scripts-$TAG.zip" droptrace-scripts)
+          # The stamped engines on their own, for the one-line script installers
+          # (they check them against SHA256SUMS)
+          cp scripts/engine/droptrace.sh scripts/engine/DropTrace.ps1 dist/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux
           path: |
             dist/droptrace-linux-*
             dist/droptrace-scripts-*.zip
+            dist/droptrace.sh
+            dist/DropTrace.ps1
 
   gui-linux:
     name: Linux desktop app (${{ matrix.arch }})

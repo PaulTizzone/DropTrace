@@ -30,8 +30,8 @@ TRACE_EVERY="${TRACE_EVERY:-${trace_every:-}}"    # seconds between scheduled tr
 KEEP_DAYS="${KEEP_DAYS:-${keep_days:-}}"          # days of logs to keep, 0 = forever (default 90)
 MAX_LOG_SIZE="${MAX_LOG_SIZE:-${max_log_size:-}}" # most space the logs may use, e.g. 1G, 0 = no limit (default 0)
 DISK_MIN_FREE="${DISK_MIN_FREE:-${disk_min_free:-}}" # free space to keep, e.g. 10% or 2G, 0 = off (default 10%)
-LOG_DIR="${LOG_DIR:-${log_dir:-}}"                # default /var/log/droptrace (Linux)
-                                                  #      or /Library/Logs/DropTrace (macOS)
+LOG_DIR="${LOG_DIR:-${log_dir:-}}"                # default /var/log/droptrace/default (Linux)
+                                                  #      or /Library/Logs/DropTrace/default (macOS)
 INTERFACE="${INTERFACE:-${interface:-}}"          # default: the default route
 # =========================================================================================
 

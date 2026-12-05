@@ -1338,7 +1338,7 @@ var scriptsDefs = []settingDef{
 	{Key: "TRACE_PROTOCOL", Default: "icmp", Section: "Traceroute",
 		Help: "Scripts only: traceroute probe type on Linux and macOS, icmp, udp or tcp. icmp\nmatches the programs' traceroutes; where it isn't allowed (Linux without root)\nudp is used instead. Windows always uses icmp."},
 	{Key: "LOG_DIR",
-		Help: "Where the logs go. Empty uses the standard place for this system:\n  Linux:   /var/log/droptrace           (run as a user: ~/.local/state/droptrace)\n  Windows: C:\\ProgramData\\DropTrace\\logs   (run as a user: %LOCALAPPDATA%\\DropTrace\\logs)\n  macOS:   /Library/Logs/DropTrace       (run as a user: ~/Library/Logs/DropTrace)"},
+		Help: "Where the logs go. Empty uses the standard place for this system, the same\nfolder as the programs' default profile, so a program carries on the history:\n  Linux:   /var/log/droptrace/default           (run as a user: ~/.local/state/droptrace/default)\n  Windows: C:\\ProgramData\\DropTrace\\logs\\default   (run as a user: %LOCALAPPDATA%\\DropTrace\\logs\\default)\n  macOS:   /Library/Logs/DropTrace/default       (run as a user: ~/Library/Logs/DropTrace/default)"},
 	{Key: "KEEP_DAYS"},
 	{Key: "MAX_LOG_SIZE"},
 	{Key: "DISK_MIN_FREE"},

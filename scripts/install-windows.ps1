@@ -11,6 +11,8 @@
 
   Without downloading anything first (PowerShell as Administrator):
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/install-windows.ps1))) -Mode Service
+  This fetches the engine from the latest release and checks it against its
+  SHA256SUMS (-NoVerify skips the check; not recommended).
 
   -Mode Service       runs as SYSTEM in the background and starts with Windows (needs administrator)
   -Mode StartAtLogon  runs as you in the background, from when you sign in
@@ -32,12 +34,12 @@ param(
     [string] $LogDir,
     [switch] $Yes,
     [switch] $Uninstall,
-    [switch] $Purge
+    [switch] $Purge,
+    [switch] $NoVerify
 )
 
 $ErrorActionPreference = 'Stop'
 $Repo = 'PaulTizzone/droptrace'
-$Branch = 'main'
 
 # Use 64-bit PowerShell even if this was started from a 32-bit one
 $PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -48,17 +50,35 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
 $engine = ''
 if ($PSScriptRoot) { $engine = Join-Path $PSScriptRoot 'engine\DropTrace.ps1' }
 if (-not $engine -or -not (Test-Path -LiteralPath $engine)) {
-    # Running on its own (e.g. from irm): fetch the engine
-    Write-Output "==> Downloading droptrace from github.com/$Repo"
+    # Running on its own (e.g. from irm): fetch the engine from the latest
+    # release, and check it against the release's checksums.
+    Write-Output "==> Downloading droptrace from the latest release on github.com/$Repo"
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $tmp = Join-Path $env:TEMP ('droptrace-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp -Force | Out-Null
     $engine = Join-Path $tmp 'DropTrace.ps1'
+    $base = "https://github.com/$Repo/releases/latest/download"
     try {
-        Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/$Repo/$Branch/scripts/engine/DropTrace.ps1" -OutFile $engine
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/DropTrace.ps1" -OutFile $engine
     } catch {
-        Write-Error "The download failed: $($_.Exception.Message)"
+        Write-Error "The download failed: $($_.Exception.Message). If no release has been published yet, download the repo and run scripts\install-windows.ps1 from it."
         exit 1
+    }
+    if (-not $NoVerify) {
+        $sums = Join-Path $tmp 'SHA256SUMS'
+        try {
+            Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $sums
+        } catch {
+            Write-Error "The checksums (SHA256SUMS) couldn't be downloaded, so the download can't be checked. -NoVerify installs anyway (not recommended)."
+            exit 1
+        }
+        $want = Get-Content $sums | Where-Object { $_ -match '\s\*?DropTrace\.ps1$' } | ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1
+        $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $engine).Hash
+        if (-not $want -or $want.ToUpper() -ne $got.ToUpper()) {
+            Write-Error "DropTrace.ps1 doesn't match the release's SHA256SUMS, so it wasn't run. Try again; -NoVerify installs anyway (not recommended)."
+            exit 1
+        }
+        Write-Output '==> Checksum OK'
     }
 }
 Unblock-File -LiteralPath $engine -ErrorAction SilentlyContinue

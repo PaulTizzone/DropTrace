@@ -34,14 +34,14 @@ USR_BIN=$HOME_DIR/.local/bin/droptrace
 if [ "$OS" = macos ]; then
   SYS_CONF="/Library/Application Support/DropTrace/droptrace-scripts.conf"
   USR_CONF="$HOME_DIR/Library/Application Support/DropTrace/droptrace-scripts.conf"
-  SYS_LOGS=/Library/Logs/DropTrace
-  USR_LOGS=$HOME_DIR/Library/Logs/DropTrace
+  SYS_LOGS=/Library/Logs/DropTrace/default      # the programs' default profile's folder
+  USR_LOGS=$HOME_DIR/Library/Logs/DropTrace/default
   SERVICE_FILE=/Library/LaunchDaemons/$DT_LABEL.plist
 else
   SYS_CONF=/etc/droptrace/droptrace-scripts.conf
   USR_CONF=${XDG_CONFIG_HOME:-$HOME_DIR/.config}/droptrace/droptrace-scripts.conf
-  SYS_LOGS=/var/log/droptrace
-  USR_LOGS=${XDG_STATE_HOME:-$HOME_DIR/.local/state}/droptrace
+  SYS_LOGS=/var/log/droptrace/default           # the programs' default profile's folder
+  USR_LOGS=${XDG_STATE_HOME:-$HOME_DIR/.local/state}/droptrace/default
   SERVICE_FILE=/etc/systemd/system/droptrace.service
 fi
 
@@ -675,6 +675,29 @@ remove_legacy_units() {
 
 service_installed() { [ -f "$SERVICE_FILE" ]; }
 
+# The DropTrace program (the CLI, server or desktop app) is installed at the
+# same path and runs the same service name, writing to the same log folder:
+# only one should run, as the PowerShell scripts insist too. The program's
+# file is compiled, not a script.
+assert_no_program() {
+  [ "$OS" = linux ] && [ -f "$SYS_BIN" ] || return 0
+  [ "$(head -c 2 "$SYS_BIN" 2>/dev/null)" = '#!' ] && return 0
+  die "the DropTrace program is installed on this machine ($SYS_BIN). It does the same job and more, using the same log folder. Use it, or uninstall it (sudo droptrace uninstall) before using the scripts."
+}
+
+# move_old_logs: the logs used to go straight into /var/log/droptrace (and the
+# like); they're in its default/ folder now, where the programs read them.
+move_old_logs() {
+  local old f
+  old=$(dirname "$1")
+  [ -d "$old" ] && [ "$(basename "$1")" = default ] || return 0
+  for f in "$old"/droptrace-*.log "$old"/droptrace-*.log.gz "$old"/.droptrace.pid; do
+    [ -e "$f" ] || continue
+    mkdir -p "$1" && mv -n "$f" "$1"/ 2>/dev/null
+  done
+  return 0
+}
+
 service_state() {   # prints: running / stopped / off / not installed
   service_installed || { echo "not installed"; return; }
   if [ "$OS" = macos ]; then
@@ -701,6 +724,7 @@ need_root() {   # need_root <command> [args] - re-run with sudo, or stop
 
 # --- on / off -------------------------------------------------------------------------------
 cmd_on() {
+  assert_no_program
   need_root on "$@"
   if ! service_installed || [ ! -f "$SYS_BIN" ]; then
     say "Not installed as a service yet - installing"
@@ -862,10 +886,11 @@ TRACE_PROTOCOL="icmp"
 
 # ---- Logs and cleanup --------------------------------------------
 
-# Where the logs go. Empty uses the standard place for this system:
-#   Linux:   /var/log/droptrace           (run as a user: ~/.local/state/droptrace)
-#   Windows: C:\ProgramData\DropTrace\logs   (run as a user: %LOCALAPPDATA%\DropTrace\logs)
-#   macOS:   /Library/Logs/DropTrace       (run as a user: ~/Library/Logs/DropTrace)
+# Where the logs go. Empty uses the standard place for this system, the same
+# folder as the programs' default profile, so a program carries on the history:
+#   Linux:   /var/log/droptrace/default           (run as a user: ~/.local/state/droptrace/default)
+#   Windows: C:\ProgramData\DropTrace\logs\default   (run as a user: %LOCALAPPDATA%\DropTrace\logs\default)
+#   macOS:   /Library/Logs/DropTrace/default       (run as a user: ~/Library/Logs/DropTrace/default)
 LOG_DIR=""
 
 # Delete days older than this. 0 keeps logs forever (disk space still applies).
@@ -949,6 +974,8 @@ cmd_install() {
     shift
   done
 
+  assert_no_program
+
   # Interactive setup when run with no options from a terminal
   if [ -z "$mode" ] && [ ${#SET_PAIRS[@]} -eq 0 ] && [ $yes -eq 0 ] && [ -t 0 ] && [ -r /dev/tty ]; then
     echo
@@ -989,6 +1016,7 @@ cmd_install() {
 
   install_deps
   check_tools
+  move_old_logs "$(default_log_dir)"
 
   if [ $IS_ROOT -eq 1 ]; then bin=$SYS_BIN conf=$SYS_CONF; else bin=$USR_BIN conf=$USR_CONF; fi
 
@@ -1065,10 +1093,14 @@ cmd_uninstall() {
   rm -f "$bin"
   if [ $purge -eq 1 ]; then
     rm -f "$conf"
-    case ${LOG_DIR##*/} in
-      *[Dd]rop[Tt]race*) rm -rf "$LOG_DIR" ;;
-      *) rm -f "$LOG_DIR"/droptrace-*.log "$LOG_DIR"/droptrace-*.log.gz "$LOG_DIR/.droptrace.pid" ;;
-    esac
+    # The standard folder goes whole; a LOG_DIR of your own keeps everything
+    # but DropTrace's files.
+    if [ "$LOG_DIR" = "$logs" ]; then
+      rm -rf "$LOG_DIR"
+      rmdir "$(dirname "$LOG_DIR")" 2>/dev/null   # only if nothing else is in it
+    else
+      rm -f "$LOG_DIR"/droptrace-*.log "$LOG_DIR"/droptrace-*.log.gz "$LOG_DIR/.droptrace.pid" "$LOG_DIR/.droptrace.stop"
+    fi
     rmdir "$(dirname "$conf")" 2>/dev/null   # only if nothing else is in it
     say "Uninstalled, and the config and logs were deleted"
   else

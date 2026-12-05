@@ -44,7 +44,7 @@ $Settings = [ordered]@{
     KeepDays    = ''          # days of logs to keep, 0 = forever (default 90)
     MaxLogSize  = ''          # most space the logs may use, e.g. 1G, 0 = no limit (default 0)
     DiskMinFree = ''          # free space to keep, e.g. 10% or 2G, 0 = off (default 10%)
-    LogDir      = ''          # default C:\ProgramData\DropTrace\logs
+    LogDir      = ''          # default C:\ProgramData\DropTrace\logs\default
 }
 # =========================================================================================
 
@@ -194,7 +194,22 @@ function Get-GivenSettings {
     return $given
 }
 
-function Get-DefaultLogDir { Join-Path $ScopeDir 'logs' }
+# The programs' default profile's log folder, so a program carries on the history
+function Get-DefaultLogDir { Join-Path $ScopeDir 'logs\default' }
+
+# The logs used to go straight into ...\logs; they're in logs\default now.
+function Move-OldLogs([string] $To) {
+    if ((Split-Path $To -Leaf) -ne 'default') { return }
+    $old = Split-Path $To -Parent
+    if (-not (Test-Path -LiteralPath $old)) { return }
+    $files = @(Get-ChildItem -LiteralPath $old -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'droptrace-*.log*' -or $_.Name -eq '.droptrace.pid' })
+    if (-not $files.Count) { return }
+    if (-not (Test-Path -LiteralPath $To)) { New-Item -ItemType Directory -Path $To -Force | Out-Null }
+    foreach ($f in $files) {
+        $dst = Join-Path $To $f.Name
+        if (-not (Test-Path -LiteralPath $dst)) { Move-Item -LiteralPath $f.FullName -Destination $dst -ErrorAction SilentlyContinue }
+    }
+}
 
 # TARGETS is written as in droptrace.conf ("8.8.8.8 Google, 1.1.1.1 Cloudflare").
 # The scripts ping one target: the last one. PingName is how the logs write it,
@@ -352,7 +367,7 @@ function Get-ScopeLogDir([string] $Scope) {
             if ($m.Success -and $m.Groups[1].Value) { return $m.Groups[1].Value }
         }
     }
-    return (Join-Path $dir 'logs')
+    return (Join-Path $dir 'logs\default')
 }
 
 # Lock down the service's ProgramData folder the same way as the programs do:
@@ -401,7 +416,7 @@ function Get-RunningPid([string] $Dir) {
 # A normal user with no logs of their own is shown the system logs, which the service writes
 function Get-ReadLogDir {
     if (-not $IsAdmin -and -not (Test-Path -LiteralPath $S.LOG_DIR)) {
-        $sysLogs = Join-Path $SysDir 'logs'
+        $sysLogs = Join-Path $SysDir 'logs\default'
         if (Test-Path -LiteralPath $sysLogs) { return $sysLogs }
     }
     return $S.LOG_DIR
@@ -722,7 +737,7 @@ function Register-SystemTask([string] $Engine) {
     $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
         -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskPath $TaskFolder -TaskName $SystemTask -Action $action -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description "droptrace: logs internet dropouts to $SysDir\logs. $DtRepo" -Force | Out-Null
+        -Settings $settings -Description "droptrace: logs internet dropouts to $SysDir\logs\default. $DtRepo" -Force | Out-Null
 }
 
 function Register-UserTask([string] $Engine) {
@@ -738,7 +753,7 @@ function Register-UserTask([string] $Engine) {
     $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskPath '\' -TaskName $UserTask -Action $action -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description "droptrace for ${user}: logs internet dropouts to $UsrDir\logs. $DtRepo" -Force | Out-Null
+        -Settings $settings -Description "droptrace for ${user}: logs internet dropouts to $UsrDir\logs\default. $DtRepo" -Force | Out-Null
 }
 
 function Get-TaskStateText([string] $Scope) {
@@ -831,10 +846,11 @@ function Get-DefaultConfig {
         ''
         '# ---- Logs and cleanup --------------------------------------------'
         ''
-        '# Where the logs go. Empty uses the standard place for this system:'
-        '#   Linux:   /var/log/droptrace           (run as a user: ~/.local/state/droptrace)'
-        '#   Windows: C:\ProgramData\DropTrace\logs   (run as a user: %LOCALAPPDATA%\DropTrace\logs)'
-        '#   macOS:   /Library/Logs/DropTrace       (run as a user: ~/Library/Logs/DropTrace)'
+        '# Where the logs go. Empty uses the standard place for this system, the same'
+        '# folder as the programs'' default profile, so a program carries on the history:'
+        '#   Linux:   /var/log/droptrace/default           (run as a user: ~/.local/state/droptrace/default)'
+        '#   Windows: C:\ProgramData\DropTrace\logs\default   (run as a user: %LOCALAPPDATA%\DropTrace\logs\default)'
+        '#   macOS:   /Library/Logs/DropTrace/default       (run as a user: ~/Library/Logs/DropTrace/default)'
         'LOG_DIR=""'
         ''
         '# Delete days older than this. 0 keeps logs forever (disk space still applies).'
@@ -946,6 +962,7 @@ function Invoke-Install {
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     New-Item -ItemType Directory -Path $prog -Force | Out-Null
     if ($scope -eq 'System') { Protect-DataDir }
+    Move-OldLogs (Join-Path $dir 'logs\default')
     if ($PSCommandPath -and ((Resolve-Path -LiteralPath $PSCommandPath).Path -ne $engine)) {
         Copy-Item -LiteralPath $PSCommandPath -Destination $engine -Force
     }
@@ -1191,10 +1208,18 @@ function Invoke-Uninstall {
         $conf = Join-Path $dir $ConfName
         $S.LOG_DIR = ''
         Read-Config $conf
-        $logs = if ($S.LOG_DIR) { $S.LOG_DIR } else { Join-Path $dir 'logs' }
+        $std = Join-Path $dir 'logs\default'
+        $logs = if ($S.LOG_DIR) { $S.LOG_DIR } else { $std }
         Remove-Item -LiteralPath (Join-Path $dir $EngineName), (Join-Path $dir 'droptrace.cmd') -Force -ErrorAction SilentlyContinue
         if ($Purge) {
-            if ((Split-Path $logs -Leaf) -match 'droptrace|^logs$') { Remove-Item -LiteralPath $logs -Recurse -Force -ErrorAction SilentlyContinue }
+            # The standard folder goes whole; a LOG_DIR of your own keeps everything but DropTrace's files
+            if ($logs -eq $std) {
+                Remove-Item -LiteralPath $logs -Recurse -Force -ErrorAction SilentlyContinue
+                $parent = Split-Path $logs -Parent
+                if (-not (Get-ChildItem -LiteralPath $parent -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $parent -Force -ErrorAction SilentlyContinue }
+            } elseif (Test-Path -LiteralPath $logs) {
+                Get-ChildItem -LiteralPath $logs -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'droptrace-*.log*' -or $_.Name -like '.droptrace.*' } | Remove-Item -Force -ErrorAction SilentlyContinue
+            }
             Remove-Item -LiteralPath $conf -Force -ErrorAction SilentlyContinue
             if (-not (Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue }
             Say "Uninstalled from $dir, and its config and logs were deleted"

@@ -44,7 +44,7 @@ $Settings = [ordered]@{
     KeepDays    = ''          # days of logs to keep, 0 = forever (default 90)
     MaxLogSize  = ''          # most space the logs may use, e.g. 1G, 0 = no limit (default 0)
     DiskMinFree = ''          # free space to keep, e.g. 10% or 2G, 0 = off (default 10%)
-    LogDir      = ''          # default C:\ProgramData\DropTrace\logs
+    LogDir      = ''          # default C:\ProgramData\DropTrace\logs\default
 }
 # =========================================================================================
 
