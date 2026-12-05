@@ -9,6 +9,7 @@
   Exit code: 0 = collected, 1 = failed (e.g. no logs yet), 2 = not installed.
   https://github.com/PaulTizzone/droptrace
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'Read by name with Get-Variable in the settings loop below')]
 param([string] $Days, [string] $OutDir)
 
 # ===== Settings ==========================================================================

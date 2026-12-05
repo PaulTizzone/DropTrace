@@ -229,7 +229,7 @@ function Install-WebView2IfNeeded {
     Lock-Folder $dir
     $setup = Join-Path $dir 'MicrosoftEdgeWebview2Setup.exe'
     try {
-        Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
         if (-not (Test-MicrosoftSigned $setup)) {
             Say 'WARNING: the WebView2 installer is not signed by Microsoft, so it was not run. The service works without it; only the dashboard window needs it.'
             return
@@ -251,7 +251,7 @@ function Invoke-Msi([string[]] $msiArgs, [string] $what) {
     }
 }
 
-function Do-Install([switch] $Repair) {
+function Install-DropTrace([switch] $Repair) {
     $arch = Get-Arch
     if ($Repair -and -not $ReleaseTag -and -not $MsiSource) {
         # Repair reinstalls the version that's there, not the newest one.
@@ -277,7 +277,7 @@ function Do-Install([switch] $Repair) {
             if (-not $asset) { Fail "release $($rel.tag_name) has no $arch MSI" }
             $msi = Join-Path $work $asset.name
             Say "Downloading $($asset.name) ($($rel.tag_name))..."
-            Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile $msi
+            Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $msi
             if ($pinned) {
                 $want = $PinnedMsi[$asset.name]
                 $got = (Get-FileHash -Algorithm SHA256 $msi).Hash
@@ -286,7 +286,7 @@ function Do-Install([switch] $Repair) {
                 Say 'Checksum OK (pinned in this script).'
             } elseif ($sums) {
                 $sumFile = Join-Path $work 'SHA256SUMS'
-                Invoke-WebRequest -UseBasicParsing $sums.browser_download_url -OutFile $sumFile
+                Invoke-WebRequest -UseBasicParsing -Uri $sums.browser_download_url -OutFile $sumFile
                 $want = (Get-Content $sumFile | Where-Object { $_ -match [regex]::Escape($asset.name) + '$' } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
                 $got = (Get-FileHash -Algorithm SHA256 $msi).Hash
                 if (-not $want -or $want.ToUpper() -ne $got.ToUpper()) { Fail "checksum mismatch for $($asset.name) (expected $want, got $got)" }
@@ -364,9 +364,9 @@ if ($Action -notin @('Install', 'Upgrade', 'Version') -and -not (Test-Installed)
 }
 
 switch ($Action) {
-    'Install' { Do-Install }
-    'Upgrade' { Do-Install }
-    'Repair' { Do-Install -Repair }
+    'Install' { Install-DropTrace }
+    'Upgrade' { Install-DropTrace }
+    'Repair' { Install-DropTrace -Repair }
     'Uninstall' {
         # Find the MSI's product code in Apps & features (Win32_Product is slow and
         # makes Windows re-check every installed MSI, so it isn't used).
@@ -397,7 +397,7 @@ switch ($Action) {
         if (-not $svc -or $svc.Status -ne 'Running') { $problems += "service is $($svc.Status)" }
         & $Exe healthcheck | Out-Null
         if ($LASTEXITCODE) { $problems += 'not recording' }
-        $check = & $Exe check 2>&1 | Out-String
+        & $Exe check 2>&1 | Out-Null
         if ($LASTEXITCODE) { $problems += 'settings have problems' }
         $statusOut = & $Exe status 2>&1 | Out-String
         $live = Get-LiveStatus

@@ -32,7 +32,7 @@ $arch = $env:PROCESSOR_ARCHITEW6432; if (-not $arch) { $arch = $env:PROCESSOR_AR
 $arch = if ($arch -eq 'ARM64') { 'arm64' } else { 'x64' }
 
 Write-Host 'Finding the latest release...'
-$rel = Invoke-RestMethod -UseBasicParsing 'https://api.github.com/repos/PaulTizzone/droptrace/releases/latest' -Headers @{ 'User-Agent' = 'droptrace-installer' }
+$rel = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/PaulTizzone/droptrace/releases/latest' -Headers @{ 'User-Agent' = 'droptrace-installer' }
 $asset = $rel.assets | Where-Object { $_.name -like "*-$arch.msi" } | Select-Object -First 1
 $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
 if (-not $asset -or -not $sums) { throw "The latest release ($($rel.tag_name)) is missing the $arch MSI or SHA256SUMS." }
@@ -62,8 +62,8 @@ Lock-Folder $work
 try {
     $msi = Join-Path $work $asset.name
     Write-Host "Downloading $($asset.name)..."
-    Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile $msi
-    Invoke-WebRequest -UseBasicParsing $sums.browser_download_url -OutFile (Join-Path $work 'SHA256SUMS')
+    Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $msi
+    Invoke-WebRequest -UseBasicParsing -Uri $sums.browser_download_url -OutFile (Join-Path $work 'SHA256SUMS')
     $want = Get-Content (Join-Path $work 'SHA256SUMS') | Where-Object { $_ -match [regex]::Escape($asset.name) + '$' } | ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1
     $got = (Get-FileHash -Algorithm SHA256 $msi).Hash
     if (-not $want -or $want.ToUpper() -ne $got.ToUpper()) { throw "The download's checksum doesn't match (expected $want, got $got). Nothing was installed." }
@@ -79,7 +79,7 @@ try {
         if (-not $pv) {
             Write-Host 'Installing the Microsoft Edge WebView2 Runtime (the dashboard window uses it)...'
             $wv = Join-Path $work 'MicrosoftEdgeWebview2Setup.exe'
-            Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $wv
+            Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $wv
             if (-not (Test-MicrosoftSigned $wv)) {
                 Write-Warning 'The WebView2 installer is not signed by Microsoft, so it was not run. DropTrace works without it; only the dashboard window needs it.'
             } else {

@@ -46,7 +46,7 @@ $nuget = Join-Path $OutDir "webview2-nuget-$WebView2Version"
 if (-not (Test-Path "$nuget\runtimes")) {
     Write-Host "Downloading the WebView2 SDK $WebView2Version from nuget.org"
     $zip = Join-Path $OutDir "webview2-$WebView2Version.zip"
-    Invoke-WebRequest -UseBasicParsing "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$WebView2Version" -OutFile $zip
+    Invoke-WebRequest -UseBasicParsing -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$WebView2Version" -OutFile $zip
     Expand-Archive -Force $zip $nuget
 }
 $loader = "$nuget\runtimes\win-$Arch\native\WebView2Loader.dll"

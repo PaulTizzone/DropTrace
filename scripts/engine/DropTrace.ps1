@@ -222,7 +222,7 @@ function Get-Notes {
 }
 
 # --- Time and log helpers --------------------------------------------------------------
-function Get-Stamp([datetime] $When = (Get-Date)) {
+function Get-Stamp([datetime] $When = [datetime]::Now) {
     $o = [TimeZoneInfo]::Local.GetUtcOffset($When)
     $sign = if ($o -lt [TimeSpan]::Zero) { '-' } else { '+' }
     '{0} {1}{2:00}{3:00}' -f $When.ToString('yyyy-MM-dd HH:mm:ss', $Inv), $sign, [Math]::Abs($o.Hours), [Math]::Abs($o.Minutes)
@@ -259,19 +259,19 @@ function Format-Limit($Spec) {   # a Get-SizeSpec result -> 10%, 2.0 GB
 function Add-LogText([string] $File, [string] $Text) {
     for ($i = 0; $i -lt 10; $i++) {
         try { [IO.File]::AppendAllText($File, $Text + "`n", $Utf8); break }
-        catch { Start-Sleep -Milliseconds 50 }   # another process briefly has the file open
+        catch { [Threading.Thread]::Sleep(50) }   # another process briefly has the file open
     }
 }
 
 $script:Echo = $false
 # The verbose log
-function Write-Log([string] $Text, [datetime] $FileDate = (Get-Date)) {
-    Add-LogText (Join-Path $S.LOG_DIR (Get-DayName $FileDate)) $Text
+function Write-Log([string] $Text, [datetime] $FileDate = [datetime]::Now) {
+    Add-LogText ([IO.Path]::Combine($S.LOG_DIR, (Get-DayName $FileDate))) $Text
     if ($script:Echo) { Write-Host $Text }
 }
 # The hits log: raw failures only
 function Write-Hit([string] $Text) {
-    Add-LogText (Join-Path $S.LOG_DIR (Get-DayName (Get-Date) '.hits.log')) $Text
+    Add-LogText ([IO.Path]::Combine($S.LOG_DIR, (Get-DayName ([datetime]::Now) '.hits.log'))) $Text
 }
 
 function Read-LogLines([string] $Path) {
@@ -417,7 +417,7 @@ function Invoke-Cleanup([string] $Dir) {
         $day = $m.Groups[1].Value
         try {
             if ($day -ne $today -and $f.Name -like '*.log') { Compress-LogFile $f.FullName }
-        } catch { }
+        } catch { $null = $_ }   # still being written, or locked: tried again next cleanup
         if (-not $days.ContainsKey($day)) { $days[$day] = 0 }
     }
     # Each day's size, oldest first
@@ -503,9 +503,9 @@ function Format-Trace([string] $Why, [string[]] $Hops) {
 }
 
 $script:Traces = New-Object System.Collections.ArrayList
-# Start-Trace <startup|scheduled|dropout|restored>: a traceroute into the log; dropout
+# Write-Traceroute <startup|scheduled|dropout|restored>: a traceroute into the log; dropout
 # and restored ones go in the hits log too.
-function Start-Trace([string] $Why) {
+function Write-Traceroute([string] $Why) {
     if ($script:Traces.Count -ge 5) { return }   # never pile up
     $ps = [PowerShell]::Create()
     [void]$ps.AddScript($TraceScript.ToString()).AddArgument($script:PingTarget).AddArgument([int]$S.TRACE_MAX_HOPS)
@@ -560,18 +560,20 @@ function Invoke-Run {
     $lastTrace = [datetime]::MinValue
     $script:MinuteStart = Get-MinuteStart (Get-Date); $day = (Get-Date).Date
 
+    # The loop (and what it calls every second) uses .NET calls, not cmdlets, so
+    # PowerShell module logging (event 4103) doesn't record a few events a second.
     try {
         while ($true) {
             try {
-                $now = Get-Date
+                $now = [datetime]::Now
                 if (($now - $lastTrace).TotalSeconds -ge $traceEvery) {
-                    if ($lastTrace -eq [datetime]::MinValue) { Start-Trace 'startup' }
-                    elseif (-not $down) { Start-Trace 'scheduled' }
+                    if ($lastTrace -eq [datetime]::MinValue) { Write-Traceroute 'startup' }
+                    elseif (-not $down) { Write-Traceroute 'scheduled' }
                     $lastTrace = $now
                 }
 
                 $watch = [Diagnostics.Stopwatch]::StartNew()
-                $sentAt = Get-Date; $sentStamp = Get-Stamp $sentAt
+                $sentAt = [datetime]::Now; $sentStamp = Get-Stamp $sentAt
                 $result = 'miss'; $msg = "no reply within ${timeoutText}s"; $rtt = 0
                 try {
                     $reply = $pinger.Send($script:PingTarget, $timeoutMs)
@@ -582,14 +584,14 @@ function Invoke-Run {
                     $msg = $_.Exception.Message
                     if ($_.Exception.InnerException) { $msg = $_.Exception.InnerException.Message }
                 }
-                $now = Get-Date
+                $now = [datetime]::Now
 
                 if ($result -eq 'reply') {
                     [void]$script:Minute.Add($rtt); $misses = 0
                     if ($down) {
                         $down = $false
                         Write-Log ("[{0}] *** CONNECTION RESTORED *** (down for {1})" -f $sentStamp, (Format-Dur ($sentAt - $firstMiss).TotalSeconds))
-                        Start-Trace 'restored'
+                        Write-Traceroute 'restored'
                     }
                 } else {
                     $line = "[$sentStamp] MISSED $($script:PingName): $msg"
@@ -600,7 +602,7 @@ function Invoke-Run {
                     if (-not $down -and $misses -ge $dropAfter) {
                         $down = $true
                         Write-Log ("[{0}] *** DROPOUT DETECTED *** (first missed ping at {1})" -f $sentStamp, $firstMiss.ToString('HH:mm:ss', $Inv))
-                        Start-Trace 'dropout'
+                        Write-Traceroute 'dropout'
                     }
                 }
 
@@ -620,7 +622,7 @@ function Invoke-Run {
                 if ([IO.File]::Exists($stopFile)) { break }   # 'droptrace off'
 
                 $wait = $everyMs - [int]$watch.ElapsedMilliseconds
-                if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+                if ($wait -gt 0) { [Threading.Thread]::Sleep($wait) }
             } catch {
                 # Never let one bad moment (a locked file, a deleted folder) stop the logger
                 Start-Sleep -Seconds 1
@@ -1006,8 +1008,8 @@ function Stop-Logger([string] $Scope) {
     $running = Get-RunningPid $logs
     if ($running -and $running -ne $PID) {
         $began = $null
-        try { $began = (Get-Process -Id $running -ErrorAction Stop).StartTime } catch { }
-        try { [IO.File]::WriteAllText((Get-StopFile $logs), '') } catch { }
+        try { $began = (Get-Process -Id $running -ErrorAction Stop).StartTime } catch { $null = $_ }   # it may have just exited
+        try { [IO.File]::WriteAllText((Get-StopFile $logs), '') } catch { $null = $_ }   # then it's ended outright below
         for ($i = 0; $i -lt 30 -and (Get-Process -Id $running -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 200 }
         if (Get-Process -Id $running -ErrorAction SilentlyContinue) {
             Stop-Process -Id $running -Force -ErrorAction SilentlyContinue

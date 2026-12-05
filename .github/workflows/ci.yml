@@ -157,10 +157,10 @@ jobs:
           Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
           Install-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -Force -Scope CurrentUser -AllowClobber
           $files = Get-ChildItem -Recurse -Include *.ps1 -Path scripts, packaging
-          $found = @($files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Error, Warning })
+          $found = @($files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Error, Warning -Settings ./PSScriptAnalyzerSettings.psd1 })
           $found | Format-Table -AutoSize RuleName, Severity, ScriptName, Line, Message | Out-String -Width 300 | Write-Host
-          # Errors fail the build; warnings are listed for review.
-          if (@($found | Where-Object Severity -eq 'Error').Count) { exit 1 }
+          # Errors and warnings fail the build (the rules left out, and why, are in PSScriptAnalyzerSettings.psd1).
+          if ($found.Count) { exit 1 }
       - name: The PowerShell engine reads its config (Windows PowerShell 5.1)
         shell: powershell
         run: |
