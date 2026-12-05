@@ -73,11 +73,14 @@ Test it with `droptrace test-webhook`, or the **Test** button in Settings.
 
 ## Prometheus metrics
 
-Wherever the web page is on. With `METRICS="on"`, `http://<server>/metrics` serves the live numbers for [Prometheus](https://prometheus.io/) (and so Grafana): whether the internet is up (`droptrace_up`), each probe's latency and up/down state, ping and loss counters, dropout count and total seconds, degraded state, DNS and TCP results, clock sync, and disk use.
+Wherever the web page is on. With `METRICS="on"`, `https://<server>/metrics` serves the live numbers for [Prometheus](https://prometheus.io/) (and so Grafana): whether the internet is up (`droptrace_up`), each probe's latency and up/down state, ping and loss counters, dropout count and total seconds, degraded state, DNS and TCP results, clock sync, and disk use.
 
 ```yaml
 scrape_configs:
   - job_name: droptrace
+    scheme: https
+    tls_config: { insecure_skip_verify: true }   # the self-signed certificate; not needed with your own
+    basic_auth: { username: paul, password: "..." }  # with a login; a wrong one counts towards the lockout
     static_configs:
-      - targets: ["192.168.1.50:80"]
+      - targets: ["192.168.1.50:443"]
 ```

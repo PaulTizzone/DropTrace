@@ -33,14 +33,15 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"apply-config":    cmdApplyConfig,
 }
 
-const platformUsage = `  install [KEY=value ...] [--server] [--no-dynamic-setup] [--no-start]
+const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--no-start]
                       Install as a service that starts at boot (as root): copies
                       this program to /usr/local/bin/droptrace, writes the config
                       if there isn't one, and sets up systemd, OpenRC, runit or
                       SysV. Settings given here are saved to the config, e.g.
                       install "TARGETS=1.1.1.1 Cloudflare" KEEP_DAYS=30.
-                      --server turns on the web page (port 80 unless WEB_PORT is
-                      given); --no-dynamic-setup skips measuring the connection.
+                      --server turns on the web page (HTTPS on 443 unless WEB_PORT
+                      is given; --http for plain HTTP on 80 instead);
+                      --no-dynamic-setup skips measuring the connection.
   uninstall [--purge] Remove what install did. --purge also deletes the config and
                       logs (from a custom LOG_DIR, only DropTrace's own files).
   start | stop | restart
@@ -156,6 +157,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	logInfo("Settings changed: " + strings.Join(keys, ", "))
 	if cfg, _, err := LoadConfig(cfgPath); err == nil {
 		os.MkdirAll(cfg.LogDir, 0o755)
+		ensureSelfSigned(cfg)
 	}
 	if isActiveConfig(cfgPath) && serviceStateText() == "running" { // another profile's settings wait until it's used
 		if err := serviceControl("restart"); err != nil {
@@ -321,6 +323,11 @@ func cmdInstall(cfgPath string, opts []string) int {
 		die("those settings have problems, so nothing was changed:\n%s", indent(err.Error()))
 	}
 	cfg := mustConfig(cfgPath)
+	if made, err := ensureSelfSigned(cfg); err != nil {
+		fmt.Println("warning: making the web page's certificate failed:", err)
+	} else if made {
+		say("Made a self-signed certificate for the web page (%s cert show)", progName)
+	}
 	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
 		die("can't create %s: %v", cfg.LogDir, err)
 	}
@@ -696,7 +703,12 @@ func profileAdmin() bool { return userMode() || os.Geteuid() == 0 }
 func adminHint() string { return "Run it with sudo." }
 
 // prepareProfile makes a profile's log folder before the service uses it.
-func prepareProfile(cfg *Config) error { return os.MkdirAll(cfg.LogDir, 0o755) }
+func prepareProfile(cfg *Config) error {
+	if _, err := ensureSelfSigned(cfg); err != nil {
+		logWarn("making the web page's certificate failed: " + err.Error())
+	}
+	return os.MkdirAll(cfg.LogDir, 0o755)
+}
 
 func profileServiceRunning() bool { return !userMode() && serviceStateText() == "running" }
 

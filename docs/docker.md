@@ -17,16 +17,15 @@ Docker Engine with the Compose plugin, on Linux:
 
 ```bash
 mkdir droptrace && cd droptrace
-curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml && docker compose up -d
+curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml
+DROPTRACE_PASSWORD='choose-one' docker compose up -d
 ```
 
 ## Docker Compose (recommended)
 
-Download [docker-compose.yml](../docker-compose.yml) into an empty folder, change anything you want in its `environment:` section, then:
+Download [docker-compose.yml](../docker-compose.yml) into an empty folder, change anything you want in its `environment:` section, and give the web page a password (Compose won't start without one): either `DROPTRACE_PASSWORD='choose-one' docker compose up -d`, or a file named `.env` beside it holding `DROPTRACE_PASSWORD=choose-one`, then `docker compose up -d`. The user name is `droptrace`.
 
-```bash
-docker compose up -d
-```
+Then open `https://<host's IP>/` and accept the self-signed certificate once (its fingerprint: `docker exec droptrace droptrace cert show`). It's made on first start and kept in `./data`. Port 80 sends browsers on to it.
 
 ## Or plain `docker run`
 
@@ -34,11 +33,12 @@ docker compose up -d
 docker run -d --name droptrace --restart unless-stopped \
   --network host --cap-add NET_RAW \
   -v "$PWD/data:/data" \
-  -e TZ=Australia/Sydney -e DT_WEB_PORT=80 \
+  -e TZ=Australia/Sydney -e DT_WEB_PORT=443 \
+  -e DT_WEB_USER=droptrace -e DT_WEB_PASSWORD='choose-one' \
   ghcr.io/paultizzone/droptrace:latest
 ```
 
-Then open `http://<host's IP>/`. With host networking the page is on the host's port directly (there's no `-p` mapping). If something on the host already uses port 80, set `DT_WEB_PORT` to another port.
+Then open `https://<host's IP>/`. With host networking the page is on the host's ports directly (there's no `-p` mapping). If something on the host already uses 443 or 80, set `DT_WEB_PORT` or `DT_WEB_REDIRECT_PORT` to another port. For plain HTTP: `-e DT_WEB_TLS=off -e DT_WEB_PORT=80`. More: [HTTPS](server.md#https), [lockout](server.md#security).
 
 ## Settings and data
 

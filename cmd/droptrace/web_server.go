@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,25 +36,96 @@ func startWebServer(cfg *Config, r *runner) (func(), error) {
 	if cfg.Metrics {
 		page.HandleFunc("/metrics", func(rw http.ResponseWriter, _ *http.Request) { writeMetrics(rw, r.mon) })
 	}
+	lock := newLockout(cfg, func(ip string, n int) {
+		if m := r.mon; m != nil {
+			m.webLockedOut(time.Now(), ip, n, cfg.LoginLockout)
+		}
+	})
 	mux := http.NewServeMux()
-	mux.Handle("/", withLogin(cfg.WebUser, cfg.WebPassword, page))
+	mux.Handle("/", withLogin(cfg.WebUser, cfg.WebPassword, lock, limitExports(page)))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
-	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux),
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 10 * time.Minute,
+		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
+	var note string
+	if cfg.WebTLS {
+		tc, n, err := webTLSConfig(cfg)
+		if err != nil {
+			return nil, err
+		}
+		srv.TLSConfig, note = tc, n
+	}
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("can't start the web page on %s: %v (is something else using port %d? set WEB_PORT)", srv.Addr, err, cfg.WebPort)
 	}
-	go srv.Serve(ln)
-	fmt.Printf("%s %s: report page on http://%s/\n", progName, version, displayAddr(cfg))
+	if srv.TLSConfig != nil {
+		go srv.ServeTLS(ln, "", "")
+	} else {
+		go srv.Serve(ln)
+	}
+	var redirect *http.Server
+	if cfg.WebTLS && cfg.WebRedirect != 0 {
+		redirect = &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebRedirect)), Handler: toHTTPS(cfg.WebPort),
+			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+		if rl, err := net.Listen("tcp", redirect.Addr); err != nil {
+			note = strings.TrimPrefix(note+"; ", "; ") + fmt.Sprintf("the plain HTTP redirect on port %d couldn't start (%v): set WEB_REDIRECT_PORT to another port, or 0", cfg.WebRedirect, err)
+			redirect = nil
+		} else {
+			go redirect.Serve(rl)
+		}
+	}
+	if note != "" && r.mon != nil {
+		r.mon.mu.Lock()
+		r.mon.logf(time.Now(), "WARNING web page: %s", note)
+		r.mon.mu.Unlock()
+	}
+	fmt.Printf("%s %s: report page on %s\n", progName, version, webPageURL(cfg))
 	return func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		srv.Shutdown(ctx)
+		if redirect != nil {
+			redirect.Shutdown(ctx)
+		}
 		cancel()
 	}, nil
 }
 
-// displayAddr is an address a person can type into a browser.
-func displayAddr(cfg *Config) string {
+// toHTTPS sends every plain HTTP request on to the same path on the HTTPS
+// page. Nothing else is served there.
+func toHTTPS(port int) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if host == "" || strings.ContainsAny(host, "/\\@") {
+			http.Error(rw, "Use https://", http.StatusBadRequest)
+			return
+		}
+		if strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
+		if port != 443 {
+			host += ":" + strconv.Itoa(port)
+		}
+		path := r.URL.EscapedPath()
+		if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+			path = "/"
+		}
+		if r.URL.RawQuery != "" {
+			path += "?" + r.URL.RawQuery
+		}
+		http.Redirect(rw, r, "https://"+host+path, http.StatusPermanentRedirect)
+	})
+}
+
+// webPageURL is the page's address as a person would type it.
+func webPageURL(cfg *Config) string {
+	scheme, std := "http", 80
+	if cfg.WebTLS {
+		scheme, std = "https", 443
+	}
 	host := cfg.WebBind
 	if host == "0.0.0.0" || host == "::" {
 		host = primaryIP()
@@ -61,10 +133,10 @@ func displayAddr(cfg *Config) string {
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	if cfg.WebPort != 80 {
+	if cfg.WebPort != std {
 		host += ":" + strconv.Itoa(cfg.WebPort)
 	}
-	return host
+	return scheme + "://" + host + "/"
 }
 
 // primaryIP is the address this machine uses to reach the internet.
@@ -179,7 +251,11 @@ func webPageLine(cfg *Config) string {
 	if cfg.WebPort == 0 {
 		return ""
 	}
-	return "Report page: http://" + displayAddr(cfg) + "/"
+	line := "Report page: " + webPageURL(cfg)
+	if cfg.WebTLS && cfg.WebCert == "" {
+		line += " (a self-signed certificate: your browser warns about it once)"
+	}
+	return line
 }
 
 // webGuard makes the page answer GET and HEAD only (it's read-only; the
@@ -202,22 +278,188 @@ func webGuard(next http.Handler) http.Handler {
 }
 
 // withLogin asks for WEB_USER and WEB_PASSWORD (HTTP basic auth) before
-// anything else, when they're set.
-func withLogin(user, pass string, next http.Handler) http.Handler {
+// anything else, when they're set. An address that gets them wrong
+// WEB_LOGIN_ATTEMPTS times is locked out for WEB_LOGIN_LOCKOUT.
+func withLogin(user, pass string, lock *lockout, next http.Handler) http.Handler {
 	if user == "" {
 		return next
 	}
 	wantU, wantP := sha256.Sum256([]byte(user)), sha256.Sum256([]byte(pass))
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		ip := lock.client(r)
+		if left := lock.locked(ip, time.Now()); left > 0 {
+			rw.Header().Set("Retry-After", strconv.Itoa(int(left.Seconds())+1))
+			http.Error(rw, "Too many wrong logins from this address. Try again in "+fmtDur(left.Truncate(time.Second)+time.Second)+".", http.StatusTooManyRequests)
+			return
+		}
 		u, p, ok := r.BasicAuth()
 		gotU, gotP := sha256.Sum256([]byte(u)), sha256.Sum256([]byte(p))
 		uOK := subtle.ConstantTimeCompare(gotU[:], wantU[:]) == 1
 		pOK := subtle.ConstantTimeCompare(gotP[:], wantP[:]) == 1
 		if !ok || !uOK || !pOK {
+			if ok { // a browser's first request carries no login: only a wrong one counts
+				lock.failed(ip, time.Now())
+			}
 			rw.Header().Set("WWW-Authenticate", `Basic realm="DropTrace", charset="UTF-8"`)
 			http.Error(rw, "Log in to see this page.", http.StatusUnauthorized)
 			return
 		}
+		lock.succeeded(ip)
 		next.ServeHTTP(rw, r)
 	})
+}
+
+// lockout counts wrong logins per client address.
+type lockout struct {
+	max     int
+	window  time.Duration
+	proxies []*net.IPNet
+	onLock  func(ip string, n int)
+	mu      sync.Mutex
+	clients map[string]*loginTries
+}
+
+type loginTries struct {
+	n     int
+	first time.Time
+	until time.Time
+}
+
+// lockoutCap is the most addresses remembered at once, so a flood of
+// addresses can't fill memory; the oldest are forgotten first.
+const lockoutCap = 10000
+
+func newLockout(cfg *Config, onLock func(ip string, n int)) *lockout {
+	return &lockout{max: cfg.LoginAttempts, window: cfg.LoginLockout, proxies: cfg.TrustedProxy, onLock: onLock, clients: map[string]*loginTries{}}
+}
+
+func (l *lockout) on() bool { return l != nil && l.max > 0 && l.window > 0 }
+
+// client is the visitor's address: the connection's, or from a trusted
+// proxy, the last address in X-Forwarded-For that isn't one of the proxies.
+func (l *lockout) client(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if l == nil || !inNets(net.ParseIP(host), l.proxies) {
+		return host
+	}
+	var hops []string
+	for _, h := range r.Header.Values("X-Forwarded-For") {
+		for _, p := range strings.Split(h, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				hops = append(hops, p)
+			}
+		}
+	}
+	for i := len(hops) - 1; i >= 0; i-- {
+		ip := net.ParseIP(hops[i])
+		if ip == nil {
+			break
+		}
+		if !inNets(ip, l.proxies) {
+			return ip.String()
+		}
+	}
+	return host
+}
+
+func inNets(ip net.IP, nets []*net.IPNet) bool {
+	for _, n := range nets {
+		if ip != nil && n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// locked is how much longer ip is locked out (0 if it isn't).
+func (l *lockout) locked(ip string, now time.Time) time.Duration {
+	if !l.on() {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if c := l.clients[ip]; c != nil && now.Before(c.until) {
+		return c.until.Sub(now)
+	}
+	return 0
+}
+
+// failed counts a wrong login; the one that reaches the limit locks the
+// address out. Wrong logins older than the window are forgotten.
+func (l *lockout) failed(ip string, now time.Time) {
+	if !l.on() {
+		return
+	}
+	l.mu.Lock()
+	c := l.clients[ip]
+	if c == nil || now.Sub(c.first) > l.window {
+		if c == nil && len(l.clients) >= lockoutCap {
+			l.forgetOldest()
+		}
+		c = &loginTries{first: now}
+		l.clients[ip] = c
+	}
+	c.n++
+	lockNow := c.n >= l.max && !now.Before(c.until)
+	n := c.n
+	if lockNow {
+		c.until = now.Add(l.window)
+		c.n, c.first = 0, now
+	}
+	l.mu.Unlock()
+	if lockNow && l.onLock != nil {
+		l.onLock(ip, n)
+	}
+}
+
+func (l *lockout) succeeded(ip string) {
+	if !l.on() {
+		return
+	}
+	l.mu.Lock()
+	delete(l.clients, ip)
+	l.mu.Unlock()
+}
+
+func (l *lockout) forgetOldest() {
+	var oldest string
+	var at time.Time
+	for ip, c := range l.clients {
+		if oldest == "" || c.first.Before(at) {
+			oldest, at = ip, c.first
+		}
+	}
+	delete(l.clients, oldest)
+}
+
+// limitExports lets the page make at most two downloads (PDF, ZIP, CSV,
+// text) at once; more get "busy, try again" rather than piling up work.
+func limitExports(next http.Handler) http.Handler {
+	slots := make(chan struct{}, 2)
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/export/") {
+			next.ServeHTTP(rw, r)
+			return
+		}
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+			next.ServeHTTP(rw, r)
+		default:
+			rw.Header().Set("Retry-After", "10")
+			http.Error(rw, "Busy making other downloads. Try again in a moment.", http.StatusServiceUnavailable)
+		}
+	})
+}
+
+// webLockedOut logs a web page lockout and raises EVENT_WEB_LOCKOUT.
+func (m *Monitor) webLockedOut(t time.Time, ip string, n int, d time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	detail := fmt.Sprintf("%s got the web page's login wrong %d times, locked out for %s", ip, n, fmtDur(d))
+	m.logf(t, "WEB LOGIN LOCKED OUT %s", detail)
+	m.eng.signal(t, watchSystem, condWebLockout, false, true, detail)
 }

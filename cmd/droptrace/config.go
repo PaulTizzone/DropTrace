@@ -130,13 +130,26 @@ var coreDefs = withFile(fileCore, []settingDef{
 
 	// Web page
 	{Key: "WEB_PORT", Default: "0", Section: "Web page",
-		Help: "Port for the read-only web page (the dashboard in a browser), e.g. 80 or 8080.\n0 turns it off. Installing with --server (or the MSI's WEB_PORT=80) sets it."},
+		Help: "Port for the read-only web page (the dashboard in a browser), e.g. 443. 0 turns\nit off. Installing with --server (or the MSI's WEB_PORT=443) sets it to 443;\n--http sets 80 with WEB_TLS off."},
+	{Key: "WEB_TLS", Default: "on", Section: "Web page",
+		Help: "on or off. On serves the page over HTTPS, with a self-signed certificate made\nfor this machine (browsers warn about it once) unless WEB_CERT and WEB_KEY name\nyour own. Off serves plain HTTP: simpler, but passwords and pages cross the\nnetwork readable."},
+	{Key: "WEB_CERT", Default: "", Section: "Web page",
+		Help: "Your own certificate and its key (PEM files), instead of the self-signed one.\nSet both. The service must be able to read them."},
+	{Key: "WEB_KEY", Default: "", Section: "Web page", Help: "See WEB_CERT."},
+	{Key: "WEB_REDIRECT_PORT", Default: "80", Section: "Web page",
+		Help: "With WEB_TLS on, a plain HTTP port that only sends browsers on to the HTTPS\npage, so typing the address without https:// still works. 0 turns it off."},
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
 	{Key: "WEB_USER", Default: "", Section: "Web page",
 		Help: "A user name and password for the web page (a browser login box). Set both to\nturn the login on; empty leaves the page open to anyone on the network. Without\na login, the page leaves your service details (report.conf) out of its reports.\nThe password, WEB_PASSWORD, is in secrets.conf."},
+	{Key: "WEB_LOGIN_ATTEMPTS", Default: "5", Section: "Web page",
+		Help: "Wrong logins from one address before it's locked out for WEB_LOGIN_LOCKOUT.\n0 turns the lockout off."},
+	{Key: "WEB_LOGIN_LOCKOUT", Default: "1h", Section: "Web page",
+		Help: "How long an address is locked out, and how long wrong logins are remembered:\ne.g. 15m, 1h, 1d. A right login clears them. Lockouts end when the service restarts."},
+	{Key: "WEB_TRUSTED_PROXY", Default: "", Section: "Web page",
+		Help: "Reverse proxies in front of the page (HAProxy, nginx...), as IPs or ranges like\n192.168.1.0/24. From them, the visitor's address is read from X-Forwarded-For,\nso the lockout locks out the visitor, not the proxy."},
 	{Key: "METRICS", Default: "off", Section: "Web page",
-		Help: "on or off. Serves Prometheus metrics at http://<server>:<WEB_PORT>/metrics."},
+		Help: "on or off. Serves Prometheus metrics at /metrics on the web page (behind its\nlogin, if there is one)."},
 
 	// Storage
 	{Key: "LOG_DIR", Default: "", Section: "Logs and cleanup",
@@ -189,6 +202,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_CLOCK_NOT_SYNCED", Default: "low | system | clock not synced", Help: "The clock isn't synchronised, so times may be off."},
 	{Key: "EVENT_LOW_DISK_SPACE", Default: "medium | system | disk below DISK_MIN_FREE", Help: "Old logs are being deleted for space."},
 	{Key: "EVENT_MONITOR", Default: "info | system | monitor starts or stops", Help: "The monitor started or stopped."},
+	{Key: "EVENT_WEB_LOCKOUT", Default: "medium | system | web login locked out", Help: "Someone (an address) got the web page's password wrong WEB_LOGIN_ATTEMPTS times and is locked out."},
 }
 
 func inSection(section string, defs []settingDef) []settingDef {
@@ -281,6 +295,13 @@ type Config struct {
 	PublicIPEvery time.Duration
 	WebPort       int
 	WebBind       string
+	WebTLS        bool
+	WebCert       string
+	WebKey        string
+	WebRedirect   int
+	LoginAttempts int
+	LoginLockout  time.Duration
+	TrustedProxy  []*net.IPNet
 	Metrics       bool
 	WebUser       string
 	WebPassword   string
@@ -871,6 +892,38 @@ func (c *Config) parse() []string {
 	c.WebUser, c.WebPassword = strings.TrimSpace(c.Raw["WEB_USER"]), c.Raw["WEB_PASSWORD"]
 	if (c.WebUser == "") != (c.WebPassword == "") {
 		bad("WEB_PASSWORD", "set WEB_USER and WEB_PASSWORD together (or leave both empty for no login)")
+	}
+	c.WebTLS = onOff("WEB_TLS")
+	c.WebCert, c.WebKey = strings.TrimSpace(c.Raw["WEB_CERT"]), strings.TrimSpace(c.Raw["WEB_KEY"])
+	if (c.WebCert == "") != (c.WebKey == "") {
+		bad("WEB_KEY", "set WEB_CERT and WEB_KEY together (or leave both empty for the self-signed certificate)")
+	}
+	c.WebRedirect = intIn("WEB_REDIRECT_PORT", 0, 65535)
+	if c.WebTLS && c.WebPort != 0 && c.WebRedirect == c.WebPort {
+		bad("WEB_REDIRECT_PORT", "can't be the same port as WEB_PORT (use 0 to turn it off)")
+	}
+	c.LoginAttempts = intIn("WEB_LOGIN_ATTEMPTS", 0, 1000)
+	if v := strings.TrimSpace(c.Raw["WEB_LOGIN_LOCKOUT"]); v != "0" {
+		if c.LoginLockout, err = parseRuleDur(v); err != nil {
+			bad("WEB_LOGIN_LOCKOUT", "must be a time from 1s to 7d, like 15m or 1h, or 0 (got "+strconv.Quote(v)+")")
+		}
+	}
+	for _, p := range splitList(c.Raw["WEB_TRUSTED_PROXY"]) {
+		if !strings.Contains(p, "/") {
+			if ip := net.ParseIP(p); ip != nil {
+				if ip.To4() != nil {
+					p += "/32"
+				} else {
+					p += "/128"
+				}
+			}
+		}
+		_, n, e := net.ParseCIDR(p)
+		if e != nil {
+			bad("WEB_TRUSTED_PROXY", fmt.Sprintf("%q isn't an IP address or a range like 192.168.1.0/24", p))
+			continue
+		}
+		c.TrustedProxy = append(c.TrustedProxy, n)
 	}
 	c.Metrics = onOff("METRICS")
 	if c.Metrics && c.WebPort == 0 {

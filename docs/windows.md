@@ -78,7 +78,7 @@ The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). The Start menu shortcut is still there. |
 | `SERVICE_ACCOUNT` | `LocalService` | `LocalSystem` runs the service as SYSTEM instead. LocalService is the safer choice. |
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
-| `WEB_PORT` | `0` | `80` (or another port) turns on the read-only [web page](server.md), and adds a firewall rule for that port on private and domain networks. The rule follows later changes to `WEB_PORT` and goes on uninstall. |
+| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall. Set `WEB_USER` and `WEB_PASSWORD` too; the lockout settings and `WEB_TRUSTED_PROXY` work as well. |
 | `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start (see [Baseline](configuration.md#baseline)). |
 | `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs. |
 
@@ -148,7 +148,7 @@ Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 
 ## Security and permissions
 
-- **Nothing listens on the network** unless you turn on the web page (`WEB_PORT`, plain HTTP: see [server security](server.md#security)); the MSI then adds a firewall rule for private and domain networks only.
+- **Nothing listens on the network** unless you turn on the web page (`WEB_PORT`; HTTPS by default: see [server security](server.md#security)); the MSI then adds a firewall rule for private and domain networks only. Its key, `web-key.pem` in `C:\ProgramData\DropTrace`, is readable only by administrators, SYSTEM and the service.
 - **The service runs as LocalService**, a low-privilege built-in account, not SYSTEM. Pinging through Windows' own ping API (the one `ping.exe` uses) needs no special rights. `SERVICE_ACCOUNT=LocalSystem` is there if something needs it (for example, if the Wi-Fi signal doesn't show up).
 - **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators can change everything; the service can read the config and write the logs; users can read both but change nothing. `secrets.conf` (the webhook URL and web password) is readable only by administrators, SYSTEM and the service.
 - **Only administrators can change settings.** Anything that changes the system (saving settings, the service, cleanup, installing an update) goes through UAC to a short-lived helper.

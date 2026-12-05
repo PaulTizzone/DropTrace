@@ -1,9 +1,13 @@
 # DropTrace (server edition) with Docker Compose.
 #
 #   1. Copy this file to a folder on the machine that will run it.
-#   2. Change the settings below if you want to (every setting is optional).
-#   3. Start it:            docker compose up -d
-#   4. Open the report:     http://<this machine's IP>/   (or the WEB_PORT you set)
+#   2. Change the settings below if you want to.
+#   3. Start it with a password for the web page (user name: droptrace, or set
+#      DT_WEB_USER below):
+#        DROPTRACE_PASSWORD='choose-one' docker compose up -d
+#      or put DROPTRACE_PASSWORD=choose-one in a file named .env beside this one.
+#   4. Open the report:     https://<this machine's IP>/   (your browser warns
+#      about the self-signed certificate once; see docs/server.md#https)
 #
 # Update:   docker compose pull && docker compose up -d
 # Status:   docker exec droptrace droptrace status
@@ -36,13 +40,25 @@ services:
       # Your time zone, so timestamps match your clock.
       TZ: Australia/Sydney
 
-      # Port for the report page. Change it if something on the host already uses 80.
-      DT_WEB_PORT: "80"
+      # The report page: HTTPS on 443, with a self-signed certificate made on
+      # first start (kept in ./data). Port 80 only sends browsers on to it.
+      # Change them if something on the host already uses them. For plain HTTP
+      # instead (not recommended): DT_WEB_TLS: "off" and DT_WEB_PORT: "80".
+      DT_WEB_PORT: "443"
+      DT_WEB_REDIRECT_PORT: "80"
 
-      # A login for the page (set both). Without one, its reports leave out
-      # your service details.
-      # DT_WEB_USER: "paul"
-      # DT_WEB_PASSWORD: "use-one-you-dont-use-elsewhere"
+      # The page's login. The password must be given (step 3 above); wrong
+      # ones lock that address out (5 tries, then an hour).
+      DT_WEB_USER: "droptrace"
+      DT_WEB_PASSWORD: "${DROPTRACE_PASSWORD:?set DROPTRACE_PASSWORD (see the top of this file)}"
+      # DT_WEB_LOGIN_ATTEMPTS: "5"
+      # DT_WEB_LOGIN_LOCKOUT: "1h"
+      # Behind HAProxy, nginx or another reverse proxy, its address, so the
+      # lockout locks out the visitor rather than the proxy:
+      # DT_WEB_TRUSTED_PROXY: "192.168.1.2"
+      # Your own certificate instead of the self-signed one (mount it read-only):
+      # DT_WEB_CERT: "/config/cert.pem"
+      # DT_WEB_KEY: "/config/key.pem"
 
       # Any setting in droptrace.conf works here as DT_<SETTING>. Some common ones:
       # DT_TARGETS: "8.8.8.8 Google, 1.1.1.1 Cloudflare, 9.9.9.9 Quad9"

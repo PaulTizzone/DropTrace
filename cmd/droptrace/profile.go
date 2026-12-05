@@ -378,6 +378,8 @@ func removeConfigs(cfgPath string) {
 	}
 	if !cfgExplicit {
 		os.Remove(filepath.Join(configRoot(), activeProfileFile))
+		os.Remove(filepath.Join(configRoot(), certFileName)) // the web page's self-signed certificate
+		os.Remove(filepath.Join(configRoot(), keyFileName))
 		os.Remove(profilesRoot(configRoot()))
 		os.Remove(configRoot())
 	}
@@ -403,7 +405,7 @@ func removeOwnLogFiles(dir string) {
 			os.Remove(f)
 		}
 	}
-	for _, f := range []string{statusFileName, ".state.json", baselineFile, speedFile} {
+	for _, f := range []string{statusFileName, ".state.json", baselineFile, speedFile, certFileName, keyFileName} {
 		os.Remove(filepath.Join(dir, f))
 	}
 	os.Remove(dir) // only if it's now empty

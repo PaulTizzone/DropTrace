@@ -113,6 +113,7 @@ const (
 	condClock        = "clock not synced"
 	condDisk         = "disk below DISK_MIN_FREE"
 	condMonitorStart = "monitor starts or stops"
+	condWebLockout   = "web login locked out"
 )
 
 // phraseWatches says which watches each fixed phrase makes sense for.
@@ -126,6 +127,7 @@ var phraseWatches = map[string][]string{
 	condClock:        {watchSystem},
 	condDisk:         {watchSystem},
 	condMonitorStart: {watchSystem},
+	condWebLockout:   {watchSystem},
 }
 
 // Latency and jitter limits can name LATENCY_HIGH, LATENCY_SEVERE or
@@ -637,6 +639,8 @@ func (r Rule) sentence() string {
 		what = "finds free disk space below DISK_MIN_FREE"
 	case condMonitorStart:
 		what = "starts or stops"
+	case condWebLockout:
+		what = "locks someone out of the web page after too many wrong passwords"
 	default:
 		what = c.Kind
 	}

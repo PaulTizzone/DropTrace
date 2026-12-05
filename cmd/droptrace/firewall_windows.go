@@ -7,8 +7,9 @@ import (
 )
 
 // The web page needs an inbound firewall rule on Windows. There's one rule,
-// named firewallRule, for the service's own program and only WEB_PORT, on
-// private and domain networks (never public ones: the page has no login). It
+// named firewallRule, for the service's own program and only WEB_PORT (and
+// WEB_REDIRECT_PORT with HTTPS), on
+// private and domain networks (never public ones). It
 // follows WEB_PORT: install, the MSI and every settings change put it in step,
 // and uninstall removes it.
 
@@ -21,9 +22,18 @@ func syncFirewall(cfg *Config) error {
 	if cfg == nil || cfg.WebPort == 0 {
 		return nil
 	}
+	// The HTTPS page needs its certificate; this runs as an administrator,
+	// who can save it where the service can read it.
+	if _, err := ensureSelfSigned(cfg); err != nil {
+		logWarn("making the web page's certificate failed: " + err.Error())
+	}
+	ports := strconv.Itoa(cfg.WebPort)
+	if cfg.WebTLS && cfg.WebRedirect != 0 {
+		ports += "," + strconv.Itoa(cfg.WebRedirect)
+	}
 	exe := filepath.Join(programDir(), progName+".exe")
 	out, err := hiddenCommand("netsh", "advfirewall", "firewall", "add", "rule", "name="+firewallRule,
-		"dir=in", "action=allow", "protocol=TCP", "localport="+strconv.Itoa(cfg.WebPort),
+		"dir=in", "action=allow", "protocol=TCP", "localport="+ports,
 		"profile=private,domain", "program="+exe, "enable=yes").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("adding the firewall rule for the web page failed: %v %s", err, out)

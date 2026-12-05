@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # DropTrace as a container: the CLI's monitor, plus its read-only web page
-# when DT_WEB_PORT is set (docker-compose.yml sets it). The program is one
+# when DT_WEB_PORT is set (docker-compose.yml sets it: HTTPS on 443, with a
+# self-signed certificate kept in /data, and a redirect on 80). The program is one
 # static file, so
 # the image is just that file plus CA certificates (for HTTPS webhooks and the
 # public IP check): about 8 MB.
@@ -35,7 +36,7 @@ ENV DT_LOG_DIR=/data \
     DT_CONFIG=/config/droptrace.conf \
     PATH=/
 VOLUME /data
-EXPOSE 80
+EXPOSE 443 80
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["/droptrace", "healthcheck"]

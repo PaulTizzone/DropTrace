@@ -1,6 +1,6 @@
 # Server install (Linux)
 
-A server install is the CLI with its read-only web page turned on (`WEB_PORT`). It sits on its own small server (a Proxmox container, a VM, a Raspberry Pi or any Linux machine) and runs all the time. Instead of reading log files, you open the server's address in any browser: a dashboard with graphs, every dropout with a verdict on **where** it happened, and one-click downloads of a PDF report, the logs or a ZIP of everything.
+A server install is the CLI with its read-only web page turned on (`WEB_PORT`), over HTTPS. It sits on its own small server (a Proxmox container, a VM, a Raspberry Pi or any Linux machine) and runs all the time. Instead of reading log files, you open the server's address in any browser: a dashboard with graphs, every dropout with a verdict on **where** it happened, and one-click downloads of a PDF report, the logs or a ZIP of everything.
 
 It's one program with no dependencies (no `ping`, `traceroute` or libraries), so the same file runs on any distro. It's also a [Docker image](docker.md). On Windows, the MSI with `WEB_PORT=80` does the same (see [Windows: installer options](windows.md#installer-options)).
 
@@ -21,14 +21,16 @@ As root, on the server:
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
 ```
 
-Then open **`http://<server's IP>/`**. That's it: it's running, and it starts by itself at boot.
+Then open **`https://<server's IP>/`**. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). Then set a login (below). It's running, and it starts by itself at boot.
+
+**Plain HTTP instead** (simpler, nothing to accept in the browser, but logins and pages cross your network readable): `--http` in place of `--server`, then open `http://<server's IP>/`.
 
 The installer downloads the right program for the CPU (amd64, arm64, armv7, armv6, 386 or riscv64), checks it against the release's `SHA256SUMS` (and stops if it can't; `--no-verify` skips the check, not recommended), copies it to `/usr/local/bin/droptrace` and sets it up as a service. Run it again at any time to update.
 
 **With your own settings straight away** (anything from [Configuration](configuration.md)):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server WEB_PORT=8080 "TARGETS=1.1.1.1 Cloudflare, 8.8.8.8 Google"
+curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server WEB_PORT=8443 WEB_REDIRECT_PORT=8080 "TARGETS=1.1.1.1 Cloudflare, 8.8.8.8 Google"
 ```
 
 **From source** (needs [Go](https://go.dev/dl/) 1.22 or newer, only on the machine you build on):
@@ -81,21 +83,33 @@ Hops that never answer pings (many ISP routers ignore them) are left out of the 
 
 ## The web page
 
-Plain HTTP, on port 80 unless you chose another (`WEB_PORT`), with an optional login (below). It loads nothing from outside, so it works during a dropout. What's on it, and the downloads: [Dashboard, exports and alerts](dashboard.md).
+HTTPS on port 443 unless you chose another (`WEB_PORT`), with plain HTTP on port 80 sending browsers on to it (`WEB_REDIRECT_PORT`, `0` to turn it off), and a login (below). It loads nothing from outside, so it works during a dropout. What's on it, and the downloads: [Dashboard, exports and alerts](dashboard.md).
 
 It's **read-only**: it has no Settings tab, and nothing on it can change or delete anything. Change settings in `/etc/droptrace/` (or with `sudo droptrace set KEY=value`), then `sudo droptrace restart`.
+
+## HTTPS
+
+With `WEB_TLS="on"` (the default) the page is served over HTTPS. Unless you give your own certificate, the server makes a **self-signed** one when it's installed: for its hostname (and `.local` / `.lan`) and the addresses it has then, valid for 10 years, kept in `/etc/droptrace/` (`web-cert.pem`, and `web-key.pem`, readable only by root and the service). Browsers can't vouch for a self-signed certificate, so they warn once: check the fingerprint matches `droptrace cert show`, then accept it.
+
+- `droptrace cert show` prints the certificate's names, expiry and SHA-256 fingerprint. `sudo droptrace cert renew` makes a new one (after the server's address or name changes), then `sudo droptrace restart`; browsers warn once more. It never renews by itself.
+- **Your own certificate** (from your own CA, Let's Encrypt, or your reverse proxy's): set `WEB_CERT` and `WEB_KEY` to its PEM files, readable by the service, and restart.
+- **Behind a reverse proxy** (HAProxy, nginx, Caddy): point it at `https://<server>:443` (allowing the self-signed certificate, e.g. HAProxy's `ssl verify none`), or turn `WEB_TLS` off and keep the page on `127.0.0.1` (`WEB_BIND`) with the proxy on the same machine. Set `WEB_TRUSTED_PROXY` to the proxy's address so the login lockout sees each visitor, not the proxy.
+- **Plain HTTP**: `sudo droptrace set WEB_TLS=off WEB_PORT=80`, or install with `--http`.
+- Prometheus scraping a self-signed page needs `scheme: https` and `tls_config: { insecure_skip_verify: true }`.
 
 ## Security
 
 With no login (the default), anyone who can reach the page can see your connection history, your public IP and your network layout, and download the logs. Your service details (`report.conf`: name, ISP, service number) are left out of its reports until a login is set.
 
-To add a login, set both `WEB_USER` and `WEB_PASSWORD` (`sudo droptrace set WEB_USER=paul WEB_PASSWORD=...`, or `DT_WEB_USER` / `DT_WEB_PASSWORD` in Docker). The browser then asks for them, and the reports include the service details. The password goes in `secrets.conf`, which only root and the service can read, but the page is plain HTTP, so use one you don't use anywhere else. `/healthz` stays open for health checks.
+To add a login, set both `WEB_USER` and `WEB_PASSWORD` (`sudo droptrace set WEB_USER=paul WEB_PASSWORD=...`, or `DT_WEB_USER` / `DT_WEB_PASSWORD` in Docker). The browser then asks for them, and the reports include the service details. The password goes in `secrets.conf`, which only root and the service can read. Over HTTPS it's encrypted on the way; with `WEB_TLS` off it isn't, so use one you don't use anywhere else. `/healthz` stays open for health checks.
+
+**Lockout:** an address that gets the login wrong `WEB_LOGIN_ATTEMPTS` times (5) is locked out for `WEB_LOGIN_LOCKOUT` (1 hour), and `EVENT_WEB_LOCKOUT` raises a medium event (and an alert, if webhooks are at medium). Wrong tries are forgotten after the same time, or as soon as that address logs in. A browser with an old saved password, or Prometheus with the wrong one, uses up the tries quickly. Lockouts live in memory: restarting the service clears them. `WEB_LOGIN_ATTEMPTS="0"` turns the lockout off.
 
 Either way, keep it on your own network:
 
 - **Never forward a port to it** from the internet.
-- Set `WEB_BIND` to one IP to limit it to one network, or put it behind a reverse proxy with HTTPS (HAProxy, nginx, Caddy...) if you need it from elsewhere.
-- It only answers `GET` and `HEAD` requests, and sends the usual browser security headers (no framing, no sniffing, a content security policy).
+- Set `WEB_BIND` to one IP to limit it to one network, or put it behind a reverse proxy (above) if you need it from elsewhere.
+- It only answers `GET` and `HEAD` requests, makes at most two downloads at once, and sends the usual browser security headers (no framing, no sniffing, a content security policy).
 
 Outgoing connections: the public IP check (api.ipify.org or icanhazip.com; `PUBLIC_IP_CHECK="off"` stops it), and your webhook if you set one.
 
@@ -116,7 +130,9 @@ Anything else can run `droptrace run` from its own startup scripts, or use [Dock
 
 **"can't open a raw ICMP socket".** It needs root, or `CAP_NET_RAW`, to send pings. The service runs as root; if you run it by hand, use `sudo`.
 
-**The page doesn't load.** Run `droptrace status`. If something else already uses port 80, set `WEB_PORT` to another port (e.g. `8080`) and restart. Check the firewall allows that port.
+**The page doesn't load.** Run `droptrace status` and `droptrace check` (it shows the page's address). If something else already uses port 443 or 80, set `WEB_PORT` (e.g. `8443`) or `WEB_REDIRECT_PORT` to another port and restart. Check the firewall allows them. A browser that says the connection isn't private is the self-signed certificate: see [HTTPS](#https).
+
+**"Too many wrong logins from this address."** It's locked out for `WEB_LOGIN_LOCKOUT`. `sudo droptrace restart` clears it straight away.
 
 **The service won't start.** Run `droptrace check` to see what's wrong with the config, then look at the service's output: `journalctl -u droptrace -n 50` (systemd) or `/var/log/droptrace.service.log` (OpenRC and SysV).
 

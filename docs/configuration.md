@@ -83,10 +83,16 @@ Tools that change the files only touch the lines for the settings they change: c
 
 | Setting | Default | What it does |
 |---|---|---|
-| `WEB_PORT` | `0` | Port for the read-only web page, e.g. `80` or `8080`. `0` turns it off. Installing with `--server` (or the MSI's `WEB_PORT=80`) sets it. |
+| `WEB_PORT` | `0` | Port for the read-only web page, e.g. `443`. `0` turns it off. Installing with `--server` (or the MSI's `WEB_PORT=443`) sets 443; `--http` sets 80 with `WEB_TLS` off. |
+| `WEB_TLS` | `on` | HTTPS, with a [self-signed certificate](server.md#https) unless `WEB_CERT` and `WEB_KEY` name your own. `off` is plain HTTP. |
+| `WEB_CERT`, `WEB_KEY` | empty | Your own certificate and key (PEM files the service can read), instead of the self-signed one. Set both. |
+| `WEB_REDIRECT_PORT` | `80` | With HTTPS, a plain HTTP port that only sends browsers on to the HTTPS page. `0` turns it off. |
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
 | `WEB_USER`, `WEB_PASSWORD` | empty | A login for the web page: set both to turn it on. Without one, the page's reports leave out your service details. The password goes in `secrets.conf`. See [Security](server.md#security). |
-| `METRICS` | `off` | `on` serves [Prometheus metrics](dashboard.md#prometheus-metrics) at `/metrics`. |
+| `WEB_LOGIN_ATTEMPTS` | `5` | Wrong logins from one address before it's locked out. `0` turns the lockout off. |
+| `WEB_LOGIN_LOCKOUT` | `1h` | How long it's locked out, and how long wrong logins are remembered (`15m`, `1h`, `1d`...). A right login clears them; restarting the service clears every lockout. |
+| `WEB_TRUSTED_PROXY` | empty | Reverse proxies in front of the page (IPs or ranges like `192.168.1.0/24`). From them, the visitor's address comes from `X-Forwarded-For`, so the lockout locks out the visitor, not the proxy. |
+| `METRICS` | `off` | `on` serves [Prometheus metrics](dashboard.md#prometheus-metrics) at `/metrics`, behind the login if there is one. |
 
 **Logs and cleanup**
 
@@ -145,7 +151,7 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 |---|---|
 | severity | `info`, `low`, `medium`, `high`, `critical`, `off` |
 | watch | `any target`, `all targets`, `target <ip>`, `router`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter` (Windows), `system` |
-| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [in a row \| within T]`, `loss over X% for T`, `latency over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> for T`, `jitter over <ms \| JITTER_HIGH> for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops` |
+| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [in a row \| within T]`, `loss over X% for T`, `latency over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> for T`, `jitter over <ms \| JITTER_HIGH> for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out` |
 | options | `alert=always` or `alert=never` (ignore the severity settings), `cooldown=T` (quiet time before it shows or alerts again) |
 
 Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PING_EVERY`. The shipped rules:
@@ -173,6 +179,7 @@ Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PI
 | `EVENT_CLOCK_NOT_SYNCED` | `low \| system \| clock not synced` |
 | `EVENT_LOW_DISK_SPACE` | `medium \| system \| disk below DISK_MIN_FREE` |
 | `EVENT_MONITOR` | `info \| system \| monitor starts or stops` |
+| `EVENT_WEB_LOCKOUT` | `medium \| system \| web login locked out` |
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row`.
 
@@ -216,11 +223,12 @@ For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go
 |---|---|---|---|
 | Config | `/etc/droptrace/profiles/<profile>/` | `C:\ProgramData\DropTrace\profiles\<profile>\` | `/Library/Application Support/DropTrace/` |
 | Active profile's name | `/etc/droptrace/profile` | `C:\ProgramData\DropTrace\profile` | |
+| Web page certificate (self-signed) | `/etc/droptrace/web-cert.pem`, `web-key.pem` | `C:\ProgramData\DropTrace\web-cert.pem`, `web-key.pem` | |
 | Logs and data | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` | `/Library/Logs/DropTrace/` |
 | Program | `/usr/local/bin/droptrace` (and `droptrace-gui`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) | `/usr/local/bin/droptrace` |
 | Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` | `/Library/LaunchDaemons/io.github.paultizzone.droptrace.plist` |
 | Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` | |
-| Docker (no profiles) | `/config/` (optional), logs in `/data` | | |
+| Docker (no profiles) | `/config/` (optional), logs and the web page's certificate in `/data` | | |
 | Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | | |
 
 `<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read; readable by everyone, never holding secrets), `.state.json` (the last public IP and route, kept across restarts), `baseline.json` (the [baseline](#baseline)) and `speedtests.json` (the last 200 [speed tests](dashboard.md#speed-test)).

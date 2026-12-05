@@ -27,7 +27,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 - **Baseline**: on first start it measures your connection for about 5 minutes (only while it's healthy) and sets latency and jitter limits for each target from it, so "slow" means slow **for your connection**, not some generic number. It never re-measures by itself; you choose when (`droptrace setup` or **Re-measure** in the app), and you see the old and new numbers first. Standard limits (150 / 400 ms latency, 30 ms jitter) are used if you'd rather not measure.
 
 ### Events, incidents and verdicts
-- **Event rules**, one line each in [`events.conf`](events.conf), each with a severity (info, low, medium, high, critical). 21 come built in: a lost ping, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, IPv6 down, DNS outages, TCP failures, public IP and route changes, adapter down, clock not synced, low disk space. Turn any of them off, change their thresholds, or write your own (in the file or with the editor in the desktop app's Settings).
+- **Event rules**, one line each in [`events.conf`](events.conf), each with a severity (info, low, medium, high, critical). 22 come built in: a lost ping, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, IPv6 down, DNS outages, TCP failures, public IP and route changes, adapter down, clock not synced, low disk space, and a web page login lockout. Turn any of them off, change their thresholds, or write your own (in the file or with the editor in the desktop app's Settings).
 - **Incidents**: related events roll up into one incident at its highest severity, with every step listed (a lost ping that became a dropout that became an extended outage is **one** incident). Minor events don't clutter the list on their own, and cooldowns stop repeats flooding you.
 - **Verdicts**: every dropout gets a "most likely" location, worked out from which probes kept answering: **Local network**, **Router to ISP**, **Inside the ISP or beyond**, or **Pings only** (pings failed but real traffic still worked). Each verdict comes with the evidence behind it (replies from each probe, TCP checks that worked), so you, or your ISP, can check the reasoning. A second router or ISP modem behind yours (double NAT) counts as your side, not the ISP's.
 
@@ -41,7 +41,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 - **Overview**: up or down right now, the last 24 hours at a glance, a live view of the path from this machine through your router and the ISP's hops to each target, open incidents, latency and loss charts, recent events and checks.
 - **Details**: any period from an hour to 90 days: every number, charts for each probe, a day-by-day table, **Insights** (incidents by severity, a day × hour map of when problems happen, the worst hours), every incident with its traceroute, and past speed tests.
 - **Logs** filtered and searchable, and an **Export** page for every download.
-- The same page in every edition: in the desktop app's window, or as a read-only web page (off unless you turn it on, with an optional login). It loads nothing from outside, so it still works during a dropout. Light and dark themes.
+- The same page in every edition: in the desktop app's window, or as a read-only web page (off unless you turn it on; HTTPS with a self-signed certificate or your own, and an optional login that locks out repeated wrong passwords). It loads nothing from outside, so it still works during a dropout. Light and dark themes.
 
 ### Alerts
 - **Desktop notifications** from the tray app (medium and worse by default).
@@ -61,7 +61,7 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | Edition | What you get | Linux | Windows | macOS |
 |---|---|:---:|:---:|:---:|
 | **[CLI](docs/commands.md)** | The monitor as a service, run and controlled from the command line, every export included. One file, no dependencies. | ✓ | ✓ | |
-| **[Server](docs/server.md)** | The CLI installed with its read-only **web page** turned on: graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
+| **[Server](docs/server.md)** | The CLI installed with its read-only **web page** turned on (HTTPS): graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
 | **[Desktop app](docs/gui-linux.md)** | The monitor as a service, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
 | **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar. | ✓ | ✓ | ✓ |
 
@@ -69,7 +69,7 @@ macOS has the scripts for now; [the programs are to come](docs/testing.md#macos)
 
 ## Quick start
 
-**Linux server** (any distro, as root), then open `http://<server's IP>/`:
+**Linux server** (any distro, as root), then open `https://<server's IP>/` (accept the self-signed certificate once; `--http` instead of `--server` for plain HTTP on port 80):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
@@ -78,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.
 **Docker**, in an empty folder on a Linux host:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml && docker compose up -d
+curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml && DROPTRACE_PASSWORD='choose-one' docker compose up -d
 ```
 
 **Linux desktop**: the same installer with `--gui` instead of `--server`. **CLI only**: leave the option off.

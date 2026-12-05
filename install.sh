@@ -2,11 +2,13 @@
 # DropTrace installer for Linux: any distro, any edition.
 #
 #   curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh
-#   curl -fsSL .../install.sh | sudo sh -s -- --server WEB_PORT=8080 "TARGETS=1.1.1.1 Cloudflare"
+#   curl -fsSL .../install.sh | sudo sh -s -- --server WEB_PORT=8443 "TARGETS=1.1.1.1 Cloudflare"
 #   curl -fsSL .../install.sh | sudo sh -s -- --gui
 #
 #   --cli      the command-line program and service (the default)
-#   --server   the CLI with its read-only web page turned on (port 80 unless WEB_PORT is given)
+#   --server   the CLI with its read-only web page turned on (HTTPS on 443 with a
+#              self-signed certificate, unless WEB_PORT is given)
+#   --http     the same, but plain HTTP on port 80 (no certificate)
 #   --gui      the CLI service plus the desktop app (tray icon, dashboard, settings)
 #   --no-dynamic-setup  don't measure the connection on first start
 #   --from-source       build the chosen edition with Go instead of downloading it
@@ -47,14 +49,14 @@ verify=1
 for a in "$@"; do
 	case $a in
 		--cli) edition=cli ;;
-		--server) ;; # passed on: "droptrace install --server" turns the web page on
+		--server | --http) ;; # passed on: "droptrace install --server" turns the web page on
 		--gui) edition=gui ;;
 		--from-source) source=1 ;;
 		--uninstall) uninstall=1 ;;
 		--no-verify) verify=0 ;;
 	esac
 done
-# What's left (KEY=value settings, --server, --no-dynamic-setup, --no-start,
+# What's left (KEY=value settings, --server, --http, --no-dynamic-setup, --no-start,
 # --purge) goes to droptrace.
 n=$#
 while [ "$n" -gt 0 ]; do

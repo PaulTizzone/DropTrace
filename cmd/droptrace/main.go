@@ -62,6 +62,8 @@ Usage: %s <command> [options]
   collect [--days N] [--out FILE.zip]
                       Save the last N days (default 7) as a ZIP: PDF report,
                       logs and data. The same as the ZIP export on the dashboard.
+  cert [show | renew] The web page's HTTPS certificate: show it, or make a new
+                      self-signed one (as root/administrator; then restart).
   cleanup             Run log cleanup now (it also runs by itself).
   test-webhook        Send a test alert to WEBHOOK_URL (as root/administrator).
   healthcheck         Exit 0 if the monitor is running and recording.
@@ -185,6 +187,8 @@ func main() {
 		os.Exit(cmdProfile(cfgPath, opts))
 	case "export":
 		os.Exit(cmdExport(cfgPath, opts))
+	case "cert":
+		os.Exit(cmdCert(cfgPath, opts))
 	case "collect":
 		cmdCollect(cfgPath, opts)
 	case "cleanup":
@@ -489,6 +493,23 @@ func cmdCheck(cfgPath string) int {
 	} else {
 		fmt.Printf("- Log folder %s will be created when it starts\n", cfg.LogDir)
 	}
+	if cfg.WebPort != 0 {
+		login := "no login (anyone on the network can see it)"
+		if cfg.WebUser != "" {
+			login = "a login"
+			if cfg.LoginAttempts > 0 && cfg.LoginLockout > 0 {
+				login += fmt.Sprintf(", locked out for %s after %d wrong tries", fmtDur(cfg.LoginLockout), cfg.LoginAttempts)
+			}
+		}
+		fmt.Printf("✓ Web page on %s, with %s\n", webPageURL(cfg), login)
+		if !cfg.WebTLS {
+			fmt.Println("! The web page is plain HTTP (WEB_TLS off): logins and pages cross the network readable")
+		} else if s, err := certSummary(cfg); err == nil {
+			fmt.Println("  " + strings.ReplaceAll(s, "\n", "\n  "))
+		} else {
+			fmt.Printf("- No certificate yet: the service makes a self-signed one when it starts (or run \"%s cert renew\")\n", progName)
+		}
+	}
 	if cfg.WebhookURL != "" {
 		fmt.Printf("✓ Alerts go to %s (%s format)\n", redactURL(cfg.WebhookURL), webhookFormatOf(cfg))
 		if plainHTTPOffLAN(cfg.WebhookURL) {
@@ -517,31 +538,45 @@ func cmdCheck(cfgPath string) int {
 }
 
 // installFlags turns the install options every platform shares into
-// settings: --server turns the web page on (port 80, unless a port is given or
-// one is already set), --no-dynamic-setup skips measuring the connection.
-// It returns the options it didn't use.
+// settings: --server turns the web page on (HTTPS on 443, unless a port is
+// given or one is already set), --http makes it plain HTTP on 80 instead,
+// --no-dynamic-setup skips measuring the connection. It returns the options
+// it didn't use.
 func installFlags(cfgPath string, opts []string, overrides map[string]string) []string {
 	var rest []string
-	server := false
+	server, plain := false, false
 	for _, o := range opts {
 		switch o {
 		case "--server":
 			server = true
+		case "--http":
+			server, plain = true, true
 		case "--no-dynamic-setup":
 			overrides["DYNAMIC_SETUP"] = "off"
 		default:
 			rest = append(rest, o)
 		}
 	}
+	given := func(key string) bool {
+		if _, ok := overrides[key]; ok {
+			return true
+		}
+		for _, o := range rest {
+			k, _, _ := strings.Cut(strings.ToUpper(strings.TrimPrefix(o, "--")), "=")
+			if strings.ReplaceAll(k, "-", "_") == key {
+				return true
+			}
+		}
+		return false
+	}
 	if server {
 		cur, _, _ := fileValues(cfgPath)
-		if _, given := overrides["WEB_PORT"]; !given && (cur["WEB_PORT"] == "" || cur["WEB_PORT"] == "0") {
-			hasPort := false
-			for _, o := range rest {
-				k, _, _ := strings.Cut(strings.ToUpper(strings.TrimPrefix(o, "--")), "=")
-				hasPort = hasPort || strings.ReplaceAll(k, "-", "_") == "WEB_PORT"
-			}
-			if !hasPort {
+		if plain && !given("WEB_TLS") {
+			overrides["WEB_TLS"] = "off"
+		}
+		if !given("WEB_PORT") && (cur["WEB_PORT"] == "" || cur["WEB_PORT"] == "0") {
+			overrides["WEB_PORT"] = "443"
+			if plain {
 				overrides["WEB_PORT"] = "80"
 			}
 		}

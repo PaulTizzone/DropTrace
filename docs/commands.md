@@ -34,11 +34,12 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `export ...` | Makes any [export](#exports). |
 | `start`, `stop`, `restart` | Controls the service. (`on` and `off` work too, like the scripts.) |
 | `collect [--days N] [--out FILE.zip]` | Saves the last N days (default 7) as the evidence ZIP (the same as `export zip`). |
+| `cert [show \| renew]` | The web page's HTTPS certificate: `show` prints its names, expiry and fingerprint; `renew` makes a new self-signed one (as root / administrator), used after a restart. See [HTTPS](server.md#https). |
 | `cleanup` | Runs log cleanup now. It also runs by itself. |
 | `test-webhook` | Sends a test alert to `WEBHOOK_URL` (as root / administrator, since it's in `secrets.conf`). |
 | `healthcheck` | Exits 0 if the monitor is running and recording (Docker uses this). |
 | `run` | Runs the monitor in this window instead of as a service. Ctrl+C stops it. |
-| `install [KEY=value ...]` | Installs as a service (what the installers run). Linux: copies the program to `/usr/local/bin/droptrace`, writes the config if there isn't one, and sets up systemd, OpenRC, runit or SysV; `--no-start` skips starting it. Windows: without the MSI; `--no-tray` leaves out the tray icon. Settings given here are saved into the config. `--server` turns on the web page (port 80 unless `WEB_PORT` is given); `--no-dynamic-setup` skips measuring the connection. |
+| `install [KEY=value ...]` | Installs as a service (what the installers run). Linux: copies the program to `/usr/local/bin/droptrace`, writes the config if there isn't one, and sets up systemd, OpenRC, runit or SysV; `--no-start` skips starting it. Windows: without the MSI; `--no-tray` leaves out the tray icon. Settings given here are saved into the config. `--server` turns on the web page (HTTPS on 443 unless `WEB_PORT` is given; `--http` for plain HTTP on 80); `--no-dynamic-setup` skips measuring the connection. |
 | `uninstall [--purge]` | Removes what install did. `--purge` also deletes the config and logs (from a custom `LOG_DIR`, only the files DropTrace wrote). |
 | `desktop-install`, `desktop-uninstall` | Linux: adds or removes the desktop app's menu entry, autostart and admin prompt (`install.sh --gui` runs it). |
 | `tray` | Opens the desktop app (`droptrace-gui` does this by itself). |
