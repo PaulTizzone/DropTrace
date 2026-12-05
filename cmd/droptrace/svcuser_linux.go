@@ -144,6 +144,28 @@ func fixServiceOwnership() {
 	if !ok {
 		return
 	}
+	// set gives p its owner and mode, never following a link. A failure is
+	// reported (once, with a count), not ignored: it can leave a file the
+	// service can't write, or one more readable than it should be.
+	var failN int
+	var firstFail error
+	set := func(p string, uid, gid int, mode os.FileMode) {
+		err := os.Lchown(p, uid, gid)
+		if err == nil {
+			err = os.Chmod(p, mode)
+		}
+		if err != nil {
+			if failN == 0 {
+				firstFail = err
+			}
+			failN++
+		}
+	}
+	defer func() {
+		if failN > 0 {
+			logWarn(fmt.Sprintf("couldn't set the owner or permissions of %d of DropTrace's files: %v", failN, firstFail))
+		}
+	}()
 	adminOnly := activeLogsAdminOnly()
 	logDirMode, logFileMode := logModes(adminOnly)
 	confGID, confMode := 0, os.FileMode(0o644)
@@ -158,8 +180,7 @@ func fixServiceOwnership() {
 			for _, f := range []string{fileCore, fileEvents, fileReport} {
 				p := filepath.Join(profilesRoot(configRoot()), e.Name(), f)
 				if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
-					os.Lchown(p, 0, confGID)
-					os.Chmod(p, confMode)
+					set(p, 0, confGID, confMode)
 				}
 			}
 		}
@@ -171,8 +192,7 @@ func fixServiceOwnership() {
 		if err != nil || !fi.IsDir() {
 			continue
 		}
-		os.Lchown(dir, uid, gid)
-		os.Chmod(dir, logDirMode)
+		set(dir, uid, gid, logDirMode)
 		inRoot := false
 		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
 			inRoot = true
@@ -192,13 +212,11 @@ func fixServiceOwnership() {
 			if !inRoot && !ownLogFile(name) {
 				continue
 			}
-			p := filepath.Join(dir, name)
-			os.Lchown(p, uid, gid)
 			mode := logFileMode
 			if name == keyFileName {
 				mode = 0o600
 			}
-			os.Chmod(p, mode)
+			set(filepath.Join(dir, name), uid, gid, mode)
 		}
 	}
 }
@@ -254,7 +272,7 @@ func installServiceBinary(src string, gid int) error {
 func setFileCaps(path string, permitted uint64) error {
 	b := make([]byte, 20)
 	binary.LittleEndian.PutUint32(b[0:], vfsCapRev2|vfsCapEffect)
-	binary.LittleEndian.PutUint32(b[4:], uint32(permitted))
+	binary.LittleEndian.PutUint32(b[4:], uint32(permitted)) // #nosec G115 -- capability bits 0-63, low word
 	binary.LittleEndian.PutUint32(b[12:], uint32(permitted>>32))
 	if err := syscall.Setxattr(path, xattrCapsName, b, 0); err != nil {
 		return fmt.Errorf("setting capabilities on %s: %v (does the filesystem support extended attributes?)", path, err)

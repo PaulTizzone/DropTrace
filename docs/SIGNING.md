@@ -26,6 +26,9 @@ browser. Check any download against `SHA256SUMS` in the release.
    placeholder step marks the spot) and set the repository variable
    `SIGNING_ENABLED=true`. Sign the two `.exe` files before `wix build` (`WebView2Loader.dll`
    is already signed by Microsoft), then sign the MSIs.
+   Then set `releasePublisher` in `cmd/droptrace/authenticode_windows.go` to the
+   certificate's publisher name: the desktop app's updater (`install-update`)
+   then refuses an MSI that isn't signed by it.
 3. Alternatives if SignPath isn't a fit: Microsoft Artifact Signing (formerly
    Trusted Signing, about US$10/month; open to Australian organisations since
    July 2026, individuals not confirmed), or a traditional certificate on a

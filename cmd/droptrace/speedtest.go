@@ -458,11 +458,11 @@ func median(v []float64) float64 {
 // saveSpeedTest records a result in the logs as an info event: a line in the
 // verbose and events logs, and a record the report and dashboard read.
 func saveSpeedTest(logDir string, r *SpeedResult) error {
-	if err := os.MkdirAll(logDir, 0o755); err != nil {
+	if err := os.MkdirAll(logDir, 0o750); err != nil {
 		return err
 	}
 	// Check it can be written before writing anything: the Store doesn't say.
-	f, err := os.OpenFile(logDir+string(os.PathSeparator)+".droptrace-write-test", os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(logDir+string(os.PathSeparator)+".droptrace-write-test", os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

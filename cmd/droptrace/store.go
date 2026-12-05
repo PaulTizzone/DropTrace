@@ -100,6 +100,31 @@ type Store struct {
 	evF   *os.File // the events log, opened when there's an event
 	detF  *os.File // the details log, opened when there's a line for it
 	hitF  *os.File // the hits log, opened when there's a failure
+
+	writeErr  error // the first write that failed since TakeWriteErr
+	writeErrN int   // how many failed
+}
+
+// failed notes a write that didn't happen (s.mu held): losing evidence
+// mustn't be silent, so the monitor reports it (TakeWriteErr).
+func (s *Store) failed(err error) {
+	if err == nil {
+		return
+	}
+	if s.writeErr == nil {
+		s.writeErr = err
+	}
+	s.writeErrN++
+}
+
+// TakeWriteErr returns the first failed write since it was last called, and
+// how many failed, then forgets them.
+func (s *Store) TakeWriteErr() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, err := s.writeErrN, s.writeErr
+	s.writeErr, s.writeErrN = nil, 0
+	return n, err
 }
 
 func NewStore(dir string) (*Store, error) {
@@ -160,9 +185,11 @@ func (s *Store) Log(t time.Time, text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.open(t); err != nil {
+		s.failed(err)
 		return
 	}
-	s.logF.WriteString(logLine(t, text))
+	_, err := s.logF.WriteString(logLine(t, text))
+	s.failed(err)
 }
 
 // Hit writes a line to the shared .hits.log (a failure, also in the .log).
@@ -189,16 +216,19 @@ func (s *Store) write(t time.Time, f **os.File, ext, line string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.open(t); err != nil {
+		s.failed(err)
 		return
 	}
 	if *f == nil {
 		nf, err := os.OpenFile(filepath.Join(s.dir, filePrefix+s.day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 		if err != nil {
+			s.failed(err)
 			return
 		}
 		*f = nf
 	}
-	(*f).WriteString(line)
+	_, err := (*f).WriteString(line)
+	s.failed(err)
 }
 
 func (s *Store) Data(t time.Time, r Rec) {
@@ -209,9 +239,11 @@ func (s *Store) Data(t time.Time, r Rec) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.open(t); err != nil {
+		s.failed(err)
 		return
 	}
-	s.dataF.Write(append(b, '\n'))
+	_, err = s.dataF.Write(append(b, '\n'))
+	s.failed(err)
 }
 
 // DayFile is one day's set of files.

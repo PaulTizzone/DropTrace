@@ -256,7 +256,7 @@ func cmdSaveRecord(cfgPath, what string, opts []string) int {
 		if json.Unmarshal(b, &bl) != nil || len(bl.Probes) == 0 {
 			return applyInvalid
 		}
-		os.MkdirAll(cfg.LogDir, 0o755)
+		os.MkdirAll(cfg.LogDir, 0o750)
 		if err := saveBaseline(cfg.LogDir, &bl); err != nil {
 			fmt.Fprintln(os.Stderr, progName+":", err)
 			return applyWriteFailed

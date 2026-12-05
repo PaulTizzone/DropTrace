@@ -244,7 +244,8 @@ func (d *linuxDesktop) saveExport(path string) (string, error) {
 // command (apply-config, service-control or cleanup). It returns the
 // command's exit code, or errCancelled when the password prompt was closed.
 func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
-	if _, err := exec.LookPath("pkexec"); err != nil {
+	pkexec := pkexecPath()
+	if pkexec == "" {
 		return -1, errors.New("pkexec isn't installed (it comes with polkit), so settings can't be saved from here. Use: sudo droptrace set KEY=value")
 	}
 	self, err := os.Executable()
@@ -257,10 +258,10 @@ func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
 	// user on the machine can read.
 	var input string
 	if len(args) == 2 && (args[0] == "apply-config" || args[0] == "save-baseline" || args[0] == "save-speedtest") {
-		input, args = args[1], []string{args[0], "-"}
+		input, args = args[1], []string{args[0], "-"} // #nosec G602 -- len(args) == 2 is checked on the line above
 	}
 	full := append([]string{self, "--config", d.app.path()}, args...)
-	cmd := exec.Command("pkexec", full...)
+	cmd := exec.Command(pkexec, full...) // #nosec G204 G702 -- pkexec by full path, this program by its own path, a fixed allowlisted command; no shell
 	cmd.Stdin = strings.NewReader(input)
 	err = cmd.Run()
 	var ee *exec.ExitError
@@ -279,13 +280,13 @@ func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
 
 // openPath opens a folder, file or web address with the desktop's usual app.
 func openPath(p string) error {
-	return exec.Command("xdg-open", p).Start()
+	return exec.Command("xdg-open", p).Start() // #nosec G204 -- an argument vector, no shell; only the app's own page asks
 }
 
 // notifyDesktop shows a desktop notification, when notify-send is installed.
 func notifyDesktop(title, body string) {
 	if _, err := exec.LookPath("notify-send"); err == nil {
-		exec.Command("notify-send", "--app-name=DropTrace", title, body).Start()
+		exec.Command("notify-send", "--app-name=DropTrace", title, body).Start() // #nosec G204 -- an argument vector, no shell
 	}
 }
 
@@ -539,7 +540,7 @@ func systemPing(ip net.IP) (float64, error) {
 	if ip.To4() == nil {
 		args = append([]string{"-6"}, args...)
 	}
-	out, err := exec.Command("ping", args...).CombinedOutput()
+	out, err := exec.Command("ping", args...).CombinedOutput() // #nosec G204 -- the address is a parsed net.IP
 	if err != nil {
 		return 0, errors.New("no reply")
 	}
@@ -649,7 +650,7 @@ func cmdDesktopInstall(_ string, opts []string) int {
 		}
 	}
 	fmt.Printf("Anyone else who uses the desktop app needs: sudo usermod -aG %s <their user name>\n", svcUser)
-	if _, err := exec.LookPath("pkexec"); err != nil {
+	if pkexecPath() == "" {
 		fmt.Println("Note: pkexec (polkit) isn't installed, so the Settings page can't save. Install polkit, or use: sudo droptrace set KEY=value")
 	}
 	return 0
@@ -705,4 +706,15 @@ func init() {
 func trayAutostarts() bool {
 	_, err := os.Stat("/etc/xdg/autostart/" + appID + ".desktop")
 	return err == nil
+}
+
+// pkexecPath is polkit's pkexec from the system's own folders (never looked
+// up on PATH, which the user's environment controls), or "".
+func pkexecPath() string {
+	for _, p := range []string{"/usr/bin/pkexec", "/bin/pkexec", "/usr/local/bin/pkexec"} {
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			return p
+		}
+	}
+	return ""
 }

@@ -275,7 +275,7 @@ func (a *app) routes() http.Handler {
 		rep := a.buildFor(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "application/pdf")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("report", from, to)+`.pdf"`)
-		rw.Write(renderPDF(rep))
+		rw.Write(renderPDF(rep)) // #nosec G705 -- a PDF sent as application/pdf, not HTML
 	})
 	mux.HandleFunc("/export/log.txt", func(rw http.ResponseWriter, r *http.Request) {
 		from, to, err := parseRange(r)

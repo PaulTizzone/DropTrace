@@ -121,7 +121,7 @@ func toHTTPS(port int) http.Handler {
 		if r.URL.RawQuery != "" {
 			path += "?" + r.URL.RawQuery
 		}
-		http.Redirect(rw, r, "https://"+host+path, http.StatusPermanentRedirect)
+		http.Redirect(rw, r, "https://"+host+path, http.StatusPermanentRedirect) // #nosec G710 -- same host and path, only the scheme changes; "//" paths are made "/"
 	})
 }
 

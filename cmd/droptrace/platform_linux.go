@@ -147,7 +147,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	}
 	logInfo("Settings changed: " + strings.Join(keys, ", "))
 	if cfg, _, err := LoadConfig(cfgPath); err == nil {
-		os.MkdirAll(cfg.LogDir, 0o755)
+		os.MkdirAll(cfg.LogDir, 0o750)
 		ensureSelfSigned(cfg)
 	}
 	if isActiveConfig(cfgPath) && serviceStateText() == "running" { // another profile's settings wait until it's used
@@ -247,7 +247,7 @@ func detectInit() string {
 func haveCmd(name string) bool { _, err := exec.LookPath(name); return err == nil }
 
 func runQuiet(name string, args ...string) error {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	out, err := exec.Command(name, args...).CombinedOutput() // #nosec G204 G702 -- system tools with fixed names, as root, no shell
 	if err != nil {
 		return fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
@@ -576,7 +576,9 @@ func protectSecrets() {
 	paths = append(paths, filepath.Join(configRoot(), keyFileName))
 	for _, p := range paths {
 		if fileExists(p) {
-			protectSecretFile(p)
+			if err := protectSecretFile(p); err != nil {
+				logWarn("couldn't make " + p + " readable by the service and root only: " + err.Error())
+			}
 		}
 	}
 }

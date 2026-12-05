@@ -1128,6 +1128,11 @@ func cmdInstallUpdate(_ string, opts []string) int {
 	if err == nil && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), opts[1]) {
 		err = errors.New("the update's checksum changed after it was checked, so it wasn't installed")
 	}
+	if err == nil && releasePublisher != "" {
+		if e := verifySignedBy(dst, releasePublisher); e != nil {
+			err = fmt.Errorf("the update isn't signed by %s, so it wasn't installed: %v", releasePublisher, e)
+		}
+	}
 	if err != nil {
 		os.Remove(dst)
 		fmt.Fprintln(os.Stderr, progName+":", err)

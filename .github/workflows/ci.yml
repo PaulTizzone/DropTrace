@@ -85,12 +85,25 @@ jobs:
           GOOS=windows staticcheck -f binary -tags web ./... > "$sc/windows-web" || true
           staticcheck -merge "$sc"/*
       - name: gosec
-        # Reported, not blocking: gosec flags things like "exec with a variable"
-        # that are deliberate here; review its findings rather than gate on them.
+        # Reported, not blocking. Single findings that are by design carry a
+        # "#nosec <rule> -- why" comment. Whole rules left out, and why:
+        #   G104       errors ignored on purpose in best-effort paths (removing
+        #              old files, closing after a read, a client that left);
+        #              the log writes and permission changes are checked
+        #   G304 G703  file paths come from the admin-owned config and
+        #              DropTrace's own folders
+        #   G301 G302 G306  modes are deliberate (logs 0750/0640 for the
+        #              droptrace group, configs 0644, secrets 0600); the
+        #              service sets the final ones (LOGS_READABLE_BY)
+        #   G704       the URLs are the person's own settings (https only for
+        #              the public IP check) and Cloudflare's speed test
         continue-on-error: true
         run: |
           go install github.com/securego/gosec/v2/cmd/gosec@v2.26.1
-          gosec -quiet ./...
+          rc=0
+          gosec -quiet -exclude=G104,G304,G703,G301,G302,G306,G704 ./... || rc=1
+          GOOS=windows gosec -quiet -exclude=G104,G304,G703,G301,G302,G306,G704 ./... || rc=1
+          exit $rc
 
   go-minimum:
     name: Go 1.22 (the oldest go.mod allows)

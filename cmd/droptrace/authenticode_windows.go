@@ -77,6 +77,12 @@ type certInfo struct {
 	_      [128]byte // the rest of CERT_INFO, unused
 }
 
+// releasePublisher is the publisher name on the code-signing certificate that
+// DropTrace's releases are signed with. Empty until code signing is set up
+// (docs/SIGNING.md); once it's filled in, install-update refuses an MSI that
+// isn't signed by it, on top of the SHA256SUMS check.
+const releasePublisher = ""
+
 // verifySignedBy checks that a file has a valid, trusted Authenticode
 // signature from the named publisher (the certificate's display name, e.g.
 // "Microsoft Corporation").

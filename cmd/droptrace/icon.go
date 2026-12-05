@@ -165,16 +165,16 @@ func iconICO(s iconState, sizes []int) []byte {
 		imgs = append(imgs, iconPNG(s, sz))
 	}
 	var b bytes.Buffer
-	binary.Write(&b, binary.LittleEndian, [3]uint16{0, 1, uint16(len(sizes))})
+	binary.Write(&b, binary.LittleEndian, [3]uint16{0, 1, uint16(len(sizes))}) // #nosec G115 -- a handful of icon sizes
 	off := 6 + 16*len(sizes)
 	for i, sz := range sizes {
-		w := byte(sz)
+		w := byte(sz) // #nosec G115 -- sizes up to 256, where 256 is written as 0 by the ICO format
 		if sz >= 256 {
 			w = 0
 		}
 		b.Write([]byte{w, w, 0, 0})
 		binary.Write(&b, binary.LittleEndian, [2]uint16{1, 32})
-		binary.Write(&b, binary.LittleEndian, [2]uint32{uint32(len(imgs[i])), uint32(off)})
+		binary.Write(&b, binary.LittleEndian, [2]uint32{uint32(len(imgs[i])), uint32(off)}) // #nosec G115 -- small PNGs
 		off += len(imgs[i])
 	}
 	for _, im := range imgs {

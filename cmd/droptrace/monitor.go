@@ -1321,6 +1321,9 @@ func (m *Monitor) checkClock(t time.Time) {
 
 // maintenance runs every minute: gateway changes, compressing and cleanup.
 func (m *Monitor) maintenance(t time.Time) {
+	if n, err := m.store.TakeWriteErr(); err != nil {
+		logWarn(fmt.Sprintf("%d writes to the logs in %s failed in the last minute, so some evidence is missing: %v", n, m.cfg.LogDir, err))
+	}
 	m.mu.Lock()
 	m.refreshGateway(t)
 	day := t.Format(dayFormat)
@@ -1519,7 +1522,9 @@ func (m *Monitor) saveState() {
 	b, _ := json.Marshal(savedState{PublicIP: m.publicIP, Route: m.routeSig})
 	tmp := m.statePath() + ".tmp"
 	if os.WriteFile(tmp, b, 0o640) == nil {
-		os.Rename(tmp, m.statePath())
+		if os.Rename(tmp, m.statePath()) != nil {
+			os.Remove(tmp)
+		}
 	}
 }
 

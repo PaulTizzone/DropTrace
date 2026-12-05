@@ -65,7 +65,7 @@ func cmdSetup(cfgPath string, opts []string) int {
 			return 0
 		}
 	}
-	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfg.LogDir, 0o750); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
 		return 1
 	}

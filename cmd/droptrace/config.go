@@ -1051,7 +1051,7 @@ func humanBytes(b int64) string {
 }
 
 // configHeaders start each file defaultConfigText writes.
-var configHeaders = map[string]string{
+var configHeaders = map[string]string{ // #nosec G101 -- config file headers that mention secrets.conf, not credentials
 	fileScripts: `# DropTrace scripts configuration
 #
 # The scripts edition's settings. Each one means the same, with the same
