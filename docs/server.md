@@ -114,6 +114,8 @@ To serve it without a login anyway (say, on a network only you use), set `WEB_NO
 
 **Lockout:** an address that gets the login wrong `WEB_LOGIN_ATTEMPTS` times (5) is locked out for `WEB_LOGIN_LOCKOUT` (1 hour), and `EVENT_WEB_LOCKOUT` raises a medium event (and an alert, if webhooks are at medium). Wrong tries are forgotten after the same time, or as soon as that address logs in. A browser with an old saved password, or Prometheus with the wrong one, uses up the tries quickly. Lockouts live in memory: restarting the service clears them. `WEB_LOGIN_ATTEMPTS="0"` turns the lockout off.
 
+**Sign-ins are logged**, for auditing: every wrong login (whether the user name or the password was wrong, but never what was typed), each lockout, and a right login once per address an hour (the browser sends the login with every request, so each one isn't). They go in the details log (`WEB LOGIN`, `WEB LOGIN FAILED`, `WEB LOGIN LOCKED OUT`) and the system's log: the journal or the service's log on Linux, and the Windows Application log (source `droptrace`, event IDs 10 signed in, 11 failed, 12 locked out), so a SIEM can collect them.
+
 Either way, keep it on your own network:
 
 - **Never forward a port to it** from the internet.

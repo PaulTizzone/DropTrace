@@ -64,6 +64,8 @@ Lines in `.details.log`:
 | `SYSTEM SLEEP` / `SYSTEM RESUMED` | Windows: the computer slept; that time isn't counted as up or down |
 | `ROUTE CHANGED`, `PUBLIC IP CHANGED`, `CGNAT likely` | Changes worth knowing about |
 | `MONITOR STARTED` / `MONITOR STOPPED`, `BASELINE`, `WARNING`, `NOTE` | The monitor itself |
+| `WEB LOGIN` | Someone signed in to the web page (once per address an hour, and again after a wrong login) |
+| `WEB LOGIN FAILED` | A wrong login to the web page, and whether the user name or the password was wrong (neither is logged) |
 | `WEB LOGIN LOCKED OUT` | An address got the web page's login wrong too many times |
 
 Timestamps include the UTC offset, so logs can't be confused across time zones.

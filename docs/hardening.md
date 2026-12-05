@@ -85,6 +85,7 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
 | Startup | `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\DropTrace.lnk` runs `droptrace-gui.exe --background` at sign-in (not with `TRAY=0`); Start menu shortcut `DropTrace` |
 | Machine `PATH` | `C:\Program Files\DropTrace` added |
 | Registry | `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\droptrace` (event log source), `HKLM\Software\DropTrace\Installer` |
+| Event log | Application, source `droptrace`: start, stop, settings changes and problems, and the web page's sign-ins (event ID 10 signed in, 11 failed, 12 locked out; on Linux the same lines go to the journal) |
 | Firewall | `DropTrace-web-page`, only while the web page is on |
 | Child processes | `C:\Windows\System32\w32tm.exe /query /status` every 10 minutes (clock sync check). At install and settings changes, as an administrator: `netsh.exe` (firewall rule). All run from System32 by full path. Shortcuts for installs without the MSI are made through the shell's own COM object, not PowerShell, and `check` says if one is missing |
 | Network | As above. Pings use Windows' own ICMP API (the one `ping.exe` uses), not raw sockets |

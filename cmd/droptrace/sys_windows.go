@@ -196,6 +196,16 @@ func logError(text string) { writeEvent(evError, 3, text) }
 func logInfo(text string)  { writeEvent(evInfo, 1, text) }
 func logWarn(text string)  { writeEvent(evWarning, 2, text) }
 
+// logSignIn writes a web page sign-in to the Application log, with its own
+// event ID (10 signed in, 11 failed, 12 locked out) for a SIEM to pick out.
+func logSignIn(kind int, text string) {
+	if kind == signInOK {
+		writeEvent(evInfo, uint32(kind), text)
+		return
+	}
+	writeEvent(evWarning, uint32(kind), text)
+}
+
 // wiredOrWifi is left to the adapter watcher on Windows (see connectionKind).
 func wiredOrWifi(string) string { return "" }
 

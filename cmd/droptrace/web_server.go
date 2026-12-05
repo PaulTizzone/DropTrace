@@ -44,6 +44,18 @@ func startWebServer(cfg *Config, r *runner) (func(), error) {
 			m.webLockedOut(time.Now(), ip, n, cfg.LoginLockout)
 		}
 	})
+	lock.log = &signInLog{
+		ok: func(ip, user string) {
+			if m := r.mon; m != nil {
+				m.webSignIn(time.Now(), ip, user)
+			}
+		},
+		bad: func(ip, why string) {
+			if m := r.mon; m != nil {
+				m.webSignInFailed(time.Now(), ip, why)
+			}
+		},
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/", withLogin(cfg.WebUser, newWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, limitExports(page)))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
@@ -309,6 +321,11 @@ func withLogin(user string, creds *webCredentials, lock *lockout, next http.Hand
 		u, p, ok := r.BasicAuth()
 		if !ok || !creds.check(u, p) {
 			if ok { // a browser's first request carries no login: only a wrong one counts
+				why := "wrong password"
+				if u != user {
+					why = "wrong user name"
+				}
+				lock.signIns().wrong(ip, why)
 				lock.failed(ip, time.Now())
 			}
 			rw.Header().Set("WWW-Authenticate", `Basic realm="DropTrace", charset="UTF-8"`)
@@ -316,6 +333,7 @@ func withLogin(user string, creds *webCredentials, lock *lockout, next http.Hand
 			return
 		}
 		lock.succeeded(ip)
+		lock.signIns().good(ip, u, time.Now())
 		next.ServeHTTP(rw, r)
 	})
 }
@@ -326,8 +344,66 @@ type lockout struct {
 	window  time.Duration
 	proxies []*net.IPNet
 	onLock  func(ip string, n int)
+	log     *signInLog
 	mu      sync.Mutex
 	clients map[string]*loginTries
+}
+
+// signInLog records sign-ins to the web page, for audit: every wrong login,
+// and a right one once per address per signInQuiet. The browser sends the
+// login with every request, so logging each one would flood the logs; an
+// address that's been quiet that long, or got the login wrong since, is
+// logged again.
+type signInLog struct {
+	ok   func(ip, user string)
+	bad  func(ip, why string)
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+const signInQuiet = time.Hour
+
+// signIns is the lockout's sign-in log; nil (which logs nothing) without one.
+func (l *lockout) signIns() *signInLog {
+	if l == nil {
+		return nil
+	}
+	return l.log
+}
+
+func (s *signInLog) good(ip, user string, now time.Time) {
+	if s == nil || s.ok == nil {
+		return
+	}
+	s.mu.Lock()
+	last, had := s.seen[ip]
+	if !had && len(s.seen) >= lockoutCap {
+		var oldest string
+		for k, v := range s.seen {
+			if oldest == "" || v.Before(s.seen[oldest]) {
+				oldest = k
+			}
+		}
+		delete(s.seen, oldest)
+	}
+	if s.seen == nil {
+		s.seen = map[string]time.Time{}
+	}
+	s.seen[ip] = now
+	s.mu.Unlock()
+	if !had || now.Sub(last) >= signInQuiet {
+		s.ok(ip, user)
+	}
+}
+
+func (s *signInLog) wrong(ip, why string) {
+	if s == nil || s.bad == nil {
+		return
+	}
+	s.mu.Lock()
+	delete(s.seen, ip)
+	s.mu.Unlock()
+	s.bad(ip, why)
 }
 
 type loginTries struct {
@@ -478,5 +554,24 @@ func (m *Monitor) webLockedOut(t time.Time, ip string, n int, d time.Duration) {
 	defer m.mu.Unlock()
 	detail := fmt.Sprintf("%s got the web page's login wrong %d times, locked out for %s", ip, n, fmtDur(d))
 	m.logf(t, "WEB LOGIN LOCKED OUT %s", detail)
+	logSignIn(signInLocked, "Web page: "+detail+".")
 	m.eng.signal(t, watchSystem, condWebLockout, false, true, detail)
+}
+
+// webSignIn logs a right login to the web page (once per address an hour:
+// see signInLog), in the details log and the system's log.
+func (m *Monitor) webSignIn(t time.Time, ip, user string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.logf(t, "WEB LOGIN %s signed in as %q", ip, user)
+	logSignIn(signInOK, fmt.Sprintf("Web page: %s signed in as %q.", ip, user))
+}
+
+// webSignInFailed logs a wrong login to the web page. The password is never
+// logged, nor a wrong user name (people type passwords into it by mistake).
+func (m *Monitor) webSignInFailed(t time.Time, ip, why string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.logf(t, "WEB LOGIN FAILED %s: %s", ip, why)
+	logSignIn(signInFailed, fmt.Sprintf("Web page: a login from %s failed (%s).", ip, why))
 }
