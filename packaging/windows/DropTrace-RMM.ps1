@@ -95,8 +95,18 @@ function Get-Opt([string] $name, $current) {
     }
     return $current
 }
-$Action = Get-Opt 'Action' $Action
-if (-not $Action) { $Action = $DefaultAction }
+# The action is checked before it's assigned: $Action keeps its ValidateSet,
+# so a bad value from a NinjaOne variable would otherwise throw instead of
+# failing cleanly with exit code 2.
+$Actions = @('Install', 'Upgrade', 'Repair', 'Uninstall', 'Status', 'HealthCheck', 'Start', 'Stop', 'Restart',
+    'DumpLogs', 'SetConfig', 'GetConfig', 'TestWebhook', 'Version')
+$wantAction = [string](Get-Opt 'Action' $Action)
+if (-not $wantAction) { $wantAction = $DefaultAction }
+if ($Actions -notcontains $wantAction) {
+    Write-Output "ERROR: unknown action '$wantAction'. Use one of: $($Actions -join ', ')"
+    exit 2
+}
+$Action = $wantAction
 $Settings = Get-Opt 'Settings' $Settings
 if (-not $Settings) { $Settings = $DefaultSettings }
 $Days = [int](Get-Opt 'Days' $Days); if ($Days -lt 1) { $Days = 7 }
@@ -113,7 +123,9 @@ $AllowUnpinnedOn = [bool](@($true, 'true', '1', 'yes') -contains (Get-Opt 'Allow
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
     $ps = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
     $argList = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Action', $Action)
-    if ($Settings) { $argList += @('-Settings', $Settings) }
+    # Settings go through the environment, not the command line: they can hold
+    # secrets, and command lines are recorded by EDR tools and process auditing.
+    if ($Settings) { [Environment]::SetEnvironmentVariable('Settings', $Settings, 'Process') }
     $argList += @('-Days', $Days)
     if ($OutputPath) { $argList += @('-OutputPath', $OutputPath) }
     if ($PurgeOn) { $argList += '-Purge' }
@@ -150,9 +162,26 @@ function Split-Settings([string] $s) {
         if (-not $part) { continue }
         $i = $part.IndexOf('=')
         if ($i -lt 1) { Fail "'$part' in Settings isn't KEY=value" }
-        $out[$part.Substring(0, $i).Trim().ToUpper()] = $part.Substring($i + 1).Trim().Trim('"')
+        $key = $part.Substring(0, $i).Trim().ToUpper()
+        $val = $part.Substring($i + 1).Trim()
+        if ($val.Length -ge 2 -and $val.StartsWith('"') -and $val.EndsWith('"')) { $val = $val.Substring(1, $val.Length - 2) }
+        if ($val.Contains('"')) { Fail "the value of $key in Settings contains a double quote (`"), which settings can't hold" }
+        $out[$key] = $val
     }
     $out
+}
+
+# Secrets (WEBHOOK_URL, WEB_PASSWORD) never go on a command line, which EDR
+# tools and process auditing record: they're piped to `droptrace set --stdin`.
+$SecretKeys = @('WEBHOOK_URL', 'WEB_PASSWORD')
+# It prints droptrace's own output and leaves $script:SecretsSaved false on failure.
+function Set-Secrets($kv) {
+    $script:SecretsSaved = $true
+    $lines = @($kv.GetEnumerator() | Where-Object { $SecretKeys -contains $_.Key } | ForEach-Object { "$($_.Key)=$($_.Value)" })
+    if ($lines.Count -eq 0) { return }
+    $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    ($lines -join "`n") | & $Exe set --stdin
+    if ($LASTEXITCODE -ne 0) { $script:SecretsSaved = $false }
 }
 
 function Get-Release([string] $tag) {
@@ -269,15 +298,19 @@ function Do-Install([switch] $Repair) {
         if ($Repair) { $msiArgs = @('/fvamus', "`"$msi`"") }
         $msiArgs += "TRAY=$(if ($NoTrayOn) { '0' } else { '1' })"
         if ($ServiceAccount) { $msiArgs += "SERVICE_ACCOUNT=$ServiceAccount" }
-        foreach ($kv in (Split-Settings $Settings).GetEnumerator()) {
-            $msiArgs += "$($kv.Key)=`"$($kv.Value -replace '"', '')`""
+        $given = Split-Settings $Settings
+        foreach ($kv in $given.GetEnumerator()) {
+            if ($SecretKeys -contains $kv.Key) { continue }
+            $msiArgs += "$($kv.Key)=`"$($kv.Value)`""
         }
         Invoke-Msi $msiArgs $(if ($Repair) { 'Repair' } else { 'Install' })
+        Set-Secrets $given
+        if (-not $SecretsSaved) { Fail 'installed, but saving WEBHOOK_URL / WEB_PASSWORD failed (see above)' }
         Start-Sleep -Seconds 3
         Say ''
         & $Exe status
         if (Test-Path (Join-Path $DataDir 'profiles')) {
-            if ((Split-Settings $Settings).Count -gt 0) { Say "`nNote: settings passed to Install only apply to a new config. To change an existing one, use -Action SetConfig." }
+            if (@($given.Keys | Where-Object { $SecretKeys -notcontains $_ }).Count -gt 0) { Say "`nNote: settings passed to Install only apply to a new config (WEBHOOK_URL and WEB_PASSWORD are always saved). To change an existing one, use -Action SetConfig." }
         }
     } finally {
         Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
@@ -393,9 +426,15 @@ switch ($Action) {
     'SetConfig' {
         $kv = Split-Settings $Settings
         if ($kv.Count -eq 0) { Fail 'SetConfig needs -Settings "KEY=value; KEY=value"' }
-        $a = @('set') + @($kv.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
-        & $Exe @a
-        if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 2 }
+        $plain = @($kv.GetEnumerator() | Where-Object { $SecretKeys -notcontains $_.Key } | ForEach-Object { "$($_.Key)=$($_.Value)" })
+        if ($plain.Count -gt 0) {
+            $a = @('set') + $plain
+            & $Exe @a
+            if ($LASTEXITCODE -ne 0) { exit 2 }
+        }
+        Set-Secrets $kv
+        if (-not $SecretsSaved) { exit 2 }
+        exit 0
     }
     'GetConfig' { & $Exe check; exit $(if ($LASTEXITCODE) { 1 } else { 0 }) }
     'TestWebhook' { & $Exe test-webhook; exit $(if ($LASTEXITCODE) { 2 } else { 0 }) }

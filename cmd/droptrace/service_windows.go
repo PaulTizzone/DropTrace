@@ -841,6 +841,10 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 			copyFrom = v
 		case k == "START_SERVICE":
 			start = v != "0"
+		case isSecretKey(k):
+			// Secrets aren't MSI properties any more: a custom action's command
+			// line is recorded by EDR tools and process-creation auditing.
+			logWarn("DropTrace install: " + k + " was ignored. Set secrets after installing with `droptrace set --stdin` (or the RMM script's Settings).")
 		case isKnownKey(k):
 			overrides[k] = v
 		}
@@ -893,18 +897,9 @@ func cmdSet(cfgPath string, opts []string) int {
 	if !needAdmin("changing settings") {
 		return 1
 	}
-	changes := map[string]string{}
-	for _, o := range opts {
-		k, v, ok := strings.Cut(o, "=")
-		k = strings.ToUpper(strings.TrimSpace(k))
-		if !ok || !isKnownKey(k) {
-			fmt.Fprintf(os.Stderr, "%s: %q isn't KEY=value with a known setting (see default-config)\n", progName, o)
-			return applyInvalid
-		}
-		changes[k] = strings.TrimSpace(v)
-	}
-	if len(changes) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: set KEY=value [KEY=value ...]")
+	changes, err := setArgs(opts, os.Stdin, os.Stderr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
 		return applyInvalid
 	}
 	b, _ := json.Marshal(changes)

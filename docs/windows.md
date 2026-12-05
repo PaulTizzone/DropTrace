@@ -31,8 +31,16 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 **Silently, with your own settings** (any setting from [Configuration](configuration.md), plus the [installer options](#installer-options)):
 
 ```powershell
-msiexec /i DropTrace-v1.0.0-x64.msi /qn TARGETS="1.1.1.1 Cloudflare, 8.8.8.8 Google" WEBHOOK_URL="https://ntfy.sh/your-topic"
+msiexec /i DropTrace-v1.0.0-x64.msi /qn TARGETS="1.1.1.1 Cloudflare, 8.8.8.8 Google" KEEP_DAYS=180
 ```
+
+The secrets (`WEBHOOK_URL`, `WEB_PASSWORD`) aren't installer settings: anything on `msiexec`'s command line is recorded by EDR tools and process auditing. Set them after installing, piped in so they never appear on a command line:
+
+```powershell
+"WEBHOOK_URL=https://ntfy.sh/your-topic" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
+```
+
+(`install.ps1 -Settings` and the [RMM script](#rmm-script-ninjaone-and-others) do this for you.)
 
 **CLI only:** download `droptrace-windows-amd64.exe` (or `-arm64.exe`), rename it `droptrace.exe`, and in an administrator PowerShell run `.\droptrace.exe install`. That installs the service with no tray icon or window; everything else is the [`droptrace` command](commands.md). The MSI is still the tidier way on most machines (use `TRAY=0` for no tray icon).
 
@@ -73,20 +81,20 @@ The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
 
 | Option | Default | What it does |
 |---|---|---|
-| Any setting in `droptrace.conf`, `events.conf`, `report.conf` or `secrets.conf` (except event rules: use `CONFIG_FILE` for those), e.g. `TARGETS`, `WEBHOOK_URL`, `KEEP_DAYS`, `LOG_DIR` | | Written to the config; `WEBHOOK_URL` and `WEB_PASSWORD` go in `secrets.conf` and are kept out of the MSI log. **New installs only**: an existing config is never overwritten (use the Settings page, `droptrace set`, or the RMM script's `SetConfig` to change it). |
+| Any setting in `droptrace.conf`, `events.conf` or `report.conf` (except event rules: use `CONFIG_FILE` for those), e.g. `TARGETS`, `KEEP_DAYS`, `LOG_DIR` | | Written to the config. Not `WEBHOOK_URL` or `WEB_PASSWORD`: those are ignored here (see above). **New installs only**: an existing config is never overwritten (use the Settings page, `droptrace set`, or the RMM script's `SetConfig` to change it). |
 | `CONFIG_FILE` | | A prepared config file to copy in, e.g. `\\server\share\droptrace.conf`. New installs only; settings on the command line are applied on top. |
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). The Start menu shortcut is still there. |
 | `SERVICE_ACCOUNT` | `LocalService` | `LocalSystem` runs the service as SYSTEM instead. LocalService is the safer choice. |
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
-| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall. Set `WEB_USER` and `WEB_PASSWORD` too; the lockout settings and `WEB_TRUSTED_PROXY` work as well. |
+| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall. Set `WEB_USER` too, then `WEB_PASSWORD` with `set --stdin` after installing; the lockout settings and `WEB_TRUSTED_PROXY` work as well. |
 | `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start (see [Baseline](configuration.md#baseline)). |
 | `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs. |
 
 If the settings given to the installer have problems, the install stops and rolls back; the MSI log says why (`msiexec /i ... /l*v install.log`).
 
 ```powershell
-# A headless server: no tray icon, alerts to ntfy, keep 6 months of logs
-msiexec /i DropTrace-v1.0.0-x64.msi /qn TRAY=0 WEBHOOK_URL="https://ntfy.sh/acme-office" KEEP_DAYS=180
+# A headless server: no tray icon, keep 6 months of logs
+msiexec /i DropTrace-v1.0.0-x64.msi /qn TRAY=0 KEEP_DAYS=180
 
 # Use a standard config from a file share
 msiexec /i DropTrace-v1.0.0-x64.msi /qn CONFIG_FILE="\\fileserver\it\droptrace.conf"
@@ -101,17 +109,19 @@ msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1
 
 | Action | What it does |
 |---|---|
-| `Install` / `Upgrade` | Downloads the MSI of the script's own release for the device, checks it against the SHA-256 written into the script, installs the WebView2 Runtime if the tray app will need it, and installs. `-Settings` apply to a new config only. |
+| `Install` / `Upgrade` | Downloads the MSI of the script's own release for the device, checks it against the SHA-256 written into the script, installs the WebView2 Runtime if the tray app will need it, and installs. `-Settings` apply to a new config only, except `WEBHOOK_URL` and `WEB_PASSWORD`, which are always saved (piped to `droptrace set --stdin`, never on a command line). |
 | `Repair` | Reinstalls the installed version. |
 | `Uninstall` | Removes it. `-Purge` also deletes the config and logs. |
 | `Status` | Service state, the connection right now, today's dropouts. `-NinjaField` writes a one-line summary to a NinjaOne text custom field. |
 | `HealthCheck` | Like Status, but exits 1 if anything's wrong: service not running, not recording, settings problems, clock not synced, low disk. Good for a NinjaOne condition. |
 | `Start`, `Stop`, `Restart` | Control the service. |
 | `DumpLogs` | Saves the last `-Days` days (default 7) as a ZIP (PDF report, logs and data) to `-OutputPath` (default `C:\ProgramData\DropTrace\exports`). |
-| `SetConfig` | Changes settings: `-Settings "KEY=value; KEY=value"`. Only those lines of the config change, and the service restarts. |
+| `SetConfig` | Changes settings: `-Settings "KEY=value; KEY=value"`. Only those lines of the config change, and the service restarts. Secrets are piped in, not passed on a command line. |
 | `GetConfig` | Shows every setting and where it came from. |
 | `TestWebhook` | Sends a test alert. |
 | `Version` | The installed version, the version this script installs, and the latest release. |
+
+A value can't contain a double quote (`"`); the script stops with an error rather than changing it. In NinjaOne, keep secrets such as `WEBHOOK_URL` in a secure script variable or custom field rather than typed into the script.
 
 Other parameters: `-NoTray`, `-ServiceAccount LocalSystem`, and `-MsiSource \\server\share\file.msi` (install from your own copy instead of GitHub).
 

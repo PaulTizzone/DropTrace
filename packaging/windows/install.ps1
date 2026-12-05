@@ -90,12 +90,27 @@ try {
     }
 
     $msiArgs = @('/i', "`"$msi`"", '/passive', '/norestart', "TRAY=$(if ($NoTray) { '0' } else { '1' })")
-    foreach ($k in $Settings.Keys) { $msiArgs += "$($k.ToUpper())=`"$(([string]$Settings[$k]) -replace '"', '')`"" }
+    # Secrets (WEBHOOK_URL, WEB_PASSWORD) never go on msiexec's command line,
+    # which EDR tools and process auditing record: they're piped to
+    # `droptrace set --stdin` after the install instead.
+    $secrets = @()
+    foreach ($k in $Settings.Keys) {
+        $key = ([string]$k).ToUpper().Trim(); $val = [string]$Settings[$k]
+        if ($val.Contains('"')) { throw "The value of $key contains a double quote (`"), which settings can't hold." }
+        if (@('WEBHOOK_URL', 'WEB_PASSWORD') -contains $key) { $secrets += "$key=$val"; continue }
+        $msiArgs += "$key=`"$val`""
+    }
     Write-Host "Installing DropTrace $($rel.tag_name)..."
     $p = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $msiArgs -Wait -PassThru
     if ($p.ExitCode -notin 0, 3010) { throw "The installer failed (msiexec exit code $($p.ExitCode))." }
+    $exe = "$env:ProgramFiles\DropTrace\droptrace.exe"
+    if ($secrets) {
+        $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        ($secrets -join "`n") | & $exe set --stdin
+        if ($LASTEXITCODE) { Write-Warning 'Saving WEBHOOK_URL / WEB_PASSWORD failed; set them with: droptrace set --stdin' }
+    }
     Write-Host ''
-    & "$env:ProgramFiles\DropTrace\droptrace.exe" status
+    & $exe status
     Write-Host "`nInstalled. Open 'DropTrace' from the Start menu for the dashboard." -ForegroundColor Green
 } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue

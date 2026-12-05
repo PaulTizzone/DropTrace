@@ -460,3 +460,49 @@ func validKeyName(k string) bool {
 	}
 	return true
 }
+
+// setArgs turns `set`'s arguments into changes. "--stdin" (or "-") also reads
+// KEY=value lines from standard input (blank lines and # comments skipped), so
+// secrets like WEB_PASSWORD needn't go on a command line, which other programs
+// and EDR process logs can see. A secret given on the command line still
+// works, with a warning on stderr.
+func setArgs(opts []string, stdin io.Reader, stderr io.Writer) (map[string]string, error) {
+	changes := map[string]string{}
+	add := func(o string, fromCmdLine bool) error {
+		k, v, ok := strings.Cut(o, "=")
+		k = strings.ToUpper(strings.TrimSpace(k))
+		if !ok || !isKnownKey(k) {
+			return fmt.Errorf("%q isn't KEY=value with a known setting (see default-config)", strings.TrimSpace(strings.SplitN(o, "=", 2)[0])+"=…")
+		}
+		if fromCmdLine && isSecretKey(k) && strings.TrimSpace(v) != "" {
+			fmt.Fprintf(stderr, "Note: %s on the command line can be seen by other programs and process logs; next time pipe it in with `set --stdin`.\n", k)
+		}
+		changes[k] = strings.TrimSpace(v)
+		return nil
+	}
+	for _, o := range opts {
+		if o == "--stdin" || o == "-" {
+			b, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+			if err != nil {
+				return nil, fmt.Errorf("reading standard input: %v", err)
+			}
+			for _, line := range strings.Split(string(b), "\n") {
+				line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
+				if line == "" || strings.HasPrefix(line, "#") {
+					continue
+				}
+				if err := add(line, false); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
+		if err := add(o, true); err != nil {
+			return nil, err
+		}
+	}
+	if len(changes) == 0 {
+		return nil, fmt.Errorf("usage: set KEY=value [KEY=value ...] [--stdin]")
+	}
+	return changes, nil
+}

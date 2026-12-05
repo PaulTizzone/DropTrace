@@ -24,7 +24,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `status` | Is it running, and what's the connection doing right now. Exit code 0 when it's running, so it works in scripts. |
 | `check` | Checks the config and shows every setting and where it came from (default, file, or `DT_` variable), the event rules in use and the [baseline](configuration.md#baseline). |
 | `setup [--yes]` | Measures the connection for 5 minutes and saves it as the [baseline](configuration.md#baseline) (also `calibrate`). Shows the old and new numbers and asks first, unless `--yes`. Run it as root or an administrator. |
-| `set KEY=value ...` | Changes settings and restarts the service. Only those lines of the config change. With `--profile` another profile's settings change, and nothing restarts. |
+| `set KEY=value ... [--stdin]` | Changes settings and restarts the service. Only those lines of the config change. `--stdin` also reads `KEY=value` lines from standard input: use it for `WEBHOOK_URL` and `WEB_PASSWORD`, so they're never on a command line (which other programs and EDR process logs can see). With `--profile` another profile's settings change, and nothing restarts. |
 | `profile [list]` | Lists the [profiles](configuration.md#profiles); `*` marks the active one. |
 | `profile new NAME [--blank \| --copy-from P]` | Makes a profile, copying the active one's settings unless `--blank` or `--copy-from`. |
 | `profile use NAME` | Makes it the active profile and restarts the service, which then monitors it. |

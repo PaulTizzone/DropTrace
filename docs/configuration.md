@@ -24,7 +24,7 @@ Each [profile](#profiles) has its own four files. `DT_CONFIG` (or `--config FILE
 | Edition | How |
 |---|---|
 | Desktop app | The Settings page (asks for an administrator to save) |
-| Any program | `sudo droptrace set KEY=value [KEY=value ...]` (Windows: an administrator prompt). Changes only those lines, in whichever file has them, then restarts the service. |
+| Any program | `sudo droptrace set KEY=value [KEY=value ...]` (Windows: an administrator prompt). Changes only those lines, in whichever file has them, then restarts the service. For secrets, pipe them in: `echo "WEB_PASSWORD=..." \| sudo droptrace set --stdin`. |
 | Anything | Edit the files, then `droptrace check` and `droptrace restart` |
 | Docker | `DT_` environment variables in `docker-compose.yml`, then `docker compose up -d` |
 
