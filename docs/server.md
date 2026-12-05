@@ -72,7 +72,7 @@ Each dropout gets a verdict on where it most likely broke, worked out from what 
 |---|---|
 | **Local network** | Your router stopped answering too, or a device past it with a private address (usually the ISP's modem, or a second router in a double-NAT setup) did, or on a desktop this computer's Wi-Fi or adapter dropped. The problem is on your premises. |
 | **Router to ISP** | Everything on your side kept answering, but the ISP's first hop (the first public or CGNAT address) didn't. Usually the NBN connection, the line, or the ISP's access equipment. |
-| **Inside the ISP** | The ISP's first hops kept answering, but nothing beyond them did. |
+| **Inside the ISP or beyond** | The ISP's first hops kept answering, but nothing beyond them did. |
 | **Pings only** | Pings failed but most of the TCP connection checks still worked, so real traffic was most likely fine. During a dropout these run every 2 seconds. |
 
 Each verdict comes with its **evidence**, the numbers it's based on: how many pings the router and each hop answered during the dropout (e.g. `router 192.168.1.1 8/8, hop 3 100.66.12.1 0/8, TCP 0/4 worked`). It's in the dashboard, the PDF and the CSVs, so an ISP technician can check the reasoning. A router answering pings shows it's up, not that traffic passes through it, which is why verdicts say "most likely".
