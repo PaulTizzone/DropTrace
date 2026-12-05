@@ -3,6 +3,8 @@ name: Docker image
 # On a version tag (which publishing a release on the website also creates),
 # builds the image for amd64, arm64 and armv7 and publishes it to
 #   ghcr.io/paultizzone/droptrace:<version> and :latest
+# with an SBOM and signed build provenance, which anyone can check:
+#   gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/droptrace
 # Pull requests build it too, without publishing, to catch mistakes early.
 on:
   push:
@@ -13,6 +15,8 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write      # to sign the build provenance (Sigstore)
+  attestations: write  # to store it with the image
 
 concurrency:
   group: docker-${{ github.ref }}
@@ -46,6 +50,7 @@ jobs:
             org.opencontainers.image.description=DropTrace: logs internet dropouts, works out where they happened, and serves a read-only report page with graphs and PDF/ZIP exports
             org.opencontainers.image.licenses=Unlicense
       - name: Build (and publish on a version tag)
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -56,3 +61,13 @@ jobs:
           build-args: VERSION=${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # An SBOM and BuildKit's provenance go with the image.
+          sbom: true
+          provenance: mode=max
+      - name: Signed build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/paultizzone/droptrace
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

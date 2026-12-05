@@ -4,7 +4,13 @@ Releases are **not code-signed yet**. Windows shows a SmartScreen warning
 ("Windows protected your PC") for an unsigned program downloaded in a browser:
 choose **More info → Run anyway**. Installs pushed by an RMM agent (NinjaOne and
 others) aren't affected, because SmartScreen only checks files downloaded in a
-browser. Check any download against `SHA256SUMS` in the release.
+browser. Check any download against `SHA256SUMS` in the release, or, better,
+against its signed build provenance, which proves it was built by this
+repository's release workflow from the tagged source:
+`gh attestation verify FILE --repo PaulTizzone/droptrace` (for the Docker image,
+`gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/droptrace`).
+That's not the same as code signing: Windows and application control don't
+read it.
 
 ## What signing would and wouldn't do
 
