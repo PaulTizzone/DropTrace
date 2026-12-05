@@ -8,7 +8,10 @@
 # public IP check): about 8 MB.
 #
 # Run it with host networking (see docker-compose.yml), so it sees your real
-# router and route rather than Docker's internal network.
+# router and route rather than Docker's internal network. It runs as the
+# container's root, but docker-compose.yml drops every capability except
+# NET_RAW and NET_BIND_SERVICE, forbids gaining more, and makes the filesystem
+# read-only apart from /data.
 
 # Build on the build machine's own CPU and cross-compile for the target, which
 # is much faster than emulating ARM.

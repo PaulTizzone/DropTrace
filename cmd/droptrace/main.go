@@ -165,30 +165,30 @@ func main() {
 	}
 	cmd, opts := rest[0], rest[1:]
 	if cmd == "preview" && previewCommand != nil {
-		os.Exit(previewCommand(cfgPath, opts))
+		exitAfter(previewCommand(cfgPath, opts))
 	}
 	if fn, ok := platformCommands[cmd]; ok {
-		os.Exit(fn(cfgPath, opts))
+		exitAfter(fn(cfgPath, opts))
 	}
 	switch cmd {
 	case "run":
 		cmdRun(cfgPath)
 	case "status":
-		os.Exit(cmdStatus(cfgPath))
+		exitAfter(cmdStatus(cfgPath))
 	case "check":
-		os.Exit(cmdCheck(cfgPath))
+		exitAfter(cmdCheck(cfgPath))
 	case "setup", "calibrate":
-		os.Exit(cmdSetup(cfgPath, opts))
+		exitAfter(cmdSetup(cfgPath, opts))
 	case "save-baseline", "save-speedtest": // the desktop app's admin prompt
-		os.Exit(cmdSaveRecord(cfgPath, cmd, opts))
+		exitAfter(cmdSaveRecord(cfgPath, cmd, opts))
 	case "speedtest", "speed-test":
-		os.Exit(cmdSpeedtest(cfgPath, opts))
+		exitAfter(cmdSpeedtest(cfgPath, opts))
 	case "profile", "profiles":
-		os.Exit(cmdProfile(cfgPath, opts))
+		exitAfter(cmdProfile(cfgPath, opts))
 	case "export":
-		os.Exit(cmdExport(cfgPath, opts))
+		exitAfter(cmdExport(cfgPath, opts))
 	case "cert":
-		os.Exit(cmdCert(cfgPath, opts))
+		exitAfter(cmdCert(cfgPath, opts))
 	case "collect":
 		cmdCollect(cfgPath, opts)
 	case "cleanup":
@@ -196,11 +196,11 @@ func main() {
 	case "test-webhook":
 		cmdTestWebhook(cfgPath)
 	case "healthcheck":
-		os.Exit(cmdHealthcheck(cfgPath))
+		exitAfter(cmdHealthcheck(cfgPath))
 	case "icon":
-		os.Exit(cmdIcon(cfgPath, opts))
+		exitAfter(cmdIcon(cfgPath, opts))
 	case "default-config":
-		os.Exit(cmdDefaultConfig(opts))
+		exitAfter(cmdDefaultConfig(opts))
 	case "version", "--version", "-v":
 		fmt.Println(progName, version, edition(), runtime.GOOS+"/"+runtime.GOARCH)
 	case "help", "--help", "-h", "/?":
@@ -210,6 +210,14 @@ func main() {
 		usage()
 		os.Exit(1)
 	}
+	fixServiceOwnership()
+}
+
+// exitAfter ends a command, first giving the service back any log files it
+// made as root (Linux; see fixServiceOwnership).
+func exitAfter(code int) {
+	fixServiceOwnership()
+	os.Exit(code)
 }
 
 // cmdDefaultConfig prints or saves one of the default config files. --out
@@ -357,6 +365,8 @@ func cmdStatus(cfgPath string) int {
 	if st == nil || !fresh {
 		if st != nil && st.Asleep {
 			fmt.Println("Monitor:   paused while the computer was asleep")
+		} else if _, err := os.Stat(statusPath(cfg.LogDir)); os.IsPermission(err) || (err == nil && !readable(statusPath(cfg.LogDir))) {
+			fmt.Printf("Monitor:   can't read its status: only root and the %s group can (sudo %s status)\n", progName, progName)
 		} else {
 			fmt.Println("Monitor:   not recording right now (no recent status from the service)")
 		}
@@ -730,5 +740,15 @@ func plainHTTPOffLAN(raw string) bool {
 			return false
 		}
 	}
+	return true
+}
+
+// readable says whether this user can open a file for reading.
+func readable(p string) bool {
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	f.Close()
 	return true
 }

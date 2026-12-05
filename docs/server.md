@@ -115,7 +115,11 @@ Outgoing connections: the public IP check (api.ipify.org or icanhazip.com; `PUBL
 
 ## Supported systems
 
-It needs root, or the `CAP_NET_RAW` capability, to send pings (the service runs as root). The installer sets it up with whichever init system the machine uses:
+The service runs as its own **`droptrace` user**, with only two capabilities: `CAP_NET_RAW` (to send pings and traceroutes) and `CAP_NET_BIND_SERVICE` (the page on ports 443 and 80). Under systemd it's also sandboxed (no new privileges, `/usr` and `/etc` read-only, no devices, kernel settings or namespaces). The other init systems run a copy of the program, `/usr/local/lib/droptrace/droptrace-service`, that carries those two capabilities itself and only root and the `droptrace` group can run. If the user can't be made (no `useradd` or `adduser`), the service runs as root and the installer says so.
+
+Who can read what: the logs (`/var/log/droptrace/`) belong to the service, and the `droptrace` group can read them (add yourself with `sudo usermod -aG droptrace <you>` to run `droptrace status` without sudo; the desktop app's installer adds you). `secrets.conf` and the web page's key are readable only by the service and root. The rest of the config is root's, readable by everyone. `sudo droptrace uninstall --purge` removes the user too.
+
+The installer sets it up with whichever init system the machine uses:
 
 | Init system | Distros |
 |---|---|
@@ -128,13 +132,15 @@ Anything else can run `droptrace run` from its own startup scripts, or use [Dock
 
 ## Troubleshooting
 
-**"can't open a raw ICMP socket".** It needs root, or `CAP_NET_RAW`, to send pings. The service runs as root; if you run it by hand, use `sudo`.
+**"can't open a raw ICMP socket".** It needs `CAP_NET_RAW` to send pings: the service has it; if you run it by hand, use `sudo`. A service that started this way after an upgrade needs `sudo droptrace install` once more, which sets up the user and capabilities.
 
 **The page doesn't load.** Run `droptrace status` and `droptrace check` (it shows the page's address). If something else already uses port 443 or 80, set `WEB_PORT` (e.g. `8443`) or `WEB_REDIRECT_PORT` to another port and restart. Check the firewall allows them. A browser that says the connection isn't private is the self-signed certificate: see [HTTPS](#https).
 
 **"Too many wrong logins from this address."** It's locked out for `WEB_LOGIN_LOCKOUT`. `sudo droptrace restart` clears it straight away.
 
-**The service won't start.** Run `droptrace check` to see what's wrong with the config, then look at the service's output: `journalctl -u droptrace -n 50` (systemd) or `/var/log/droptrace.service.log` (OpenRC and SysV).
+**The service won't start.** Run `droptrace check` to see what's wrong with the config, then look at the service's output: `journalctl -u droptrace -n 50` (systemd) or `/var/log/droptrace.service.log` (OpenRC and SysV). A custom `LOG_DIR` (or `--config` file) must be writable (readable) by the `droptrace` user.
+
+**`droptrace status` says it can't read the status.** The logs are for root and the `droptrace` group: use `sudo`, or join the group.
 
 **Every dropout says "Unknown".** Router monitoring is off, or your router doesn't answer pings. Check `GATEWAY` with `droptrace check`.
 

@@ -16,7 +16,7 @@ The desktop app is the [Windows desktop app](windows.md) for Linux:
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --gui
 ```
 
-This installs the service (`/usr/local/bin/droptrace`) and the desktop app (`/usr/local/bin/droptrace-gui`), then runs `droptrace desktop-install`, which adds:
+This installs the service (`/usr/local/bin/droptrace`, running as the `droptrace` user: see [server: supported systems](server.md#supported-systems)) and the desktop app (`/usr/local/bin/droptrace-gui`), then runs `droptrace desktop-install`, which adds you (the user who ran sudo) to the `droptrace` group, so the dashboard can read the logs (log out and back in once), and adds:
 
 | What | Where |
 |---|---|
@@ -26,6 +26,8 @@ This installs the service (`/usr/local/bin/droptrace`) and the desktop app (`/us
 | Icons | `/usr/share/icons/hicolor/{scalable,48x48,128x128}/apps/io.github.paultizzone.DropTrace.*` |
 
 Prebuilt for x86-64 and ARM64. On other CPUs, [build it yourself](building.md).
+
+**Other people on the same computer** need to join the group to see the dashboard: `sudo usermod -aG droptrace <their user name>`, then they log out and in. Without it the window opens but shows no data.
 
 ### Libraries it needs
 

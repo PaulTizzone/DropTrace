@@ -224,13 +224,13 @@ For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go
 | Config | `/etc/droptrace/profiles/<profile>/` | `C:\ProgramData\DropTrace\profiles\<profile>\` | `/Library/Application Support/DropTrace/` |
 | Active profile's name | `/etc/droptrace/profile` | `C:\ProgramData\DropTrace\profile` | |
 | Web page certificate (self-signed) | `/etc/droptrace/web-cert.pem`, `web-key.pem` | `C:\ProgramData\DropTrace\web-cert.pem`, `web-key.pem` | |
-| Logs and data | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` | `/Library/Logs/DropTrace/` |
-| Program | `/usr/local/bin/droptrace` (and `droptrace-gui`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) | `/usr/local/bin/droptrace` |
+| Logs and data (the service's; readable by the `droptrace` group) | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` | `/Library/Logs/DropTrace/` |
+| Program | `/usr/local/bin/droptrace` (and `droptrace-gui`; OpenRC, runit and SysV services run `/usr/local/lib/droptrace/droptrace-service`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) | `/usr/local/bin/droptrace` |
 | Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` | `/Library/LaunchDaemons/io.github.paultizzone.droptrace.plist` |
 | Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` | |
 | Docker (no profiles) | `/config/` (optional), logs and the web page's certificate in `/data` | | |
 | Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | | |
 
-`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read; readable by everyone, never holding secrets), `.state.json` (the last public IP and route, kept across restarts), `baseline.json` (the [baseline](#baseline)) and `speedtests.json` (the last 200 [speed tests](dashboard.md#speed-test)).
+`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read; never holding secrets), `.state.json` (the last public IP and route, kept across restarts), `baseline.json` (the [baseline](#baseline)) and `speedtests.json` (the last 200 [speed tests](dashboard.md#speed-test)).
 
 On Windows, Windows itself keeps a few registry entries any installed program has (the service, the Apps & features entry, the event log source, the PATH). Settings are never kept in the registry.

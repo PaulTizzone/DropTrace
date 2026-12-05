@@ -1518,7 +1518,7 @@ func (m *Monitor) loadState() {
 func (m *Monitor) saveState() {
 	b, _ := json.Marshal(savedState{PublicIP: m.publicIP, Route: m.routeSig})
 	tmp := m.statePath() + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil {
+	if os.WriteFile(tmp, b, 0o640) == nil {
 		os.Rename(tmp, m.statePath())
 	}
 }

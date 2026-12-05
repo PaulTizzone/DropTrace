@@ -25,10 +25,19 @@ services:
     # (Because of this there's no "ports:" section: the page uses the host's port.)
     network_mode: host
 
-    # Pinging needs raw sockets. Docker allows this by default; it's listed so it
-    # keeps working if your Docker setup drops capabilities.
+    # Locked down: every capability dropped except raw sockets (pings and
+    # traceroutes) and binding ports below 1024 (the page on 443 and 80), no
+    # way to gain more, and a read-only filesystem apart from ./data.
+    cap_drop:
+      - ALL
     cap_add:
       - NET_RAW
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
 
     volumes:
       # Logs and report data. Keep this so history survives updates.

@@ -39,6 +39,11 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | Scripts on Windows: the engine in Program Files, the ProgramData lock-down, `off` stopping gracefully | Not tested yet (CI parses them) |
 | `INTERFACE` for the DNS, TCP and public IP checks | Not tested yet (unit test of the dialer) |
 | An IPv6 target in the scripts | Linux in the sandbox with stand-in `ping6` / `traceroute6` only |
+| Web page over HTTPS (self-signed certificate), the redirect on port 80, the login lockout | Sandbox only (curl against a running monitor); not yet in browsers or behind HAProxy |
+| Linux service as the `droptrace` user: systemd with its sandboxing | Not tested yet (unit text tested only) |
+| Linux service as the `droptrace` user: SysV with file capabilities | Sandbox only: installed, pinged, served HTTPS on 443 as `droptrace`, uninstalled with `--purge` |
+| OpenRC (`command_user`), runit (`chpst`) as the `droptrace` user | Not tested yet |
+| Docker with every capability dropped but two, read-only filesystem | Not tested yet (no Docker in the sandbox) |
 
 ## What was checked in the sandbox
 

@@ -49,6 +49,12 @@ func wiredOrWifi(string) string { return "" }
 func profileAdmin() bool               { return userMode() || os.Geteuid() == 0 }
 func adminHint() string                { return "Run it with sudo." }
 func prepareProfile(cfg *Config) error { return os.MkdirAll(cfg.LogDir, 0o755) }
-func profileServiceRunning() bool      { return false }
-func profileServiceStop() error        { return nil }
-func profileServiceStart() error       { return nil }
+
+// protectSecretFile: secrets.conf is written mode 0600, so only its owner
+// (root, for the service's files) can read it.
+func protectSecretFile(path string) error { return os.Chmod(path, 0o600) }
+
+func fixServiceOwnership()        {}
+func profileServiceRunning() bool { return false }
+func profileServiceStop() error   { return nil }
+func profileServiceStart() error  { return nil }

@@ -328,8 +328,19 @@ func cmdInstall(cfgPath string, opts []string) int {
 	} else if made {
 		say("Made a self-signed certificate for the web page (%s cert show)", progName)
 	}
-	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfg.LogDir, 0o750); err != nil {
 		die("can't create %s: %v", cfg.LogDir, err)
+	}
+	// The service's own user (see svcuser_linux.go): it owns the logs and
+	// reads the secrets; root keeps the config.
+	asUser := true
+	if err := ensureServiceUser(); err != nil {
+		fmt.Printf("warning: %v; the service will run as root instead\n", err)
+		asUser = false
+	} else {
+		say("The service runs as the %s user", svcUser)
+		protectSecrets()
+		fixServiceOwnership()
 	}
 	if p, err := NewPinger(cfg.Interface, false); err != nil {
 		fmt.Println("warning:", err)
@@ -349,23 +360,21 @@ func cmdInstall(cfgPath string, opts []string) int {
 		}
 		cfgArg = " --config " + cfgPath
 	}
+	// The other init systems run a copy that carries its capabilities.
+	daemon := binPath
+	if asUser && initSys != "systemd" && initSys != "none" {
+		_, gid, _ := serviceIDs()
+		if err := installServiceBinary(binPath, gid); err != nil {
+			fmt.Printf("warning: %v; the service will run as root instead\n", err)
+			asUser = false
+		} else {
+			daemon = svcBinPath
+		}
+	}
 	switch initSys {
 	case "systemd":
 		say("Setting up the systemd service")
-		unit := fmt.Sprintf(`[Unit]
-Description=DropTrace: internet dropout monitor
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-ExecStart=%s run%s
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-`, binPath, cfgArg)
-		must(os.WriteFile(systemdUnit, []byte(unit), 0o644))
+		must(os.WriteFile(systemdUnit, []byte(systemdUnitText(cfgArg, asUser)), 0o644))
 		must(runQuiet("systemctl", "daemon-reload"))
 		must(runQuiet("systemctl", "enable", progName))
 		if !noStart {
@@ -377,7 +386,7 @@ WantedBy=multi-user.target
 name="%[1]s"
 description="DropTrace: internet dropout monitor"
 command="%[2]s"
-command_args="run%[3]s"
+command_args="run%[3]s"%[5]s
 supervisor="supervise-daemon"
 respawn_delay=5
 respawn_max=0
@@ -388,7 +397,7 @@ depend() {
 	need net
 	after firewall
 }
-`, progName, binPath, cfgArg, serviceLog)
+`, progName, daemon, cfgArg, serviceLog, map[bool]string{true: "\ncommand_user=\"" + svcUser + ":" + svcUser + "\"", false: ""}[asUser])
 		must(os.WriteFile(openrcScript, []byte(script), 0o755))
 		must(runQuiet("rc-update", "add", progName, "default"))
 		if !noStart {
@@ -398,7 +407,10 @@ depend() {
 	case "runit":
 		say("Setting up the runit service")
 		must(os.MkdirAll(runitDir, 0o755))
-		run := fmt.Sprintf("#!/bin/sh\nexec 2>&1\nexec %s run%s\n", binPath, cfgArg)
+		run := fmt.Sprintf("#!/bin/sh\nexec 2>&1\nexec %s run%s\n", daemon, cfgArg)
+		if asUser {
+			run = fmt.Sprintf("#!/bin/sh\nexec 2>&1\nexec chpst -u %s:%s %s run%s\n", svcUser, svcUser, daemon, cfgArg)
+		}
 		must(os.WriteFile(filepath.Join(runitDir, "run"), []byte(run), 0o755))
 		link := runitServiceDir()
 		if link == "" {
@@ -414,7 +426,7 @@ depend() {
 		}
 	case "sysv":
 		say("Setting up the SysV init script")
-		must(os.WriteFile(sysvScript, []byte(sysvScriptText(cfgArg)), 0o755))
+		must(os.WriteFile(sysvScript, []byte(sysvScriptText(daemon, cfgArg, asUser)), 0o755))
 		switch {
 		case haveCmd("update-rc.d"):
 			must(runQuiet("update-rc.d", progName, "defaults"))
@@ -461,7 +473,16 @@ func runitServiceDir() string {
 	return ""
 }
 
-func sysvScriptText(cfgArg string) string {
+func sysvScriptText(daemon, cfgArg string, asUser bool) string {
+	start := `"$DAEMON" run` + cfgArg
+	if asUser {
+		// Run as the droptrace user: setpriv (util-linux) where there is one, else su.
+		if p := runAsServiceUser(); p != "" {
+			start = p + ` "$DAEMON" run` + cfgArg
+		} else {
+			start = `su -s /bin/sh -c 'exec "$0" run` + cfgArg + `' ` + svcUser + ` "$DAEMON"`
+		}
+	}
 	return fmt.Sprintf(`#!/bin/sh
 ### BEGIN INIT INFO
 # Provides:          %[1]s
@@ -484,7 +505,7 @@ case "$1" in
   start)
     if running; then echo "%[1]s is already running"; exit 0; fi
     # A small loop restarts it if it ever exits.
-    ( while :; do "$DAEMON" run%[4]s >>"$LOG" 2>&1; [ -f "$PIDFILE.stop" ] && break; sleep 5; done ) </dev/null >/dev/null 2>&1 &
+    ( while :; do %[4]s >>"$LOG" 2>&1; [ -f "$PIDFILE.stop" ] && break; sleep 5; done ) </dev/null >/dev/null 2>&1 &
     echo $! > "$PIDFILE"
     rm -f "$PIDFILE.stop"
     echo "Started %[1]s"
@@ -505,7 +526,68 @@ case "$1" in
     ;;
   *) echo "Usage: $0 {start|stop|restart|status}"; exit 1 ;;
 esac
-`, progName, binPath, serviceLog, cfgArg)
+`, progName, daemon, serviceLog, start)
+}
+
+// systemdUnitText is the service: as the droptrace user with only the two
+// capabilities it needs, and the usual sandboxing (asUser), or as root.
+func systemdUnitText(cfgArg string, asUser bool) string {
+	user := ""
+	if asUser {
+		user = `User=` + svcUser + `
+Group=` + svcUser + `
+AmbientCapabilities=CAP_NET_RAW CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0027
+`
+	}
+	return fmt.Sprintf(`[Unit]
+Description=DropTrace: internet dropout monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%s run%s
+Restart=always
+RestartSec=5
+%s
+[Install]
+WantedBy=multi-user.target
+`, binPath, cfgArg, user)
+}
+
+// protectSecrets gives every profile's secrets.conf, and the web page's key,
+// to the service's user (0600), for an install that had them as root's.
+func protectSecrets() {
+	paths := []string{}
+	for _, p := range listProfiles() {
+		paths = append(paths, configPaths(profileConfigPath(p))[fileSecrets])
+	}
+	if cfgExplicit {
+		paths = []string{configPaths(defaultConfigPath())[fileSecrets]}
+	}
+	paths = append(paths, filepath.Join(configRoot(), keyFileName))
+	for _, p := range paths {
+		if fileExists(p) {
+			protectSecretFile(p)
+		}
+	}
 }
 
 func copyFile(src, dst string, mode os.FileMode) error {
@@ -653,6 +735,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 		say("Removing %s", binPath)
 		os.Remove(binPath)
 	}
+	os.RemoveAll(svcBinDir) // the non-systemd services' copy
 	if removeDesktop() {
 		say("Removed the desktop app")
 	}
@@ -664,6 +747,16 @@ func cmdUninstall(cfgPath string, opts []string) int {
 			removeLogDir(logDir)
 		}
 		os.Remove(logRoot()) // only if it's now empty
+		if _, _, ok := serviceIDs(); ok {
+			say("Removing the %s user", svcUser)
+			if haveCmd("userdel") {
+				runQuiet("userdel", svcUser)
+				runQuiet("groupdel", svcUser) // where userdel left it
+			} else if haveCmd("deluser") {
+				runQuiet("deluser", svcUser)
+				runQuiet("delgroup", svcUser)
+			}
+		}
 	} else {
 		fmt.Printf("Kept your config (%s) and logs (%s). Add --purge to delete them.\n", configRoot(), strings.Join(logDirs, ", "))
 	}
@@ -707,7 +800,7 @@ func prepareProfile(cfg *Config) error {
 	if _, err := ensureSelfSigned(cfg); err != nil {
 		logWarn("making the web page's certificate failed: " + err.Error())
 	}
-	return os.MkdirAll(cfg.LogDir, 0o755)
+	return os.MkdirAll(cfg.LogDir, 0o750)
 }
 
 func profileServiceRunning() bool { return !userMode() && serviceStateText() == "running" }

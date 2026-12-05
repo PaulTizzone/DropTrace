@@ -1094,3 +1094,7 @@ func systemDir() string {
 	}
 	return `C:\Windows\System32`
 }
+
+// fixServiceOwnership is Linux only: the Windows service runs as LocalService
+// with the folder permissions set by prepareFolders.
+func fixServiceOwnership() {}

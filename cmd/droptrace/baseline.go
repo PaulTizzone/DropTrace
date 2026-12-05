@@ -112,7 +112,7 @@ func saveBaseline(logDir string, bl *Baseline) error {
 		return err
 	}
 	p := baselinePath(logDir)
-	if err := os.WriteFile(p+".new", append(b, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(p+".new", append(b, '\n'), 0o640); err != nil {
 		return err
 	}
 	return replaceFile(p+".new", p)

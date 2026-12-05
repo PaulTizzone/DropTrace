@@ -636,6 +636,17 @@ func cmdDesktopInstall(_ string, opts []string) int {
 	}
 	refreshDesktopCaches()
 	fmt.Println("Desktop app set up: DropTrace is in your applications menu, and starts in the tray when you log in.")
+	// The dashboard reads the logs, which the droptrace group can read.
+	if who := os.Getenv("SUDO_USER"); who != "" {
+		if err := ensureServiceUser(); err == nil {
+			if err := addToServiceGroup(who); err != nil {
+				fmt.Println("Note:", err)
+			} else {
+				fmt.Printf("Added %s to the %s group, so the dashboard can read the logs: log out and back in once for it to take effect.\n", who, svcUser)
+			}
+		}
+	}
+	fmt.Printf("Anyone else who uses the desktop app needs: sudo usermod -aG %s <their user name>\n", svcUser)
 	if _, err := exec.LookPath("pkexec"); err != nil {
 		fmt.Println("Note: pkexec (polkit) isn't installed, so the Settings page can't save. Install polkit, or use: sudo droptrace set KEY=value")
 	}

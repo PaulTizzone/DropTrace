@@ -31,7 +31,8 @@ Then open `https://<host's IP>/` and accept the self-signed certificate once (it
 
 ```bash
 docker run -d --name droptrace --restart unless-stopped \
-  --network host --cap-add NET_RAW \
+  --network host --cap-drop ALL --cap-add NET_RAW --cap-add NET_BIND_SERVICE \
+  --security-opt no-new-privileges --read-only --tmpfs /tmp \
   -v "$PWD/data:/data" \
   -e TZ=Australia/Sydney -e DT_WEB_PORT=443 \
   -e DT_WEB_USER=droptrace -e DT_WEB_PASSWORD='choose-one' \
@@ -48,6 +49,7 @@ Then open `https://<host's IP>/`. With host networking the page is on the host's
 | Time zone | `TZ`, e.g. `TZ=Australia/Sydney`. The image has the time zone data built in. |
 | Logs and data | `/data` (the image sets `DT_LOG_DIR=/data`). Mount a folder or volume there so the history survives updates. They're the same files every edition writes, so you can copy them to or from a server or desktop install. |
 | Health | Docker's health check runs `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |
+| Security | The container's root, but with every capability dropped except `NET_RAW` and `NET_BIND_SERVICE`, no way to gain more, and a read-only filesystem apart from `/data` (all set in `docker-compose.yml`). |
 
 ```bash
 docker exec droptrace droptrace status     # what it's doing right now

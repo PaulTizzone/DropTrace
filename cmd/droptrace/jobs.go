@@ -206,7 +206,7 @@ func appendSpeedTest(logDir string, r *SpeedResult) error {
 	}
 	b, _ := json.MarshalIndent(list, "", " ")
 	p := filepath.Join(logDir, speedFile)
-	if err := os.WriteFile(p+".new", b, 0o644); err != nil {
+	if err := os.WriteFile(p+".new", b, 0o640); err != nil {
 		return err
 	}
 	return replaceFile(p+".new", p)

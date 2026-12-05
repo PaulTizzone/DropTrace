@@ -103,7 +103,7 @@ type Store struct {
 }
 
 func NewStore(dir string) (*Store, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
 	return &Store{dir: dir}, nil
@@ -116,11 +116,11 @@ func (s *Store) open(t time.Time) error {
 	}
 	s.closeFiles()
 	var err error
-	s.logF, err = os.OpenFile(filepath.Join(s.dir, filePrefix+day+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	s.logF, err = os.OpenFile(filepath.Join(s.dir, filePrefix+day+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 	if err != nil {
 		return err
 	}
-	s.dataF, err = os.OpenFile(filepath.Join(s.dir, filePrefix+day+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	s.dataF, err = os.OpenFile(filepath.Join(s.dir, filePrefix+day+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 	if err != nil {
 		s.logF.Close()
 		s.logF = nil
@@ -192,7 +192,7 @@ func (s *Store) write(t time.Time, f **os.File, ext, line string) {
 		return
 	}
 	if *f == nil {
-		nf, err := os.OpenFile(filepath.Join(s.dir, filePrefix+s.day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		nf, err := os.OpenFile(filepath.Join(s.dir, filePrefix+s.day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 		if err != nil {
 			return
 		}
@@ -484,7 +484,7 @@ func gzipFile(path string) error {
 		return err
 	}
 	tmp := path + ".gz.tmp"
-	out, err := os.Create(tmp)
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o640)
 	if err != nil {
 		in.Close()
 		return err
