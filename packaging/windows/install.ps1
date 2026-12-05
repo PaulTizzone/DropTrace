@@ -5,15 +5,16 @@
 .DESCRIPTION
   Run in PowerShell as administrator:
 
-    irm https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.ps1 | iex
+    irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1 | iex
 
   It picks the x64 or ARM64 MSI, checks it against the release's SHA256SUMS,
   installs the WebView2 Runtime if the dashboard needs it, and runs the MSI.
   To pass settings, run it as a script block:
 
-    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.ps1))) -Settings @{ WEBHOOK_URL = 'https://ntfy.sh/your-topic' }
+    & ([scriptblock]::Create((irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1))) -Settings @{ WEBHOOK_URL = 'https://ntfy.sh/your-topic' }
 
-  For RMM tools (NinjaOne and others) use rmm/DropTrace-RMM.ps1 instead:
+  For RMM tools (NinjaOne and others) use DropTrace-RMM.ps1 instead (from the
+  release, or packaging/windows/ in the repo):
   it does this and more (status, logs, settings, uninstall) with exit codes.
 #>
 param(

@@ -38,13 +38,28 @@ jobs:
           go run ./cmd/droptrace default-config --out /tmp/droptrace.conf
           go run ./cmd/droptrace default-config events --out /tmp/events.conf
           go run ./cmd/droptrace default-config report --out /tmp/report.conf
-          for f in droptrace.conf events.conf report.conf; do diff -u $f /tmp/$f; done
+          go run ./cmd/droptrace default-config secrets --out /tmp/secrets.conf
+          for f in droptrace.conf events.conf report.conf secrets.conf; do diff -u $f /tmp/$f; done
       - name: Build every CLI program
         run: sh build.sh --all
 
+  go-minimum:
+    name: Go 1.22 (the oldest go.mod allows)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Build and test
+        run: |
+          go build ./...
+          go test ./...
+
   gui-linux:
     name: Linux desktop app (GTK)
-    runs-on: ubuntu-24.04
+    # The same Ubuntu as the release build, so what's tested is what ships
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

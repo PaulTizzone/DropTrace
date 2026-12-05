@@ -220,7 +220,7 @@ var removedKeys = map[string]string{
 	"DEGRADED_LATENCY": "LATENCY_HIGH and the latency rules in events.conf replace it",
 	"DEGRADED_JITTER":  "the EVENT_HIGH_JITTER rule in events.conf replaces it",
 	"WEBHOOK_EVENTS":   "WEBHOOK_SEVERITY in events.conf picks what to alert on",
-	"TARGET":           "use TARGETS (a list); TARGET is the scripts' setting, in droptrace-scripts.conf",
+	"TARGET":           "use TARGETS (a list); TARGET was the old scripts' setting",
 	"TRACE_PROTOCOL":   "the programs always trace with ICMP; it's the scripts' setting, in droptrace-scripts.conf",
 }
 

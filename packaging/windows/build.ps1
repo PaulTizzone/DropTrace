@@ -39,15 +39,22 @@ go run ./cmd/droptrace icon --out "$OutDir\app.ico"
 if ($LASTEXITCODE) { throw 'making the icon failed' }
 
 # WebView2Loader.dll: Microsoft's small redistributable loader for WebView2,
-# from the official NuGet package.
-$nuget = Join-Path $OutDir 'webview2-nuget'
+# from the official NuGet package, at a fixed version, and only if it carries
+# Microsoft's valid signature. To update it, change the version here.
+$WebView2Version = '1.0.4370.26'
+$nuget = Join-Path $OutDir "webview2-nuget-$WebView2Version"
 if (-not (Test-Path "$nuget\runtimes")) {
-    Write-Host 'Downloading the WebView2 SDK package from nuget.org'
-    $zip = Join-Path $OutDir 'webview2.zip'
-    Invoke-WebRequest -UseBasicParsing 'https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2' -OutFile $zip
+    Write-Host "Downloading the WebView2 SDK $WebView2Version from nuget.org"
+    $zip = Join-Path $OutDir "webview2-$WebView2Version.zip"
+    Invoke-WebRequest -UseBasicParsing "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$WebView2Version" -OutFile $zip
     Expand-Archive -Force $zip $nuget
 }
-Copy-Item -Force "$nuget\runtimes\win-$Arch\native\WebView2Loader.dll" $bin
+$loader = "$nuget\runtimes\win-$Arch\native\WebView2Loader.dll"
+$sig = Get-AuthenticodeSignature -LiteralPath $loader
+if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
+    throw "WebView2Loader.dll isn't validly signed by Microsoft ($($sig.Status)); not using it"
+}
+Copy-Item -Force $loader $bin
 
 Set-Content -Encoding ASCII "$bin\installed-by-msi.txt" "Installed by the DropTrace MSI. Remove it in Apps & features."
 Copy-Item -Force LICENSE "$bin\LICENSE.txt"
