@@ -69,3 +69,14 @@ func TestPurgeKeepsOtherFilesInACustomLogDir(t *testing.T) {
 		t.Error("a profile's own log folder was kept")
 	}
 }
+
+func TestNaNAndInfinityAreRefused(t *testing.T) {
+	for k, v := range map[string]string{"PING_EVERY": "NaN", "PING_TIMEOUT": "Inf", "LATENCY_HIGH": "nan", "MAX_LOG_SIZE": "Inf", "DISK_MIN_FREE": "NaN%", "KEEP_DAYS": "NaN"} {
+		if _, err := buildConfig(map[string]string{k: v}, false); err == nil {
+			t.Errorf("%s=%q was accepted", k, v)
+		}
+	}
+	if _, err := parseRule("EVENT_X", "medium | internet | latency over NaNms for 1m"); err == nil {
+		t.Error("a rule with a NaN limit was accepted")
+	}
+}

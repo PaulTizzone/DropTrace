@@ -417,7 +417,7 @@ func parseLimit(s, unit string) (float64, string, error) {
 	case limitJitter:
 		return 0, limitJitter, nil
 	}
-	v, err := strconv.ParseFloat(strings.TrimSuffix(s, unit), 64)
+	v, err := parseFinite(strings.TrimSuffix(s, unit))
 	if err != nil || v <= 0 {
 		if unit == "%" {
 			return 0, "", fmt.Errorf("%q isn't a percentage like 10%%", s)

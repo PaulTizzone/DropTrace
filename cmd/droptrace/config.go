@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -701,7 +702,7 @@ func (c *Config) parse() []string {
 		return time.Duration(intIn(key, min, max)) * time.Second
 	}
 	secsF := func(key string, min, max float64) time.Duration {
-		v, err := strconv.ParseFloat(strings.TrimSpace(c.Raw[key]), 64)
+		v, err := parseFinite(strings.TrimSpace(c.Raw[key]))
 		if err != nil || v < min || v > max {
 			bad(key, fmt.Sprintf("must be a number of seconds from %s to %s (got %q)", fmtNum(min), fmtNum(max), c.Raw[key]))
 			return time.Duration(min * float64(time.Second))
@@ -713,7 +714,7 @@ func (c *Config) parse() []string {
 		if v == "auto" || v == "" {
 			return 0
 		}
-		f, err := strconv.ParseFloat(v, 64)
+		f, err := parseFinite(v)
 		if err != nil || f <= 0 || f > 60000 {
 			bad(key, fmt.Sprintf("must be auto or a time in ms, like 150 (got %q)", c.Raw[key]))
 			return 0
@@ -941,7 +942,7 @@ func parseSizeOrPct(s string) (SizeOrPct, error) {
 		return SizeOrPct{}, nil
 	}
 	if strings.HasSuffix(s, "%") {
-		v, err := strconv.ParseFloat(strings.TrimSuffix(s, "%"), 64)
+		v, err := parseFinite(strings.TrimSuffix(s, "%"))
 		if err != nil || v < 0 {
 			return SizeOrPct{}, fmt.Errorf("%q isn't a valid percentage", s)
 		}
@@ -961,8 +962,8 @@ func parseSizeOrPct(s string) (SizeOrPct, error) {
 	if mult > 1 {
 		s = s[:len(s)-1]
 	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || v < 0 {
+	v, err := parseFinite(s)
+	if err != nil || v < 0 || v*float64(mult) > 1<<62 {
 		return SizeOrPct{}, fmt.Errorf("%q isn't a size like 500M, 2G or 10%%", s)
 	}
 	return SizeOrPct{Bytes: int64(v * float64(mult))}, nil
@@ -1321,4 +1322,14 @@ func sectionOrder(section string) int {
 		}
 	}
 	return len(settingDefs)
+}
+
+// parseFinite reads a number, refusing NaN and infinity (which ParseFloat
+// accepts, and which slip past every "v < min || v > max" check).
+func parseFinite(s string) (float64, error) {
+	v, err := strconv.ParseFloat(s, 64)
+	if err == nil && (math.IsNaN(v) || math.IsInf(v, 0)) {
+		err = fmt.Errorf("%q isn't a number", s)
+	}
+	return v, err
 }
