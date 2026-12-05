@@ -261,7 +261,19 @@ func nativeHandler() http.Handler {
 				break
 			}
 			b, _ := json.Marshal(changes)
-			code, err := runElevated(trayExePath(), []string{"apply-config", base64.RawURLEncoding.EncodeToString(b)}, true)
+			secret := false
+			for k, v := range changes {
+				if isSecretKey(k) && v != "" {
+					secret = true
+				}
+			}
+			arg, cleanup, err := elevatedPayload(b, secret)
+			if err != nil {
+				out["error"] = err.Error()
+				break
+			}
+			code, err := runElevated(trayExePath(), []string{"apply-config", arg}, true)
+			cleanup()
 			if err != nil {
 				fail(err)
 				break
@@ -279,6 +291,19 @@ func nativeHandler() http.Handler {
 			out["changed"] = len(changes)
 		case "save-baseline", "save-speedtest":
 			out = saveRecordNative(what, in, tray.app.path(), false, false, func(args ...string) (int, error) {
+				// args are the command and its base64 payload: send it as a file.
+				if len(args) == 2 {
+					raw, err := base64.RawURLEncoding.DecodeString(args[1])
+					if err != nil {
+						return 0, err
+					}
+					arg, cleanup, err := elevatedPayload(raw, false)
+					if err != nil {
+						return 0, err
+					}
+					defer cleanup()
+					args = []string{args[0], arg}
+				}
 				return runElevated(trayExePath(), args, true)
 			})
 		case "profile":

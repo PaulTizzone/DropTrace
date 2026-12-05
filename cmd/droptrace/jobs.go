@@ -214,11 +214,16 @@ func appendSpeedTest(logDir string, r *SpeedResult) error {
 
 // ---- saving into the service's files ----
 
-// payloadArg decodes the base64 JSON that the desktop app hands its admin
-// commands. "-" reads it from standard input instead: the Linux app sends it
-// that way, since any user can read a process's command line there (on
-// Windows an elevated process's command line isn't readable by others).
+// payloadArg reads the JSON that the desktop app hands its admin commands,
+// never as plain text on a command line (other users and EDR can read those).
+// "-" reads base64 from standard input (the Linux app). "@<name>" reads a
+// file in the admin-only pending folder (the Windows app; payload_windows.go).
+// Anything else is base64 on the command line, which the apps use only for
+// payloads without secrets (and `set` uses in-process).
 func payloadArg(arg string) ([]byte, error) {
+	if strings.HasPrefix(arg, "@") {
+		return readPending(arg[1:])
+	}
 	if arg == "-" {
 		b, err := io.ReadAll(io.LimitReader(os.Stdin, 16<<20))
 		if err != nil {
@@ -230,9 +235,8 @@ func payloadArg(arg string) ([]byte, error) {
 }
 
 // cmdSaveRecord is `save-baseline B64` and `save-speedtest B64`, which the
-// desktop app runs through the admin prompt. The JSON comes as an argument or
-// on standard input ("-"), never in a file another user could swap. Exit codes
-// as apply-config.
+// desktop app runs through the admin prompt. The JSON comes as payloadArg
+// reads it. Exit codes as apply-config.
 func cmdSaveRecord(cfgPath, what string, opts []string) int {
 	if len(opts) != 1 {
 		return applyInvalid

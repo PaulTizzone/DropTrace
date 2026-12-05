@@ -30,7 +30,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 "WEBHOOK_URL=https://ntfy.example.com/acme" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
 ```
 
-`DropTrace-RMM.ps1` and `install.ps1` do this for you when the secrets are in `-Settings`. In NinjaOne, keep them in a secure script variable or custom field rather than typed into the script.
+`DropTrace-RMM.ps1` and `install.ps1` do this for you when the secrets are in `-Settings`. The desktop app's Settings page hands a typed secret to its administrator prompt through a file in `C:\ProgramData\DropTrace\pending\`, not the command line. In NinjaOne, keep them in a secure script variable or custom field rather than typed into the script.
 
 ### Example: NinjaOne (or any RMM)
 
@@ -77,7 +77,7 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
 | Kind | What |
 |---|---|
 | Files | `C:\Program Files\DropTrace\`: `droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`, `LICENSE.txt`, example configs |
-| Data | `C:\ProgramData\DropTrace\`: `profiles\<name>\` (config), `logs\<name>\` (logs, `.status.json`), `web-cert.pem` / `web-key.pem` if the web page is on, `updates\` (desktop app updates, admin-only) |
+| Data | `C:\ProgramData\DropTrace\`: `profiles\<name>\` (config), `logs\<name>\` (logs, `.status.json`), `web-cert.pem` / `web-key.pem` if the web page is on, `updates\` (desktop app updates, admin-only), `pending\` (the desktop app's settings on their way to its administrator prompt: users can add files but not list or read anyone else's; each is deleted as it's read, and refused after 5 minutes) |
 | Service | `droptrace` ("DropTrace"), automatic start, runs `droptrace.exe` as **LocalService** |
 | Startup | `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\DropTrace.lnk` runs `droptrace-gui.exe --background` at sign-in (not with `TRAY=0`); Start menu shortcut `DropTrace` |
 | Machine `PATH` | `C:\Program Files\DropTrace` added |

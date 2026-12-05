@@ -374,6 +374,9 @@ func prepareFolders(cfg *Config) error {
 	if err := setFolderSDDL(dataDir(), dataSDDL); err != nil {
 		return fmt.Errorf("setting permissions on %s: %v", dataDir(), err)
 	}
+	if err := preparePending(); err != nil {
+		return err
+	}
 	if cfg == nil {
 		return nil
 	}
@@ -979,9 +982,8 @@ func cmdSet(cfgPath string, opts []string) int {
 }
 
 // cmdApplyConfig runs elevated (UAC) from the Settings page. The changes come
-// on the command line, not in a file, because the elevated helper may run as
-// a different user (an administrator's credentials typed into UAC) who can't
-// read the person's temp folder.
+// as a file in the pending folder (payload_windows.go), so a typed secret
+// never sits on a command line; `set` calls it in-process.
 func cmdApplyConfig(cfgPath string, opts []string) int {
 	if len(opts) < 1 {
 		return applyInvalid
