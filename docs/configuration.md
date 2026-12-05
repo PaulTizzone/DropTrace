@@ -88,7 +88,8 @@ Tools that change the files only touch the lines for the settings they change: c
 | `WEB_CERT`, `WEB_KEY` | empty | Your own certificate and key (PEM files the service can read), instead of the self-signed one. Set both. |
 | `WEB_REDIRECT_PORT` | `80` | With HTTPS, a plain HTTP port that only sends browsers on to the HTTPS page. `0` turns it off. |
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
-| `WEB_USER`, `WEB_PASSWORD` | empty | A login for the web page: set both to turn it on. Without one, the page's reports leave out your service details. The password goes in `secrets.conf`. See [Security](server.md#security). |
+| `WEB_USER`, `WEB_PASSWORD` | empty | The web page's login. The page needs both: without them it doesn't start, unless `WEB_NO_LOGIN` is `yes`. The password goes in `secrets.conf` (set it with `droptrace set --stdin`). See [Security](server.md#security). |
+| `WEB_NO_LOGIN` | `no` | `yes` serves the web page without a login, to anyone who can reach it. Its reports then leave out your service details. |
 | `WEB_LOGIN_ATTEMPTS` | `5` | Wrong logins from one address before it's locked out. `0` turns the lockout off. |
 | `WEB_LOGIN_LOCKOUT` | `1h` | How long it's locked out, and how long wrong logins are remembered (`15m`, `1h`, `1d`...). A right login clears them; restarting the service clears every lockout. |
 | `WEB_TRUSTED_PROXY` | empty | Reverse proxies in front of the page (IPs or ranges like `192.168.1.0/24`). From them, the visitor's address comes from `X-Forwarded-For`, so the lockout locks out the visitor, not the proxy. |

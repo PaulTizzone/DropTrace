@@ -141,7 +141,9 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
 	{Key: "WEB_USER", Default: "", Section: "Web page",
-		Help: "A user name and password for the web page (a browser login box). Set both to\nturn the login on; empty leaves the page open to anyone on the network. Without\na login, the page leaves your service details (report.conf) out of its reports.\nThe password, WEB_PASSWORD, is in secrets.conf."},
+		Help: "A user name and password for the web page (a browser login box). The page\nneeds both: without them it doesn't start, unless WEB_NO_LOGIN is yes. The\npassword, WEB_PASSWORD, is in secrets.conf: set it with `droptrace set --stdin`."},
+	{Key: "WEB_NO_LOGIN", Default: "no", Section: "Web page",
+		Help: "yes serves the web page without a login, to anyone who can reach it (it shows\nyour public IP, router and route). Its reports then leave your service details\n(report.conf) out. no (the default) keeps the page off until there's a login."},
 	{Key: "WEB_LOGIN_ATTEMPTS", Default: "5", Section: "Web page",
 		Help: "Wrong logins from one address before it's locked out for WEB_LOGIN_LOCKOUT.\n0 turns the lockout off."},
 	{Key: "WEB_LOGIN_LOCKOUT", Default: "1h", Section: "Web page",
@@ -304,6 +306,7 @@ type Config struct {
 	TrustedProxy  []*net.IPNet
 	Metrics       bool
 	WebUser       string
+	WebNoLogin    bool // WEB_NO_LOGIN: serve the page without a login
 	WebPassword   string
 	SecretsHidden bool // secrets.conf couldn't be read (not an administrator)
 	LogDir        string
@@ -893,6 +896,7 @@ func (c *Config) parse() []string {
 	if (c.WebUser == "") != (c.WebPassword == "") {
 		bad("WEB_PASSWORD", "set WEB_USER and WEB_PASSWORD together (or leave both empty for no login)")
 	}
+	c.WebNoLogin = onOff("WEB_NO_LOGIN")
 	c.WebTLS = onOff("WEB_TLS")
 	c.WebCert, c.WebKey = strings.TrimSpace(c.Raw["WEB_CERT"]), strings.TrimSpace(c.Raw["WEB_KEY"])
 	if (c.WebCert == "") != (c.WebKey == "") {

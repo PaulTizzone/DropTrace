@@ -21,7 +21,14 @@ As root, on the server:
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
 ```
 
-Then open **`https://<server's IP>/`**. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). Then set a login (below). It's running, and it starts by itself at boot.
+Then set a login (the page stays off until it has one; see [Security](#security)):
+
+```bash
+sudo droptrace set WEB_USER=paul
+echo "WEB_PASSWORD=choose-a-password" | sudo droptrace set --stdin
+```
+
+and open **`https://<server's IP>/`**. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
 
 **Plain HTTP instead** (simpler, nothing to accept in the browser, but logins and pages cross your network readable): `--http` in place of `--server`, then open `http://<server's IP>/`.
 
@@ -99,9 +106,11 @@ With `WEB_TLS="on"` (the default) the page is served over HTTPS. Unless you give
 
 ## Security
 
-With no login (the default), anyone who can reach the page can see your connection history, your public IP and your network layout, and download the logs. Your service details (`report.conf`: name, ISP, service number) are left out of its reports until a login is set.
+**The page needs a login.** With `WEB_PORT` set but no `WEB_USER` and `WEB_PASSWORD`, the page doesn't start (the monitor keeps recording, and `droptrace check` and the details log say why), because it would show anyone who can reach it your connection history, public IP and network layout, and let them download the logs.
 
-To add a login, set both `WEB_USER` and `WEB_PASSWORD` (`sudo droptrace set WEB_USER=paul WEB_PASSWORD=...`, or `DT_WEB_USER` / `DT_WEB_PASSWORD` in Docker). The browser then asks for them, and the reports include the service details. The password goes in `secrets.conf`, which only root and the service can read. Over HTTPS it's encrypted on the way; with `WEB_TLS` off it isn't, so use one you don't use anywhere else. `/healthz` stays open for health checks.
+Set both: `sudo droptrace set WEB_USER=paul`, then the password piped in so it's never on a command line: `echo "WEB_PASSWORD=..." | sudo droptrace set --stdin` (or `DT_WEB_USER` / `DT_WEB_PASSWORD` in Docker). The browser then asks for them, and the reports include your service details (`report.conf`: name, ISP, service number).
+
+To serve it without a login anyway (say, on a network only you use), set `WEB_NO_LOGIN="yes"`. The reports then leave your service details out. The password goes in `secrets.conf`, which only root and the service can read. Over HTTPS it's encrypted on the way; with `WEB_TLS` off it isn't, so use one you don't use anywhere else. `/healthz` stays open for health checks.
 
 **Lockout:** an address that gets the login wrong `WEB_LOGIN_ATTEMPTS` times (5) is locked out for `WEB_LOGIN_LOCKOUT` (1 hour), and `EVENT_WEB_LOCKOUT` raises a medium event (and an alert, if webhooks are at medium). Wrong tries are forgotten after the same time, or as soon as that address logs in. A browser with an old saved password, or Prometheus with the wrong one, uses up the tries quickly. Lockouts live in memory: restarting the service clears them. `WEB_LOGIN_ATTEMPTS="0"` turns the lockout off.
 

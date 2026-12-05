@@ -503,8 +503,10 @@ func cmdCheck(cfgPath string) int {
 	} else {
 		fmt.Printf("- Log folder %s will be created when it starts\n", cfg.LogDir)
 	}
-	if cfg.WebPort != 0 {
-		login := "no login (anyone on the network can see it)"
+	if webNeedsLogin(cfg) {
+		fmt.Printf("! WEB_PORT is %d but the web page has no login, so it won't start. Set WEB_USER and WEB_PASSWORD (`%s set --stdin`), or WEB_NO_LOGIN=yes\n", cfg.WebPort, progName)
+	} else if cfg.WebPort != 0 {
+		login := "no login (WEB_NO_LOGIN=yes: anyone on the network can see it)"
 		if cfg.WebUser != "" {
 			login = "a login"
 			if cfg.LoginAttempts > 0 && cfg.LoginLockout > 0 {

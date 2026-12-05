@@ -31,3 +31,31 @@ func TestSetArgsStdin(t *testing.T) {
 		t.Fatal("no changes should be an error")
 	}
 }
+
+// The web page doesn't start without a login unless WEB_NO_LOGIN is yes.
+func TestWebNeedsLogin(t *testing.T) {
+	cases := []struct {
+		port          int
+		user          string
+		noLogin, want bool
+	}{
+		{0, "", false, false},
+		{443, "", false, true},
+		{443, "", true, false},
+		{443, "paul", false, false},
+	}
+	for _, c := range cases {
+		cfg := &Config{WebPort: c.port, WebUser: c.user, WebNoLogin: c.noLogin}
+		if got := webNeedsLogin(cfg); got != c.want {
+			t.Errorf("%+v: got %v", c, got)
+		}
+		if c.want {
+			if stop, err := startWebServer(cfg, &runner{}); err == nil || stop != nil {
+				t.Errorf("%+v: the page started without a login", c)
+			}
+		}
+	}
+	if _, err := buildConfig(map[string]string{"WEB_NO_LOGIN": "maybe"}, false); err == nil {
+		t.Error("WEB_NO_LOGIN=maybe should be refused")
+	}
+}

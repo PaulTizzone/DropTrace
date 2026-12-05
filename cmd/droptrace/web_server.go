@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -15,9 +16,10 @@ import (
 
 // The web page: the same dashboard as the desktop apps, served over HTTP by
 // the service, read-only (no Settings tab, nothing can be changed from the
-// page), with live data straight from the running monitor. WEB_USER and
-// WEB_PASSWORD add a login; without one the page leaves the service details
-// out of its reports. Either way it's plain HTTP, for a trusted network only.
+// page), with live data straight from the running monitor. It needs a login
+// (WEB_USER and WEB_PASSWORD) unless WEB_NO_LOGIN is yes; without one it
+// leaves the service details out of its reports. HTTPS unless WEB_TLS is off;
+// for a trusted network only either way.
 // Every build has it; it's off until WEB_PORT is set ("server" is just an
 // install option that sets it).
 
@@ -26,6 +28,9 @@ import (
 func startWebServer(cfg *Config, r *runner) (func(), error) {
 	if cfg.WebPort == 0 {
 		return nil, nil
+	}
+	if webNeedsLogin(cfg) {
+		return nil, errors.New(webNeedsLoginText)
 	}
 	a := newApp("")
 	a.mon, a.readOnly = r.mon, true
@@ -246,10 +251,22 @@ func writeMetrics(rw http.ResponseWriter, m *Monitor) {
 	rw.Write([]byte(b.String()))
 }
 
+// webNeedsLogin says the page is on but has no login and WEB_NO_LOGIN isn't
+// yes: it then doesn't start (the monitor still records), so the public IP,
+// router and route are never shown to the whole network by accident.
+func webNeedsLogin(cfg *Config) bool {
+	return cfg.WebPort != 0 && cfg.WebUser == "" && !cfg.WebNoLogin
+}
+
+const webNeedsLoginText = "the web page needs a login: set WEB_USER, and WEB_PASSWORD with `droptrace set --stdin` (or WEB_NO_LOGIN=yes to serve it to anyone on the network)"
+
 // webPageLine is what `install` prints about the page.
 func webPageLine(cfg *Config) string {
 	if cfg.WebPort == 0 {
 		return ""
+	}
+	if webNeedsLogin(cfg) {
+		return "Report page: off until it has a login. Set WEB_USER, and WEB_PASSWORD with\n  `" + progName + " set --stdin`, or WEB_NO_LOGIN=yes to serve it without one."
 	}
 	line := "Report page: " + webPageURL(cfg)
 	if cfg.WebTLS && cfg.WebCert == "" {
