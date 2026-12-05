@@ -185,7 +185,22 @@ func TestSharedLogHoldsOnlySharedLines(t *testing.T) {
 	text, _ := traceEntry("dropout", "8.8.8.8", 20, []Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 0.4}, {TTL: 2}})
 	m.store.Log(now, text)
 	m.store.Hit(now, text)
+	// The dropout's traceroute runs in its own goroutine and writes the
+	// dropout when it finishes: wait for it, or it reopens the store after
+	// Close and Windows can't delete the temp folder.
+	for i := 0; i < 200; i++ {
+		m.mu.RLock()
+		pd := m.inet.pending
+		done := pd == nil || pd.written
+		m.mu.RUnlock()
+		if done {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	m.mu.Lock()
 	m.store.Close()
+	m.mu.Unlock()
 
 	ts := `\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4}\] `
 	name := `[0-9a-fA-F.:]+( \([^)]*\))?`
