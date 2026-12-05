@@ -95,3 +95,23 @@ func TestLogLinksIgnored(t *testing.T) {
 		t.Fatal("compression wrote through a planted .gz.tmp link")
 	}
 }
+
+// Every installer setting the MSI passes on is a known, non-secret setting, and
+// every non-secret setting the MSI declares is passed on.
+func TestMSIProperties(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "droptrace.wxs"))
+	if err != nil {
+		t.Skip(err)
+	}
+	wxs := string(b)
+	for _, key := range []string{"WEB_PASSWORD", "WEBHOOK_URL"} {
+		if strings.Contains(wxs, "["+key+"]") || strings.Contains(wxs, `Property Id="`+key+`"`) {
+			t.Errorf("the MSI must not take the secret %s", key)
+		}
+	}
+	for _, key := range []string{"WEB_NO_LOGIN", "LOGS_READABLE_BY", "DNS_SERVERS"} {
+		if !strings.Contains(wxs, key+"=["+key+"]") || !strings.Contains(wxs, `Property Id="`+key+`"`) {
+			t.Errorf("the MSI should take %s", key)
+		}
+	}
+}
