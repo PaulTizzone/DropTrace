@@ -119,6 +119,7 @@ Each edition's page has the full steps, every installer option, and how to insta
 - **Linux CLI or server**: [Server install](docs/server.md#install); settings at install time are `KEY=value` options to `install.sh`.
 - **Linux desktop app**: [Desktop app (Linux)](docs/gui-linux.md#install).
 - **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), the CLI-only `.exe`, or the [RMM script](docs/windows.md#rmm-script-ninjaone-and-others).
+- **Managed fleets** (RMM, EDR, application control): [Hardened and managed installs](docs/hardening.md).
 - **Docker**: [Docker](docs/docker.md).
 - **Scripts**: [Scripts](docs/scripts.md#install), with RMM scripts for every OS.
 
@@ -147,6 +148,7 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Desktop app: Linux](docs/gui-linux.md) · [Windows](docs/windows.md) | Install, tray, settings, desktop environments, MSI options, RMM |
 | [Scripts](docs/scripts.md) | The bash / PowerShell editions and RMM scripts |
 | [Configuration](docs/configuration.md) | Every setting, profiles for laptops on several networks, and where files go |
+| [Hardened and managed installs](docs/hardening.md) | For MSPs and locked-down machines: locked-down settings, every outbound connection, what it leaves on a machine, application control |
 | [Commands](docs/commands.md) | The `droptrace` command |
 | [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
 | [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the shared logs |

@@ -44,6 +44,12 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | Linux service as the `droptrace` user: SysV with file capabilities | Sandbox only: installed, pinged, served HTTPS on 443 as `droptrace`, uninstalled with `--purge` |
 | OpenRC (`command_user`), runit (`chpst`) as the `droptrace` user | Not tested yet |
 | Docker with every capability dropped but two, read-only filesystem | Not tested yet (no Docker in the sandbox) |
+| `LOGS_READABLE_BY=admins`: Windows ACLs, Linux modes and config ownership; a custom `LOG_DIR` locked down (and refused when it holds other files) | Not tested yet (built and vetted; links skipped: unit tests on Linux) |
+| Secrets piped to `set --stdin` by `install.ps1` and `DropTrace-RMM.ps1`; the RMM script's clean failure on a bad `Action` | Not tested yet (`set --stdin` unit tests only) |
+| The web page refusing to start without a login | Sandbox only (`check` and unit tests) |
+| Scripts' RMM installer staging the engine in Program Files; the SYSTEM task without hidden flags | Not tested yet (CI parses them) |
+| CI's govulncheck, staticcheck, gosec and PSScriptAnalyzer jobs | Not run yet (added, first run pending) |
+| Under WDAC, Defender ASR rules in block mode, and an EDR (Defender for Endpoint, Huntress) | Not tested yet: see [Hardened and managed installs](hardening.md) |
 
 ## What was checked in the sandbox
 

@@ -1,0 +1,108 @@
+# Hardened and managed installs
+
+For MSPs and anyone deploying DropTrace to machines under application control, an EDR or a SOC. It covers which edition to use, the settings for a locked-down install, everything DropTrace connects to, and what it leaves on a machine, so it can be allowed deliberately rather than by exception.
+
+> **Not yet:** releases aren't code-signed (no Authenticode publisher to allow), and DropTrace hasn't been tested on real hardware or reviewed by a person. Until then, pilot it on lab machines only. See [Testing status](testing.md).
+
+## Which edition
+
+**Use the program (the MSI on Windows, `install.sh` on Linux) for managed fleets.** It's one executable plus the tray app, runs as a low-privilege service, and needs no scripts at run time.
+
+The [scripts edition](scripts.md) is for unmanaged or one-off machines. Under application control (WDAC, or AppLocker with script rules) unsigned PowerShell runs in Constrained Language Mode, which blocks the .NET calls the engine needs, so it won't run there until the scripts are signed.
+
+## Locked-down settings
+
+Every setting here also works on a normal install; these are the ones worth changing for a managed or shared machine.
+
+| Setting | Locked-down value | Why |
+|---|---|---|
+| `DNS_SERVERS` | `system` | By default DropTrace also asks 1.1.1.1 and 8.8.8.8 directly every 30 seconds, which tells "only your DNS is down" apart from a real outage. Many managed networks only allow DNS to their own resolvers or a filtering service, so those queries fail (false DNS alerts) and can look like a filter bypass. `system` asks only the machine's own DNS servers. Both work; the default suits home users. |
+| `LOGS_READABLE_BY` | `admins` | The logs, live status and settings show the public IP, router, route and Wi-Fi name. `admins` lets only administrators (root) and the service read them. The tray app and dashboard window then show nothing, so pair it with `TRAY=0`. |
+| `TRAY` (MSI only) | `0` | No tray icon at sign-in. Status comes from the RMM script or `droptrace status` as an administrator. |
+| `WEB_PORT` | `0` (the default) | Nothing listens on the network. If you do turn the web page on, it needs a login (`WEB_USER`, and `WEB_PASSWORD` set as below) and won't start without one; leave `WEB_NO_LOGIN` at `no`. |
+| `PUBLIC_IP_CHECK` | `off`, if outbound HTTPS to the IP services isn't allowed | Otherwise it asks `api.ipify.org` and `icanhazip.com` every 5 minutes (a change of public IP is evidence of a line drop). |
+| `TCP_CHECKS` | addresses your firewall allows | The defaults connect to 1.1.1.1 and 8.8.8.8 on port 443. |
+| `UPDATE_CHECK` | `off` (the default) | The desktop app never checks GitHub for updates unless this is on. Deploy upgrades with your RMM instead. |
+
+**Secrets** (`WEBHOOK_URL`, `WEB_PASSWORD`) never go on a command line, which EDR tools and process auditing (event 4688) record. They aren't MSI properties. Pipe them in after installing:
+
+```powershell
+"WEBHOOK_URL=https://ntfy.example.com/acme" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
+```
+
+`DropTrace-RMM.ps1` and `install.ps1` do this for you when the secrets are in `-Settings`. In NinjaOne, keep them in a secure script variable or custom field rather than typed into the script.
+
+### Example: NinjaOne (or any RMM)
+
+Paste `DropTrace-RMM.ps1` from the release as one script, with script variables `Action` and `Settings`, then run:
+
+```powershell
+.\DropTrace-RMM.ps1 -Action Install -NoTray -Settings "DNS_SERVERS=system; LOGS_READABLE_BY=admins; KEEP_DAYS=180"
+.\DropTrace-RMM.ps1 -Action HealthCheck -NinjaField dropTraceStatus
+```
+
+The script installs only the MSI whose SHA-256 is written into it, and fails cleanly (exit code `2`) on an unknown action or a setting value containing `"`. More: [RMM script](windows.md#rmm-script-ninjaone-and-others).
+
+### Example: MSI directly
+
+```powershell
+msiexec /i DropTrace-v1.0.0-x64.msi /qn TRAY=0 DNS_SERVERS=system LOGS_READABLE_BY=admins
+```
+
+On Linux: `sudo ./install.sh DNS_SERVERS=system LOGS_READABLE_BY=admins`.
+
+### Log folders
+
+A custom `LOG_DIR` gets the same locked-down permissions as the standard one (on Windows: SYSTEM and Administrators full control, the service can write, users can read unless `LOGS_READABLE_BY=admins`). So it must be empty or hold only DropTrace's files; `droptrace check` says if it can't be locked down. Cleanup and compression never follow links, junctions or other reparse points.
+
+## Outbound connections
+
+| What | Where | When | Turn off with |
+|---|---|---|---|
+| ICMP echo (ping) | `TARGETS` (default 8.8.8.8, 1.1.1.1, 9.9.9.9), `TARGETS6` if the machine has public IPv6, the router | Every second | Change the targets |
+| ICMP traceroute and hop pings | Along the route to the first target, up to `TRACE_MAX_HOPS` (20) hops; the first few hops (`HOP_COUNT`) every second | Every 5 minutes (`TRACE_EVERY`), and at each dropout's start and end | `HOP_COUNT=0` (hops only) |
+| DNS lookups (UDP/TCP 53) | `DNS_SERVERS` (default the system's, 1.1.1.1 and 8.8.8.8), for `DNS_CHECK_NAMES` | Every 30 seconds (`DNS_EVERY`) | `DNS_EVERY=0`, or `DNS_SERVERS=system` |
+| TCP connect (no data sent) | `TCP_CHECKS` (default 1.1.1.1:443, 8.8.8.8:443) | Every 30 seconds, every 2 seconds during a dropout | `TCP_EVERY=0` |
+| HTTPS | `PUBLIC_IP_URLS` (default `api.ipify.org`, `icanhazip.com`) | Every 5 minutes | `PUBLIC_IP_CHECK=off` |
+| HTTPS | Your `WEBHOOK_URL` | When an alert is sent | Leave it empty |
+| HTTPS | `speed.cloudflare.com` | Only when someone runs a speed test | Don't run one |
+| HTTPS | `api.github.com`, `github.com` releases | Desktop app, once a day, only with `UPDATE_CHECK=on` | Off by default |
+
+Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT` 80); the MSI's firewall rule `DropTrace-web-page` then allows those ports on private and domain networks only.
+
+## Expected footprint (for SOC analysts)
+
+**The program on Windows (MSI):**
+
+| Kind | What |
+|---|---|
+| Files | `C:\Program Files\DropTrace\`: `droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`, `LICENSE.txt`, example configs |
+| Data | `C:\ProgramData\DropTrace\`: `profiles\<name>\` (config), `logs\<name>\` (logs, `.status.json`), `web-cert.pem` / `web-key.pem` if the web page is on, `updates\` (desktop app updates, admin-only) |
+| Service | `droptrace` ("DropTrace"), automatic start, runs `droptrace.exe` as **LocalService** |
+| Startup | `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\DropTrace.lnk` runs `droptrace-gui.exe --background` at sign-in (not with `TRAY=0`); Start menu shortcut `DropTrace` |
+| Machine `PATH` | `C:\Program Files\DropTrace` added |
+| Registry | `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\droptrace` (event log source), `HKLM\Software\DropTrace\Installer` |
+| Firewall | `DropTrace-web-page`, only while the web page is on |
+| Child processes | `C:\Windows\System32\w32tm.exe /query /status` every 10 minutes (clock sync check). At install and settings changes, as an administrator: `netsh.exe` (firewall rule), `powershell.exe` (shortcuts, only without the MSI). All run from System32 by full path |
+| Network | As above. Pings use Windows' own ICMP API (the one `ping.exe` uses), not raw sockets |
+
+**The program on Linux:** `/usr/local/bin/droptrace`, a `droptrace` system user and group, the service (`droptrace.service`, or OpenRC/runit/SysV with `/usr/local/lib/droptrace/droptrace-service` carrying `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`), config in `/etc/droptrace/`, logs in `/var/log/droptrace/`. See [server: security](server.md#security).
+
+**The scripts edition on Windows:** `C:\Program Files\DropTrace\scripts\` (`DropTrace.ps1`, `droptrace.cmd`, on the machine `PATH`), config and logs in `C:\ProgramData\DropTrace\`, and a visible scheduled task `\DropTrace\droptrace` running `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\DropTrace\scripts\DropTrace.ps1" run` as SYSTEM at startup. It starts no child processes: pings and traceroutes use .NET's own ping class. `-ExecutionPolicy Bypass` stays until the scripts are signed.
+
+## Application control
+
+**Files to allow** (the program): `droptrace.exe`, `droptrace-gui.exe` and `WebView2Loader.dll` in `C:\Program Files\DropTrace\`, and the MSI itself. `WebView2Loader.dll` is Microsoft's, signed by Microsoft. The others aren't signed yet, so for now:
+
+- **AppLocker**: the default rules already allow everything in `C:\Program Files`, which only administrators can write to. A hash rule per release is stricter.
+- **WDAC**: allow each release by hash, e.g. a supplemental policy made from the installed files:
+
+  ```powershell
+  New-CIPolicy -Level Hash -ScanPath "C:\Program Files\DropTrace" -FilePath .\DropTrace.xml -UserPEs
+  Set-CIPolicyIdInfo -FilePath .\DropTrace.xml -SupplementsBasePolicyID <your base policy ID>
+  ```
+
+  Hash rules change with every release. Once releases are signed, a FilePublisher rule on the publisher replaces them.
+- **SYSTEM**: AppLocker doesn't apply to processes running as SYSTEM by default; WDAC does. The program's service runs as LocalService, so both apply to it.
+
+**Microsoft Defender:** new, unsigned Go programs are a common source of false positives, and the ASR rule "Block executable files from running unless they meet a prevalence, age, or trusted list criterion" may block them until they're signed and seen widely. Expect an exclusion (by path or hash) during a pilot, and submit false positives through the Microsoft Security Intelligence portal.
