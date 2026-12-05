@@ -15,7 +15,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 9 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
 | 10 | [Uninstalling leaves each person's window cache](#uninstalling-leaves-each-persons-window-cache) | By design |
 | 11 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
-| 12 | [Docker needs host networking](#docker-needs-host-networking) | By design |
+| 12 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
 | 13 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
 | 14 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
 | 15 | [An upgrade keeps your config files' old comments](#an-upgrade-keeps-your-config-files-old-comments) | By design |
@@ -83,10 +83,11 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **What:** the speed test always uses the default route, even when `INTERFACE` is set for the pings and checks.
 **Why:** agreed for v1: a speed test is an occasional extra, run by hand, and the default route is normally the interface being monitored.
 
-## Docker needs host networking
+## Docker needs host networking, and runs as root inside
 
-**What:** `docker-compose.yml` uses `network_mode: host`.
-**Why:** in Docker's own network the container would find Docker's gateway instead of your router, and every traceroute would gain a hop, so the verdicts would be wrong. Compose drops every capability but the two it needs, forbids gaining more and makes the filesystem read-only.
+**What:** `docker-compose.yml` uses `network_mode: host`, and the container runs as its own root user. Scanners and the CIS Docker Benchmark flag an image without a `USER`.
+**Why:** in Docker's own network the container would find Docker's gateway instead of your router, and every traceroute would gain a hop, so the verdicts would be wrong. As root it can ping, trace and serve port 443 with just the two capabilities it needs. Running it as another user would mean either giving the program those capabilities itself, which Linux ignores while "no new privileges" is on (Compose sets it), or using unprivileged ping sockets, which can't trace routes, so the verdicts would be lost. Root, locked down, keeps the stronger setting: Compose drops every other capability, forbids gaining more and makes the filesystem read-only apart from `/data`, so root in the container can do very little.
+**Meanwhile:** run it on a host or VM set aside for monitoring, and keep those Compose settings if you write your own.
 
 ## The scripts' Linux service runs as root
 
