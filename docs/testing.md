@@ -32,6 +32,13 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | Web page login (`WEB_USER` / `WEB_PASSWORD`) in browsers | Not tested yet (unit tests only) |
 | RMM script pinned to a real release | Not tested yet (the pinning tool is tested; no release yet) |
 | Profiles: switching with a running service, admin prompts (UAC / pkexec), Windows folder permissions and firewall rule | Not tested yet (unit tests, the CLI in user mode, and the dashboard's profile dialogs in a headless browser) |
+| `secrets.conf` as a normal user: the desktop app's Settings shows "set" / "not set", **Test the saved one**, the wizard; its permissions on Windows | Not tested yet (unit tests as root, and the Settings page in a headless browser) |
+| pkexec run only for the app's own commands, with a password every time | Not tested yet (unit tests of the allowed commands) |
+| The app windows refuse navigation away from their page; the Windows window's message source check | Not tested yet (never run) |
+| Windows update through the admin-only folder; the WebView2 bootstrapper's signature check | Not tested yet (cross-compiled only) |
+| Scripts on Windows: the engine in Program Files, the ProgramData lock-down, `off` stopping gracefully | Not tested yet (CI parses them) |
+| `INTERFACE` for the DNS, TCP and public IP checks | Not tested yet (unit test of the dialer) |
+| An IPv6 target in the scripts | Linux in the sandbox with stand-in `ping6` / `traceroute6` only |
 
 ## What was checked in the sandbox
 
