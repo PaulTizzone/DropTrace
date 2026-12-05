@@ -14,4 +14,5 @@ Only the latest release is supported. DropTrace is pre-release: the first, v0.1.
 
 - **DropTrace is 100% AI-written** and so far reviewed only by AI (see the README's AI disclosure). No person has reviewed the code, including the parts that run elevated: the Windows service and MSI custom actions, `install-update`, the pkexec helper on Linux, the install scripts and `DropTrace-RMM.ps1`. Review them before deploying it anywhere that matters.
 - Releases aren't code-signed yet. Check downloads against the release's `SHA256SUMS`.
+- How DropTrace measures up against the Essential Eight and other baselines, edition by edition, is in [docs/security-baselines.md](docs/security-baselines.md).
 - For locked-down and managed deployments, see [docs/hardening.md](docs/hardening.md). Deliberate limitations, and ones not fixed yet (the RMM scripts are suspended), are in [docs/known-limitations.md](docs/known-limitations.md): please check there before reporting one.
