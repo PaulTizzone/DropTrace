@@ -160,9 +160,10 @@ Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 
 - **Nothing listens on the network** unless you turn on the web page (`WEB_PORT`; HTTPS by default: see [server security](server.md#security)); the MSI then adds a firewall rule for private and domain networks only. Its key, `web-key.pem` in `C:\ProgramData\DropTrace`, is readable only by administrators, SYSTEM and the service.
 - **The service runs as LocalService**, a low-privilege built-in account, not SYSTEM. Pinging through Windows' own ping API (the one `ping.exe` uses) needs no special rights. `SERVICE_ACCOUNT=LocalSystem` is there if something needs it (for example, if the Wi-Fi signal doesn't show up).
-- **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators can change everything; the service can read the config and write the logs; users can read both but change nothing. `secrets.conf` (the webhook URL and web password) is readable only by administrators, SYSTEM and the service.
+- **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators can change everything; the service can read the config and write the logs; users can read both but change nothing. With `LOGS_READABLE_BY=admins`, users can't read them at all (the tray app then shows nothing, so use `TRAY=0`). `secrets.conf` (the webhook URL and web password) is readable only by administrators, SYSTEM and the service. A custom `LOG_DIR` gets the same permissions, so it must be empty or hold only DropTrace's files.
+- **System tools by full path**: the few Windows tools it runs (`w32tm`, `netsh`, `icacls`, PowerShell for shortcuts) are run from System32, never looked up on `PATH`.
 - **Only administrators can change settings.** Anything that changes the system (saving settings, the service, cleanup, installing an update) goes through UAC to a short-lived helper.
-- **Anyone who can sign in can see the connection history** in the dashboard. On a server, `TRAY=0` leaves the tray icon off.
+- **Anyone who can sign in can see the connection history** in the dashboard, unless `LOGS_READABLE_BY=admins`. On a server, `TRAY=0` leaves the tray icon off.
 - **Outgoing connections**: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, and GitHub only if update checks are on.
 
 ## Code signing and SmartScreen

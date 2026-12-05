@@ -297,7 +297,8 @@ func cmdServiceControl(what string) int {
 //
 //	SYSTEM and Administrators: everything
 //	LocalService (the service): read the config; change the logs
-//	Users: read everything (the tray app shows the logs and the config)
+//	Users: read everything (the tray app shows the logs and the config),
+//	       unless LOGS_READABLE_BY is admins (the *Admins variants)
 //
 // Nobody else can change the settings: that's why saving in the tray app
 // asks for an administrator through UAC. The owner is set to Administrators
@@ -306,7 +307,26 @@ func cmdServiceControl(what string) int {
 const (
 	sddlDataDir = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)(A;OICI;0x1200a9;;;BU)"
 	sddlLogDir  = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)"
+
+	sddlDataDirAdmins = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)"
+	sddlLogDirAdmins  = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)"
 )
+
+// folderSDDLs are the data and log folders' permissions for LOGS_READABLE_BY.
+func folderSDDLs(adminOnly bool) (data, logs string) {
+	if adminOnly {
+		return sddlDataDirAdmins, sddlLogDirAdmins
+	}
+	return sddlDataDir, sddlLogDir
+}
+
+// readersFromFile is LOGS_READABLE_BY from the active profile's file, for
+// when its config has problems: a folder set to admins is never opened up
+// to every user just because a setting elsewhere is wrong.
+func readersFromFile() bool {
+	vals, _, _ := fileValues(defaultConfigPath())
+	return strings.EqualFold(strings.TrimSpace(vals["LOGS_READABLE_BY"]), "admins")
+}
 
 var procLocalFree = modKernel32.NewProc("LocalFree")
 
@@ -338,13 +358,20 @@ func setFolderSDDL(dir, sddl string) error {
 }
 
 // prepareFolders creates the data and log folders with the right permissions.
-// A custom LOG_DIR elsewhere only gets LocalService write access added, so the
-// permissions of a folder that's shared with other things aren't replaced.
+// A custom LOG_DIR elsewhere gets the same protected permissions as the
+// standard one, so nobody but administrators can plant files or links in it
+// for the service (or an administrator's cleanup) to follow. So it must be a
+// folder for DropTrace alone: one holding anything else is refused.
 func prepareFolders(cfg *Config) error {
+	adminOnly := readersFromFile()
+	if cfg != nil {
+		adminOnly = cfg.LogsAdminOnly
+	}
+	dataSDDL, logSDDL := folderSDDLs(adminOnly)
 	if err := os.MkdirAll(dataDir(), 0o755); err != nil {
 		return err
 	}
-	if err := setFolderSDDL(dataDir(), sddlDataDir); err != nil {
+	if err := setFolderSDDL(dataDir(), dataSDDL); err != nil {
 		return fmt.Errorf("setting permissions on %s: %v", dataDir(), err)
 	}
 	if cfg == nil {
@@ -358,19 +385,50 @@ func prepareFolders(cfg *Config) error {
 		// The logs folder holds every profile's: the service writes to the
 		// active one's and cleans up all of them.
 		if root := logRoot(); cfg.LogDir != root && strings.HasPrefix(strings.ToLower(cfg.LogDir), strings.ToLower(root+`\`)) {
-			if err := setFolderSDDL(root, sddlLogDir); err != nil {
+			if err := setFolderSDDL(root, logSDDL); err != nil {
 				return fmt.Errorf("setting permissions on %s: %v", root, err)
 			}
 		}
-		if err := setFolderSDDL(cfg.LogDir, sddlLogDir); err != nil {
+		if err := setFolderSDDL(cfg.LogDir, logSDDL); err != nil {
 			return fmt.Errorf("setting permissions on %s: %v", cfg.LogDir, err)
 		}
 		return nil
 	}
-	// LocalService is S-1-5-19.
-	out, err := hiddenCommand(sysTool("icacls.exe"), cfg.LogDir, "/grant", "*S-1-5-19:(OI)(CI)M").CombinedOutput()
+	if err := checkOwnLogDir(cfg.LogDir); err != nil {
+		return err
+	}
+	if err := setFolderSDDL(cfg.LogDir, logSDDL); err != nil {
+		return fmt.Errorf("setting permissions on %s: %v", cfg.LogDir, err)
+	}
+	return nil
+}
+
+// logDirProblem is what `check` says about a custom LOG_DIR that can't be
+// locked down (it holds other files), or "".
+func logDirProblem(cfg *Config) string {
+	inside, _ := filepath.Rel(dataDir(), cfg.LogDir)
+	if inside != "" && !strings.HasPrefix(inside, "..") && !filepath.IsAbs(inside) {
+		return ""
+	}
+	if err := checkOwnLogDir(cfg.LogDir); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// checkOwnLogDir refuses a custom LOG_DIR that holds anything but DropTrace's
+// own files (or holds links), since its permissions are about to be replaced.
+func checkOwnLogDir(dir string) error {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return fmt.Errorf("giving the service access to %s: %v %s", cfg.LogDir, err, strings.TrimSpace(string(out)))
+		return err
+	}
+	for _, e := range entries {
+		name := strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".tmp"), ".new")
+		own := ownLogFile(name) || name == ".droptrace.pid" || name == ".droptrace.stop" // the scripts' own
+		if !e.Type().IsRegular() || !own {
+			return fmt.Errorf("LOG_DIR %s holds %s, which isn't DropTrace's: use an empty folder (or one for DropTrace alone), as its permissions are set so only administrators and the service can change it", dir, e.Name())
+		}
 	}
 	return nil
 }
@@ -1098,3 +1156,7 @@ func systemDir() string {
 // fixServiceOwnership is Linux only: the Windows service runs as LocalService
 // with the folder permissions set by prepareFolders.
 func fixServiceOwnership() {}
+
+// restrictLogUmask is Linux only: on Windows LOGS_READABLE_BY sets the
+// folders' ACLs (prepareFolders), which new files inherit.
+func restrictLogUmask(*Config) {}

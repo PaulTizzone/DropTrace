@@ -130,7 +130,7 @@ In `droptrace-scripts.conf`. Each means the same as the [setting](configuration.
 | `TRACE_EVERY` | `300` | Seconds between scheduled traceroutes |
 | `TRACE_MAX_HOPS` | `20` | Maximum hops per traceroute |
 | `TRACE_PROTOCOL` | `icmp` | Scripts only. Linux and macOS: `icmp`, `udp` or `tcp`. `icmp` matches the programs' traceroutes; Linux needs root for it, so without root `udp` is used. Windows always uses ICMP |
-| `LOG_DIR` | | Where the logs go. Empty uses the standard place (below) |
+| `LOG_DIR` | | Where the logs go. Empty uses the standard place (below). On Windows, a folder of your own must be empty or hold only droptrace's files: install gives it the same locked-down permissions as the standard one |
 | `KEEP_DAYS` | `90` | Delete days older than this. `0` keeps them forever |
 | `MAX_LOG_SIZE` | `0` | Most space the logs may use, e.g. `1G`. Oldest days go first. `0` means no limit |
 | `DISK_MIN_FREE` | `10%` | Delete the oldest days while the disk has less free space than this (`10%`, `2G`). `0` turns it off |

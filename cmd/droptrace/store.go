@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -234,7 +235,9 @@ func listDays(dir string) []DayFile {
 	m := map[string]*DayFile{}
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasPrefix(name, filePrefix) || e.IsDir() {
+		// Only regular files: never a link, junction or other reparse point,
+		// which cleanup, compression or purge would otherwise follow.
+		if !strings.HasPrefix(name, filePrefix) || !e.Type().IsRegular() {
 			continue
 		}
 		rest := strings.TrimPrefix(name, filePrefix)
@@ -479,12 +482,17 @@ func (s *Store) CompressOld(today string) {
 }
 
 func gzipFile(path string) error {
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+		return errors.New(path + " isn't a regular file, so it's left alone")
+	}
 	in, err := os.Open(path)
 	if err != nil {
 		return err
 	}
+	// A fresh file, never one that's already there (it could be a link).
 	tmp := path + ".gz.tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o640)
+	os.Remove(tmp)
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
 	if err != nil {
 		in.Close()
 		return err

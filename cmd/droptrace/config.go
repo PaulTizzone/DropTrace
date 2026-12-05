@@ -164,6 +164,8 @@ var coreDefs = withFile(fileCore, []settingDef{
 		Help: "Most space the logs may use, e.g. \"1G\". Oldest days go first. 0 means no limit."},
 	{Key: "TIMEZONE", Default: "", Section: "Logs and cleanup",
 		Help: "Time zone for timestamps, e.g. Australia/Sydney. Empty uses the system's."},
+	{Key: "LOGS_READABLE_BY", Default: "users", Section: "Logs and cleanup",
+		Help: "Who can read the logs, the live status and the settings (they hold your public\nIP, router, route and Wi-Fi name). users: on Windows every local user, on Linux\nthe droptrace group (desktop app users are added to it). admins: only\nadministrators (root) and the service, for shared or managed machines; the\ntray app and dashboard window then can't show anything."},
 
 	// Updates
 	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",
@@ -313,6 +315,7 @@ type Config struct {
 	KeepDays      int
 	DiskMinFree   SizeOrPct
 	MaxLogSize    int64
+	LogsAdminOnly bool // LOGS_READABLE_BY="admins"
 	Timezone      string
 	UpdateCheck   bool
 
@@ -943,6 +946,13 @@ func (c *Config) parse() []string {
 		bad("MAX_LOG_SIZE", "must be a size like 500M or 2G, or 0")
 	} else {
 		c.MaxLogSize = s.Bytes
+	}
+	switch v := strings.ToLower(strings.TrimSpace(c.Raw["LOGS_READABLE_BY"])); v {
+	case "", "users":
+	case "admins":
+		c.LogsAdminOnly = true
+	default:
+		bad("LOGS_READABLE_BY", fmt.Sprintf("must be users or admins (got %q)", c.Raw["LOGS_READABLE_BY"]))
 	}
 	c.Timezone = strings.TrimSpace(c.Raw["TIMEZONE"])
 	if c.Timezone != "" {

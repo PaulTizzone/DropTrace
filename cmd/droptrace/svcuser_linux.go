@@ -36,8 +36,6 @@ const (
 	svcBinPath    = svcBinDir + "/" + progName + "-service"
 	capNetBind    = 10
 	capNetRaw     = 13
-	logDirMode    = 0o750
-	logFileMode   = 0o640
 	vfsCapRev2    = 0x02000000
 	vfsCapEffect  = 0x000001
 	xattrCapsName = "security.capability"
@@ -102,8 +100,38 @@ func protectSecretFile(path string) error {
 	return nil
 }
 
+// logModes are the log folders' and files' modes: the droptrace group reads
+// them, unless LOGS_READABLE_BY is admins (then only the service and root).
+func logModes(adminOnly bool) (dir, file os.FileMode) {
+	if adminOnly {
+		return 0o700, 0o600
+	}
+	return 0o750, 0o640
+}
+
+// restrictLogUmask makes the service create its files 0600 (folders 0700)
+// when LOGS_READABLE_BY is admins, whatever mode the code asks for.
+func restrictLogUmask(cfg *Config) {
+	if cfg != nil && cfg.LogsAdminOnly {
+		syscall.Umask(0o077)
+	}
+}
+
+// logDirProblem is Windows only: on Linux the service's own user owns the
+// log folder, and root never follows links in it.
+func logDirProblem(*Config) string { return "" }
+
+// activeLogsAdminOnly reads LOGS_READABLE_BY from the active profile.
+func activeLogsAdminOnly() bool {
+	cfg, _, _ := LoadConfig(defaultConfigPath())
+	return cfg != nil && cfg.LogsAdminOnly
+}
+
 // fixServiceOwnership gives every profile's log folder to the service: the
-// service's user owns them and DropTrace's files in them, the group reads.
+// service's user owns them and DropTrace's files in them, the group reads
+// (unless LOGS_READABLE_BY is admins). With admins, the profiles' config
+// files become root:droptrace 0640 too, so only root and the service read
+// them; with users they're root's and readable by everyone.
 // Run as root after anything that writes there (install, cleanup, saving a
 // baseline or speed test, a profile change, a foreground run), so a file root
 // made never stops the service writing. Only DropTrace's own files are
@@ -115,6 +143,26 @@ func fixServiceOwnership() {
 	uid, gid, ok := serviceIDs()
 	if !ok {
 		return
+	}
+	adminOnly := activeLogsAdminOnly()
+	logDirMode, logFileMode := logModes(adminOnly)
+	confGID, confMode := 0, os.FileMode(0o644)
+	if adminOnly {
+		confGID, confMode = gid, 0o640
+	}
+	if entries, err := os.ReadDir(profilesRoot(configRoot())); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() || validProfileName(e.Name()) != nil {
+				continue
+			}
+			for _, f := range []string{fileCore, fileEvents, fileReport} {
+				p := filepath.Join(profilesRoot(configRoot()), e.Name(), f)
+				if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+					os.Lchown(p, 0, confGID)
+					os.Chmod(p, confMode)
+				}
+			}
+		}
 	}
 	root := logRoot()
 	dirs := []string{root}
@@ -149,22 +197,13 @@ func fixServiceOwnership() {
 			}
 			p := filepath.Join(dir, name)
 			os.Lchown(p, uid, gid)
-			mode := os.FileMode(logFileMode)
+			mode := logFileMode
 			if name == keyFileName {
 				mode = 0o600
 			}
 			os.Chmod(p, mode)
 		}
 	}
-}
-
-// ownLogFile is a file DropTrace keeps in a log folder.
-func ownLogFile(name string) bool {
-	switch name {
-	case statusFileName, ".state.json", baselineFile, speedFile, certFileName, keyFileName:
-		return true
-	}
-	return strings.HasPrefix(name, filePrefix)
 }
 
 // addToServiceGroup lets a person read the logs (the desktop app's

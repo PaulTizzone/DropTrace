@@ -54,7 +54,9 @@ func prepareProfile(cfg *Config) error { return os.MkdirAll(cfg.LogDir, 0o755) }
 // (root, for the service's files) can read it.
 func protectSecretFile(path string) error { return os.Chmod(path, 0o600) }
 
-func fixServiceOwnership()        {}
-func profileServiceRunning() bool { return false }
-func profileServiceStop() error   { return nil }
-func profileServiceStart() error  { return nil }
+func fixServiceOwnership()         {}
+func restrictLogUmask(*Config)     {}
+func logDirProblem(*Config) string { return "" }
+func profileServiceRunning() bool  { return false }
+func profileServiceStop() error    { return nil }
+func profileServiceStart() error   { return nil }

@@ -441,14 +441,15 @@ do_cleanup() {
   [ -d "$dir" ] || return 0
   today=$(date +%F)
   for f in "$dir"/droptrace-*.log; do
-    [ -f "$f" ] || continue
+    # Never follow a link (cleanup may run as root)
+    [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "$f.gz" ] || continue
     [ "$(day_of "$f")" = "$today" ] && continue
     # Just written (yesterday's last summary, a late traceroute): next time
     [ -n "$(find "$f" -mmin -2 2>/dev/null)" ] && continue
     gzip -9c "$f" >> "$f.gz" && rm -f "$f"
   done
   # Each day's size, oldest first
-  for d in $(for f in "$dir"/droptrace-*.log "$dir"/droptrace-*.log.gz; do [ -f "$f" ] && day_of "$f"; done | sort -u); do
+  for d in $(for f in "$dir"/droptrace-*.log "$dir"/droptrace-*.log.gz; do [ -f "$f" ] && [ ! -L "$f" ] && day_of "$f"; done | sort -u); do
     size=$(cat "$dir"/droptrace-"$d".* 2>/dev/null | wc -c); size=${size//[[:space:]]/}
     days+=("$d:$size"); total=$(( total + size ))
   done

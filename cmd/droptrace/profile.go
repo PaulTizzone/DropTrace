@@ -399,6 +399,15 @@ func removeLogDir(dir string) {
 
 // removeOwnLogFiles deletes only the files DropTrace writes in a log folder
 // (the daily files and its own state files), then the folder if it's empty.
+// ownLogFile is a file DropTrace keeps in a log folder.
+func ownLogFile(name string) bool {
+	switch name {
+	case statusFileName, ".state.json", baselineFile, speedFile, certFileName, keyFileName:
+		return true
+	}
+	return strings.HasPrefix(name, filePrefix)
+}
+
 func removeOwnLogFiles(dir string) {
 	for _, d := range listDays(dir) {
 		for _, f := range d.Files {

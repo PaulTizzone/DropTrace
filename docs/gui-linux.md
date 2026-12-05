@@ -16,7 +16,7 @@ The desktop app is the [Windows desktop app](windows.md) for Linux:
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --gui
 ```
 
-This installs the service (`/usr/local/bin/droptrace`, running as the `droptrace` user: see [server: supported systems](server.md#supported-systems)) and the desktop app (`/usr/local/bin/droptrace-gui`), then runs `droptrace desktop-install`, which adds you (the user who ran sudo) to the `droptrace` group, so the dashboard can read the logs (log out and back in once), and adds:
+This installs the service (`/usr/local/bin/droptrace`, running as the `droptrace` user: see [server: supported systems](server.md#supported-systems)) and the desktop app (`/usr/local/bin/droptrace-gui`), then runs `droptrace desktop-install`, which adds you (the user who ran sudo) to the `droptrace` group, so the dashboard can read the logs (log out and back in once; not with `LOGS_READABLE_BY=admins`, where only root can), and adds:
 
 | What | Where |
 |---|---|

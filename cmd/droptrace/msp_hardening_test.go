@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -57,5 +59,39 @@ func TestWebNeedsLogin(t *testing.T) {
 	}
 	if _, err := buildConfig(map[string]string{"WEB_NO_LOGIN": "maybe"}, false); err == nil {
 		t.Error("WEB_NO_LOGIN=maybe should be refused")
+	}
+}
+
+// Cleanup, compression and purge never follow a link in the log folder.
+func TestLogLinksIgnored(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	target := filepath.Join(other, "precious.txt")
+	os.WriteFile(target, []byte("keep me"), 0o644)
+	link := filepath.Join(dir, "droptrace-2026-01-01.log")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("can't make links here:", err)
+	}
+	os.WriteFile(filepath.Join(dir, "droptrace-2026-01-02.log"), []byte("x\n"), 0o640)
+	for _, d := range listDays(dir) {
+		for _, f := range d.Files {
+			if f == link {
+				t.Fatal("listDays listed a link")
+			}
+		}
+	}
+	if err := gzipFile(link); err == nil {
+		t.Fatal("gzipFile compressed through a link")
+	}
+	if b, _ := os.ReadFile(target); string(b) != "keep me" {
+		t.Fatal("the link's target changed")
+	}
+	// A planted .gz.tmp link isn't written through either.
+	real := filepath.Join(dir, "droptrace-2026-01-02.log")
+	os.Symlink(target, real+".gz.tmp")
+	if err := gzipFile(real); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "keep me" {
+		t.Fatal("compression wrote through a planted .gz.tmp link")
 	}
 }

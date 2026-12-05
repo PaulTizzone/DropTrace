@@ -637,7 +637,9 @@ func cmdDesktopInstall(_ string, opts []string) int {
 	refreshDesktopCaches()
 	fmt.Println("Desktop app set up: DropTrace is in your applications menu, and starts in the tray when you log in.")
 	// The dashboard reads the logs, which the droptrace group can read.
-	if who := os.Getenv("SUDO_USER"); who != "" {
+	if activeLogsAdminOnly() {
+		fmt.Println("Note: LOGS_READABLE_BY is admins, so only root can read the logs and the dashboard will be empty. Set LOGS_READABLE_BY=users to let the droptrace group read them.")
+	} else if who := os.Getenv("SUDO_USER"); who != "" {
 		if err := ensureServiceUser(); err == nil {
 			if err := addToServiceGroup(who); err != nil {
 				fmt.Println("Note:", err)

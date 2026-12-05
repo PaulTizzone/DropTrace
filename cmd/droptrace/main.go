@@ -295,6 +295,7 @@ type runner struct {
 }
 
 func startMonitor(cfg *Config) (*runner, error) {
+	restrictLogUmask(cfg)
 	store, err := NewStore(cfg.LogDir)
 	if err != nil {
 		return nil, fmt.Errorf("can't use LOG_DIR %s: %v", cfg.LogDir, err)
@@ -500,6 +501,9 @@ func cmdCheck(cfgPath string) int {
 	if fi, err := os.Stat(cfg.LogDir); err == nil && fi.IsDir() {
 		free, total, _ := diskSpace(cfg.LogDir)
 		fmt.Printf("✓ Log folder %s (%s free of %s)\n", cfg.LogDir, humanBytes(free), humanBytes(total))
+		if p := logDirProblem(cfg); p != "" {
+			fmt.Println("! " + p)
+		}
 	} else {
 		fmt.Printf("- Log folder %s will be created when it starts\n", cfg.LogDir)
 	}

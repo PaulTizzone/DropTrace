@@ -396,6 +396,25 @@ function Protect-DataDir {
     Set-Acl -LiteralPath $logs -AclObject $acl
 }
 
+# A LOG_DIR of your own gets the same protected permissions as the standard
+# one, so nobody but administrators can plant files or links in it for the
+# SYSTEM task to follow. It must be a folder for DropTrace alone.
+function Protect-CustomLogDir([string] $Dir) {
+    $std = (Join-Path $SysDir 'logs').TrimEnd('\') + '\'
+    $full = [IO.Path]::GetFullPath($Dir).TrimEnd('\') + '\'
+    if ($full.StartsWith($std, [StringComparison]::OrdinalIgnoreCase)) { return }
+    if (-not (Test-Path -LiteralPath $Dir)) { New-Item -ItemType Directory -Path $Dir -Force | Out-Null }
+    $foreign = @(Get-ChildItem -LiteralPath $Dir -Force | Where-Object {
+        $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $_.Name -notmatch '^(droptrace-.+|\.droptrace\.(pid|stop))$' })
+    if ($foreign.Count -gt 0) {
+        Fail "LOG_DIR $Dir holds $($foreign[0].Name), which isn't droptrace's. Use an empty folder (or one for droptrace alone): its permissions are set so only administrators and the logger can change it."
+    }
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)')
+    Set-Acl -LiteralPath $Dir -AclObject $acl
+    & (Join-Path $env:SystemRoot 'System32\icacls.exe') (Join-Path $Dir '*') /reset /C /Q 2>$null | Out-Null
+}
+
 # One argument for a Windows command line, quoted so it arrives exactly as given
 function ConvertTo-CmdArg([string] $Value) {
     if ($Value -ne '' -and $Value -notmatch '[\s"]') { return $Value }
@@ -427,12 +446,20 @@ function Get-ReadLogDir {
 #   KEEP_DAYS      days older than this are deleted
 #   MAX_LOG_SIZE   days are deleted while the logs use more than this
 #   DISK_MIN_FREE  days are deleted while the disk has less free space than this
+# Only regular files: never a link, junction or other reparse point, which
+# compressing or deleting would otherwise follow.
+function Get-LogFiles([string] $Dir, [string] $Filter = '*') {
+    Get-ChildItem -LiteralPath $Dir -File -Filter $Filter | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }
+}
+
 function Compress-LogFile([string] $Path) {
+    if ((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
     $dest = $Path + '.gz'
     $n = 1
     while (Test-Path -LiteralPath $dest) { $dest = $Path -replace '\.log$', ".$n.log.gz"; $n++ }
     $in = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-    $outFile = [IO.File]::Create($dest)
+    # CreateNew: a fresh file, never one already there (it could be a link).
+    try { $outFile = New-Object IO.FileStream($dest, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write) } catch { $in.Dispose(); throw }
     $gz = New-Object IO.Compression.GZipStream($outFile, [IO.Compression.CompressionMode]::Compress)
     try { $in.CopyTo($gz) } finally { $gz.Dispose(); $outFile.Dispose(); $in.Dispose() }
     Remove-Item -LiteralPath $Path -Force
@@ -450,7 +477,7 @@ function Invoke-Cleanup([string] $Dir) {
     if (-not (Test-Path -LiteralPath $Dir)) { return }
     $today = (Get-Date).ToString('yyyy-MM-dd', $Inv)
     $days = @{}
-    foreach ($f in Get-ChildItem -LiteralPath $Dir -File) {
+    foreach ($f in Get-LogFiles $Dir) {
         $m = [regex]::Match($f.Name, '^droptrace-(\d{4}-\d{2}-\d{2})\.')
         if (-not $m.Success) { continue }
         $day = $m.Groups[1].Value
@@ -464,13 +491,13 @@ function Invoke-Cleanup([string] $Dir) {
     $total = 0
     foreach ($day in ($days.Keys | Sort-Object)) {
         $size = 0
-        foreach ($f in Get-ChildItem -LiteralPath $Dir -File -Filter "droptrace-$day.*") { $size += $f.Length }
+        foreach ($f in Get-LogFiles $Dir "droptrace-$day.*") { $size += $f.Length }
         [void]$list.Add(@{ Day = $day; Size = $size }); $total += $size
     }
     $log = ($Dir -eq $S.LOG_DIR)
     $remove = {
         param($d, $why)
-        Get-ChildItem -LiteralPath $Dir -File -Filter "droptrace-$($d.Day).*" | Remove-Item -Force -ErrorAction SilentlyContinue
+        Get-LogFiles $Dir "droptrace-$($d.Day).*" | Remove-Item -Force -ErrorAction SilentlyContinue
         $script:CleanupTotal -= $d.Size
         if ($log) { Write-Log ("[{0}] CLEANUP deleted {1} ({2}): {3}" -f (Get-Stamp), $d.Day, (Format-Bytes $d.Size), $why) }
     }
@@ -989,6 +1016,7 @@ function Invoke-Install {
     $script:PSBoundParameters_Copy = @{}
     Initialize-Settings; Test-Settings
     Remove-Item Env:\DT_CONFIG
+    if ($scope -eq 'System') { Protect-CustomLogDir (Get-ScopeLogDir 'System') }
 
     switch ($mode) {
         'Service' {
