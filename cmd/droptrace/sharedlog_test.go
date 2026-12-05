@@ -206,7 +206,7 @@ func TestSharedLogHoldsOnlySharedLines(t *testing.T) {
 	name := `[0-9a-fA-F.:]+( \([^)]*\))?`
 	ms := `\d+(\.\d)?`
 	shared := regexp.MustCompile(`^` + ts + `(` + strings.Join([]string{
-		`MONITOR STARTED \(DropTrace \S+, (app|scripts); targets ` + name + `(, ` + name + `)*; ping every [\d.]+s, timeout [\d.]+s; traceroute every \d+s, \d+ hops max; dropout after \d+ missed in a row\)`,
+		`MONITOR STARTED \(DropTrace \S+, (app|scripts), log format 2; targets ` + name + `(, ` + name + `)*; ping every [\d.]+s, timeout [\d.]+s; traceroute every \d+s, \d+ hops max; dropout after \d+ missed in a row\)`,
 		`MONITOR STOPPED \(ran for [\dsmhd ]+\)`,
 		`MISSED ` + name + `: .+`,
 		`SUMMARY \d\d:\d\d ` + name + ` - sent \d+, replies \d+, lost \d+ \(\d+\.\d%\)(, rtt min/avg/max ` + ms + `/` + ms + `/` + ms + ` ms, jitter ` + ms + ` ms)?`,

@@ -84,7 +84,7 @@ func TestRedirectToHTTPS(t *testing.T) {
 		req.Host = c.host
 		rec := httptest.NewRecorder()
 		toHTTPS(c.port).ServeHTTP(rec, req)
-		if got := rec.Header().Get("Location"); got != c.want || rec.Code != http.StatusPermanentRedirect {
+		if got := rec.Header().Get("Location"); got != c.want || rec.Code != http.StatusTemporaryRedirect {
 			t.Errorf("%s%s: %d %q, want %q", c.host, c.url, rec.Code, got, c.want)
 		}
 	}
@@ -98,7 +98,7 @@ func TestLoginLockout(t *testing.T) {
 	var locked []string
 	lock := newLockout(cfg, func(ip string, n int) { locked = append(locked, ip) })
 	ok := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("page")) })
-	h := withLogin("paul", "s3cret", lock, ok)
+	h := withLogin("paul", newWebCredentials("paul", "", "s3cret"), lock, ok)
 	try := func(remote, xff, pass string) int {
 		req := httptest.NewRequest("GET", "/", nil)
 		req.RemoteAddr = remote + ":5555"

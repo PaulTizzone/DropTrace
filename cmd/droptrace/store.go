@@ -320,10 +320,21 @@ func openMaybeGz(base string) (io.ReadCloser, error) {
 		f.Close()
 		return nil, err
 	}
-	return struct {
-		io.Reader
-		io.Closer
-	}{gz, f}, nil
+	return gzFile{gz, f}, nil
+}
+
+// gzFile closes the gzip reader (which checks the data's checksum) and the file.
+type gzFile struct {
+	*gzip.Reader
+	f *os.File
+}
+
+func (g gzFile) Close() error {
+	err := g.Reader.Close()
+	if e := g.f.Close(); err == nil {
+		err = e
+	}
+	return err
 }
 
 // firstDay moves from up to the oldest day this folder has files for, so a
@@ -450,39 +461,7 @@ type LogEntry struct {
 // by day and trimming as it goes, so a long range never sits in memory).
 func (s *Store) ReadLog(from, to time.Time, match func(string) bool, limit int) (out []LogEntry, truncated bool) {
 	for _, day := range daysBetween(firstDay(s.dir, from), to) {
-		var dayOut []LogEntry
-		for _, name := range []string{filePrefix + day + ".log", filePrefix + day + ".details.log"} {
-			rc, err := openMaybeGz(filepath.Join(s.dir, name))
-			if err != nil {
-				continue
-			}
-			sc := bufio.NewScanner(rc)
-			sc.Buffer(make([]byte, 64*1024), 1024*1024)
-			var cur *LogEntry
-			flush := func() {
-				if cur != nil && !cur.T.Before(from) && cur.T.Before(to) && (match == nil || match(cur.Text)) {
-					dayOut = append(dayOut, *cur)
-				}
-				cur = nil
-			}
-			for sc.Scan() {
-				line := sc.Text()
-				if strings.HasPrefix(line, "[") && len(line) > 27 && line[26] == ']' {
-					flush()
-					t, err := time.Parse(tsFormat, line[1:26])
-					if err != nil {
-						continue
-					}
-					cur = &LogEntry{T: t, Text: line}
-				} else if cur != nil {
-					cur.Text += "\n" + line
-				}
-			}
-			flush()
-			rc.Close()
-		}
-		sort.SliceStable(dayOut, func(a, b int) bool { return dayOut[a].T.Before(dayOut[b].T) })
-		out = append(out, dayOut...)
+		out = append(out, s.readLogDay(day, from, to, match)...)
 		switch {
 		case limit > 0 && len(out) > limit:
 			return out[:limit], true
@@ -491,6 +470,53 @@ func (s *Store) ReadLog(from, to time.Time, match func(string) bool, limit int) 
 		}
 	}
 	return out, truncated
+}
+
+// EachLogDay is ReadLog a day at a time, so a long export never holds more
+// than one day in memory.
+func (s *Store) EachLogDay(from, to time.Time, match func(string) bool, fn func([]LogEntry)) {
+	for _, day := range daysBetween(firstDay(s.dir, from), to) {
+		if entries := s.readLogDay(day, from, to, match); len(entries) > 0 {
+			fn(entries)
+		}
+	}
+}
+
+// readLogDay is one day's .log and .details.log entries in [from, to), in order.
+func (s *Store) readLogDay(day string, from, to time.Time, match func(string) bool) []LogEntry {
+	var dayOut []LogEntry
+	for _, name := range []string{filePrefix + day + ".log", filePrefix + day + ".details.log"} {
+		rc, err := openMaybeGz(filepath.Join(s.dir, name))
+		if err != nil {
+			continue
+		}
+		sc := bufio.NewScanner(rc)
+		sc.Buffer(make([]byte, 64*1024), 1024*1024)
+		var cur *LogEntry
+		flush := func() {
+			if cur != nil && !cur.T.Before(from) && cur.T.Before(to) && (match == nil || match(cur.Text)) {
+				dayOut = append(dayOut, *cur)
+			}
+			cur = nil
+		}
+		for sc.Scan() {
+			line := sc.Text()
+			if strings.HasPrefix(line, "[") && len(line) > 27 && line[26] == ']' {
+				flush()
+				t, err := time.Parse(tsFormat, line[1:26])
+				if err != nil {
+					continue
+				}
+				cur = &LogEntry{T: t, Text: line}
+			} else if cur != nil {
+				cur.Text += "\n" + line
+			}
+		}
+		flush()
+		rc.Close()
+	}
+	sort.SliceStable(dayOut, func(a, b int) bool { return dayOut[a].T.Before(dayOut[b].T) })
+	return dayOut
 }
 
 // CompressOld gzips finished days' files.
@@ -541,7 +567,7 @@ func gzipFile(path string) error {
 		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, path+".gz"); err != nil {
+	if err := replaceFile(tmp, path+".gz"); err != nil {
 		return err
 	}
 	return os.Remove(path)

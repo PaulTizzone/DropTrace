@@ -116,6 +116,9 @@ func TestCSVCellsCantBeFormulas(t *testing.T) {
 		"-1.5":              "-1.5",
 		"Dropout":           "Dropout",
 		"":                  "",
+		"  =1+1":            "'  =1+1",
+		"\n=1":              "'\n=1",
+		"a b":               "a b",
 	} {
 		if got := csvSafe(in); got != want {
 			t.Errorf("csvSafe(%q) = %q, want %q", in, got, want)

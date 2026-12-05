@@ -64,3 +64,7 @@ func profileServiceStart() error   { return nil }
 func trayAutostarts() bool { return false }
 
 func shortcutProblem() string { return "" }
+
+// layoutStep upgrades the install's layout from n to n+1 (migrate.go):
+// nothing to do here, where only the scripts and user mode run.
+func layoutStep(n int) []string { return nil }

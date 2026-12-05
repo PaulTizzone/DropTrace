@@ -1,4 +1,8 @@
 #!/bin/bash
+# !!! SUSPENDED: DON'T USE THIS SCRIPT UNTIL FURTHER NOTICE !!!
+# The RMM scripts are being reviewed, and reviews found problems that aren't
+# fixed yet. Install with the MSI (Windows) or install.sh (Linux) instead.
+# See docs/known-limitations.md ("The RMM scripts are suspended").
 # droptrace RMM script (Linux and macOS): collect logs.
 # Prints recent dropouts and minutes with packet loss into the script output, and saves
 # the logs for those days to an archive on the device, ready to send to an ISP.

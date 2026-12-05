@@ -138,6 +138,10 @@ In `droptrace-scripts.conf`. Each means the same as the [setting](configuration.
 
 Cleanup runs at startup, every hour and at midnight: past days are gzipped, then the three limits are applied, oldest days first. Today's logs are never deleted, and each deletion is noted in the log.
 
+The file starts with a `CONFIG_VERSION` line, its format: installing again upgrades a file an older version wrote (see [Updating](updating.md#what-an-update-changes)).
+
+**The Linux service** runs the logger as root (it uses the system's `ping` and `traceroute`, and sets its folders' owners), but systemd fences it in: everything except its log folder is read-only to it, it can't gain more privileges, and it gets no devices, kernel settings or namespaces. A new `LOG_DIR` takes effect after `sudo droptrace install` again, which updates that list. (macOS's launchd has nothing like it.)
+
 ## Where files go
 
 **Service mode, or run as root / administrator:** beside the programs' files ([Configuration: where files go](configuration.md#where-files-go)): `/etc/droptrace/droptrace-scripts.conf` and `/var/log/droptrace/default/` on Linux, `/Library/Application Support/DropTrace/droptrace-scripts.conf` and `/Library/Logs/DropTrace/default/` on macOS, `C:\ProgramData\DropTrace\droptrace-scripts.conf` and `C:\ProgramData\DropTrace\logs\default\` on Windows. The logs go in the same folder as the programs' `default` profile, so a program installed later carries on the history (logs from before, straight in the folder above, are moved there by the next install). On Windows the program itself (`DropTrace.ps1` and the `droptrace` command) goes in `C:\Program Files\DropTrace\scripts\`, which only administrators can change, since the SYSTEM task runs it; `C:\ProgramData\DropTrace` is locked the same way as the programs' (administrators change it, everyone else reads it).
@@ -151,6 +155,9 @@ Cleanup runs at startup, every hour and at midnight: past days are gzipped, then
 | Logs | `~/.local/state/droptrace/default/` | `~/Library/Logs/DropTrace/default/` | `%LOCALAPPDATA%\DropTrace\logs\default\` |
 
 ## RMM scripts
+
+> [!WARNING]
+> **The RMM scripts are suspended: don't use them until further notice.** They're being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)). The setup commands above still work on each machine.
 
 The `scripts/rmm` folder has scripts to paste into an RMM tool (NinjaOne, Datto RMM, ConnectWise Automate, N-able, Atera, Syncro, Action1, Intune, Jamf, Kandji and similar). They run silently and need nothing but what the operating system ships with.
 

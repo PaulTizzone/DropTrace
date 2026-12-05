@@ -729,6 +729,9 @@ func TestScriptsConfig(t *testing.T) {
 		t.Fatal("no settings in droptrace-scripts.conf")
 	}
 	for _, k := range keys {
+		if k[1] == versionKey {
+			continue // the file's format, read by the engines' upgrade_config / Update-ConfigFormat
+		}
 		if !strings.Contains(" "+string(m[1])+" ", " "+k[1]+" ") {
 			t.Errorf("droptrace.sh doesn't read %s", k[1])
 		}

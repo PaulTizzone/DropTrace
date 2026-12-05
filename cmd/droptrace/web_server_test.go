@@ -64,7 +64,7 @@ func TestServerPageIsReadOnlyAndLive(t *testing.T) {
 // WEB_USER and WEB_PASSWORD put a login in front of the page.
 func TestWebLogin(t *testing.T) {
 	ok := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("page")) })
-	srv := httptest.NewServer(withLogin("paul", "s3cret", nil, ok))
+	srv := httptest.NewServer(withLogin("paul", newWebCredentials("paul", testPasswordHash(t, "s3cret"), ""), nil, ok))
 	defer srv.Close()
 	try := func(user, pass string, send bool) int {
 		req, _ := http.NewRequest("GET", srv.URL+"/api/status", nil)
@@ -87,7 +87,7 @@ func TestWebLogin(t *testing.T) {
 	if c := try("paul", "s3cret", true); c != 200 {
 		t.Errorf("right login: %d", c)
 	}
-	if withLogin("", "", nil, ok) == nil {
+	if withLogin("", nil, nil, ok) == nil {
 		t.Error("no user means no login")
 	}
 }

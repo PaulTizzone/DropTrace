@@ -27,7 +27,7 @@ This installs the service (`/usr/local/bin/droptrace`, running as the `droptrace
 
 Prebuilt for x86-64 and ARM64. On other CPUs, [build it yourself](building.md).
 
-**Other people on the same computer** need to join the group to see the dashboard: `sudo usermod -aG droptrace <their user name>`, then they log out and in. Without it the window opens but shows no data.
+**Other people on the same computer** need to join the `droptrace-logs` group to see the dashboard: `sudo usermod -aG droptrace-logs <their user name>`, then they log out and in. Without it the window opens but shows no data.
 
 ### Libraries it needs
 

@@ -1501,6 +1501,7 @@ func (m *Monitor) checkCGNAT(t time.Time, hops []Hop) {
 // ---- saved state (survives restarts) ----
 
 type savedState struct {
+	Format   int      `json:"format"` // stateFormat (migrate.go)
 	PublicIP string   `json:"public_ip"`
 	Route    []string `json:"route"`
 }
@@ -1519,12 +1520,10 @@ func (m *Monitor) loadState() {
 }
 
 func (m *Monitor) saveState() {
-	b, _ := json.Marshal(savedState{PublicIP: m.publicIP, Route: m.routeSig})
+	b, _ := json.Marshal(savedState{Format: stateFormat, PublicIP: m.publicIP, Route: m.routeSig})
 	tmp := m.statePath() + ".tmp"
 	if os.WriteFile(tmp, b, 0o640) == nil {
-		if os.Rename(tmp, m.statePath()) != nil {
-			os.Remove(tmp)
-		}
+		replaceFile(tmp, m.statePath()) // removes tmp if it fails
 	}
 }
 
@@ -1694,8 +1693,8 @@ func startedLine(cfg *Config, edition string) string {
 	for _, t := range cfg.Targets {
 		names = append(names, t.Name())
 	}
-	return fmt.Sprintf("MONITOR STARTED (DropTrace %s, %s; targets %s; ping every %s, timeout %s; traceroute every %s, %d hops max; dropout after %d missed in a row)",
-		version, edition, strings.Join(names, ", "), fmtSecs(cfg.PingEvery), fmtSecs(cfg.PingTimeout), fmtSecs(cfg.TraceEvery), cfg.TraceMaxHops, cfg.DropAfter)
+	return fmt.Sprintf("MONITOR STARTED (DropTrace %s, %s, log format %d; targets %s; ping every %s, timeout %s; traceroute every %s, %d hops max; dropout after %d missed in a row)",
+		version, edition, logFormat, strings.Join(names, ", "), fmtSecs(cfg.PingEvery), fmtSecs(cfg.PingTimeout), fmtSecs(cfg.TraceEvery), cfg.TraceMaxHops, cfg.DropAfter)
 }
 
 // summaryLine is a minute's SUMMARY line for one probe.

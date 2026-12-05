@@ -7,9 +7,11 @@ The programs (CLI, server, Docker and the desktop apps) keep their settings in f
 | [`droptrace.conf`](../droptrace.conf) | The core: what to test, timing and thresholds, checks, the web page, logs |
 | [`events.conf`](../events.conf) | The [event rules](#event-rules) and where alerts go |
 | [`report.conf`](../report.conf) | Optional service details printed on the ISP report |
-| [`secrets.conf`](../secrets.conf) | `WEBHOOK_URL` and `WEB_PASSWORD`. Only root / administrators and the service can read it, so other people using the computer can't see them |
+| [`secrets.conf`](../secrets.conf) | `WEBHOOK_URL` and `WEB_PASSWORD_HASH` (the web page's password, hashed). Only root / administrators and the service can read it, so other people using the computer can't see them |
 
 Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another still counts, except that a secret found in a file anyone can read is pointed out by `check` and moved to `secrets.conf` by the next save. A setting an edition has no use for (`UPDATE_CHECK` on the CLI) is skipped there, never an error; `droptrace check` lists what this edition skips, and points out settings removed in v1.0.
+
+Each file starts with a `CONFIG_VERSION` line, its format. DropTrace keeps it up to date and upgrades a file an older version wrote: see [Updating](updating.md#what-an-update-changes).
 
 **Where settings come from**, last found wins:
 
@@ -24,7 +26,7 @@ Each [profile](#profiles) has its own four files. `DT_CONFIG` (or `--config FILE
 | Edition | How |
 |---|---|
 | Desktop app | The Settings page (asks for an administrator to save) |
-| Any program | `sudo droptrace set KEY=value [KEY=value ...]` (Windows: an administrator prompt). Changes only those lines, in whichever file has them, then restarts the service. For secrets, pipe them in: `echo "WEB_PASSWORD=..." \| sudo droptrace set --stdin`. |
+| Any program | `sudo droptrace set KEY=value [KEY=value ...]` (Windows: an administrator prompt). Changes only those lines, in whichever file has them, then restarts the service. For secrets, pipe them in: `echo "WEBHOOK_URL=..." \| sudo droptrace set --stdin`; for the web page's password, `sudo droptrace web-password`. |
 | Anything | Edit the files, then `droptrace check` and `droptrace restart` |
 | Docker | `DT_` environment variables in `docker-compose.yml`, then `docker compose up -d` |
 
@@ -88,7 +90,7 @@ Tools that change the files only touch the lines for the settings they change: c
 | `WEB_CERT`, `WEB_KEY` | empty | Your own certificate and key (PEM files the service can read), instead of the self-signed one. Set both. |
 | `WEB_REDIRECT_PORT` | `80` | With HTTPS, a plain HTTP port that only sends browsers on to the HTTPS page. `0` turns it off. |
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
-| `WEB_USER`, `WEB_PASSWORD` | empty | The web page's login. The page needs both: without them it doesn't start, unless `WEB_NO_LOGIN` is `yes`. The password goes in `secrets.conf` (set it with `droptrace set --stdin`). See [Security](server.md#security). |
+| `WEB_USER`, `WEB_PASSWORD_HASH` | empty | The web page's login. The page needs both: without them it doesn't start, unless `WEB_NO_LOGIN` is `yes`. The password is kept only as a salted hash, in `secrets.conf`: set it with `droptrace web-password` (or `set WEB_PASSWORD=...`, which saves its hash), or paste in a hash it made. Docker's `DT_WEB_PASSWORD` may be the password itself; it's hashed in memory, never saved. See [Security](server.md#security). |
 | `WEB_NO_LOGIN` | `no` | `yes` serves the web page without a login, to anyone who can reach it. Its reports then leave out your service details. |
 | `WEB_LOGIN_ATTEMPTS` | `5` | Wrong logins from one address before it's locked out. `0` turns the lockout off. |
 | `WEB_LOGIN_LOCKOUT` | `1h` | How long it's locked out, and how long wrong logins are remembered (`15m`, `1h`, `1d`...). A right login clears them; restarting the service clears every lockout. |
@@ -104,7 +106,7 @@ Tools that change the files only touch the lines for the settings they change: c
 | `DISK_MIN_FREE` | `10%` | Delete the oldest days when the disk's free space drops below this: a percentage (`10%`) or a size (`500M`, `2G`). `0` turns it off. |
 | `MAX_LOG_SIZE` | `0` | The most space the logs may use, e.g. `1G`. `0` means no limit. |
 | `TIMEZONE` | *(empty)* | Time zone for timestamps, e.g. `Australia/Sydney`. Empty uses the system's. Handy in containers, which are often UTC. |
-| `LOGS_READABLE_BY` | `users` | Who can read the logs, the live status and the settings (they hold your public IP, router, route and Wi-Fi name). `users`: on Windows every local user, on Linux the `droptrace` group (desktop app users are added to it). `admins`: only administrators (root) and the service, for shared or managed machines. The tray app and dashboard window then only say that administrators can read the logs, so pair it with `TRAY=0`; `check` warns when the tray app still starts at sign-in. The scripts have it too (`droptrace-scripts.conf`). |
+| `LOGS_READABLE_BY` | `users` | Who can read the logs, the live status and the settings (they hold your public IP, router, route and Wi-Fi name). `users`: on Windows every local user, on Linux the `droptrace-logs` group (desktop app users are added to it). `admins`: only administrators (root) and the service, for shared or managed machines. The tray app and dashboard window then only say that administrators can read the logs, so pair it with `TRAY=0`; `check` warns when the tray app still starts at sign-in. The scripts have it too (`droptrace-scripts.conf`). |
 
 **Updates** *(desktop apps only)*
 
@@ -226,7 +228,7 @@ For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go
 | Config | `/etc/droptrace/profiles/<profile>/` | `C:\ProgramData\DropTrace\profiles\<profile>\` | `/Library/Application Support/DropTrace/` |
 | Active profile's name | `/etc/droptrace/profile` | `C:\ProgramData\DropTrace\profile` | |
 | Web page certificate (self-signed) | `/etc/droptrace/web-cert.pem`, `web-key.pem` | `C:\ProgramData\DropTrace\web-cert.pem`, `web-key.pem` | |
-| Logs and data (the service's; readable by the `droptrace` group) | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` | `/Library/Logs/DropTrace/default/` |
+| Logs and data (the service's; readable by the `droptrace-logs` group) | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` | `/Library/Logs/DropTrace/default/` |
 | Program | `/usr/local/bin/droptrace` (and `droptrace-gui`; OpenRC, runit and SysV services run `/usr/local/lib/droptrace/droptrace-service`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) | `/usr/local/bin/droptrace` |
 | Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` | `/Library/LaunchDaemons/io.github.paultizzone.droptrace.plist` |
 | Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` | |

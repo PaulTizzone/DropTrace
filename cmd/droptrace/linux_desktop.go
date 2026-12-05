@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -42,7 +43,7 @@ type linuxDesktop struct {
 	app     *app
 	ui      desktopUI
 	watch   trayWatch
-	update  *releaseInfo
+	update  atomic.Pointer[releaseInfo] // set by the update check's goroutine, read by the GTK thread
 
 	// User mode (see usermode.go): the app runs the monitor itself, or
 	// only shows a system service it can see (viewer).
@@ -408,11 +409,13 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			}
 		case "open-folder":
 			p := str("path")
+			cfg, _ := d.app.config()
 			if p == "" {
-				cfg, _ := d.app.config()
 				p = cfg.LogDir
 			}
-			if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			if !openableFolder(p, cfg) {
+				out["error"] = "Only DropTrace's own folders can be opened from here."
+			} else if fi, err := os.Stat(p); err == nil && fi.IsDir() {
 				fail(openPath(p))
 				out["ok"] = true
 			} else {
@@ -513,15 +516,15 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			out["current"], out["latest"], out["url"] = version, info.Version, info.URL
 			out["available"] = newerVersion(info.Version, version)
 			if out["available"] == true {
-				d.update = info
+				d.update.Store(info)
 			}
 		case "update-install":
 			// Linux updates come from the same place as the install (the
 			// install script, a package, or a release download), so this
 			// opens the release page with the instructions.
 			u := "https://github.com/PaulTizzone/droptrace/releases/latest"
-			if d.update != nil && d.update.URL != "" {
-				u = d.update.URL
+			if up := d.update.Load(); up != nil && up.URL != "" {
+				u = up.URL
 			}
 			fail(openPath(u))
 			out["ok"] = true
@@ -637,19 +640,22 @@ func cmdDesktopInstall(_ string, opts []string) int {
 	}
 	refreshDesktopCaches()
 	fmt.Println("Desktop app set up: DropTrace is in your applications menu, and starts in the tray when you log in.")
-	// The dashboard reads the logs, which the droptrace group can read.
+	// The dashboard reads the logs, which the droptrace-logs group can read.
+	for _, n := range upgradeLayout() {
+		fmt.Println(n)
+	}
 	if activeLogsAdminOnly() {
-		fmt.Println("Note: LOGS_READABLE_BY is admins, so only root can read the logs and the dashboard will be empty. Set LOGS_READABLE_BY=users to let the droptrace group read them.")
+		fmt.Println("Note: LOGS_READABLE_BY is admins, so only root can read the logs and the dashboard will be empty. Set LOGS_READABLE_BY=users to let the droptrace-logs group read them.")
 	} else if who := os.Getenv("SUDO_USER"); who != "" {
 		if err := ensureServiceUser(); err == nil {
-			if err := addToServiceGroup(who); err != nil {
+			if err := addToLogGroup(who); err != nil {
 				fmt.Println("Note:", err)
 			} else {
-				fmt.Printf("Added %s to the %s group, so the dashboard can read the logs: log out and back in once for it to take effect.\n", who, svcUser)
+				fmt.Printf("Added %s to the %s group, so the dashboard can read the logs: log out and back in once for it to take effect.\n", who, logGroup)
 			}
 		}
 	}
-	fmt.Printf("Anyone else who uses the desktop app needs: sudo usermod -aG %s <their user name>\n", svcUser)
+	fmt.Printf("Anyone else who uses the desktop app needs: sudo usermod -aG %s <their user name>\n", logGroup)
 	if pkexecPath() == "" {
 		fmt.Println("Note: pkexec (polkit) isn't installed, so the Settings page can't save. Install polkit, or use: sudo droptrace set KEY=value")
 	}

@@ -3,8 +3,26 @@
 package main
 
 import (
+	"os"
 	"syscall"
 )
+
+// writeSecretFile creates path (which mustn't exist) readable by its owner
+// only from the start, then gives it to the service (protectSecretFile).
+func writeSecretFile(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return protectSecretFile(path)
+}
 
 func diskSpace(dir string) (free, total int64, err error) {
 	var st syscall.Statfs_t

@@ -107,7 +107,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		Asleep: !m.sleepAt.IsZero(), Waking: !m.graceUntil.IsZero(), Edition: edition(), OS: runtime.GOOS, Metrics: m.cfg.Metrics && m.cfg.WebPort > 0, Profile: m.cfg.Profile}
 	zone, _ := now.Zone()
 	s.TZ = zone
-	s.Secrets = map[string]bool{"WEBHOOK_URL": m.cfg.WebhookURL != "", "WEB_PASSWORD": m.cfg.WebPassword != ""}
+	s.Secrets = map[string]bool{"WEBHOOK_URL": m.cfg.WebhookURL != "", "WEB_PASSWORD_HASH": m.cfg.WebPassHash != "" || m.cfg.WebPassPlain != ""}
 	if !m.publicAt.IsZero() {
 		s.PublicIPAt = m.publicAt.Unix()
 	}

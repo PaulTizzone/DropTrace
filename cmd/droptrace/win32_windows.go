@@ -14,10 +14,10 @@ var (
 	modUser32   = syscall.NewLazyDLL("user32.dll")
 	modShell32  = syscall.NewLazyDLL("shell32.dll")
 	modAdvapi32 = syscall.NewLazyDLL("advapi32.dll")
-	modIphlpapi = syscall.NewLazyDLL("iphlpapi.dll")
+	modIphlpapi = syscall.NewLazyDLL(sysTool("iphlpapi.dll")) // these three by full path: not KnownDLLs, so a copy beside the program would be loaded first
 	modOle32    = syscall.NewLazyDLL("ole32.dll")
 	modComdlg32 = syscall.NewLazyDLL("comdlg32.dll")
-	modWlanapi  = syscall.NewLazyDLL("wlanapi.dll")
+	modWlanapi  = syscall.NewLazyDLL(sysTool("wlanapi.dll"))
 )
 
 var (
@@ -81,6 +81,7 @@ var (
 	procControlService                                       = modAdvapi32.NewProc("ControlService")
 	procQueryServiceStatus                                   = modAdvapi32.NewProc("QueryServiceStatus")
 	procChangeServiceConfig2W                                = modAdvapi32.NewProc("ChangeServiceConfig2W")
+	procChangeServiceConfigW                                 = modAdvapi32.NewProc("ChangeServiceConfigW")
 	procCloseServiceHandle                                   = modAdvapi32.NewProc("CloseServiceHandle")
 	procStartServiceCtrlDispatcherW                          = modAdvapi32.NewProc("StartServiceCtrlDispatcherW")
 	procRegisterServiceCtrlHandlerExW                        = modAdvapi32.NewProc("RegisterServiceCtrlHandlerExW")

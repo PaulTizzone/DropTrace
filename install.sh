@@ -79,6 +79,14 @@ if [ $source -eq 1 ]; then
 	here=$(cd "$(dirname "$0")" && pwd)
 	[ -f "$here/go.mod" ] || die "--from-source needs to be run from inside the cloned repo."
 	command -v go >/dev/null 2>&1 || die "--from-source needs Go 1.22 or newer (https://go.dev/dl/)."
+	# Releases are built with the Go below; an older one still builds, but
+	# without the security fixes in Go's own libraries (TLS, HTTP) since.
+	release_go=1.27.4
+	have_go=$(go env GOVERSION 2>/dev/null | sed 's/^go//')
+	oldest=$(printf '%s\n%s\n' "$have_go" "$release_go" | sort -V 2>/dev/null | head -n 1)
+	if [ -n "$have_go" ] && [ -n "$oldest" ] && [ "$oldest" != "$release_go" ]; then
+		echo "warning: this is Go $have_go; releases are built with Go $release_go, which has security fixes this one lacks. Updating Go (https://go.dev/dl/) is recommended." >&2
+	fi
 	say "Building from source"
 	(cd "$here" && sh ./build.sh cli && cp dist/droptrace "$tmp/droptrace")
 	if [ "$edition" = gui ]; then

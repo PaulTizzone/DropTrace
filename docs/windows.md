@@ -81,12 +81,12 @@ The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
 
 | Option | Default | What it does |
 |---|---|---|
-| Any setting in `droptrace.conf`, `events.conf` or `report.conf` (except event rules: use `CONFIG_FILE` for those), e.g. `TARGETS`, `KEEP_DAYS`, `LOG_DIR` | | Written to the config. Not `WEBHOOK_URL` or `WEB_PASSWORD`: those are ignored here (see above). **New installs only**: an existing config is never overwritten (use the Settings page, `droptrace set`, or the RMM script's `SetConfig` to change it). |
+| Any setting in `droptrace.conf`, `events.conf` or `report.conf` (except event rules: use `CONFIG_FILE` for those), e.g. `TARGETS`, `KEEP_DAYS`, `LOG_DIR` | | Written to the config. Not `WEBHOOK_URL` or the web password: those are ignored here (see above). **New installs only**: an existing config is never overwritten (use the Settings page, `droptrace set`, or the RMM script's `SetConfig` to change it). |
 | `CONFIG_FILE` | | A prepared config file to copy in, e.g. `\\server\share\droptrace.conf`. New installs only; settings on the command line are applied on top. |
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). The Start menu shortcut is still there. |
-| `SERVICE_ACCOUNT` | `LocalService` | `LocalSystem` runs the service as SYSTEM instead. LocalService is the safer choice. |
+| `SERVICE_ACCOUNT` | `Service` | `Service` runs the service as its own virtual account, `NT SERVICE\droptrace`: as unprivileged as LocalService, but no other service shares it. `LocalService` or `LocalSystem` (SYSTEM) instead, if something needs them. |
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
-| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall. Set `WEB_USER` too, then `WEB_PASSWORD` with `set --stdin` after installing; the lockout settings and `WEB_TRUSTED_PROXY` work as well. |
+| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall. Set `WEB_USER` too, then the password with `droptrace web-password` after installing; the lockout settings and `WEB_TRUSTED_PROXY` work as well. |
 | `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start (see [Baseline](configuration.md#baseline)). |
 | `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs. |
 
@@ -104,6 +104,9 @@ msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1
 ```
 
 ## RMM script (NinjaOne and others)
+
+> [!WARNING]
+> **The RMM scripts are suspended: don't use them until further notice.** This script and the ones in `scripts/rmm/` are being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)). Until then, deploy the MSI with your RMM's own software deployment (`msiexec /i ... /qn TRAY=0 ...`).
 
 `DropTrace-RMM.ps1`, attached to every release, is one self-contained script for the desktop app: paste the whole file in as a single script in your RMM. Choose what it does with `-Action`, or in NinjaOne with a script variable called **Action** (a drop-down works well). Every parameter can also be a NinjaOne script variable with the same name. It relaunches itself as 64-bit PowerShell when a 32-bit agent starts it.
 
@@ -159,9 +162,9 @@ Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 ## Security and permissions
 
 - **Nothing listens on the network** unless you turn on the web page (`WEB_PORT`; HTTPS by default: see [server security](server.md#security)); the MSI then adds a firewall rule for private and domain networks only. Its key, `web-key.pem` in `C:\ProgramData\DropTrace`, is readable only by administrators, SYSTEM and the service.
-- **The service runs as LocalService**, a low-privilege built-in account, not SYSTEM. Pinging through Windows' own ping API (the one `ping.exe` uses) needs no special rights. `SERVICE_ACCOUNT=LocalSystem` is there if something needs it (for example, if the Wi-Fi signal doesn't show up).
-- **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators can change everything; the service can read the config and write the logs; users can read both but change nothing. With `LOGS_READABLE_BY=admins`, users can't read them at all (the tray app then only says so, so use `TRAY=0`). `secrets.conf` (the webhook URL and web password) is readable only by administrators, SYSTEM and the service. A custom `LOG_DIR` gets the same permissions, so it must be empty or hold only DropTrace's files. Saving in the tray app passes the changes to its UAC prompt through a file in `pending\`, where users can add files but not see anyone else's, so a typed webhook URL or password never appears on a command line.
-- **System tools by full path**: the few Windows tools it runs (`w32tm`, `netsh`, `icacls`) are run from System32, never looked up on `PATH`.
+- **The service runs as its own virtual account**, `NT SERVICE\droptrace`: as low-privilege as LocalService, not SYSTEM, and shared with no other service, so no other service can read its secrets or change its logs. Pinging through Windows' own ping API (the one `ping.exe` uses) needs no special rights. `SERVICE_ACCOUNT=LocalSystem` is there if something needs it (for example, if the Wi-Fi signal doesn't show up).
+- **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators can change everything; the service can read the config and write the logs; users can read both but change nothing. With `LOGS_READABLE_BY=admins`, users can't read them at all (the tray app then only says so, so use `TRAY=0`). `secrets.conf` (the webhook URL and the web password's hash) is readable only by administrators, SYSTEM and the service, and is created with those permissions, never readable by users even for a moment. A custom `LOG_DIR` gets the same permissions, so it must be empty or hold only DropTrace's files. Saving in the tray app passes the changes to its UAC prompt through a file in `pending\`, where users can add files but not see anyone else's, so a typed webhook URL or password never appears on a command line.
+- **System tools and DLLs by full path**: the few Windows tools it runs (`w32tm`, `netsh`, `icacls`) are run from System32, never looked up on `PATH`, and the Windows libraries that aren't on Windows' own protected list (`wintrust`, `crypt32`, `iphlpapi`, `wlanapi`) are loaded from System32 by full path, never from beside the program.
 - **Only administrators can change settings.** Anything that changes the system (saving settings, the service, cleanup, installing an update) goes through UAC to a short-lived helper.
 - **Anyone who can sign in can see the connection history** in the dashboard, unless `LOGS_READABLE_BY=admins`. On a server, `TRAY=0` leaves the tray icon off.
 - **Outgoing connections**: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, and GitHub only if update checks are on.
@@ -180,7 +183,7 @@ Releases aren't code-signed yet. Downloaded in a browser, the installer may get 
 
 **Saving settings says "cancelled".** The UAC prompt was closed or answered No.
 
-**No Wi-Fi signal shows.** Some systems don't let LocalService ask the Wi-Fi service for details. Wi-Fi drops are still caught. For the signal too, reinstall with `SERVICE_ACCOUNT=LocalSystem`.
+**No Wi-Fi signal shows.** Some systems don't let a low-privilege service ask the Wi-Fi service for details. Wi-Fi drops are still caught. For the signal too, reinstall with `SERVICE_ACCOUNT=LocalSystem`.
 
 **Antivirus or EDR quarantines it.** Check the file against `SHA256SUMS` and allow it, or build it yourself.
 

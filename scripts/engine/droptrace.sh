@@ -440,7 +440,7 @@ low_on_space() {   # low_on_space <spec> <dir>
 }
 
 do_cleanup() {
-  local dir=${1:-$LOG_DIR} f d today cutoff days=() total=0 size max free_spec
+  local dir=${1:-$LOG_DIR} f d tmp today cutoff days=() total=0 size max free_spec
   [ -d "$dir" ] || return 0
   today=$(date +%F)
   for f in "$dir"/droptrace-*.log; do
@@ -449,7 +449,13 @@ do_cleanup() {
     [ "$(day_of "$f")" = "$today" ] && continue
     # Just written (yesterday's last summary, a late traceroute): next time
     [ -n "$(find "$f" -mmin -2 2>/dev/null)" ] && continue
-    gzip -9c "$f" >> "$f.gz" && rm -f "$f"
+    # Into a new file first, so a cut-off gzip can't damage the day's .gz
+    tmp="$f.gz.tmp.$$"
+    if { [ ! -f "$f.gz" ] || cat "$f.gz"; gzip -9c "$f"; } > "$tmp"; then
+      mv -f "$tmp" "$f.gz" && rm -f "$f"
+    else
+      rm -f "$tmp"
+    fi
   done
   # Each day's size, oldest first
   for d in $(for f in "$dir"/droptrace-*.log "$dir"/droptrace-*.log.gz; do [ -f "$f" ] && [ ! -L "$f" ] && day_of "$f"; done | sort -u); do
@@ -556,7 +562,7 @@ cmd_run() {
 
   began=$(date +%s)
   timeout_txt=$(fmt_num "$PING_TIMEOUT")
-  log "[$(ts)] MONITOR STARTED (DropTrace $DT_VERSION, scripts; targets $TARGET_NAME; ping every $(fmt_num "$PING_EVERY")s, timeout ${timeout_txt}s; traceroute every $(fmt_num "$TRACE_EVERY")s, $TRACE_MAX_HOPS hops max; dropout after $DROP_AFTER missed in a row)"
+  log "[$(ts)] MONITOR STARTED (DropTrace $DT_VERSION, scripts, log format 2; targets $TARGET_NAME; ping every $(fmt_num "$PING_EVERY")s, timeout ${timeout_txt}s; traceroute every $(fmt_num "$TRACE_EVERY")s, $TRACE_MAX_HOPS hops max; dropout after $DROP_AFTER missed in a row)"
   [ $ECHO -eq 1 ] && [ -n "$TRACE_NOTE" ] && echo "    Note: traceroutes use $TRACE_USED$TRACE_NOTE"
   [ $ECHO -eq 1 ] && echo "    Logging to $LOG_DIR - press Ctrl+C to stop"
   do_cleanup &
@@ -671,6 +677,14 @@ EOF
     chown root:wheel "$SERVICE_FILE"; chmod 644 "$SERVICE_FILE"
   else
     have_systemd || die "systemd isn't running on this machine, so the service can't be set up. Use on-demand mode ('droptrace run') instead."
+    # The logger runs as root (it pings and traceroutes with the system's
+    # tools, and sets its folders' owners), but fenced in: everything but its
+    # log folder is read-only to it, and it can't gain more privileges. A new
+    # LOG_DIR needs 'droptrace install' again, to update this.
+    local logs
+    read_config "$SYS_CONF"
+    logs=${LOG_DIR:-$SYS_LOGS}
+    mkdir -p "$logs"
     cat > "$SERVICE_FILE" <<EOF
 [Unit]
 Description=droptrace - internet dropout logger
@@ -683,6 +697,21 @@ Type=simple
 ExecStart=$SYS_BIN run
 Restart=always
 RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths="$logs"
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
 
 [Install]
 WantedBy=multi-user.target
@@ -876,6 +905,10 @@ default_config() {
 #   droptrace check
 #   droptrace restart
 
+# The format of this file, so a newer DropTrace can upgrade it. DropTrace
+# keeps it up to date: don't change it.
+CONFIG_VERSION="1"
+
 # ---- What to test ------------------------------------------------
 
 # The internet target to ping: an IP with an optional label, written the same way
@@ -936,6 +969,19 @@ DISK_MIN_FREE="10%"
 # to the service (system) install; a per-user install's folders are its own.
 LOGS_READABLE_BY="users"
 EOF
+}
+
+# upgrade_config brings an older config file to this format (CONFIG_VERSION,
+# as the programs do; see docs/updating.md). Format 0 to 1 only adds the line.
+upgrade_config() {   # upgrade_config <file>
+  local v
+  v=$(sed -n 's/^[[:space:]]*CONFIG_VERSION[[:space:]]*=[[:space:]]*"\{0,1\}\([0-9]*\).*/\1/p' "$1" | tail -n 1)
+  if [ -z "$v" ]; then
+    printf '\n# The format of this file, so a newer DropTrace can upgrade it. DropTrace\n# keeps it up to date: don'"'"'t change it.\nCONFIG_VERSION="1"\n' >> "$1"
+    say "Upgraded $1 to config format 1"
+  elif [ "$v" -gt 1 ]; then
+    die "$1 was written by a newer DropTrace (config format $v; this version knows up to 1). Install that version again."
+  fi
 }
 
 set_config_key() {   # set_config_key <file> <KEY> <value>
@@ -1062,6 +1108,7 @@ cmd_install() {
   mkdir -p "$(dirname "$conf")" || die "couldn't create $(dirname "$conf")"
   if [ -f "$conf" ]; then
     say "Keeping your existing config at $conf"
+    upgrade_config "$conf"
   else
     say "Creating the config at $conf"
     default_config > "$conf" && chmod 644 "$conf" || die "couldn't write $conf"

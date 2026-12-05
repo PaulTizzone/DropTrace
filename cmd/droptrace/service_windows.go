@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,14 +114,19 @@ func cmdService(cfgPath string, _ []string) int {
 func setServiceState(state, accepts, exitCode uint32) {
 	svcState.Lock()
 	defer svcState.Unlock()
-	svcState.status = serviceStatus{ServiceType: 0x10, CurrentState: state, ControlsAccepted: accepts}
+	// The checkpoint counts up through a start or a stop (so Windows sees
+	// progress), and is 0 otherwise.
+	checkpoint := uint32(0)
+	if state == svcStartPending || state == svcStopPending {
+		checkpoint = svcState.status.CheckPoint + 1
+	}
+	svcState.status = serviceStatus{ServiceType: 0x10, CurrentState: state, ControlsAccepted: accepts, CheckPoint: checkpoint}
 	if exitCode != 0 {
 		svcState.status.Win32ExitCode = 1066 // ERROR_SERVICE_SPECIFIC_ERROR
 		svcState.status.ServiceSpecificExitCode = exitCode
 	}
-	if state == svcStartPending || state == svcStopPending {
+	if checkpoint != 0 {
 		svcState.status.WaitHint = 10000
-		svcState.status.CheckPoint++
 	}
 	procSetServiceStatus.Call(svcState.handle, uintptr(unsafe.Pointer(&svcState.status)))
 }
@@ -130,7 +136,9 @@ func serviceMain(argc uint32, argv uintptr) uintptr {
 	if h == 0 {
 		return 0
 	}
+	svcState.Lock()
 	svcState.handle = h
+	svcState.Unlock()
 	setServiceState(svcStartPending, 0, 0)
 
 	cfg, warnings, err := LoadConfig(svcState.cfgPath)
@@ -178,11 +186,14 @@ func serviceCtlHandler(ctl, evType, evData, ctx uintptr) uintptr {
 		r := svcState.runner
 		svcState.Unlock()
 		if r != nil {
+			// Not on Windows' own thread: the monitor may be busy for a moment,
+			// and Windows expects this handler back at once.
+			now := time.Now()
 			switch evType {
 			case pbtAPMSuspend:
-				r.mon.Suspend(time.Now())
+				go r.mon.Suspend(now)
 			case pbtAPMResumeAuto, pbtAPMResumeSuspend:
-				r.mon.Resume(time.Now())
+				go r.mon.Resume(now)
 			}
 		}
 	case svcCtrlInterrogate:
@@ -296,28 +307,28 @@ func cmdServiceControl(what string) int {
 // Who can do what in C:\ProgramData\droptrace:
 //
 //	SYSTEM and Administrators: everything
-//	LocalService (the service): read the config; change the logs
+//	the service (its own SID, NT SERVICE\droptrace): read the config; change the logs
 //	Users: read everything (the tray app shows the logs and the config),
-//	       unless LOGS_READABLE_BY is admins (the *Admins variants)
+//	       unless LOGS_READABLE_BY is admins
+//
+// The service is named by its own service SID, not LocalService: other
+// services share LocalService, and none of them should read the secrets or
+// change the evidence. The SID belongs to the service whatever account it
+// runs as (its SID type is "unrestricted", set by setServiceExtras).
 //
 // Nobody else can change the settings: that's why saving in the tray app
 // asks for an administrator through UAC. The owner is set to Administrators
 // too, so a folder someone else created before the install can't be taken
 // back by them (an owner can always change the permissions).
-const (
-	sddlDataDir = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)(A;OICI;0x1200a9;;;BU)"
-	sddlLogDir  = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)"
-
-	sddlDataDirAdmins = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)"
-	sddlLogDirAdmins  = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)"
-)
-
-// folderSDDLs are the data and log folders' permissions for LOGS_READABLE_BY.
 func folderSDDLs(adminOnly bool) (data, logs string) {
-	if adminOnly {
-		return sddlDataDirAdmins, sddlLogDirAdmins
+	svc := serviceSID(svcName)
+	data = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;" + svc + ")"
+	logs = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;" + svc + ")"
+	if !adminOnly {
+		data += "(A;OICI;0x1200a9;;;BU)"
+		logs += "(A;OICI;0x1200a9;;;BU)"
 	}
-	return sddlDataDir, sddlLogDir
+	return data, logs
 }
 
 // readersFromFile is LOGS_READABLE_BY from the active profile's file, for
@@ -649,7 +660,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 		}
 	}
 	registerEventSource()
-	if err := createOrUpdateService(exe, "NT AUTHORITY\\LocalService"); err != nil {
+	if err := createOrUpdateService(exe, svcAccount); err != nil {
 		fmt.Fprintln(os.Stderr, "creating the service failed:", err)
 		return 1
 	}
@@ -681,6 +692,11 @@ func cmdInstall(cfgPath string, opts []string) int {
 	return 0
 }
 
+// svcAccount is the account the service runs as: its own virtual account,
+// with the same low privileges as LocalService but shared with no other
+// service (the MSI's SERVICE_ACCOUNT can choose another).
+const svcAccount = `NT SERVICE\droptrace`
+
 func createOrUpdateService(exe, account string) error {
 	scm, _, err := procOpenSCManagerW.Call(0, 0, 0xF003F) // SC_MANAGER_ALL_ACCESS
 	if scm == 0 {
@@ -696,6 +712,16 @@ func createOrUpdateService(exe, account string) error {
 			uintptr(unsafe.Pointer(u16(bin))), 0, 0, uintptr(unsafe.Pointer(&deps[0])),
 			uintptr(unsafe.Pointer(u16(account))), uintptr(unsafe.Pointer(u16(""))))
 		if svc == 0 {
+			return err
+		}
+	} else {
+		// An upgrade: the program's path and the account may have changed
+		// (ALPHA-v0.1.0 ran as LocalService).
+		const noChange = 0xFFFFFFFF // SERVICE_NO_CHANGE
+		if r, _, err := procChangeServiceConfigW.Call(svc, noChange, noChange, noChange,
+			uintptr(unsafe.Pointer(u16(bin))), 0, 0, uintptr(unsafe.Pointer(&deps[0])),
+			uintptr(unsafe.Pointer(u16(account))), uintptr(unsafe.Pointer(u16(""))), 0); r == 0 {
+			procCloseServiceHandle.Call(svc)
 			return err
 		}
 	}
@@ -718,6 +744,10 @@ func setServiceExtras(svc uintptr) {
 		Actions     *scAction
 	}{ResetPeriod: 86400, Count: uint32(len(actions)), Actions: &actions[0]}
 	procChangeServiceConfig2W.Call(svc, 2, uintptr(unsafe.Pointer(&fa))) // SERVICE_CONFIG_FAILURE_ACTIONS
+	// The service's own SID (NT SERVICE\droptrace) in its token, whatever
+	// account it runs as: the folders' permissions name that SID.
+	sid := struct{ Type uint32 }{1}                                       // SERVICE_SID_TYPE_UNRESTRICTED
+	procChangeServiceConfig2W.Call(svc, 5, uintptr(unsafe.Pointer(&sid))) // SERVICE_CONFIG_SERVICE_SID_INFO
 }
 
 func deleteService() error {
@@ -762,32 +792,61 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	} else {
 		fmt.Printf("Kept the config and logs in %s (uninstall --purge deletes them).\n", dataDir())
 	}
-	// This program may be running from the folder being removed, so the
-	// folder is deleted a moment after it exits.
-	if self, _ := os.Executable(); strings.HasPrefix(strings.ToLower(self), strings.ToLower(dir)) {
-		cmdExe := sysTool("cmd.exe")
-		cmd := hiddenCommand(cmdExe)
-		cmd.SysProcAttr.CmdLine = `"` + cmdExe + `" /c ""` + sysTool("PING.EXE") + `" -n 3 127.0.0.1 >nul & rmdir /s /q "` + dir + `""`
-		cmd.Start()
-	} else {
-		os.RemoveAll(dir)
+	// This program may be running from the folder being removed: whatever
+	// can't be deleted now (this program) goes when Windows next starts.
+	// (Not a "wait, then delete" command left running: EDR tools rightly
+	// read that as malware cleaning up after itself.)
+	if removeAllOrOnReboot(dir) {
+		fmt.Printf("Some of %s is still in use; Windows removes it at the next restart.\n", dir)
 	}
 	fmt.Println("Uninstalled.")
 	return 0
 }
 
-// purgeData deletes the config, logs and each user's window cache.
+// removeAllOrOnReboot deletes a folder, and asks Windows to delete at the
+// next restart whatever is in use now. It says whether anything was left.
+func removeAllOrOnReboot(dir string) (later bool) {
+	var dirs []string
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			dirs = append(dirs, p)
+			return nil
+		}
+		if os.Remove(p) != nil && moveOnReboot(p) == nil {
+			later = true
+		}
+		return nil
+	})
+	for i := len(dirs) - 1; i >= 0; i-- { // innermost first
+		if os.Remove(dirs[i]) != nil && moveOnReboot(dirs[i]) == nil {
+			later = true
+		}
+	}
+	return later
+}
+
+var procMoveFileExW = modKernel32.NewProc("MoveFileExW")
+
+// moveOnReboot asks Windows to delete path when it next starts.
+func moveOnReboot(path string) error {
+	if r, _, err := procMoveFileExW.Call(uintptr(unsafe.Pointer(u16(path))), 0, 0x4); r == 0 { // MOVEFILE_DELAY_UNTIL_REBOOT
+		return err
+	}
+	return nil
+}
+
+// purgeData deletes the config and logs. Each person's window cache in their
+// own %LOCALAPPDATA%\droptrace is left: deleting inside folders other people
+// control, as an administrator, could be pointed elsewhere with a link
+// (docs/known-limitations.md).
 func purgeData() {
 	for _, logDir := range allLogDirs(defaultConfigPath()) {
 		removeLogDir(logDir) // a custom log folder keeps everything but our files
 	}
 	os.RemoveAll(dataDir())
-	users := filepath.Join(os.Getenv("SystemDrive")+`\`, "Users")
-	if entries, err := os.ReadDir(users); err == nil {
-		for _, e := range entries {
-			os.RemoveAll(filepath.Join(users, e.Name(), `AppData\Local`, progName))
-		}
-	}
 }
 
 // killTray closes every user's tray app, so its files can be replaced or removed.
@@ -846,6 +905,18 @@ func configure(cfgPath string, overrides map[string]string, copyFrom string) int
 		if err := os.WriteFile(cfgPath, b, 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, "writing the config failed:", err)
 			return 1
+		}
+	}
+	for _, n := range upgradeLayout() {
+		fmt.Println(n)
+	}
+	if !fresh {
+		notes, err := upgradeAllConfigs(cfgPath)
+		for _, n := range notes {
+			fmt.Println(n)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "warning:", err)
 		}
 	}
 	changes := overrides
@@ -1007,7 +1078,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	}
 	if err := applySettings(cfgPath, changes); err != nil {
 		logError("Settings weren't saved: " + err.Error())
-		if strings.Contains(err.Error(), ": ") && !os.IsPermission(err) {
+		if isInvalidSettings(err) {
 			return applyInvalid
 		}
 		return applyWriteFailed
@@ -1029,12 +1100,13 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 		}
 	}
 	if st, _ := queryServiceState(); active && (st == svcRunning || st == svcStartPending) {
-		if err := stopService(); err == nil {
+		err := stopService()
+		if err == nil {
 			err = startService()
-			if err != nil {
-				logError("Settings were saved, but the service didn't restart: " + err.Error())
-				return applyNoRestart
-			}
+		}
+		if err != nil {
+			logError("Settings were saved, but the service didn't restart: " + err.Error())
+			return applyNoRestart
 		}
 	}
 	return applyOK
@@ -1068,8 +1140,10 @@ func profileServiceStart() error { return startService() }
 // ---- installing an update ----
 
 // sddlSecretFile is secrets.conf: SYSTEM and Administrators, and the service
-// (LocalService) may read it. Not Users, unlike the other config files.
-const sddlSecretFile = "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;LS)"
+// (by its service SID) may read it. Not Users, unlike the other config files.
+func sddlSecretFile() string {
+	return "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;" + serviceSID(svcName) + ")"
+}
 
 // protectSecretFile sets secrets.conf's permissions. Run elevated (or as the
 // service); in user mode (no service) the person's own folder is private anyway.
@@ -1077,7 +1151,7 @@ func protectSecretFile(path string) error {
 	if userMode() {
 		return nil
 	}
-	return setFolderSDDL(path, sddlSecretFile)
+	return setFolderSDDL(path, sddlSecretFile())
 }
 
 // sddlAdminOnly is the updates folder: SYSTEM and Administrators only.
@@ -1173,3 +1247,52 @@ func trayAutostarts() bool {
 	_, err := os.Stat(startupShortcut())
 	return err == nil
 }
+
+// writeSecretFile creates path (which mustn't exist) with the secrets' own
+// permissions already on it, so it's never readable by Users, not even for
+// the moment between writing and locking it down.
+func writeSecretFile(path string, data []byte) error {
+	if userMode() {
+		return os.WriteFile(path, data, 0o600)
+	}
+	h, err := createWithSDDL(path, sddlSecretFile())
+	if err != nil {
+		// An owner this process may not set: the same permissions without
+		// it, then protectSecretFile sets the owner.
+		h, err = createWithSDDL(path, sddlSecretFile()[strings.Index(sddlSecretFile(), "D:"):])
+	}
+	if err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(h), path)
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return protectSecretFile(path)
+}
+
+// createWithSDDL creates a new file with the given permissions.
+func createWithSDDL(path, sddl string) (syscall.Handle, error) {
+	var sd uintptr
+	r, _, err := procConvertStringSecurityDescriptorToSecurityDescriptorW.Call(uintptr(unsafe.Pointer(u16(sddl))), 1, uintptr(unsafe.Pointer(&sd)), 0)
+	if r == 0 {
+		return syscall.InvalidHandle, err
+	}
+	defer procLocalFree.Call(sd)
+	sa := syscall.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(sa))
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return syscall.InvalidHandle, err
+	}
+	return syscall.CreateFile(p, syscall.GENERIC_WRITE, 0, &sa, syscall.CREATE_NEW, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+}
+
+// layoutStep upgrades the install's layout from n to n+1 (migrate.go). On
+// Windows the upgrade itself does it: the MSI (or install) sets the service's
+// account and SID type, and prepareFolders sets the folders' permissions.
+func layoutStep(n int) []string { return nil }

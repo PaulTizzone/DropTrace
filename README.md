@@ -68,7 +68,7 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | **[CLI](docs/commands.md)** | The monitor as a service, run and controlled from the command line, every export included. One file, no dependencies. | ✓ | ✓ | |
 | **[Server](docs/server.md)** | The CLI installed with its read-only **web page** turned on (HTTPS): graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
 | **[Desktop app](docs/gui-linux.md)** | The monitor as a service, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
-| **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar. | ✓ | ✓ | ✓ |
+| **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar (suspended for now: see [Known limitations](docs/known-limitations.md#the-rmm-scripts-are-suspended)). | ✓ | ✓ | ✓ |
 
 macOS has the scripts for now; [the programs are to come](docs/testing.md#macos).
 
@@ -123,10 +123,10 @@ Each edition's page has the full steps, every installer option, and how to insta
 
 - **Linux CLI or server**: [Server install](docs/server.md#install); settings at install time are `KEY=value` options to `install.sh`.
 - **Linux desktop app**: [Desktop app (Linux)](docs/gui-linux.md#install).
-- **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), the CLI-only `.exe`, or the [RMM script](docs/windows.md#rmm-script-ninjaone-and-others).
+- **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), or the CLI-only `.exe`. (The [RMM script](docs/windows.md#rmm-script-ninjaone-and-others) is suspended for now: see [Known limitations](docs/known-limitations.md#the-rmm-scripts-are-suspended).)
 - **Managed fleets** (RMM, EDR, application control): [Hardened and managed installs](docs/hardening.md).
 - **Docker**: [Docker](docs/docker.md).
-- **Scripts**: [Scripts](docs/scripts.md#install), with RMM scripts for every OS.
+- **Scripts**: [Scripts](docs/scripts.md#install). (Their RMM scripts are suspended for now.)
 
 Then check it's working with `droptrace status` and `droptrace check`, and see [Configuration](docs/configuration.md) to change anything.
 
@@ -158,7 +158,8 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Commands](docs/commands.md) | The `droptrace` command |
 | [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
 | [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the shared logs |
-| [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date |
+| [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date, and what an update upgrades for you |
+| [Known limitations](docs/known-limitations.md) | What DropTrace doesn't do (yet), why, and what to do meanwhile |
 | [Building and releasing](docs/building.md) | Building from source, the release workflow, the repository layout |
 | [Moving from network-trace](docs/migrating.md) | For anyone using the three earlier repositories |
 | [Testing status](docs/testing.md) | What's been tried, and where |

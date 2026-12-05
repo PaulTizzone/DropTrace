@@ -338,11 +338,13 @@ func nativeHandler() http.Handler {
 			}
 		case "open-folder":
 			p := str("path")
+			cfg, _ := tray.app.config()
 			if p == "" {
-				cfg, _ := tray.app.config()
 				p = cfg.LogDir
 			}
-			if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			if !openableFolder(p, cfg) {
+				out["error"] = "Only DropTrace's own folders can be opened from here."
+			} else if fi, err := os.Stat(p); err == nil && fi.IsDir() {
 				shellOpen(p)
 				out["ok"] = true
 			} else {

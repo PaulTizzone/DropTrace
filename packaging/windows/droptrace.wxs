@@ -14,7 +14,8 @@
                      afterwards, piped to droptrace set (its stdin option).
     CONFIG_FILE      a prepared config file to copy in (new installs only)
     TRAY=1|0         start the tray app at sign-in for everyone (default 1)
-    SERVICE_ACCOUNT  LocalService (default) or LocalSystem
+    SERVICE_ACCOUNT  Service (default: its own virtual account, NT SERVICE\droptrace),
+                     LocalService or LocalSystem
     START_SERVICE=1|0  start the service when installed (default 1)
     PURGE=1          on uninstall, also delete the config and logs
 -->
@@ -22,7 +23,8 @@
   <Package Name="DropTrace" Manufacturer="DropTrace (github.com/PaulTizzone)" Version="$(Version)"
            UpgradeCode="0d00930a-d590-4e20-b136-ee0003fa2052" Scope="perMachine" InstallerVersion="500" Compressed="yes">
     <SummaryInformation Description="DropTrace: logs internet dropouts as evidence for your ISP" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of DropTrace is already installed." Schedule="afterInstallInitialize" />
+    <!-- Pre-releases share their MSI version with the release (v0.2.0-alpha.1 and v0.2.0 are both 0.2.0), so the same version upgrades too. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of DropTrace is already installed." Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" />
     <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="DropTrace needs 64-bit Windows 10 or Windows Server 2016 or later." />
 
@@ -35,7 +37,7 @@
     <!-- Install options (public, so msiexec can set them) -->
     <Property Id="TRAY" Value="1" Secure="yes" />
     <Property Id="START_SERVICE" Value="1" Secure="yes" />
-    <Property Id="SERVICE_ACCOUNT" Value="LocalService" Secure="yes" />
+    <Property Id="SERVICE_ACCOUNT" Value="Service" Secure="yes" />
     <Property Id="PURGE" Secure="yes" />
     <Property Id="CONFIG_FILE" Secure="yes" />
     <!-- Settings: the same keys as droptrace.conf, events.conf and report.conf.
@@ -89,7 +91,10 @@
     <Property Id="SERVICE_ID" Secure="yes" />
     <Property Id="CONNECTION_TYPE" Secure="yes" />
 
-    <SetProperty Action="SetAccountLocalService" Id="SVCACCOUNT" Value="NT AUTHORITY\LocalService" Before="InstallInitialize" Sequence="execute" Condition="SERVICE_ACCOUNT &lt;&gt; &quot;LocalSystem&quot;" />
+    <!-- The service's own virtual account unless another is chosen: as unprivileged as LocalService, but
+         shared with no other service, so only DropTrace can read its secrets and change its logs. -->
+    <SetProperty Action="SetAccountService" Id="SVCACCOUNT" Value="NT SERVICE\droptrace" Before="InstallInitialize" Sequence="execute" Condition="SERVICE_ACCOUNT &lt;&gt; &quot;LocalService&quot; AND SERVICE_ACCOUNT &lt;&gt; &quot;LocalSystem&quot;" />
+    <SetProperty Action="SetAccountLocalService" Id="SVCACCOUNT" Value="NT AUTHORITY\LocalService" Before="InstallInitialize" Sequence="execute" Condition="SERVICE_ACCOUNT = &quot;LocalService&quot;" />
     <SetProperty Action="SetAccountLocalSystem" Id="SVCACCOUNT" Value="LocalSystem" Before="InstallInitialize" Sequence="execute" Condition="SERVICE_ACCOUNT = &quot;LocalSystem&quot;" />
 
     <StandardDirectory Id="ProgramFiles64Folder">

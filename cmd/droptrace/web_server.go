@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net"
@@ -17,7 +15,7 @@ import (
 // The web page: the same dashboard as the desktop apps, served over HTTP by
 // the service, read-only (no Settings tab, nothing can be changed from the
 // page), with live data straight from the running monitor. It needs a login
-// (WEB_USER and WEB_PASSWORD) unless WEB_NO_LOGIN is yes; without one it
+// (WEB_USER and WEB_PASSWORD_HASH) unless WEB_NO_LOGIN is yes; without one it
 // leaves the service details out of its reports. HTTPS unless WEB_TLS is off;
 // for a trusted network only either way.
 // Every build has it; it's off until WEB_PORT is set ("server" is just an
@@ -47,7 +45,7 @@ func startWebServer(cfg *Config, r *runner) (func(), error) {
 		}
 	})
 	mux := http.NewServeMux()
-	mux.Handle("/", withLogin(cfg.WebUser, cfg.WebPassword, lock, limitExports(page)))
+	mux.Handle("/", withLogin(cfg.WebUser, newWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, limitExports(page)))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
 	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 10 * time.Minute,
@@ -121,7 +119,7 @@ func toHTTPS(port int) http.Handler {
 		if r.URL.RawQuery != "" {
 			path += "?" + r.URL.RawQuery
 		}
-		http.Redirect(rw, r, "https://"+host+path, http.StatusPermanentRedirect) // #nosec G710 -- same host and path, only the scheme changes; "//" paths are made "/"
+		http.Redirect(rw, r, "https://"+host+path, http.StatusTemporaryRedirect) // #nosec G710 -- same host and path, only the scheme changes; "//" paths are made "/". 307, not 308: browsers would remember a permanent redirect for whatever host name was used
 	})
 }
 
@@ -258,7 +256,7 @@ func webNeedsLogin(cfg *Config) bool {
 	return cfg.WebPort != 0 && cfg.WebUser == "" && !cfg.WebNoLogin
 }
 
-const webNeedsLoginText = "the web page needs a login: set WEB_USER, and WEB_PASSWORD with `droptrace set --stdin` (or WEB_NO_LOGIN=yes to serve it to anyone on the network)"
+const webNeedsLoginText = "the web page needs a login: set WEB_USER, and a password with `droptrace web-password` (or WEB_NO_LOGIN=yes to serve it to anyone on the network)"
 
 // webPageLine is what `install` prints about the page.
 func webPageLine(cfg *Config) string {
@@ -266,7 +264,7 @@ func webPageLine(cfg *Config) string {
 		return ""
 	}
 	if webNeedsLogin(cfg) {
-		return "Report page: off until it has a login. Set WEB_USER, and WEB_PASSWORD with\n  `" + progName + " set --stdin`, or WEB_NO_LOGIN=yes to serve it without one."
+		return "Report page: off until it has a login. Set WEB_USER, and a password with\n  `" + progName + " web-password`, or WEB_NO_LOGIN=yes to serve it without one."
 	}
 	line := "Report page: " + webPageURL(cfg)
 	if cfg.WebTLS && cfg.WebCert == "" {
@@ -294,14 +292,13 @@ func webGuard(next http.Handler) http.Handler {
 	})
 }
 
-// withLogin asks for WEB_USER and WEB_PASSWORD (HTTP basic auth) before
+// withLogin asks for WEB_USER and the password (HTTP basic auth) before
 // anything else, when they're set. An address that gets them wrong
 // WEB_LOGIN_ATTEMPTS times is locked out for WEB_LOGIN_LOCKOUT.
-func withLogin(user, pass string, lock *lockout, next http.Handler) http.Handler {
+func withLogin(user string, creds *webCredentials, lock *lockout, next http.Handler) http.Handler {
 	if user == "" {
 		return next
 	}
-	wantU, wantP := sha256.Sum256([]byte(user)), sha256.Sum256([]byte(pass))
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		ip := lock.client(r)
 		if left := lock.locked(ip, time.Now()); left > 0 {
@@ -310,10 +307,7 @@ func withLogin(user, pass string, lock *lockout, next http.Handler) http.Handler
 			return
 		}
 		u, p, ok := r.BasicAuth()
-		gotU, gotP := sha256.Sum256([]byte(u)), sha256.Sum256([]byte(p))
-		uOK := subtle.ConstantTimeCompare(gotU[:], wantU[:]) == 1
-		pOK := subtle.ConstantTimeCompare(gotP[:], wantP[:]) == 1
-		if !ok || !uOK || !pOK {
+		if !ok || !creds.check(u, p) {
 			if ok { // a browser's first request carries no login: only a wrong one counts
 				lock.failed(ip, time.Now())
 			}
@@ -442,11 +436,17 @@ func (l *lockout) succeeded(ip string) {
 }
 
 func (l *lockout) forgetOldest() {
+	// An address no longer locked out goes first, so a flood of new
+	// addresses can't push out one that's locked out right now.
+	now := time.Now()
 	var oldest string
 	var at time.Time
+	freed := false
 	for ip, c := range l.clients {
-		if oldest == "" || c.first.Before(at) {
-			oldest, at = ip, c.first
+		unlocked := c.until.IsZero() || !now.Before(c.until)
+		switch {
+		case unlocked && !freed, (unlocked == freed) && (oldest == "" || c.first.Before(at)):
+			oldest, at, freed = ip, c.first, unlocked
 		}
 	}
 	delete(l.clients, oldest)

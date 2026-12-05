@@ -68,6 +68,7 @@ type ProbeBase struct {
 
 // Baseline is what dynamic setup measured.
 type Baseline struct {
+	Format     int                  `json:"format"` // stateFormat (migrate.go); 0 before it was written
 	Measured   int64                `json:"measured"`
 	Seconds    float64              `json:"seconds"`
 	Version    string               `json:"version"`
@@ -103,10 +104,14 @@ func loadBaseline(logDir string) (*Baseline, error) {
 	if err := json.Unmarshal(b, &bl); err != nil {
 		return nil, fmt.Errorf("%s is damaged: %v", baselinePath(logDir), err)
 	}
+	if err := stateTooNew(baselinePath(logDir), bl.Format); err != nil {
+		return nil, err
+	}
 	return &bl, nil
 }
 
 func saveBaseline(logDir string, bl *Baseline) error {
+	bl.Format = stateFormat
 	b, err := json.MarshalIndent(bl, "", "  ")
 	if err != nil {
 		return err

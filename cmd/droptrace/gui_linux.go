@@ -204,9 +204,10 @@ func refreshTray() {
 		C.dt_set_visible(menuStart, cbool(!running && svc != "not installed"))
 		C.dt_set_visible(menuRestart, cbool(running))
 		C.dt_set_visible(menuStop, cbool(running))
-		C.dt_set_visible(menuUpdate, cbool(gui.d.update != nil))
-		if gui.d.update != nil {
-			l := C.CString("Update available: " + gui.d.update.Version + "...")
+		up := gui.d.update.Load()
+		C.dt_set_visible(menuUpdate, cbool(up != nil))
+		if up != nil {
+			l := C.CString("Update available: " + up.Version + "...")
 			C.dt_set_label(menuUpdate, l)
 			C.free(unsafe.Pointer(l))
 		}
@@ -254,8 +255,8 @@ func goMenu(id C.int) {
 		}()
 	case menuUpdate:
 		u := "https://github.com/PaulTizzone/droptrace/releases/latest"
-		if gui.d.update != nil && gui.d.update.URL != "" {
-			u = gui.d.update.URL
+		if up := gui.d.update.Load(); up != nil && up.URL != "" {
+			u = up.URL
 		}
 		openPath(u)
 	case menuQuit:
@@ -422,8 +423,7 @@ func checkForUpdateLinux() {
 	if err != nil || !newerVersion(info.Version, version) {
 		return
 	}
-	first := gui.d.update == nil
-	gui.d.update = info
+	first := gui.d.update.Swap(info) == nil
 	if first {
 		notifyDesktop("DropTrace "+info.Version+" is available", "Choose \"Update available\" in the tray menu for the release page.")
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -55,7 +56,10 @@ func clockStatus() (int, string) {
 }
 
 func queryW32Time() (int, string) {
-	cmd := exec.Command(sysTool("w32tm.exe"), "/query", "/status")
+	// A hung w32tm would otherwise stop the clock checks for good.
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, sysTool("w32tm.exe"), "/query", "/status")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	out, err := cmd.CombinedOutput()
 	return parseW32TimeStatus(string(out), err)

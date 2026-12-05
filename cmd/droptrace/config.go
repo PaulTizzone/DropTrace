@@ -63,12 +63,24 @@ var settingDefs = append(append(append(coreDefs, eventDefs...), reportDefs...), 
 var secretDefs = withFile(fileSecrets, []settingDef{
 	{Key: "WEBHOOK_URL", Default: "", Section: "Alerts",
 		Help: "Where to send webhook alerts (WEBHOOK_SEVERITY and WEBHOOK_FORMAT are in\nevents.conf). Empty turns them off. Works with Discord, Slack, ntfy, Gotify, or\nany service that accepts a JSON POST. The URL is usually the secret itself."},
-	{Key: "WEB_PASSWORD", Default: "", Section: "Web page",
-		Help: "The web page's password (WEB_USER is in droptrace.conf). Set both to turn the\nlogin on. Use one you don't use anywhere else: the page is plain HTTP."},
+	{Key: "WEB_PASSWORD_HASH", Default: "", Section: "Web page",
+		Help: "The web page's password, as a salted hash (WEB_USER is in droptrace.conf). Set\nit with `droptrace web-password`, which asks for the password; or paste in a\nhash it made. Set both to turn the login on."},
 })
+
+// plainPasswordKey is the web password in the clear. It's never stored:
+// `set WEB_PASSWORD=...` saves its hash as WEB_PASSWORD_HASH. It's still
+// read from the DT_WEB_PASSWORD environment variable (Docker), and from a
+// secrets.conf an older version wrote, until that's upgraded (migrate.go).
+const plainPasswordKey = "WEB_PASSWORD"
+
+// hiddenValue stands for a secret this user can't read (secrets.conf).
+const hiddenValue = "(hidden)"
 
 // isSecretKey says whether a key belongs in secrets.conf.
 func isSecretKey(k string) bool {
+	if k == plainPasswordKey {
+		return true
+	}
 	for _, d := range secretDefs {
 		if d.Key == k {
 			return true
@@ -141,7 +153,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
 	{Key: "WEB_USER", Default: "", Section: "Web page",
-		Help: "A user name and password for the web page (a browser login box). The page\nneeds both: without them it doesn't start, unless WEB_NO_LOGIN is yes. The\npassword, WEB_PASSWORD, is in secrets.conf: set it with `droptrace set --stdin`."},
+		Help: "A user name and password for the web page (a browser login box). The page\nneeds both: without them it doesn't start, unless WEB_NO_LOGIN is yes. The\npassword is in secrets.conf as WEB_PASSWORD_HASH: set it with\n`droptrace web-password`."},
 	{Key: "WEB_NO_LOGIN", Default: "no", Section: "Web page",
 		Help: "yes serves the web page without a login, to anyone who can reach it (it shows\nyour public IP, router and route). Its reports then leave your service details\n(report.conf) out. no (the default) keeps the page off until there's a login."},
 	{Key: "WEB_LOGIN_ATTEMPTS", Default: "5", Section: "Web page",
@@ -165,7 +177,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "TIMEZONE", Default: "", Section: "Logs and cleanup",
 		Help: "Time zone for timestamps, e.g. Australia/Sydney. Empty uses the system's."},
 	{Key: "LOGS_READABLE_BY", Default: "users", Section: "Logs and cleanup",
-		Help: "Who can read the logs, the live status and the settings (they hold your public\nIP, router, route and Wi-Fi name). users: on Windows every local user, on Linux\nthe droptrace group (desktop app users are added to it). admins: only\nadministrators (root) and the service, for shared or managed machines; the\ntray app and dashboard window then only say so (pair it with TRAY=0)."},
+		Help: "Who can read the logs, the live status and the settings (they hold your public\nIP, router, route and Wi-Fi name). users: on Windows every local user, on Linux\nthe droptrace-logs group (desktop app users are added to it). admins: only\nadministrators (root) and the service, for shared or managed machines; the\ntray app and dashboard window then only say so (pair it with TRAY=0)."},
 
 	// Updates
 	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",
@@ -308,9 +320,10 @@ type Config struct {
 	TrustedProxy  []*net.IPNet
 	Metrics       bool
 	WebUser       string
-	WebNoLogin    bool // WEB_NO_LOGIN: serve the page without a login
-	WebPassword   string
-	SecretsHidden bool // secrets.conf couldn't be read (not an administrator)
+	WebNoLogin    bool   // WEB_NO_LOGIN: serve the page without a login
+	WebPassHash   string // WEB_PASSWORD_HASH
+	WebPassPlain  string // WEB_PASSWORD, from DT_WEB_PASSWORD or an old secrets.conf
+	SecretsHidden bool   // secrets.conf couldn't be read (not an administrator)
 	LogDir        string
 	KeepDays      int
 	DiskMinFree   SizeOrPct
@@ -493,6 +506,9 @@ func parseConfigText(text string) (map[string]string, []string) {
 			}
 			continue
 		}
+		if key == versionKey {
+			continue // the file's format (migrate.go), not a setting
+		}
 		if why, gone := removedKeys[key]; gone {
 			warnings = append(warnings, fmt.Sprintf("line %d: %s was removed in v1.0 and is ignored: %s", n+1, key, why))
 			continue
@@ -543,6 +559,12 @@ func readConfigSet(main string) (*configSet, error) {
 		}
 		text := decodeText(raw)
 		vals, w := parseConfigText(text)
+		if _, plain := vals[plainPasswordKey]; plain && fileFormat(text) >= 1 {
+			// Only an older version's file is read with a password in the
+			// clear (until it's upgraded); now it has to be hashed.
+			delete(vals, plainPasswordKey)
+			w = append(w, plainPasswordKey+" holds a password in the clear, which isn't used: set it with `droptrace web-password` (it saves it hashed, as WEB_PASSWORD_HASH)")
+		}
 		s.Text[f], s.Vals[f] = text, vals
 		for _, x := range w {
 			s.Warnings = append(s.Warnings, p+": "+x)
@@ -564,6 +586,9 @@ func keyFile(k string) string {
 	if isEventKey(k) {
 		return fileEvents
 	}
+	if k == plainPasswordKey {
+		return fileSecrets
+	}
 	for _, d := range settingDefs {
 		if d.Key == k {
 			return d.File
@@ -573,7 +598,7 @@ func keyFile(k string) string {
 }
 
 func isKnownKey(k string) bool {
-	if isEventKey(k) {
+	if isEventKey(k) || k == plainPasswordKey {
 		return true
 	}
 	for _, d := range settingDefs {
@@ -614,7 +639,7 @@ func LoadConfig(path string) (*Config, []string, error) {
 	if set.SecretsHidden && strings.TrimSpace(vals["WEB_USER"]) != "" {
 		// A normal user can't read secrets.conf; the password is there (the
 		// service checks it), so don't call the login half-set.
-		vals = mergeValues(vals, map[string]string{"WEB_PASSWORD": "(hidden)"})
+		vals = mergeValues(vals, map[string]string{"WEB_PASSWORD_HASH": hiddenValue})
 	}
 	c, err := buildConfig(vals, true)
 	c.SecretsHidden = set.SecretsHidden
@@ -895,9 +920,15 @@ func (c *Config) parse() []string {
 	if net.ParseIP(c.WebBind) == nil {
 		bad("WEB_BIND", "must be an IP address, e.g. 0.0.0.0")
 	}
-	c.WebUser, c.WebPassword = strings.TrimSpace(c.Raw["WEB_USER"]), c.Raw["WEB_PASSWORD"]
-	if (c.WebUser == "") != (c.WebPassword == "") {
-		bad("WEB_PASSWORD", "set WEB_USER and WEB_PASSWORD together (or leave both empty for no login)")
+	c.WebUser = strings.TrimSpace(c.Raw["WEB_USER"])
+	c.WebPassHash, c.WebPassPlain = strings.TrimSpace(c.Raw["WEB_PASSWORD_HASH"]), c.Raw[plainPasswordKey]
+	if c.WebPassHash != "" && c.WebPassHash != hiddenValue {
+		if _, err := parsePasswordHash(c.WebPassHash); err != nil {
+			bad("WEB_PASSWORD_HASH", err.Error())
+		}
+	}
+	if (c.WebUser == "") != (c.WebPassHash == "" && c.WebPassPlain == "") {
+		bad("WEB_PASSWORD_HASH", "set WEB_USER and the password (`droptrace web-password`) together, or leave both empty for no login")
 	}
 	c.WebNoLogin = onOff("WEB_NO_LOGIN")
 	c.WebTLS = onOff("WEB_TLS")
@@ -1114,9 +1145,9 @@ var configHeaders = map[string]string{ // #nosec G101 -- config file headers tha
 `,
 	fileSecrets: `# DropTrace secrets
 #
-# The webhook URL and the web page's password. Only root / administrators and
-# the DropTrace service can read this file, so other people using this
-# computer can't see them. The desktop app's Settings page can replace them
+# The webhook URL and the web page's password (as a hash). Only root /
+# administrators and the DropTrace service can read this file, so other people
+# using this computer can't see them. The desktop app's Settings page can replace them
 # (after the administrator prompt) but never shows them.
 `,
 }
@@ -1128,6 +1159,7 @@ var configHeaders = map[string]string{ // #nosec G101 -- config file headers tha
 func defaultConfigText(file string, overrides map[string]string) string {
 	var b strings.Builder
 	b.WriteString(configHeaders[file])
+	b.WriteString("\n" + versionComment + "\n" + versionKey + "=\"" + strconv.Itoa(configVersion) + "\"\n")
 	section := ""
 	defs := settingDefs
 	if file == fileScripts {
@@ -1307,7 +1339,7 @@ func (c *Config) describe() string {
 				v = "(only an administrator can see this)"
 			case k == "WEBHOOK_URL" && v != "":
 				v = redactURL(v)
-			case k == "WEB_PASSWORD" && v != "":
+			case (k == "WEB_PASSWORD_HASH" || k == plainPasswordKey) && v != "":
 				v = "(set, hidden)"
 			}
 			fmt.Fprintf(&b, "    %-*s  %-46s  [%s]\n", width, k, "\""+v+"\"", c.Sources[k])

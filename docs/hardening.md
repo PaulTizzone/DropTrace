@@ -2,7 +2,7 @@
 
 For MSPs and anyone deploying DropTrace to machines under application control, an EDR or a SOC. It covers which edition to use, the settings for a locked-down install, everything DropTrace connects to, and what it leaves on a machine, so it can be allowed deliberately rather than by exception.
 
-> **Not yet:** releases aren't code-signed (no Authenticode publisher to allow), and DropTrace hasn't been tested on real hardware or reviewed by a person. Until then, pilot it on lab machines only. See [Testing status](testing.md). For how it measures up against the Essential Eight and other baselines, see [Security baselines](security-baselines.md).
+> **Not yet:** releases aren't code-signed (no Authenticode publisher to allow), and DropTrace hasn't been tested on real hardware or reviewed by a person. Until then, pilot it on lab machines only. See [Testing status](testing.md). For how it measures up against the Essential Eight and other baselines, see [Security baselines](security-baselines.md); for what it deliberately doesn't do, [Known limitations](known-limitations.md).
 
 ## Which edition
 
@@ -19,12 +19,12 @@ Every setting here also works on a normal install; these are the ones worth chan
 | `DNS_SERVERS` | `system` | By default DropTrace also asks 1.1.1.1 and 8.8.8.8 directly every 30 seconds, which tells "only your DNS is down" apart from a real outage. Many managed networks only allow DNS to their own resolvers or a filtering service, so those queries fail (false DNS alerts) and can look like a filter bypass. `system` asks only the machine's own DNS servers. Both work; the default suits home users. |
 | `LOGS_READABLE_BY` | `admins` | The logs, live status and settings show the public IP, router, route and Wi-Fi name. `admins` lets only administrators (root) and the service read them. The tray app and dashboard window then only say so (a grey icon, no notifications), so pair it with `TRAY=0`; `check` warns when it still starts at sign-in. |
 | `TRAY` (MSI only) | `0` | No tray icon at sign-in. Status comes from the RMM script or `droptrace status` as an administrator. |
-| `WEB_PORT` | `0` (the default) | Nothing listens on the network. If you do turn the web page on, it needs a login (`WEB_USER`, and `WEB_PASSWORD` set as below) and won't start without one; leave `WEB_NO_LOGIN` at `no`. |
+| `WEB_PORT` | `0` (the default) | Nothing listens on the network. If you do turn the web page on, it needs a login (`WEB_USER`, and a password set with `droptrace web-password`, kept only as a hash) and won't start without one; leave `WEB_NO_LOGIN` at `no`. |
 | `PUBLIC_IP_CHECK` | `off`, if outbound HTTPS to the IP services isn't allowed | Otherwise it asks `api.ipify.org` and `icanhazip.com` every 5 minutes (a change of public IP is evidence of a line drop). |
 | `TCP_CHECKS` | addresses your firewall allows | The defaults connect to 1.1.1.1 and 8.8.8.8 on port 443. |
 | `UPDATE_CHECK` | `off` (the default) | The desktop app never checks GitHub for updates unless this is on. Deploy upgrades with your RMM instead. |
 
-**Secrets** (`WEBHOOK_URL`, `WEB_PASSWORD`) never go on a command line, which EDR tools and process auditing (event 4688) record. They aren't MSI properties. Pipe them in after installing:
+**Secrets** (`WEBHOOK_URL`, the web page's password) never go on a command line, which EDR tools and process auditing (event 4688) record. They aren't MSI properties. Pipe them in after installing:
 
 ```powershell
 "WEBHOOK_URL=https://ntfy.example.com/acme" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
@@ -33,6 +33,9 @@ Every setting here also works on a normal install; these are the ones worth chan
 `DropTrace-RMM.ps1` and `install.ps1` do this for you when the secrets are in `-Settings`. The desktop app's Settings page hands a typed secret to its administrator prompt through a file in `C:\ProgramData\DropTrace\pending\`, not the command line. In NinjaOne, keep them in a secure script variable or custom field rather than typed into the script.
 
 ### Example: NinjaOne (or any RMM)
+
+> [!WARNING]
+> **The RMM scripts are suspended: don't use them until further notice.** `DropTrace-RMM.ps1` and the scripts in `scripts/rmm/` are being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)). Deploy the MSI with your RMM's own software deployment instead (`msiexec /i ... /qn TRAY=0 ...`, below).
 
 Paste `DropTrace-RMM.ps1` from the release as one script, with script variables `Action` and `Settings`, then run:
 
@@ -78,7 +81,7 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
 |---|---|
 | Files | `C:\Program Files\DropTrace\`: `droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`, `LICENSE.txt`, example configs |
 | Data | `C:\ProgramData\DropTrace\`: `profiles\<name>\` (config), `logs\<name>\` (logs, `.status.json`), `web-cert.pem` / `web-key.pem` if the web page is on, `updates\` (desktop app updates, admin-only), `pending\` (the desktop app's settings on their way to its administrator prompt: users can add files but not list or read anyone else's; each is deleted as it's read, and refused after 5 minutes) |
-| Service | `droptrace` ("DropTrace"), automatic start, runs `droptrace.exe` as **LocalService** |
+| Service | `droptrace` ("DropTrace"), automatic start, runs `droptrace.exe` as its own virtual account **`NT SERVICE\droptrace`**: as unprivileged as LocalService, but shared with no other service, so only DropTrace can read its secrets and change its logs. The folders' permissions name that account's SID (`S-1-5-80-3981340027-2730859088-609921469-1367576150-2363988371`) |
 | Startup | `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\DropTrace.lnk` runs `droptrace-gui.exe --background` at sign-in (not with `TRAY=0`); Start menu shortcut `DropTrace` |
 | Machine `PATH` | `C:\Program Files\DropTrace` added |
 | Registry | `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\droptrace` (event log source), `HKLM\Software\DropTrace\Installer` |
@@ -86,9 +89,9 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
 | Child processes | `C:\Windows\System32\w32tm.exe /query /status` every 10 minutes (clock sync check). At install and settings changes, as an administrator: `netsh.exe` (firewall rule). All run from System32 by full path. Shortcuts for installs without the MSI are made through the shell's own COM object, not PowerShell, and `check` says if one is missing |
 | Network | As above. Pings use Windows' own ICMP API (the one `ping.exe` uses), not raw sockets |
 
-**The program on Linux:** `/usr/local/bin/droptrace`, a `droptrace` system user and group, the service (`droptrace.service`, or OpenRC/runit/SysV with `/usr/local/lib/droptrace/droptrace-service` carrying `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`), config in `/etc/droptrace/`, logs in `/var/log/droptrace/`. See [server: security](server.md#security).
+**The program on Linux:** `/usr/local/bin/droptrace`, a `droptrace` system user and group (only the service's user is in it), a `droptrace-logs` group for the people who may read the logs, the service (`droptrace.service`, or OpenRC/runit/SysV with `/usr/local/lib/droptrace/droptrace-service` carrying `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`), config in `/etc/droptrace/`, logs in `/var/log/droptrace/`. See [server: security](server.md#security).
 
-**The scripts edition on Windows:** `C:\Program Files\DropTrace\scripts\` (`DropTrace.ps1`, `droptrace.cmd`, on the machine `PATH`), config and logs in `C:\ProgramData\DropTrace\`, and a visible scheduled task `\DropTrace\droptrace` running `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\DropTrace\scripts\DropTrace.ps1" run` as SYSTEM at startup. It starts no child processes: pings and traceroutes use .NET's own ping class, and its once-a-second loop calls .NET rather than cmdlets, so PowerShell module logging (event 4103) records little. `LOGS_READABLE_BY=admins` works there too (`-LogsReadableBy admins` in the RMM install script). `-ExecutionPolicy Bypass` stays until the scripts are signed.
+**The scripts edition on Windows:** `C:\Program Files\DropTrace\scripts\` (`DropTrace.ps1`, `droptrace.cmd`, on the machine `PATH`), config and logs in `C:\ProgramData\DropTrace\`, and a visible scheduled task `\DropTrace\droptrace` running `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\DropTrace\scripts\DropTrace.ps1" run` as SYSTEM at startup. It starts no child processes: pings and traceroutes use .NET's own ping class, and its once-a-second loop calls .NET rather than cmdlets, which keeps PowerShell module logging (event 4103) from writing an event every second; script block logging (4104) still records the script, so keep it on and forwarded. `LOGS_READABLE_BY=admins` works there too (`-LogsReadableBy admins` in the RMM install script). `-ExecutionPolicy Bypass` stays until the scripts are signed.
 
 ## Application control
 
@@ -103,6 +106,6 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
   ```
 
   Hash rules change with every release. Once releases are signed, a FilePublisher rule on the publisher replaces them.
-- **SYSTEM**: AppLocker doesn't apply to processes running as SYSTEM by default; WDAC does. The program's service runs as LocalService, so both apply to it.
+- **SYSTEM**: AppLocker doesn't apply to processes running as SYSTEM by default; WDAC does. The program's service runs as its own virtual account, so both apply to it.
 
-**Microsoft Defender:** new, unsigned Go programs are a common source of false positives, and the ASR rule "Block executable files from running unless they meet a prevalence, age, or trusted list criterion" may block them until they're signed and seen widely. Expect an exclusion (by path or hash) during a pilot, and submit false positives through the Microsoft Security Intelligence portal.
+**Microsoft Defender:** new, unsigned Go programs are a common source of false positives, and the ASR rule "Block executable files from running unless they meet a prevalence, age, or trusted list criterion" may block them until they're signed and seen widely. For a pilot, allow each release by **file hash** (a Defender for Endpoint "Allow" indicator, or through your EDR's console where it manages Defender), never with a path exclusion: attackers add path exclusions to hide malware, EDR tools such as Huntress watch for them, and a path exclusion stays a blind spot. Submit false positives through the Microsoft Security Intelligence portal.

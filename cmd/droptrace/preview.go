@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -96,7 +97,7 @@ func cmdPreview(_ string, opts []string) int {
 		os.MkdirAll(wdir, 0o755)
 		ws, _ := NewStore(wdir)
 		at := time.Now().Add(-50 * time.Hour)
-		ws.Log(at, "MONITOR STARTED (DropTrace "+version+", app; preview)")
+		ws.Log(at, "MONITOR STARTED (DropTrace "+version+", app, log format "+strconv.Itoa(logFormat)+"; preview)")
 		ws.Close()
 		saveConfigSet(profileConfigPath("Work"), map[string]string{"ISP_NAME": "Office ISP"}, true)
 	}

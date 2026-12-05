@@ -1,0 +1,229 @@
+package main
+
+// The web page's password is stored as a salted PBKDF2-SHA256 hash
+// (WEB_PASSWORD_HASH in secrets.conf), so someone who gets hold of the file
+// doesn't learn the password. PBKDF2 is written out here on crypto/hmac:
+// Go's own crypto/pbkdf2 needs Go 1.24, and DropTrace builds with 1.22.
+//
+// A hash is pbkdf2-sha256$<iterations>$<salt>$<key>, the salt and key in
+// unpadded standard base64. `droptrace web-password` (or `set WEB_PASSWORD=`)
+// writes it; a person can also paste one in by hand.
+
+import (
+	"bufio"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+const (
+	hashScheme     = "pbkdf2-sha256"
+	hashIterations = 600000 // OWASP's figure for PBKDF2-SHA256 (2023)
+	hashMinIter    = 10000
+	hashMaxIter    = 10000000
+)
+
+// pbkdf2SHA256 is RFC 8018's PBKDF2 with HMAC-SHA256.
+func pbkdf2SHA256(password, salt []byte, iter, keyLen int) []byte {
+	prf := hmac.New(sha256.New, password)
+	out := make([]byte, 0, keyLen)
+	buf := make([]byte, 4)
+	for block := uint32(1); len(out) < keyLen; block++ {
+		prf.Reset()
+		prf.Write(salt)
+		binary.BigEndian.PutUint32(buf, block)
+		prf.Write(buf)
+		u := prf.Sum(nil)
+		t := append([]byte(nil), u...)
+		for i := 1; i < iter; i++ {
+			prf.Reset()
+			prf.Write(u)
+			u = prf.Sum(u[:0])
+			for j := range t {
+				t[j] ^= u[j]
+			}
+		}
+		out = append(out, t...)
+	}
+	return out[:keyLen]
+}
+
+// hashPassword makes a WEB_PASSWORD_HASH value for a password.
+func hashPassword(password string) (string, error) {
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return "", err
+	}
+	key := pbkdf2SHA256([]byte(password), salt, hashIterations, 32)
+	enc := base64.RawStdEncoding
+	return hashScheme + "$" + strconv.Itoa(hashIterations) + "$" + enc.EncodeToString(salt) + "$" + enc.EncodeToString(key), nil
+}
+
+// passwordHash is a parsed WEB_PASSWORD_HASH.
+type passwordHash struct {
+	iter      int
+	salt, key []byte
+}
+
+// parsePasswordHash reads a WEB_PASSWORD_HASH value.
+func parsePasswordHash(s string) (*passwordHash, error) {
+	f := strings.Split(strings.TrimSpace(s), "$")
+	if len(f) != 4 || f[0] != hashScheme {
+		return nil, fmt.Errorf("isn't a password hash (%s$iterations$salt$key): set the password with `droptrace web-password`", hashScheme)
+	}
+	iter, err := strconv.Atoi(f[1])
+	if err != nil || iter < hashMinIter || iter > hashMaxIter {
+		return nil, fmt.Errorf("the hash's iterations must be %d to %d", hashMinIter, hashMaxIter)
+	}
+	enc := base64.RawStdEncoding
+	salt, err1 := enc.DecodeString(f[2])
+	key, err2 := enc.DecodeString(f[3])
+	if err1 != nil || err2 != nil || len(salt) < 8 || len(key) < 16 {
+		return nil, fmt.Errorf("the hash's salt or key isn't valid base64 of the right length")
+	}
+	return &passwordHash{iter: iter, salt: salt, key: key}, nil
+}
+
+func (h *passwordHash) matches(password string) bool {
+	got := pbkdf2SHA256([]byte(password), h.salt, h.iter, len(h.key))
+	return subtle.ConstantTimeCompare(got, h.key) == 1
+}
+
+// webCredentials checks the web page's login. The hash is slow on purpose,
+// and a browser sends the login with every request (the dashboard refreshes
+// each second), so a login that matched is remembered, as a SHA-256 of the
+// user and password, while this process runs. Wrong logins always take the
+// slow path, and count towards the lockout.
+type webCredentials struct {
+	user  [32]byte
+	hash  *passwordHash
+	plain [32]byte // a password given in the clear (DT_WEB_PASSWORD, or an old config)
+	mu    sync.Mutex
+	good  map[[32]byte]bool
+}
+
+func newWebCredentials(user, hash, plain string) *webCredentials {
+	w := &webCredentials{user: sha256.Sum256([]byte(user)), good: map[[32]byte]bool{}}
+	if h, err := parsePasswordHash(hash); err == nil && hash != "" {
+		w.hash = h
+	} else {
+		w.plain = sha256.Sum256([]byte(plain))
+	}
+	return w
+}
+
+func (w *webCredentials) check(user, password string) bool {
+	u := sha256.Sum256([]byte(user))
+	uOK := subtle.ConstantTimeCompare(u[:], w.user[:]) == 1
+	if w.hash == nil {
+		p := sha256.Sum256([]byte(password))
+		return uOK && subtle.ConstantTimeCompare(p[:], w.plain[:]) == 1
+	}
+	key := sha256.Sum256([]byte(user + "\x00" + password))
+	w.mu.Lock()
+	known := w.good[key]
+	w.mu.Unlock()
+	if known {
+		return true
+	}
+	if !uOK || !w.hash.matches(password) {
+		return false
+	}
+	w.mu.Lock()
+	if len(w.good) < 16 { // one or two people's browsers
+		w.good[key] = true
+	}
+	w.mu.Unlock()
+	return true
+}
+
+// cmdWebPassword is `droptrace web-password [--stdin] [--print]`: it asks
+// for the web page's password twice without showing it (or reads one line
+// from standard input, for scripts) and saves its hash, as `set` does. With
+// --print it only prints the hash, to paste into secrets.conf or
+// DT_WEB_PASSWORD_HASH yourself.
+func cmdWebPassword(cfgPath string, opts []string) int {
+	fromStdin, printOnly := false, false
+	for _, o := range opts {
+		switch o {
+		case "--stdin", "-":
+			fromStdin = true
+		case "--print":
+			printOnly = true
+		default:
+			fmt.Fprintf(os.Stderr, "%s: usage: web-password [--stdin] [--print]\n", progName)
+			return 2
+		}
+	}
+	in := bufio.NewReader(os.Stdin)
+	line := func() (string, error) {
+		s, err := in.ReadString('\n')
+		if err != nil && (err != io.EOF || s == "") {
+			return "", err
+		}
+		return strings.TrimRight(s, "\r\n"), nil
+	}
+	var pw string
+	if fromStdin {
+		s, err := line()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: reading the password: %v\n", progName, err)
+			return 2
+		}
+		pw = s
+	} else {
+		fmt.Print("New password for the web page: ")
+		a, err := withoutEcho(line)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+			return 2
+		}
+		fmt.Print("Type it again: ")
+		b, err := withoutEcho(line)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+			return 2
+		}
+		if a != b {
+			fmt.Fprintln(os.Stderr, "The two passwords don't match; nothing was changed.")
+			return 2
+		}
+		pw = a
+	}
+	if strings.TrimSpace(pw) == "" {
+		fmt.Fprintln(os.Stderr, "The password can't be empty. To turn the login off, set WEB_USER= (empty) and WEB_PASSWORD_HASH= (empty).")
+		return 2
+	}
+	if printOnly {
+		h, err := hashPassword(pw)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+			return 1
+		}
+		fmt.Println(h)
+		return 0
+	}
+	// Hand it to `set` on its standard input, never a command line.
+	r, w, err := os.Pipe()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+		return 1
+	}
+	go func() {
+		fmt.Fprintf(w, "%s=%s\n", plainPasswordKey, pw)
+		w.Close()
+	}()
+	old := os.Stdin
+	os.Stdin = r
+	defer func() { os.Stdin = old; r.Close() }()
+	return platformCommands["set"](cfgPath, []string{"--stdin"})
+}

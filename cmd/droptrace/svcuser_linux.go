@@ -20,18 +20,22 @@ import (
 // traceroutes, and binding to INTERFACE) and CAP_NET_BIND_SERVICE (the web
 // page on ports 443 and 80). systemd gives them to the service; the other
 // init systems run a copy of the program that carries them as file
-// capabilities, executable only by root and the droptrace group.
+// capabilities, executable only by root and the droptrace group (which only
+// the service's user is in).
 //
 // Who can read what:
 //   - the logs (each profile's log folder): the service writes them; the
-//     droptrace group reads them (the desktop app's users are added to it);
-//     root reads everything. Folders 0750, files 0640.
+//     droptrace-logs group reads them (the desktop app's users are added to
+//     it); root reads everything. Folders 0750, files 0640. People are never
+//     put in the droptrace group itself: that would let them run the copy
+//     with the capabilities.
 //   - secrets.conf and the web page's key: owned by the droptrace user, 0600,
 //     so the service reads them and nobody else but root can.
 //   - the other config files stay root's, readable by everyone.
 
 const (
 	svcUser       = progName
+	logGroup      = logGroupName // people who may read the logs
 	svcBinDir     = "/usr/local/lib/" + progName
 	svcBinPath    = svcBinDir + "/" + progName + "-service"
 	capNetBind    = 10
@@ -56,7 +60,7 @@ func serviceIDs() (uid, gid int, ok bool) {
 // missing: useradd on most distros, adduser on busybox (Alpine).
 func ensureServiceUser() error {
 	if _, _, ok := serviceIDs(); ok {
-		return nil
+		return ensureLogGroup()
 	}
 	nologin := "/usr/sbin/nologin"
 	if !fileExists(nologin) {
@@ -82,7 +86,100 @@ func ensureServiceUser() error {
 	if _, _, ok := serviceIDs(); !ok {
 		return fmt.Errorf("the %s user was made but can't be found", svcUser)
 	}
+	return ensureLogGroup()
+}
+
+// ensureLogGroup makes the droptrace-logs group if it's missing.
+func ensureLogGroup() error {
+	if _, ok := logGroupID(); ok {
+		return nil
+	}
+	var err error
+	switch {
+	case haveCmd("groupadd"):
+		err = runQuiet("groupadd", "--system", logGroup)
+	case haveCmd("addgroup"): // busybox
+		err = runQuiet("addgroup", "-S", logGroup)
+	default:
+		return fmt.Errorf("neither groupadd nor addgroup is installed, so the %s group can't be made", logGroup)
+	}
+	if err != nil {
+		return err
+	}
+	if _, ok := logGroupID(); !ok {
+		return fmt.Errorf("the %s group was made but can't be found", logGroup)
+	}
 	return nil
+}
+
+// logGroupID is the droptrace-logs group's gid, when it exists.
+func logGroupID() (int, bool) {
+	g, err := user.LookupGroup(logGroup)
+	if err != nil {
+		return 0, false
+	}
+	gid, err := strconv.Atoi(g.Gid)
+	return gid, err == nil
+}
+
+// groupMembers lists a group's extra members from /etc/group (os/user can't).
+func groupMembers(group string) []string {
+	b, err := os.ReadFile("/etc/group")
+	if err != nil {
+		return nil
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Split(l, ":")
+		if len(f) == 4 && f[0] == group && strings.TrimSpace(f[3]) != "" {
+			return strings.Split(strings.TrimSpace(f[3]), ",")
+		}
+	}
+	return nil
+}
+
+// layoutStep upgrades the install's layout from n to n+1 (migrate.go).
+func layoutStep(n int) []string {
+	switch n {
+	case 0:
+		// ALPHA-v0.1.0 put the desktop app's users in the droptrace group,
+		// which can run the copy with capabilities. They move to
+		// droptrace-logs; fixServiceOwnership gives the logs to it.
+		if _, _, ok := serviceIDs(); !ok {
+			return nil
+		}
+		if err := ensureLogGroup(); err != nil {
+			return []string{"warning: " + err.Error()}
+		}
+		var notes []string
+		for _, who := range groupMembers(svcUser) {
+			who = strings.TrimSpace(who)
+			if who == "" || who == svcUser {
+				continue
+			}
+			if err := addToLogGroup(who); err != nil {
+				notes = append(notes, "warning: "+err.Error())
+				continue
+			}
+			if err := removeFromGroup(who, svcUser); err != nil {
+				notes = append(notes, "warning: "+err.Error())
+				continue
+			}
+			notes = append(notes, fmt.Sprintf("Moved %s from the %s group to %s (it reads the logs): log out and back in once for it to take effect.", who, svcUser, logGroup))
+		}
+		return notes
+	}
+	return nil
+}
+
+// removeFromGroup takes a person out of a group.
+func removeFromGroup(name, group string) error {
+	switch {
+	case haveCmd("gpasswd"):
+		return runQuiet("gpasswd", "-d", name, group)
+	case haveCmd("deluser"): // busybox and Debian both take "deluser USER GROUP"
+		return runQuiet("deluser", name, group)
+	}
+	return fmt.Errorf("can't take %s out of the %s group (no gpasswd or deluser): run sudo gpasswd -d %s %s", name, group, name, group)
 }
 
 // protectSecretFile: secrets.conf and the web page's key are 0600, owned by
@@ -100,7 +197,7 @@ func protectSecretFile(path string) error {
 	return nil
 }
 
-// logModes are the log folders' and files' modes: the droptrace group reads
+// logModes are the log folders' and files' modes: the droptrace-logs group reads
 // them, unless LOGS_READABLE_BY is admins (then only the service and root).
 func logModes(adminOnly bool) (dir, file os.FileMode) {
 	if adminOnly {
@@ -150,11 +247,7 @@ func fixServiceOwnership() {
 	var failN int
 	var firstFail error
 	set := func(p string, uid, gid int, mode os.FileMode) {
-		err := os.Lchown(p, uid, gid)
-		if err == nil {
-			err = os.Chmod(p, mode)
-		}
-		if err != nil {
+		if err := setOwnerMode(p, uid, gid, mode); err != nil {
 			if failN == 0 {
 				firstFail = err
 			}
@@ -168,6 +261,10 @@ func fixServiceOwnership() {
 	}()
 	adminOnly := activeLogsAdminOnly()
 	logDirMode, logFileMode := logModes(adminOnly)
+	logGID := gid // before droptrace-logs exists (an install being upgraded)
+	if g, ok := logGroupID(); ok {
+		logGID = g
+	}
 	confGID, confMode := 0, os.FileMode(0o644)
 	if adminOnly {
 		confGID, confMode = gid, 0o640
@@ -192,7 +289,7 @@ func fixServiceOwnership() {
 		if err != nil || !fi.IsDir() {
 			continue
 		}
-		set(dir, uid, gid, logDirMode)
+		set(dir, uid, logGID, logDirMode)
 		inRoot := false
 		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
 			inRoot = true
@@ -212,24 +309,53 @@ func fixServiceOwnership() {
 			if !inRoot && !ownLogFile(name) {
 				continue
 			}
-			mode := logFileMode
+			mode, g := logFileMode, logGID
 			if name == keyFileName {
-				mode = 0o600
+				mode, g = 0o600, gid
 			}
-			set(filepath.Join(dir, name), uid, gid, mode)
+			set(filepath.Join(dir, name), uid, g, mode)
 		}
 	}
 }
 
-// addToServiceGroup lets a person read the logs (the desktop app's
-// dashboard): the user who ran sudo, for desktop-install.
-func addToServiceGroup(name string) error {
+// setOwnerMode sets a file's or folder's owner and mode through a handle
+// opened without following links: the service's user can change these
+// folders, so between finding a file and setting it, it could be swapped for
+// a link to something of root's. A link is left alone.
+func setOwnerMode(p string, uid, gid int, mode os.FileMode) error {
+	fd, err := syscall.Open(p, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err == syscall.ELOOP {
+		return nil // a link: never followed as root
+	}
+	if err != nil {
+		return &os.PathError{Op: "open", Path: p, Err: err}
+	}
+	defer syscall.Close(fd)
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err != nil {
+		return &os.PathError{Op: "stat", Path: p, Err: err}
+	}
+	if t := st.Mode & syscall.S_IFMT; t != syscall.S_IFREG && t != syscall.S_IFDIR {
+		return nil // only files and folders
+	}
+	if err := syscall.Fchown(fd, uid, gid); err != nil {
+		return &os.PathError{Op: "chown", Path: p, Err: err}
+	}
+	if err := syscall.Fchmod(fd, uint32(mode.Perm())); err != nil {
+		return &os.PathError{Op: "chmod", Path: p, Err: err}
+	}
+	return nil
+}
+
+// addToLogGroup lets a person read the logs (the desktop app's dashboard):
+// the user who ran sudo, for desktop-install.
+func addToLogGroup(name string) error {
 	if name == "" || name == "root" {
 		return nil
 	}
 	if u, err := user.Lookup(name); err == nil {
 		if gids, err := u.GroupIds(); err == nil {
-			if g, err := user.LookupGroup(svcUser); err == nil {
+			if g, err := user.LookupGroup(logGroup); err == nil {
 				for _, id := range gids {
 					if id == g.Gid {
 						return nil
@@ -239,15 +365,15 @@ func addToServiceGroup(name string) error {
 		}
 	}
 	if haveCmd("usermod") {
-		return runQuiet("usermod", "-a", "-G", svcUser, name)
+		return runQuiet("usermod", "-a", "-G", logGroup, name)
 	}
 	if haveCmd("addgroup") {
-		return runQuiet("addgroup", name, svcUser)
+		return runQuiet("addgroup", name, logGroup)
 	}
 	if haveCmd("gpasswd") {
-		return runQuiet("gpasswd", "-a", name, svcUser)
+		return runQuiet("gpasswd", "-a", name, logGroup)
 	}
-	return fmt.Errorf("can't add %s to the %s group (no usermod, addgroup or gpasswd)", name, svcUser)
+	return fmt.Errorf("can't add %s to the %s group (no usermod, addgroup or gpasswd)", name, logGroup)
 }
 
 // installServiceBinary is the copy of the program the non-systemd services

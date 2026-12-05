@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -51,7 +52,7 @@ type app struct {
 	mon         *Monitor // the running monitor, when this process runs it (the service, or the app in user mode)
 	readOnly    bool     // no Settings page at all (the server's web page)
 	hideService bool     // leave report.conf's details out (a web page with no login)
-	webLogin    bool     // the web page asks for WEB_USER / WEB_PASSWORD
+	webLogin    bool     // the web page asks for WEB_USER and a password
 }
 
 type cachedReport struct {
@@ -605,4 +606,33 @@ func (a *app) trayStatus() (*StatusSnapshot, *Config) {
 		s.Stale = true
 	}
 	return s, cfg
+}
+
+// openableFolder says whether the window may open a folder for the person:
+// only DropTrace's own (a log folder, the logs' root, the data folder), never
+// a network path. The window's page could be tricked into asking for others
+// if it ever had a bug, and opening a \\server\share sends the person's
+// Windows login to that server.
+func openableFolder(p string, cfg *Config) bool {
+	if p == "" || strings.HasPrefix(p, `\\`) || strings.HasPrefix(p, "//") {
+		return false
+	}
+	clean := filepath.Clean(p)
+	ok := []string{logRoot(), dataDir()}
+	if cfg != nil {
+		ok = append(ok, cfg.LogDir)
+	}
+	for _, name := range listProfiles() {
+		ok = append(ok, profileLogDir(name))
+	}
+	for _, d := range ok {
+		if d == "" {
+			continue
+		}
+		d = filepath.Clean(d)
+		if clean == d || (runtime.GOOS == "windows" && strings.EqualFold(clean, d)) {
+			return true
+		}
+	}
+	return false
 }

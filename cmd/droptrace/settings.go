@@ -2,12 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -249,8 +249,8 @@ func pendingSettings(path string, values map[string]string) (changes, check map[
 	}
 	changes = settingsChanges(cur, values, hidden)
 	check = mergeValues(cur, changes)
-	if _, given := changes["WEB_PASSWORD"]; hidden && !given && strings.TrimSpace(check["WEB_USER"]) != "" {
-		check["WEB_PASSWORD"] = "(hidden)"
+	if _, given := changes["WEB_PASSWORD_HASH"]; hidden && !given && strings.TrimSpace(check["WEB_USER"]) != "" {
+		check["WEB_PASSWORD_HASH"] = hiddenValue
 	}
 	return changes, check
 }
@@ -296,6 +296,11 @@ func applySettings(path string, changes map[string]string) error {
 // to change in them (install). With changes, the whole result is checked
 // first, and nothing is written if it has problems.
 func saveConfigSet(main string, changes map[string]string, create bool) error {
+	// Files an older version wrote are upgraded first; files a newer one
+	// wrote are never written (migrate.go).
+	if _, err := upgradeConfigSet(main); err != nil {
+		return err
+	}
 	set, err := readConfigSet(main)
 	if err != nil {
 		return err
@@ -304,7 +309,7 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 	// any save (or install).
 	for k := range changes {
 		if !validKeyName(k) {
-			return fmt.Errorf("%q isn't a setting name (letters, numbers and _ only)", k)
+			return settingsError{fmt.Errorf("%q isn't a setting name (letters, numbers and _ only)", k)}
 		}
 	}
 	changes = mergeValues(nil, changes)
@@ -315,6 +320,20 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 			}
 		}
 	}
+	// A password given in the clear is saved as its hash (password.go).
+	pw, dropPlain := changes[plainPasswordKey]
+	if dropPlain {
+		delete(changes, plainPasswordKey)
+		if strings.TrimSpace(pw) == "" {
+			changes["WEB_PASSWORD_HASH"] = ""
+		} else {
+			h, err := hashPassword(pw)
+			if err != nil {
+				return err
+			}
+			changes["WEB_PASSWORD_HASH"] = h
+		}
+	}
 	all := mergeValues(set.All, changes)
 	for k, v := range all {
 		if removable(k, v) {
@@ -323,7 +342,7 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 	}
 	if len(changes) > 0 {
 		if _, err := buildConfig(all, false); err != nil {
-			return err
+			return settingsError{err}
 		}
 	}
 	// Which file each change goes to.
@@ -358,6 +377,13 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 			add(keyFile(k), k, v)
 		}
 	}
+	if dropPlain { // and any old line with it in the clear goes
+		for _, name := range configFileNames {
+			if hasKeyLine(set.Text[name], plainPasswordKey) {
+				add(name, plainPasswordKey, dropKey)
+			}
+		}
+	}
 	type write struct{ path, text string }
 	var writes []write
 	if set.SecretsHidden {
@@ -378,30 +404,22 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 		writes = append(writes, write{set.Paths[f], updateConfigText(text, ch)})
 	}
 	for _, w := range writes {
-		if err := os.MkdirAll(filepath.Dir(w.path), 0o755); err != nil {
-			return err
-		}
-		tmp := w.path + ".new"
-		mode := os.FileMode(0o644)
-		secret := filepath.Base(w.path) == fileSecrets
-		if secret {
-			mode = 0o600
-			os.Remove(tmp) // WriteFile keeps an existing file's mode
-		}
-		if err := os.WriteFile(tmp, []byte(w.text), mode); err != nil {
-			return err
-		}
-		if secret {
-			if err := protectSecretFile(tmp); err != nil {
-				os.Remove(tmp)
-				return fmt.Errorf("protecting %s: %v", w.path, err)
-			}
-		}
-		if err := replaceFile(tmp, w.path); err != nil {
+		if err := writeConfigFile(w.path, w.text); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// settingsError is a save refused because the settings have problems (not
+// because writing failed): apply-config's exit code tells the two apart.
+type settingsError struct{ error }
+
+func (e settingsError) Unwrap() error { return e.error }
+
+func isInvalidSettings(err error) bool {
+	var e settingsError
+	return errors.As(err, &e)
 }
 
 // replaceFile moves src over dst, retrying briefly in case a reader (the tray

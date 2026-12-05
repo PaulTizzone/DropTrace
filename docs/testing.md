@@ -19,7 +19,7 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | MSI install, upgrade, uninstall | Not tested yet |
 | Scripts: Linux | Sandbox only, with stand-in `ping` and `traceroute` |
 | Scripts: macOS, Windows | Not tested yet |
-| RMM scripts (NinjaOne and others) | Not tested yet |
+| RMM scripts (NinjaOne and others) | Not tested yet; [suspended](known-limitations.md#the-rmm-scripts-are-suspended) |
 | Dashboard, welcome wizard, Re-measure, speed test card | Sandbox only, in a headless browser with simulated data (light and dark); not yet in WebView2 or WebKitGTK |
 | Speed test against Cloudflare | Not tested yet (only against a stand-in server) |
 | Measuring the baseline on a real connection | Not tested yet (unit tests only) |
@@ -29,7 +29,7 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | Verdicts on a real dropout (pull the modem's WAN cable), including double NAT and `HOP_COUNT=auto` | Not tested yet (unit tests with simulated probes) |
 | TCP checks every 2 s during a dropout | Not tested yet (unit tests only) |
 | Ping reply checks: echo replies, time exceeded, unreachable | Echo replies on loopback only |
-| Web page login (`WEB_USER` / `WEB_PASSWORD`) in browsers | Not tested yet (unit tests only) |
+| Web page login (`WEB_USER`, hashed password) in browsers; `droptrace web-password` at a terminal | Not tested yet (unit tests only) |
 | RMM script pinned to a real release | Not tested yet (the pinning tool is tested; no release yet) |
 | Profiles: switching with a running service, admin prompts (UAC / pkexec), Windows folder permissions and firewall rule | Not tested yet (unit tests, the CLI in user mode, and the dashboard's profile dialogs in a headless browser) |
 | `secrets.conf` as a normal user: the desktop app's Settings shows "set" / "not set", **Test the saved one**, the wizard; its permissions on Windows | Not tested yet (unit tests as root, and the Settings page in a headless browser) |
@@ -55,6 +55,14 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | The Windows app's settings reaching its UAC prompt through `pending\` (secrets never on the command line) | Not tested yet (built and vetted; Windows unit test in CI) |
 | PowerShell module logging (event 4103) while the scripts run | Not measured yet: the loop uses .NET calls, not cmdlets |
 | Under WDAC, Defender ASR rules in block mode, and an EDR (Defender for Endpoint, Huntress) | Not tested yet: see [Hardened and managed installs](hardening.md) |
+| Upgrading from v0.1.0-alpha: config files numbered and backed up, the password hashed, layout upgrade | Unit tests with the alpha's own files; not yet on a real install |
+| Windows service as its own virtual account (`NT SERVICE\droptrace`): MSI install and upgrade from the alpha, `droptrace install`, folder permissions by service SID | Not tested yet (cross-compiled; the SID is checked against Windows' own for TrustedInstaller) |
+| Linux `droptrace-logs` group: made on install, desktop users moved from `droptrace` on upgrade | Not tested yet (built; no real install) |
+| Secret files created already locked down (Windows) | Not tested yet (cross-compiled) |
+| The scripts' systemd service sandboxing | Not tested yet (unit text checked only) |
+| The scripts' Windows folder lock-down without following links or junctions | Not tested yet (CI parses it) |
+| The dashboard window's COM handlers answering only their own interfaces | Not tested yet (cross-compiled; the GUIDs are WebView2.h's) |
+| Non-MSI uninstall removing its own folder at the next restart | Not tested yet (cross-compiled) |
 
 ## What was checked in the sandbox
 

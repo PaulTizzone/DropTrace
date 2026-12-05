@@ -196,7 +196,10 @@ func (t *speedTester) run(ctx context.Context) (*SpeedResult, error) {
 
 // latency times an empty download: one round trip on a warm connection.
 func (t *speedTester) latency(ctx context.Context) (float64, error) {
-	req, _ := http.NewRequestWithContext(ctx, "GET", t.base+"/__down?bytes=0", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", t.base+"/__down?bytes=0", nil)
+	if err != nil {
+		return 0, err
+	}
 	req.Header.Set("User-Agent", progName+"/"+version)
 	start := time.Now()
 	resp, err := t.pinger.Do(req)
@@ -370,7 +373,10 @@ func agree(a, b float64) bool {
 }
 
 func (t *speedTester) download(ctx context.Context, n int64, moved *atomic.Int64) error {
-	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/__down?bytes=%d", t.base, n), nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/__down?bytes=%d", t.base, n), nil)
+	if err != nil {
+		return err
+	}
 	req.Header.Set("User-Agent", progName+"/"+version)
 	resp, err := t.client.Do(req)
 	if err != nil {
@@ -430,7 +436,10 @@ func (p *payloadReader) Read(b []byte) (int, error) {
 
 func (t *speedTester) upload(ctx context.Context, n int64, moved *atomic.Int64) error {
 	body := &payloadReader{left: n, moved: moved}
-	req, _ := http.NewRequestWithContext(ctx, "POST", fmt.Sprintf("%s/__up?bytes=%d", t.base, n), body)
+	req, err := http.NewRequestWithContext(ctx, "POST", fmt.Sprintf("%s/__up?bytes=%d", t.base, n), body)
+	if err != nil {
+		return err
+	}
 	req.ContentLength = n
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("User-Agent", progName+"/"+version)

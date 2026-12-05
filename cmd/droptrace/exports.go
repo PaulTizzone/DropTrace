@@ -14,12 +14,15 @@ import (
 
 func writeLogText(w io.Writer, store *Store, from, to time.Time, match func(string) bool) {
 	fmt.Fprintf(w, "# droptrace log, %s to %s\n", from.Format("2006-01-02 15:04"), to.Format("2006-01-02 15:04"))
-	entries, _ := store.ReadLog(from, to, match, 0)
-	if len(entries) == 0 {
+	wrote := false
+	store.EachLogDay(from, to, match, func(entries []LogEntry) {
+		wrote = true
+		for _, e := range entries {
+			io.WriteString(w, e.Text+"\n")
+		}
+	})
+	if !wrote {
 		fmt.Fprintln(w, "# (nothing logged in this period)")
-	}
-	for _, e := range entries {
-		io.WriteString(w, e.Text+"\n")
 	}
 }
 

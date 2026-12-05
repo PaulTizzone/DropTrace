@@ -224,10 +224,8 @@ func createProfile(name, from string) (string, error) {
 			}
 			out := filepath.Join(filepath.Dir(dst), file)
 			if file == fileSecrets {
-				if err := os.WriteFile(out, b, 0o600); err != nil {
-					return fail(err)
-				}
-				if err := protectSecretFile(out); err != nil {
+				os.Remove(out)
+				if err := writeSecretFile(out, b); err != nil {
 					return fail(err)
 				}
 				continue
@@ -332,11 +330,7 @@ func writeFileAtomic(path string, b []byte, perm os.FileMode) error {
 	if err := os.WriteFile(tmp, b, perm); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
+	return replaceFile(tmp, path) // retries a moment if a reader has it open (Windows)
 }
 
 // allLogDirs is every profile's log folder (or just cfgPath's, outside the

@@ -83,12 +83,9 @@ func writeSelfSigned(certPath, keyPath string) error {
 	}
 	tmp := keyPath + ".new"
 	os.Remove(tmp)
-	if err := os.WriteFile(tmp, keyPEM, 0o600); err != nil {
-		return err
-	}
-	if err := protectSecretFile(tmp); err != nil {
+	if err := writeSecretFile(tmp, keyPEM); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("protecting %s: %v", keyPath, err)
+		return fmt.Errorf("writing %s: %v", keyPath, err)
 	}
 	if err := replaceFile(tmp, keyPath); err != nil {
 		return err

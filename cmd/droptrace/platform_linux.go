@@ -136,7 +136,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	}
 	if err := applySettings(cfgPath, changes); err != nil {
 		logError("Settings weren't saved: " + err.Error())
-		if strings.Contains(err.Error(), ": ") && !os.IsPermission(err) {
+		if isInvalidSettings(err) {
 			return applyInvalid
 		}
 		return applyWriteFailed
@@ -150,6 +150,10 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 		os.MkdirAll(cfg.LogDir, 0o750)
 		ensureSelfSigned(cfg)
 	}
+	// Before the restart, not just on exit: a new log folder or certificate
+	// is root's until then, and the service couldn't write or read it.
+	protectSecrets()
+	fixServiceOwnership()
 	if isActiveConfig(cfgPath) && serviceStateText() == "running" { // another profile's settings wait until it's used
 		if err := serviceControl("restart"); err != nil {
 			logError("Settings were saved, but the service didn't restart: " + err.Error())
@@ -310,6 +314,13 @@ func cmdInstall(cfgPath string, opts []string) int {
 		say("Writing the config to %s", filepath.Dir(cfgPath))
 	}
 	os.Setenv(envPrefix+"CONFIG", "")
+	notes, err := upgradeAllConfigs(cfgPath)
+	for _, n := range notes {
+		say("%s", n)
+	}
+	if err != nil {
+		die("%v", err)
+	}
 	if err := saveConfigSet(cfgPath, overrides, true); err != nil {
 		die("those settings have problems, so nothing was changed:\n%s", indent(err.Error()))
 	}
@@ -330,6 +341,9 @@ func cmdInstall(cfgPath string, opts []string) int {
 		asUser = false
 	} else {
 		say("The service runs as the %s user", svcUser)
+		for _, n := range upgradeLayout() {
+			say("%s", n)
+		}
 		protectSecrets()
 		fixServiceOwnership()
 	}
@@ -793,7 +807,13 @@ func prepareProfile(cfg *Config) error {
 	if _, err := ensureSelfSigned(cfg); err != nil {
 		logWarn("making the web page's certificate failed: " + err.Error())
 	}
-	return os.MkdirAll(cfg.LogDir, 0o750)
+	if err := os.MkdirAll(cfg.LogDir, 0o750); err != nil {
+		return err
+	}
+	// The service starts on this profile next: give it its files first.
+	protectSecrets()
+	fixServiceOwnership()
+	return nil
 }
 
 func profileServiceRunning() bool { return !userMode() && serviceStateText() == "running" }

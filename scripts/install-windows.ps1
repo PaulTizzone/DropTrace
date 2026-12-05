@@ -49,6 +49,12 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
 }
 
 $engine = ''
+$tmp = $null
+# Leaves nothing behind in %TEMP%, however it ends.
+function Exit-Install([int] $Code) {
+    if ($tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    exit $Code
+}
 if ($PSScriptRoot) { $engine = Join-Path $PSScriptRoot 'engine\DropTrace.ps1' }
 if (-not $engine -or -not (Test-Path -LiteralPath $engine)) {
     # Running on its own (e.g. from irm): fetch the engine from the latest
@@ -63,7 +69,7 @@ if (-not $engine -or -not (Test-Path -LiteralPath $engine)) {
         Invoke-WebRequest -UseBasicParsing -Uri "$base/DropTrace.ps1" -OutFile $engine
     } catch {
         Write-Error "The download failed: $($_.Exception.Message). If no release has been published yet, download the repo and run scripts\install-windows.ps1 from it."
-        exit 1
+        Exit-Install 1
     }
     if (-not $NoVerify) {
         $sums = Join-Path $tmp 'SHA256SUMS'
@@ -71,13 +77,13 @@ if (-not $engine -or -not (Test-Path -LiteralPath $engine)) {
             Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $sums
         } catch {
             Write-Error "The checksums (SHA256SUMS) couldn't be downloaded, so the download can't be checked. -NoVerify installs anyway (not recommended)."
-            exit 1
+            Exit-Install 1
         }
         $want = Get-Content $sums | Where-Object { $_ -match '\s\*?DropTrace\.ps1$' } | ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1
         $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $engine).Hash
         if (-not $want -or $want.ToUpper() -ne $got.ToUpper()) {
             Write-Error "DropTrace.ps1 doesn't match the release's SHA256SUMS, so it wasn't run. Try again; -NoVerify installs anyway (not recommended)."
-            exit 1
+            Exit-Install 1
         }
         Write-Output '==> Checksum OK'
     }
@@ -105,4 +111,4 @@ if ($PSBoundParameters.Count -eq 0 -and [Environment]::UserInteractive -and $Hos
     Write-Output ''
     Read-Host 'Press Enter to close' | Out-Null
 }
-exit $code
+Exit-Install $code

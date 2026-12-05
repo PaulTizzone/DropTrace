@@ -64,6 +64,9 @@ Usage: %s <command> [options]
                       logs and data. The same as the ZIP export on the dashboard.
   cert [show | renew] The web page's HTTPS certificate: show it, or make a new
                       self-signed one (as root/administrator; then restart).
+  web-password [--stdin] [--print]
+                      Set the web page's password (asks for it twice; saved only
+                      as a hash). --print just prints the hash.
   cleanup             Run log cleanup now (it also runs by itself).
   test-webhook        Send a test alert to WEBHOOK_URL (as root/administrator).
   healthcheck         Exit 0 if the monitor is running and recording.
@@ -189,6 +192,8 @@ func main() {
 		exitAfter(cmdExport(cfgPath, opts))
 	case "cert":
 		exitAfter(cmdCert(cfgPath, opts))
+	case "web-password":
+		exitAfter(cmdWebPassword(cfgPath, opts))
 	case "collect":
 		cmdCollect(cfgPath, opts)
 	case "cleanup":
@@ -341,6 +346,7 @@ func (r *runner) stop() {
 }
 
 func cmdRun(cfgPath string) {
+	upgradeAtStart(cfgPath)
 	cfg := mustConfig(cfgPath)
 	r, err := startMonitor(cfg)
 	if err != nil {
@@ -367,7 +373,11 @@ func cmdStatus(cfgPath string) int {
 		if st != nil && st.Asleep {
 			fmt.Println("Monitor:   paused while the computer was asleep")
 		} else if _, err := os.Stat(statusPath(cfg.LogDir)); os.IsPermission(err) || (err == nil && !readable(statusPath(cfg.LogDir))) {
-			fmt.Printf("Monitor:   can't read its status: only root and the %s group can (sudo %s status)\n", progName, progName)
+			if runtime.GOOS == "windows" {
+				fmt.Println("Monitor:   can't read its status: only administrators can (LOGS_READABLE_BY is admins); run this as administrator")
+			} else {
+				fmt.Printf("Monitor:   can't read its status: only root and the %s group can (sudo %s status)\n", logGroupName, progName)
+			}
 		} else {
 			fmt.Println("Monitor:   not recording right now (no recent status from the service)")
 		}
@@ -514,7 +524,7 @@ func cmdCheck(cfgPath string) int {
 		fmt.Println("! LOGS_READABLE_BY is admins, but the tray app starts at sign-in: it can't show anything to users who aren't administrators (on Windows, install with TRAY=0)")
 	}
 	if webNeedsLogin(cfg) {
-		fmt.Printf("! WEB_PORT is %d but the web page has no login, so it won't start. Set WEB_USER and WEB_PASSWORD (`%s set --stdin`), or WEB_NO_LOGIN=yes\n", cfg.WebPort, progName)
+		fmt.Printf("! WEB_PORT is %d but the web page has no login, so it won't start. Set WEB_USER and a password (`%s web-password`), or WEB_NO_LOGIN=yes\n", cfg.WebPort, progName)
 	} else if cfg.WebPort != 0 {
 		login := "no login (WEB_NO_LOGIN=yes: anyone on the network can see it)"
 		if cfg.WebUser != "" {

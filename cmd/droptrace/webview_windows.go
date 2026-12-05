@@ -82,9 +82,18 @@ type comHandler struct {
 }
 
 var (
+	// QueryInterface answers only for IUnknown and the handler's own
+	// interface: COM may ask for others (IMarshal, IAgileObject, a newer
+	// handler interface), and pointing it at this four-entry vtable for one
+	// of those would have it call past the end.
 	cbQueryInterface = syscall.NewCallback(func(this, riid, ppv uintptr) uintptr {
-		*(*uintptr)(winPtr(ppv)) = this
-		return 0
+		asked := *(*[16]byte)(winPtr(riid))
+		if own, ok := handlerIIDs[this]; ok && (asked == iidIUnknown || asked == own) {
+			*(*uintptr)(winPtr(ppv)) = this
+			return 0
+		}
+		*(*uintptr)(winPtr(ppv)) = 0
+		return 0x80004002 // E_NOINTERFACE
 	})
 	cbAddRef  = syscall.NewCallback(func(this uintptr) uintptr { return 1 })
 	cbRelease = syscall.NewCallback(func(this uintptr) uintptr { return 1 })
@@ -97,6 +106,23 @@ var (
 )
 
 func (h *comHandler) ptr() uintptr { return uintptr(unsafe.Pointer(h)) }
+
+// Each handler's own interface (WebView2.h), by the handler's address
+// (filled in by init: the handlers refer to cbQueryInterface, which reads it).
+var (
+	iidIUnknown = guidBytes("00000000-0000-0000-c000-000000000046")
+	handlerIIDs map[uintptr][16]byte
+)
+
+func init() {
+	handlerIIDs = map[uintptr][16]byte{
+		envCompletedHandler.ptr(): guidBytes("4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d"), // ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler
+		ctlCompletedHandler.ptr(): guidBytes("6c4819f3-c9b7-4260-8127-c9f5bde7f68c"), // ICoreWebView2CreateCoreWebView2ControllerCompletedHandler
+		webMessageHandler.ptr():   guidBytes("57213f19-00e6-49fa-8e07-898ea01ecbd2"), // ICoreWebView2WebMessageReceivedEventHandler
+		navStartingHandler.ptr():  guidBytes("9adbe429-f36d-432b-9ddc-f8881fbd76e3"), // ICoreWebView2NavigationStartingEventHandler
+		newWindowHandler.ptr():    guidBytes("d4c185fe-c81c-4989-97af-2d3fa7ab5651"), // ICoreWebView2NewWindowRequestedEventHandler
+	}
+}
 
 // The one dashboard window's WebView.
 var dash struct {

@@ -24,7 +24,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `status` | Is it running, and what's the connection doing right now. Exit code 0 when it's running, so it works in scripts. |
 | `check` | Checks the config and shows every setting and where it came from (default, file, or `DT_` variable), the event rules in use and the [baseline](configuration.md#baseline). |
 | `setup [--yes]` | Measures the connection for 5 minutes and saves it as the [baseline](configuration.md#baseline) (also `calibrate`). Shows the old and new numbers and asks first, unless `--yes`. Run it as root or an administrator. |
-| `set KEY=value ... [--stdin]` | Changes settings and restarts the service. Only those lines of the config change. `--stdin` also reads `KEY=value` lines from standard input: use it for `WEBHOOK_URL` and `WEB_PASSWORD`, so they're never on a command line (which other programs and EDR process logs can see). With `--profile` another profile's settings change, and nothing restarts. |
+| `set KEY=value ... [--stdin]` | Changes settings and restarts the service. Only those lines of the config change. `--stdin` also reads `KEY=value` lines from standard input: use it for `WEBHOOK_URL` and `WEB_PASSWORD` (saved as its hash), so they're never on a command line (which other programs and EDR process logs can see). With `--profile` another profile's settings change, and nothing restarts. |
 | `profile [list]` | Lists the [profiles](configuration.md#profiles); `*` marks the active one. |
 | `profile new NAME [--blank \| --copy-from P]` | Makes a profile, copying the active one's settings unless `--blank` or `--copy-from`. |
 | `profile use NAME` | Makes it the active profile and restarts the service, which then monitors it. |
@@ -34,6 +34,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `export ...` | Makes any [export](#exports). |
 | `start`, `stop`, `restart` | Controls the service. (`on` and `off` work too, like the scripts.) |
 | `collect [--days N] [--out FILE.zip]` | Saves the last N days (default 7) as the evidence ZIP (the same as `export zip`). |
+| `web-password [--stdin] [--print]` | Sets the web page's password: asks for it twice without showing it (or reads one line from standard input, for scripts), and saves only its salted hash as `WEB_PASSWORD_HASH` in `secrets.conf`. Run it as root or an administrator. `--print` saves nothing and prints the hash instead, to paste into `secrets.conf` or `DT_WEB_PASSWORD_HASH` yourself. |
 | `cert [show \| renew]` | The web page's HTTPS certificate: `show` prints its names, expiry and fingerprint; `renew` makes a new self-signed one (as root / administrator), used after a restart. See [HTTPS](server.md#https). |
 | `cleanup` | Runs log cleanup now. It also runs by itself. |
 | `test-webhook` | Sends a test alert to `WEBHOOK_URL` (as root / administrator, since it's in `secrets.conf`). |

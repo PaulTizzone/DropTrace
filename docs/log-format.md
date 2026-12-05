@@ -27,7 +27,7 @@ A target is written as its IP, with its label in brackets when it has one: `8.8.
 ### `.log`
 
 ```
-[ts] MONITOR STARTED (DropTrace v1.0.0, app; targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare); ping every 1s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)
+[ts] MONITOR STARTED (DropTrace v1.0.0, app, log format 2; targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare); ping every 1s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)
 [ts] MONITOR STOPPED (ran for 2h 5m)
 [ts] MISSED 8.8.8.8 (Google): no reply within 2s
 [ts] SUMMARY 10:15 8.8.8.8 (Google) - sent 60, replies 59, lost 1 (1.7%), rtt min/avg/max 10.1/12.4/20.0 ms, jitter 1.2 ms
@@ -41,7 +41,7 @@ A target is written as its IP, with its label in brackets when it has one: `8.8.
 [ts] CLEANUP deleted 2026-09-01 (1.2 MB): older than KEEP_DAYS (90 days)
 ```
 
-- **MONITOR STARTED**: the edition is `app` (the CLI, the server, Docker and the desktop apps) or `scripts`. The scripts have one target. A dropout is when every target misses that many pings in a row (`EVENT_DROPOUT` in the programs; 3 in the scripts).
+- **MONITOR STARTED**: the edition is `app` (the CLI, the server, Docker and the desktop apps) or `scripts`, then the log format (see [Log format versions](#log-format-versions)). The scripts have one target. A dropout is when every target misses that many pings in a row (`EVENT_DROPOUT` in the programs; 3 in the scripts).
 - **MISSED**: one line for every lost ping to every target, including during a dropout. After the colon comes `no reply within <PING_TIMEOUT>s`, or the error the ping gave (e.g. `network is unreachable`).
 - **SUMMARY**: one line per target for each minute that had pings, written just after it ends. The `rtt` and `jitter` part is left out when nothing replied. Jitter is the average change in reply time between consecutive replies in the minute (a lost ping breaks the chain), or 0.0 with fewer than two in a row.
 - **DROPOUT DETECTED / CONNECTION RESTORED**: the time is when the first missed ping was sent. If the monitor stops during a dropout, the restored line ends with ` (the monitor stopped while it was down)`.
@@ -55,3 +55,15 @@ Copies of the `.log` lines for every **MISSED** ping and for the **TRACEROUTE**s
 ### The programs' own files
 
 `.details.log` uses the same `[ts] TEXT` form with its own lines (router and hop misses, `SUMMARY` lines for the internet as a whole, the router and hops, `VERDICT`, `DNS FAIL`, `PUBLIC IP CHANGED`, `EVENT` and more). Those can change between versions. `.jsonl` and `.events.log` are described in [Logs and evidence](logs.md#the-log-files).
+
+## Log format versions
+
+Logs are never rewritten, even by an upgrade: they're the evidence. Instead, each `MONITOR STARTED` line says which format the lines after it use, and everything that reads logs (the dashboard, reports, `export`, and later the Viewer) reads every format below.
+
+| Format | Written by | Difference |
+|---|---|---|
+| 1 | v0.1.0-alpha (first published as ALPHA-v0.1.0) | No `log format` in `MONITOR STARTED`: `(DropTrace v0.1.0-alpha, app; targets ...)` |
+| 2 | every release after v0.1.0-alpha | `, log format 2` after the edition. Otherwise the same as format 1. |
+
+A change to any line in this page gets a new format number, and the readers keep reading the old one.
+

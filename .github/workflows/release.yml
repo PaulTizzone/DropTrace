@@ -6,15 +6,17 @@ name: Release
 #     with a new tag like v1.0.0)
 #   - pushing a tag:  git tag v1.0.0 && git push origin v1.0.0
 # The Docker image is published by docker.yml from the same tag.
-# Releases are never marked pre-release: the installers and update checks use "latest".
+# Releases are never marked pre-release: the installers and update checks use
+# "latest". A pre-release is named as one instead (v0.2.0-alpha.1).
 on:
   push:
     tags: ["v*"]
   release:
     types: [published]
 
+# Only the publish job may change the release; the build jobs only read.
 permissions:
-  contents: write
+  contents: read
 
 # Publishing a release on the website also creates its tag, which fires both
 # events; run once per tag, and upload with --clobber so a second run is harmless.
@@ -134,6 +136,8 @@ jobs:
     name: Publish the release
     needs: [cli-server, gui-linux, windows]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

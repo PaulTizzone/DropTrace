@@ -78,11 +78,9 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@2026.1
           sc="$RUNNER_TEMP/sc"; mkdir -p "$sc"
           staticcheck -f binary ./... > "$sc/cli" || true
-          staticcheck -f binary -tags web ./... > "$sc/web" || true
           CGO_ENABLED=1 staticcheck -f binary -tags gui ./... > "$sc/gui" || true
           staticcheck -f binary -tags preview ./... > "$sc/preview" || true
           GOOS=windows staticcheck -f binary ./... > "$sc/windows" || true
-          GOOS=windows staticcheck -f binary -tags web ./... > "$sc/windows-web" || true
           staticcheck -merge "$sc"/*
       - name: gosec
         # Reported, not blocking. Single findings that are by design carry a

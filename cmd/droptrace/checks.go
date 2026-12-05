@@ -371,9 +371,18 @@ func fetchPublicIP(urls []string, iface string) (string, error) {
 			},
 		},
 	}
+	client.CheckRedirect = noDowngrade
 	var lastErr error
 	for _, u := range urls {
-		req, _ := http.NewRequest("GET", u, nil)
+		if !strings.HasPrefix(u, "https://") { // as PUBLIC_IP_URLS is checked; the Settings page's Test too
+			lastErr = fmt.Errorf("%s: only https:// addresses are used", u)
+			continue
+		}
+		req, err := http.NewRequest("GET", u, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
 		req.Header.Set("User-Agent", progName+"/"+version)
 		resp, err := client.Do(req)
 		if err != nil {

@@ -1,3 +1,7 @@
+# !!! SUSPENDED: DON'T USE THIS SCRIPT UNTIL FURTHER NOTICE !!!
+# The RMM scripts are being reviewed, and reviews found problems that aren't
+# fixed yet. Install with the MSI (Windows) or install.sh (Linux) instead.
+# See docs/known-limitations.md ("The RMM scripts are suspended").
 <#
 .SYNOPSIS
   droptrace RMM script (Windows): install or update, and turn on.
@@ -377,28 +381,71 @@ function Get-ScopeLogDir([string] $Scope) {
     return (Join-Path $dir 'logs\default')
 }
 
+# NT SERVICE\droptrace, the programs' service's own SID (cmd/droptrace/servicesid.go
+# works it out; its test keeps this copy the same). Named here so a program
+# installed later can carry on these logs.
+$SvcSid = 'S-1-5-80-3981340027-2730859088-609921469-1367576150-2363988371'
+
 # Lock down the service's ProgramData folder the same way as the programs do:
 # owned by Administrators; SYSTEM and Administrators can change everything,
-# LocalService (the programs' service) can read the settings and change the
+# the programs' service (by its own SID) can read the settings and change the
 # logs, and everyone else can only read (nobody else at all with
 # LOGS_READABLE_BY=admins). Run on every install, whether or not the folder
-# was already there.
+# was already there. Links and junctions are never followed: one planted in
+# the folder could otherwise point SYSTEM at any file on the machine.
 function Protect-DataDir([bool] $AdminsOnly) {
+    if ((Get-Item -LiteralPath $SysDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        Fail "$SysDir is a link or junction, not a folder. Delete it and install again."
+    }
     # A folder someone else made first belongs to them: take it (and anything
     # in it that isn't owned by Administrators or SYSTEM) for Administrators.
     $takeown = Join-Path $env:SystemRoot 'System32\takeown.exe'
     $ours = 'S-1-5-32-544', 'S-1-5-18'
-    foreach ($item in @(Get-Item -LiteralPath $SysDir -Force) + @(Get-ChildItem -LiteralPath $SysDir -Recurse -Force -ErrorAction SilentlyContinue)) {
+    foreach ($item in @(Get-Item -LiteralPath $SysDir -Force) + @(Get-OwnItems $SysDir)) {
         $owner = try { (Get-Acl -LiteralPath $item.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { '' }
         if ($ours -notcontains $owner) { & $takeown /F $item.FullName /A 2>$null | Out-Null }
     }
     Set-DataDirAcl $AdminsOnly
 }
 
+# Every file and folder under $Dir, never going into a link or junction (and
+# leaving them out).
+function Get-OwnItems([string] $Dir) {
+    $out = New-Object System.Collections.Generic.List[IO.FileSystemInfo]
+    $todo = New-Object System.Collections.Generic.Stack[string]
+    $todo.Push($Dir)
+    while ($todo.Count -gt 0) {
+        $items = try { ([IO.DirectoryInfo]$todo.Pop()).GetFileSystemInfos() } catch { @() }   # unreadable: nothing to fix there
+        foreach ($i in $items) {
+            if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            $out.Add($i)
+            if ($i -is [IO.DirectoryInfo]) { $todo.Push($i.FullName) }
+        }
+    }
+    return , $out
+}
+
+# Give everything under $Dir its folder's permissions (dropping its own), as
+# icacls /reset /T does, but without following links or junctions.
+function Reset-ItemAcls([string] $Dir) {
+    foreach ($i in (Get-OwnItems $Dir)) {
+        try {
+            if ($i -is [IO.DirectoryInfo]) { $sec = New-Object System.Security.AccessControl.DirectorySecurity }
+            else { $sec = New-Object System.Security.AccessControl.FileSecurity }
+            # An empty list of its own (never "no list", which would let anyone in),
+            # taking the folder's: Windows adds the inherited entries when it's set.
+            $sec.SetSecurityDescriptorSddlForm('D:')
+            $sec.SetAccessRuleProtection($false, $false)
+            if ($i -is [IO.DirectoryInfo]) { [IO.Directory]::SetAccessControl($i.FullName, $sec) }
+            else { [IO.File]::SetAccessControl($i.FullName, $sec) }
+        } catch { $null = $_ }   # a file the logger has open right now: it's set again at the next start
+    }
+}
+
 # The data folder's and its logs folder's permissions (the programs' SDDLs).
 # Users can read them unless AdminsOnly.
 function Get-DirSddl([bool] $Logs, [bool] $AdminsOnly) {
-    $sddl = 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)' + $(if ($Logs) { '(A;OICI;0x1301bf;;;LS)' } else { '(A;OICI;0x1200a9;;;LS)' })
+    $sddl = 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)' + $(if ($Logs) { "(A;OICI;0x1301bf;;;$SvcSid)" } else { "(A;OICI;0x1200a9;;;$SvcSid)" })
     if (-not $AdminsOnly) { $sddl += '(A;OICI;0x1200a9;;;BU)' }
     return $sddl
 }
@@ -407,13 +454,25 @@ function Set-DataDirAcl([bool] $AdminsOnly) {
     $acl.SetSecurityDescriptorSddlForm((Get-DirSddl $false $AdminsOnly))
     Set-Acl -LiteralPath $SysDir -AclObject $acl
     # Anything already there takes the folder's permissions (and loses its own)
-    & (Join-Path $env:SystemRoot 'System32\icacls.exe') (Join-Path $SysDir '*') /reset /T /C /Q 2>$null | Out-Null
+    Reset-ItemAcls $SysDir
     $logs = Join-Path $SysDir 'logs'
     if (-not (Test-Path -LiteralPath $logs)) { New-Item -ItemType Directory -Path $logs | Out-Null }
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetSecurityDescriptorSddlForm((Get-DirSddl $true $AdminsOnly))
     Set-Acl -LiteralPath $logs -AclObject $acl
-    & (Join-Path $env:SystemRoot 'System32\icacls.exe') (Join-Path $logs '*') /reset /T /C /Q 2>$null | Out-Null
+    Reset-ItemAcls $logs
+    if (Test-Path -LiteralPath (Join-Path $SysDir 'exports')) { Protect-ExportsDir }
+}
+
+# The folder collect saves administrators' log ZIPs in: SYSTEM and
+# Administrators only, whatever LOGS_READABLE_BY says.
+function Protect-ExportsDir {
+    $dir = Join-Path $SysDir 'exports'
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
+    Set-Acl -LiteralPath $dir -AclObject $acl
+    Reset-ItemAcls $dir
 }
 
 # A LOG_DIR of your own gets the same protected permissions as the standard
@@ -432,7 +491,7 @@ function Protect-CustomLogDir([string] $Dir, [bool] $AdminsOnly) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetSecurityDescriptorSddlForm((Get-DirSddl $true $AdminsOnly))
     Set-Acl -LiteralPath $Dir -AclObject $acl
-    & (Join-Path $env:SystemRoot 'System32\icacls.exe') (Join-Path $Dir '*') /reset /C /Q 2>$null | Out-Null
+    Reset-ItemAcls $Dir
 }
 
 # LOGS_READABLE_BY as it will be after an install: given, else the config's
@@ -642,7 +701,7 @@ function Invoke-Run {
     foreach ($n in Get-Notes) { if ($script:Echo) { Write-Host "    Note: $n" } }
     $began = Get-Date
     $timeoutText = Format-Num (Get-Seconds $S.PING_TIMEOUT)
-    Write-Log ("[{0}] MONITOR STARTED (DropTrace {1}, scripts; targets {2}; ping every {3}s, timeout {4}s; traceroute every {5}s, {6} hops max; dropout after {7} missed in a row)" -f `
+    Write-Log ("[{0}] MONITOR STARTED (DropTrace {1}, scripts, log format 2; targets {2}; ping every {3}s, timeout {4}s; traceroute every {5}s, {6} hops max; dropout after {7} missed in a row)" -f `
         (Get-Stamp), $DtVersion, $script:PingName, (Format-Num (Get-Seconds $S.PING_EVERY)), $timeoutText, $S.TRACE_EVERY, $S.TRACE_MAX_HOPS, $DropAfter)
     if ($script:Echo) { Write-Host "    Logging to $($S.LOG_DIR) - press Ctrl+C to stop" }
     # The service applies LOGS_READABLE_BY each time it starts, so a change to it
@@ -664,8 +723,10 @@ function Invoke-Run {
     $lastTrace = [datetime]::MinValue
     $script:MinuteStart = Get-MinuteStart (Get-Date); $day = (Get-Date).Date
 
-    # The loop (and what it calls every second) uses .NET calls, not cmdlets, so
-    # PowerShell module logging (event 4103) doesn't record a few events a second.
+    # The loop (and what it calls every second) uses .NET calls, not cmdlets, to
+    # keep the event log's volume down: with module logging on, every cmdlet call
+    # is an event 4103, which here would be several a second, all day. Script
+    # block logging (4104) still records the script itself.
     try {
         while ($true) {
             try {
@@ -882,6 +943,10 @@ function Get-DefaultConfig {
         '#   droptrace check'
         '#   droptrace restart'
         ''
+        '# The format of this file, so a newer DropTrace can upgrade it. DropTrace'
+        '# keeps it up to date: don''t change it.'
+        'CONFIG_VERSION="1"'
+        ''
         '# ---- What to test ------------------------------------------------'
         ''
         '# The internet target to ping: an IP with an optional label, written the same way'
@@ -942,6 +1007,24 @@ function Get-DefaultConfig {
         '# to the service (system) install; a per-user install''s folders are its own.'
         'LOGS_READABLE_BY="users"'
     ) -join "`r`n"
+}
+
+# Update-ConfigFormat brings an older config file to this format (CONFIG_VERSION,
+# as the programs do; see docs/updating.md). Format 0 to 1 only adds the line.
+function Update-ConfigFormat([string] $Path) {
+    $v = $null
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $m = [regex]::Match($line, '^\s*CONFIG_VERSION\s*=\s*"?(\d+)')
+        if ($m.Success) { $v = [int]$m.Groups[1].Value }
+    }
+    if ($null -eq $v) {
+        $text = [IO.File]::ReadAllText($Path).TrimEnd("`r", "`n")
+        $add = "`r`n`r`n# The format of this file, so a newer DropTrace can upgrade it. DropTrace`r`n# keeps it up to date: don't change it.`r`nCONFIG_VERSION=""1""`r`n"
+        [IO.File]::WriteAllText($Path, $text + $add, $Utf8)
+        Say "Upgraded $Path to config format 1"
+    } elseif ($v -gt 1) {
+        throw "$Path was written by a newer DropTrace (config format $v; this version knows up to 1). Install that version again."
+    }
 }
 
 function Set-ConfigValue([string] $Path, [string] $Key, [string] $Value) {
@@ -1055,7 +1138,7 @@ function Invoke-Install {
         Remove-Item -LiteralPath (Join-Path $SysDir $EngineName), (Join-Path $SysDir 'droptrace.cmd') -Force -ErrorAction SilentlyContinue
     }
 
-    if (Test-Path -LiteralPath $conf) { Say "Keeping your existing config at $conf" }
+    if (Test-Path -LiteralPath $conf) { Say "Keeping your existing config at $conf"; Update-ConfigFormat $conf }
     else {
         Say "Creating the config at $conf"
         [IO.File]::WriteAllText($conf, (Get-DefaultConfig) + "`r`n", $Utf8)
@@ -1242,13 +1325,21 @@ function Invoke-Collect {
     }
     if ($hits) { $hits | ForEach-Object { Write-Output $_ } } else { Write-Output '(none - no dropouts or packet loss logged)' }
 
+    # An administrator's copy (SYSTEM's %TEMP% is C:\Windows\Temp, where anyone can
+    # make files) goes in a folder only administrators can open; a person's own
+    # in their own %TEMP%.
+    $work = $env:TEMP
+    if ($IsAdmin) {
+        $work = Join-Path $SysDir 'exports'
+        Protect-ExportsDir
+    }
     $dest = $Out
     if (-not $dest) {
-        $dest = Join-Path $env:TEMP ('droptrace-logs-{0}-{1}.zip' -f $env:COMPUTERNAME, (Get-Date).ToString('yyyyMMdd-HHmmss', $Inv))
+        $dest = Join-Path $work ('droptrace-logs-{0}-{1}.zip' -f $env:COMPUTERNAME, (Get-Date).ToString('yyyyMMdd-HHmmss', $Inv))
     }
     if ($dest -notlike '*.zip') { $dest += '.zip' }
     # Copy first, so files the logger is writing to can still be zipped
-    $staging = Join-Path $env:TEMP ('droptrace-collect-' + [guid]::NewGuid().ToString('N'))
+    $staging = Join-Path $work ('droptrace-collect-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
     try {
         foreach ($f in $files) { Copy-Item -LiteralPath $f.FullName -Destination $staging }

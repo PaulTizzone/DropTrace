@@ -1,4 +1,8 @@
 #!/bin/bash
+# !!! SUSPENDED: DON'T USE THIS SCRIPT UNTIL FURTHER NOTICE !!!
+# The RMM scripts are being reviewed, and reviews found problems that aren't
+# fixed yet. Install with the MSI (Windows) or install.sh (Linux) instead.
+# See docs/known-limitations.md ("The RMM scripts are suspended").
 # droptrace RMM script (Linux and macOS): status, with an optional NinjaOne custom field.
 # Shows whether droptrace is running, today's dropouts and the last minute's summary.
 # Exit code: 0 = running, 1 = not running (useful as an alert condition), 2 = not installed.

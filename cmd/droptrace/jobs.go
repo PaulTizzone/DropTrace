@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -188,24 +189,44 @@ func welcomeMarker() string {
 
 const speedFile = "speedtests.json"
 
+// speedFileData is speedtests.json. ALPHA-v0.1.0 wrote the list on its own
+// (format 0); it's read either way.
+type speedFileData struct {
+	Format int            `json:"format"`
+	Tests  []*SpeedResult `json:"tests"`
+}
+
 // loadSpeedTests reads the saved results (the latest 200), oldest first.
 func loadSpeedTests(logDir string) []*SpeedResult {
 	b, err := os.ReadFile(filepath.Join(logDir, speedFile))
 	if err != nil {
 		return nil
 	}
-	var out []*SpeedResult
-	json.Unmarshal(b, &out)
-	return out
+	if t := bytes.TrimSpace(b); len(t) > 0 && t[0] == '[' {
+		var out []*SpeedResult
+		json.Unmarshal(b, &out)
+		return out
+	}
+	var d speedFileData
+	json.Unmarshal(b, &d)
+	return d.Tests
 }
 
 func appendSpeedTest(logDir string, r *SpeedResult) error {
+	p := filepath.Join(logDir, speedFile)
+	if b, err := os.ReadFile(p); err == nil {
+		var d speedFileData
+		if json.Unmarshal(b, &d) == nil {
+			if err := stateTooNew(p, d.Format); err != nil {
+				return err
+			}
+		}
+	}
 	list := append(loadSpeedTests(logDir), r)
 	if len(list) > 200 {
 		list = list[len(list)-200:]
 	}
-	b, _ := json.MarshalIndent(list, "", " ")
-	p := filepath.Join(logDir, speedFile)
+	b, _ := json.MarshalIndent(speedFileData{Format: stateFormat, Tests: list}, "", " ")
 	if err := os.WriteFile(p+".new", b, 0o640); err != nil {
 		return err
 	}

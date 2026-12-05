@@ -35,14 +35,15 @@ func TestSecretsFile(t *testing.T) {
 	}
 	sp := filepath.Join(dir, fileSecrets)
 	b, err := os.ReadFile(sp)
-	if err != nil || !strings.Contains(string(b), `WEBHOOK_URL="https://ntfy.sh/old-topic"`) || !strings.Contains(string(b), `WEB_PASSWORD="hunter2"`) {
+	// The old file is upgraded: the password is kept only as its hash.
+	if err != nil || !strings.Contains(string(b), `WEBHOOK_URL="https://ntfy.sh/old-topic"`) || !strings.Contains(string(b), `WEB_PASSWORD_HASH="pbkdf2-sha256$`) || strings.Contains(string(b), "hunter2") {
 		t.Fatalf("secrets.conf: %v\n%s", err, b)
 	}
 	if fi, _ := os.Stat(sp); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("secrets.conf is %v, want 0600", fi.Mode().Perm())
 	}
 	c, _, err := LoadConfig(path)
-	if err != nil || c.WebhookURL != "https://ntfy.sh/old-topic" || c.WebPassword != "hunter2" || c.KeepDays != 30 {
+	if err != nil || c.WebhookURL != "https://ntfy.sh/old-topic" || c.WebPassHash == "" || c.WebPassPlain != "" || c.KeepDays != 30 {
 		t.Fatalf("after the move: %v %+v", err, c)
 	}
 
@@ -74,11 +75,11 @@ func TestSecretsFile(t *testing.T) {
 	}
 	var p settingsPayload
 	json.Unmarshal(rw.Body.Bytes(), &p)
-	if p.Secrets["WEB_PASSWORD"] != "set" || p.Secrets["WEBHOOK_URL"] != "not set" {
+	if p.Secrets["WEB_PASSWORD_HASH"] != "set" || p.Secrets["WEBHOOK_URL"] != "not set" {
 		t.Errorf("secrets = %v", p.Secrets)
 	}
-	if _, ok := p.Values["WEB_PASSWORD"]; ok {
-		t.Error("WEB_PASSWORD in the page's values")
+	if _, ok := p.Values["WEB_PASSWORD_HASH"]; ok {
+		t.Error("WEB_PASSWORD_HASH in the page's values")
 	}
 }
 

@@ -258,7 +258,12 @@ func ts(u int64) string {
 // csvSafe stops a spreadsheet running a cell as a formula: text starting
 // with = + - @ or a tab/return gets a leading ' (numbers are left alone).
 func csvSafe(v string) string {
-	if v == "" || !strings.ContainsRune("=+-@\t\r", rune(v[0])) {
+	if v == "" {
+		return v
+	}
+	// Spreadsheets skip leading spaces and line breaks before a formula too.
+	t := strings.TrimLeft(v, " \n")
+	if v[0] != '\n' && (t == "" || !strings.ContainsRune("=+-@\t\r", rune(t[0]))) {
 		return v
 	}
 	if _, err := strconv.ParseFloat(v, 64); err == nil {

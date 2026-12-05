@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"runtime"
 	"strconv"
 	"strings"
@@ -17,11 +18,16 @@ import (
 )
 
 // Update checks. Only the tray app does this, only when UPDATE_CHECK is on,
-// and only by asking GitHub for the latest release. Installing an update
+// and only by asking GitHub for the latest release (the newest one,
+// pre-releases included, when this is a pre-release such as v0.2.0-alpha.1:
+// someone testing those wants the next one). Installing an update
 // downloads the MSI, checks it against the release's SHA256SUMS, and runs it
 // through UAC: nothing is installed without an administrator saying yes.
 
-const releasesAPI = "https://api.github.com/repos/PaulTizzone/droptrace/releases/latest"
+const (
+	releasesAPI    = "https://api.github.com/repos/PaulTizzone/droptrace/releases/latest"
+	allReleasesAPI = "https://api.github.com/repos/PaulTizzone/droptrace/releases?per_page=30"
+)
 
 type releaseInfo struct {
 	Version string // e.g. v0.2.0
@@ -31,10 +37,29 @@ type releaseInfo struct {
 	Sums    string // download URL of SHA256SUMS
 }
 
-var httpClient = &http.Client{Timeout: 60 * time.Second}
+// httpClient never follows a redirect from HTTPS to plain HTTP.
+var httpClient = &http.Client{Timeout: 60 * time.Second, CheckRedirect: noDowngrade}
+
+type ghRelease struct {
+	Tag    string `json:"tag_name"`
+	URL    string `json:"html_url"`
+	Draft  bool   `json:"draft"`
+	Assets []struct {
+		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+	} `json:"assets"`
+}
 
 func fetchLatestRelease() (*releaseInfo, error) {
-	req, _ := http.NewRequest("GET", releasesAPI, nil)
+	api := releasesAPI
+	pre := preRelease(version) != ""
+	if pre {
+		api = allReleasesAPI
+	}
+	req, err := http.NewRequest("GET", api, nil)
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", progName+"/"+version)
 	resp, err := httpClient.Do(req)
@@ -45,25 +70,34 @@ func fetchLatestRelease() (*releaseInfo, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("GitHub answered %s", resp.Status)
 	}
-	var r struct {
-		Tag    string `json:"tag_name"`
-		URL    string `json:"html_url"`
-		Assets []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&r); err != nil {
+	var r ghRelease
+	body := io.LimitReader(resp.Body, 8<<20)
+	if pre {
+		var list []ghRelease
+		if err := json.NewDecoder(body).Decode(&list); err != nil {
+			return nil, err
+		}
+		found := false
+		for _, rel := range list {
+			if !rel.Draft && (!found || newerVersion(rel.Tag, r.Tag)) {
+				r, found = rel, true
+			}
+		}
+		if !found {
+			return nil, errors.New("GitHub lists no releases")
+		}
+	} else if err := json.NewDecoder(body).Decode(&r); err != nil {
 		return nil, err
 	}
 	info := &releaseInfo{Version: r.Tag, URL: r.URL}
 	arch := msiArch()
 	for _, a := range r.Assets {
+		name := path.Base(a.Name) // a file name, never a path
 		switch {
-		case a.Name == "SHA256SUMS":
+		case name == "SHA256SUMS":
 			info.Sums = a.URL
-		case strings.HasSuffix(a.Name, "-"+arch+".msi"):
-			info.MSI, info.MSIName = a.URL, a.Name
+		case strings.HasSuffix(name, "-"+arch+".msi"):
+			info.MSI, info.MSIName = a.URL, name
 		}
 	}
 	return info, nil
@@ -76,8 +110,10 @@ func msiArch() string {
 	return "x64"
 }
 
-// newerVersion says whether release tag a is newer than b (v1.2.3 style).
-// A "dev" build never offers updates.
+// newerVersion says whether release tag a is newer than b (v1.2.3 style,
+// with an optional pre-release part: v1.0.0-alpha.2 comes before v1.0.0).
+// A "dev" build never offers updates. ALPHA-v0.1.0, the first alpha's tag,
+// counts as v0.1.0-alpha.
 func newerVersion(a, b string) bool {
 	if b == "dev" || b == "" {
 		return false
@@ -88,11 +124,20 @@ func newerVersion(a, b string) bool {
 			return pa[i] > pb[i]
 		}
 	}
-	return false
+	return comparePre(preRelease(a), preRelease(b)) > 0
+}
+
+// normalVersion turns the first alpha's "ALPHA-v0.1.0" into "v0.1.0-alpha".
+func normalVersion(v string) string {
+	v = strings.TrimSpace(v)
+	if rest, ok := strings.CutPrefix(v, "ALPHA-"); ok {
+		return rest + "-alpha"
+	}
+	return v
 }
 
 func versionParts(v string) [3]int {
-	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	v = strings.TrimPrefix(normalVersion(v), "v")
 	if i := strings.IndexAny(v, "-+"); i >= 0 {
 		v = v[:i]
 	}
@@ -103,9 +148,67 @@ func versionParts(v string) [3]int {
 	return out
 }
 
+// preRelease is the part after "-" (without build metadata), or "".
+func preRelease(v string) string {
+	v = normalVersion(v)
+	if i := strings.IndexByte(v, '+'); i >= 0 {
+		v = v[:i]
+	}
+	if i := strings.IndexByte(v, '-'); i >= 0 {
+		return v[i+1:]
+	}
+	return ""
+}
+
+// comparePre orders pre-release parts as semantic versioning does: none is
+// newest; otherwise dot-separated fields, numbers below words.
+func comparePre(a, b string) int {
+	switch {
+	case a == b:
+		return 0
+	case a == "":
+		return 1
+	case b == "":
+		return -1
+	}
+	fa, fb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(fa) && i < len(fb); i++ {
+		na, ea := strconv.Atoi(fa[i])
+		nb, eb := strconv.Atoi(fb[i])
+		switch {
+		case ea == nil && eb == nil:
+			if na != nb {
+				if na > nb {
+					return 1
+				}
+				return -1
+			}
+		case ea == nil:
+			return -1
+		case eb == nil:
+			return 1
+		case fa[i] != fb[i]:
+			return strings.Compare(fa[i], fb[i])
+		}
+	}
+	switch {
+	case len(fa) > len(fb):
+		return 1
+	case len(fa) < len(fb):
+		return -1
+	}
+	return 0
+}
+
 // downloadFile saves url to path, refusing anything bigger than max bytes.
 func downloadFile(url, path string, max int64) error {
-	req, _ := http.NewRequest("GET", url, nil)
+	if !strings.HasPrefix(url, "https://") {
+		return fmt.Errorf("refusing to download %s: not https://", url)
+	}
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return err
+	}
 	req.Header.Set("User-Agent", progName+"/"+version)
 	resp, err := httpClient.Do(req)
 	if err != nil {

@@ -14,8 +14,8 @@ import (
 // signer's certificate says who signed it.
 
 var (
-	modWintrust = syscall.NewLazyDLL("wintrust.dll")
-	modCrypt32  = syscall.NewLazyDLL("crypt32.dll")
+	modWintrust = syscall.NewLazyDLL(sysTool("wintrust.dll")) // by full path: not a KnownDLL, so a copy beside the program would be loaded first
+	modCrypt32  = syscall.NewLazyDLL(sysTool("crypt32.dll"))
 
 	procWinVerifyTrust              = modWintrust.NewProc("WinVerifyTrust")
 	procCryptQueryObject            = modCrypt32.NewProc("CryptQueryObject")
@@ -74,7 +74,7 @@ type certInfo struct {
 		Parameters cryptBlob
 	}
 	Issuer cryptBlob
-	_      [128]byte // the rest of CERT_INFO, unused
+	_      [144]byte // the rest of CERT_INFO (208 bytes in all on 64-bit Windows), unused
 }
 
 // releasePublisher is the publisher name on the code-signing certificate that

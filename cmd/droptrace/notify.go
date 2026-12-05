@@ -308,7 +308,7 @@ func noDowngrade(req *http.Request, via []*http.Request) error {
 		return errors.New("too many redirects")
 	}
 	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
-		return errors.New("the webhook redirected from HTTPS to plain HTTP, so it wasn't followed")
+		return errors.New("redirected from HTTPS to plain HTTP, so it wasn't followed")
 	}
 	return nil
 }
