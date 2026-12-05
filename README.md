@@ -6,6 +6,9 @@
 > [!CAUTION]
 > **Use at your own risk.** DropTrace is released into the public domain under [The Unlicense](LICENSE): anyone may use, copy, change, sell or redistribute it, for any purpose, with no credit needed. It comes with **no warranty of any kind**. Review the code yourself before you deploy it, especially anything that runs as root or administrator. The repository owner takes no responsibility for any problems, damage or loss that come from using it.
 
+> [!NOTE]
+> **Cybersecurity baseline notice.** DropTrace is a free project, built and maintained at no cost, and its owner can't justify spending money on it. Some controls that cybersecurity baselines expect are paid for, such as a code-signing certificate, an independent security audit or a professional code review, so DropTrace does not meet every common baseline, including parts of the ASD's Essential Eight. [Security baselines](docs/security-baselines.md) lists which baselines and controls it meets, which it doesn't, and any workaround.
+
 > [!WARNING]
 > **Not tested on real systems yet.** DropTrace combines three earlier projects, none of which had been run on a real network, and the Linux desktop app is new and hasn't even been compiled outside CI. See [testing status](docs/testing.md), try it somewhere that doesn't matter first, and please [open an issue](https://github.com/PaulTizzone/droptrace/issues) if something breaks.
 
@@ -149,6 +152,7 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Scripts](docs/scripts.md) | The bash / PowerShell editions and RMM scripts |
 | [Configuration](docs/configuration.md) | Every setting, profiles for laptops on several networks, and where files go |
 | [Hardened and managed installs](docs/hardening.md) | For MSPs and locked-down machines: locked-down settings, every outbound connection, what it leaves on a machine, application control |
+| [Security baselines](docs/security-baselines.md) | Essential Eight and other common baselines: what DropTrace meets, what it fails, and workarounds |
 | [Commands](docs/commands.md) | The `droptrace` command |
 | [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
 | [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the shared logs |
