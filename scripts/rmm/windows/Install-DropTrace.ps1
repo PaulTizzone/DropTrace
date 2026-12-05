@@ -32,7 +32,8 @@ param(
     [string] $KeepDays,
     [string] $MaxLogSize,
     [string] $DiskMinFree,
-    [string] $LogDir
+    [string] $LogDir,
+    [string] $LogsReadableBy
 )
 
 # ===== Settings ==========================================================================
@@ -46,6 +47,7 @@ $Settings = [ordered]@{
     MaxLogSize  = ''          # most space the logs may use, e.g. 1G, 0 = no limit (default 0)
     DiskMinFree = ''          # free space to keep, e.g. 10% or 2G, 0 = off (default 10%)
     LogDir      = ''          # default C:\ProgramData\DropTrace\logs\default
+    LogsReadableBy = ''       # users, or admins: only administrators can read the logs (default users)
 }
 # =========================================================================================
 
@@ -103,6 +105,7 @@ param(
     [string] $MaxLogSize,
     [string] $DiskMinFree,
     [string] $LogDir,
+    [string] $LogsReadableBy,
     [int]    $Days = 7,
     [string] $Out,
     [switch] $Short,
@@ -149,6 +152,7 @@ $Defaults = [ordered]@{
     KEEP_DAYS      = '90'
     MAX_LOG_SIZE   = '0'
     DISK_MIN_FREE  = '10%'
+    LOGS_READABLE_BY = 'users'
 }
 $S = [ordered]@{}
 foreach ($k in $Defaults.Keys) { $S[$k] = $Defaults[$k] }
@@ -156,6 +160,7 @@ $ParamMap = [ordered]@{
     Target = 'TARGETS'; PingEvery = 'PING_EVERY'; PingTimeout = 'PING_TIMEOUT'; Interface = 'INTERFACE'
     TraceEvery = 'TRACE_EVERY'; TraceMaxHops = 'TRACE_MAX_HOPS'; TraceProtocol = 'TRACE_PROTOCOL'
     LogDir = 'LOG_DIR'; KeepDays = 'KEEP_DAYS'; MaxLogSize = 'MAX_LOG_SIZE'; DiskMinFree = 'DISK_MIN_FREE'
+    LogsReadableBy = 'LOGS_READABLE_BY'
 }
 $DropAfter = 3   # missed pings in a row before a dropout (fixed: the scripts watch one target)
 $ConfName  = 'droptrace-scripts.conf'
@@ -268,6 +273,7 @@ function Test-Settings {
     if ($S.KEEP_DAYS -notmatch '^(0|[1-9][0-9]*)$') { Fail "KEEP_DAYS must be a whole number, or 0 to keep logs forever (it's '$($S.KEEP_DAYS)')" }
     $max = Get-SizeSpec $S.MAX_LOG_SIZE
     if (-not $max -or $max.Pct) { Fail "MAX_LOG_SIZE must be a size like 500M or 2G, or 0 (it's '$($S.MAX_LOG_SIZE)')" }
+    if ($S.LOGS_READABLE_BY -notmatch '^(users|admins)$') { Fail "LOGS_READABLE_BY must be users or admins (it's '$($S.LOGS_READABLE_BY)')" }
     $free = Get-SizeSpec $S.DISK_MIN_FREE
     if (-not $free) { Fail "DISK_MIN_FREE must be a % like 10%, a size like 500M or 2G, or 0 (it's '$($S.DISK_MIN_FREE)')" }
     if ($free.Pct -ge 100) { Fail 'DISK_MIN_FREE must be below 100%' }
@@ -374,9 +380,10 @@ function Get-ScopeLogDir([string] $Scope) {
 # Lock down the service's ProgramData folder the same way as the programs do:
 # owned by Administrators; SYSTEM and Administrators can change everything,
 # LocalService (the programs' service) can read the settings and change the
-# logs, and everyone else can only read. Run on every install, whether or not
-# the folder was already there.
-function Protect-DataDir {
+# logs, and everyone else can only read (nobody else at all with
+# LOGS_READABLE_BY=admins). Run on every install, whether or not the folder
+# was already there.
+function Protect-DataDir([bool] $AdminsOnly) {
     # A folder someone else made first belongs to them: take it (and anything
     # in it that isn't owned by Administrators or SYSTEM) for Administrators.
     $takeown = Join-Path $env:SystemRoot 'System32\takeown.exe'
@@ -385,22 +392,34 @@ function Protect-DataDir {
         $owner = try { (Get-Acl -LiteralPath $item.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { '' }
         if ($ours -notcontains $owner) { & $takeown /F $item.FullName /A 2>$null | Out-Null }
     }
+    Set-DataDirAcl $AdminsOnly
+}
+
+# The data folder's and its logs folder's permissions (the programs' SDDLs).
+# Users can read them unless AdminsOnly.
+function Get-DirSddl([bool] $Logs, [bool] $AdminsOnly) {
+    $sddl = 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)' + $(if ($Logs) { '(A;OICI;0x1301bf;;;LS)' } else { '(A;OICI;0x1200a9;;;LS)' })
+    if (-not $AdminsOnly) { $sddl += '(A;OICI;0x1200a9;;;BU)' }
+    return $sddl
+}
+function Set-DataDirAcl([bool] $AdminsOnly) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
-    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;LS)(A;OICI;0x1200a9;;;BU)')
+    $acl.SetSecurityDescriptorSddlForm((Get-DirSddl $false $AdminsOnly))
     Set-Acl -LiteralPath $SysDir -AclObject $acl
     # Anything already there takes the folder's permissions (and loses its own)
     & (Join-Path $env:SystemRoot 'System32\icacls.exe') (Join-Path $SysDir '*') /reset /T /C /Q 2>$null | Out-Null
     $logs = Join-Path $SysDir 'logs'
     if (-not (Test-Path -LiteralPath $logs)) { New-Item -ItemType Directory -Path $logs | Out-Null }
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
-    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)')
+    $acl.SetSecurityDescriptorSddlForm((Get-DirSddl $true $AdminsOnly))
     Set-Acl -LiteralPath $logs -AclObject $acl
+    & (Join-Path $env:SystemRoot 'System32\icacls.exe') (Join-Path $logs '*') /reset /T /C /Q 2>$null | Out-Null
 }
 
 # A LOG_DIR of your own gets the same protected permissions as the standard
 # one, so nobody but administrators can plant files or links in it for the
 # SYSTEM task to follow. It must be a folder for DropTrace alone.
-function Protect-CustomLogDir([string] $Dir) {
+function Protect-CustomLogDir([string] $Dir, [bool] $AdminsOnly) {
     $std = (Join-Path $SysDir 'logs').TrimEnd('\') + '\'
     $full = [IO.Path]::GetFullPath($Dir).TrimEnd('\') + '\'
     if ($full.StartsWith($std, [StringComparison]::OrdinalIgnoreCase)) { return }
@@ -411,9 +430,20 @@ function Protect-CustomLogDir([string] $Dir) {
         Fail "LOG_DIR $Dir holds $($foreign[0].Name), which isn't droptrace's. Use an empty folder (or one for droptrace alone): its permissions are set so only administrators and the logger can change it."
     }
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
-    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)(A;OICI;0x1200a9;;;BU)')
+    $acl.SetSecurityDescriptorSddlForm((Get-DirSddl $true $AdminsOnly))
     Set-Acl -LiteralPath $Dir -AclObject $acl
     & (Join-Path $env:SystemRoot 'System32\icacls.exe') (Join-Path $Dir '*') /reset /C /Q 2>$null | Out-Null
+}
+
+# LOGS_READABLE_BY as it will be after an install: given, else the config's
+function Test-AdminsOnly([string] $Conf, $Given) {
+    if ($Given.Contains('LOGS_READABLE_BY')) { return $Given['LOGS_READABLE_BY'] -eq 'admins' }
+    if (Test-Path -LiteralPath $Conf) {
+        foreach ($line in [IO.File]::ReadAllLines($Conf)) {
+            if ($line -match '^\s*LOGS_READABLE_BY\s*=\s*"?admins"?\s*$') { return $true }
+        }
+    }
+    return $false
 }
 
 # One argument for a Windows command line, quoted so it arrives exactly as given
@@ -615,6 +645,13 @@ function Invoke-Run {
     Write-Log ("[{0}] MONITOR STARTED (DropTrace {1}, scripts; targets {2}; ping every {3}s, timeout {4}s; traceroute every {5}s, {6} hops max; dropout after {7} missed in a row)" -f `
         (Get-Stamp), $DtVersion, $script:PingName, (Format-Num (Get-Seconds $S.PING_EVERY)), $timeoutText, $S.TRACE_EVERY, $S.TRACE_MAX_HOPS, $DropAfter)
     if ($script:Echo) { Write-Host "    Logging to $($S.LOG_DIR) - press Ctrl+C to stop" }
+    # The service applies LOGS_READABLE_BY each time it starts, so a change to it
+    # takes effect with 'droptrace off' and 'on' (as for any other setting).
+    if ($IsSystem -and $script:ConfigPath -eq (Join-Path $SysDir $ConfName)) {
+        $adminsOnly = $S.LOGS_READABLE_BY -eq 'admins'
+        try { Set-DataDirAcl $adminsOnly; Protect-CustomLogDir $S.LOG_DIR $adminsOnly }
+        catch { $null = $_ }   # install already checked the folder; the logs come first
+    }
     Invoke-Cleanup $S.LOG_DIR
 
     $pinger = New-Object System.Net.NetworkInformation.Ping
@@ -742,7 +779,8 @@ function Invoke-Check([switch] $Quiet) {
     Write-Output "  target:      $($script:PingName), every $($S.PING_EVERY)s (timeout $($S.PING_TIMEOUT)s)"
     Write-Output "  traceroute:  every $($S.TRACE_EVERY)s, icmp, max $($S.TRACE_MAX_HOPS) hops"
     Write-Output "  dropout:     after $DropAfter missed pings in a row"
-    Write-Output "  logs:        $($S.LOG_DIR)"
+    $readers = if ($S.LOGS_READABLE_BY -eq 'admins') { 'administrators only' } else { 'every user' }
+    Write-Output "  logs:        $($S.LOG_DIR) (readable by $readers)"
     $age = if ($S.KEEP_DAYS -eq '0') { 'no age limit' } else { "after $($S.KEEP_DAYS) days" }
     $size = if ((Get-SizeSpec $S.MAX_LOG_SIZE).Off) { 'no size limit' } else { "at most $($S.MAX_LOG_SIZE)" }
     $free = if ((Get-SizeSpec $S.DISK_MIN_FREE).Off) { 'no free space limit' } else { "keep $($S.DISK_MIN_FREE) of the disk free" }
@@ -897,6 +935,12 @@ function Get-DefaultConfig {
         '# Delete the oldest days when the disk''s free space drops below this. A % of the'
         '# disk ("10%") or a size ("500M", "2G"). 0 turns this off. Today is never deleted.'
         'DISK_MIN_FREE="10%"'
+        ''
+        '# Who can read the logs and this config (they show your route to the internet'
+        '# and when you were offline). users: every local user. admins: only'
+        '# administrators (root) and the logger, for shared or managed machines. Applies'
+        '# to the service (system) install; a per-user install''s folders are its own.'
+        'LOGS_READABLE_BY="users"'
     ) -join "`r`n"
 }
 
@@ -996,7 +1040,7 @@ function Invoke-Install {
     Say "Installing droptrace $DtVersion to $prog"
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     New-Item -ItemType Directory -Path $prog -Force | Out-Null
-    if ($scope -eq 'System') { Protect-DataDir }
+    if ($scope -eq 'System') { Protect-DataDir (Test-AdminsOnly $conf $given) }
     Move-OldLogs (Join-Path $dir 'logs\default')
     if ($PSCommandPath -and ((Resolve-Path -LiteralPath $PSCommandPath).Path -ne $engine)) {
         Copy-Item -LiteralPath $PSCommandPath -Destination $engine -Force
@@ -1024,7 +1068,7 @@ function Invoke-Install {
     $script:PSBoundParameters_Copy = @{}
     Initialize-Settings; Test-Settings
     Remove-Item Env:\DT_CONFIG
-    if ($scope -eq 'System') { Protect-CustomLogDir (Get-ScopeLogDir 'System') }
+    if ($scope -eq 'System') { Protect-CustomLogDir (Get-ScopeLogDir 'System') ($S.LOGS_READABLE_BY -eq 'admins') }
 
     switch ($mode) {
         'Service' {

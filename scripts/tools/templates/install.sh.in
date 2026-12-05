@@ -33,6 +33,7 @@ DISK_MIN_FREE="${DISK_MIN_FREE:-${disk_min_free:-}}" # free space to keep, e.g. 
 LOG_DIR="${LOG_DIR:-${log_dir:-}}"                # default /var/log/droptrace/default (Linux)
                                                   #      or /Library/Logs/DropTrace/default (macOS)
 INTERFACE="${INTERFACE:-${interface:-}}"          # default: the default route
+LOGS_READABLE_BY="${LOGS_READABLE_BY:-${logs_readable_by:-}}" # users, or admins: only root can read the logs (default users)
 # =========================================================================================
 
 engine=$(mktemp "${TMPDIR:-/tmp}/droptrace.XXXXXX") || exit 1
@@ -54,4 +55,5 @@ args=(install --yes --mode "$MODE")
 [ -n "$DISK_MIN_FREE" ] && args+=(--disk-min-free "$DISK_MIN_FREE")
 [ -n "$LOG_DIR" ] && args+=(--log-dir "$LOG_DIR")
 [ -n "$INTERFACE" ] && args+=(--interface "$INTERFACE")
+[ -n "$LOGS_READABLE_BY" ] && args+=(--logs-readable-by "$LOGS_READABLE_BY")
 /bin/bash "$engine" "${args[@]}" "$@"

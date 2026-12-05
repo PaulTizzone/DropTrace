@@ -33,6 +33,7 @@ DISK_MIN_FREE="${DISK_MIN_FREE:-${disk_min_free:-}}" # free space to keep, e.g. 
 LOG_DIR="${LOG_DIR:-${log_dir:-}}"                # default /var/log/droptrace/default (Linux)
                                                   #      or /Library/Logs/DropTrace/default (macOS)
 INTERFACE="${INTERFACE:-${interface:-}}"          # default: the default route
+LOGS_READABLE_BY="${LOGS_READABLE_BY:-${logs_readable_by:-}}" # users, or admins: only root can read the logs (default users)
 # =========================================================================================
 
 engine=$(mktemp "${TMPDIR:-/tmp}/droptrace.XXXXXX") || exit 1
@@ -105,7 +106,8 @@ LOG_DIR=""
 KEEP_DAYS=90
 MAX_LOG_SIZE=0
 DISK_MIN_FREE="10%"
-SETTING_KEYS="TARGETS PING_EVERY PING_TIMEOUT INTERFACE TRACE_EVERY TRACE_MAX_HOPS TRACE_PROTOCOL LOG_DIR KEEP_DAYS MAX_LOG_SIZE DISK_MIN_FREE"
+LOGS_READABLE_BY="users"
+SETTING_KEYS="TARGETS PING_EVERY PING_TIMEOUT INTERFACE TRACE_EVERY TRACE_MAX_HOPS TRACE_PROTOCOL LOG_DIR KEEP_DAYS MAX_LOG_SIZE DISK_MIN_FREE LOGS_READABLE_BY"
 DROP_AFTER=3   # missed pings in a row before a dropout (fixed: the scripts watch one target)
 
 die()  { echo "droptrace: $*" >&2; exit 1; }
@@ -158,6 +160,7 @@ parse_settings() {
       --keep-days)      key=KEEP_DAYS ;;
       --max-log-size)   key=MAX_LOG_SIZE ;;
       --disk-min-free)  key=DISK_MIN_FREE ;;
+      --logs-readable-by) key=LOGS_READABLE_BY ;;
       *) REST+=("$1"); shift; continue ;;
     esac
     if [ -z "$val" ] && [[ $1 != *=* ]]; then
@@ -244,6 +247,7 @@ check_settings() {
   [[ $INTERFACE =~ ^[A-Za-z0-9._:@-]*$ ]] || die "INTERFACE has characters an interface name can't have ('$INTERFACE')"
   [[ $LOG_DIR == /* ]] || die "LOG_DIR must be a full path (it's '$LOG_DIR')"
   case $TRACE_PROTOCOL in udp|icmp|tcp) ;; *) die "TRACE_PROTOCOL must be udp, icmp or tcp (it's '$TRACE_PROTOCOL')" ;; esac
+  case $LOGS_READABLE_BY in users|admins) ;; *) die "LOGS_READABLE_BY must be users or admins (it's '$LOGS_READABLE_BY')" ;; esac
   if [ -n "$INTERFACE" ]; then
     if [ "$OS" = macos ]; then
       ifconfig "$INTERFACE" >/dev/null 2>&1 || die "INTERFACE '$INTERFACE' doesn't exist (see 'ifconfig -l')"
@@ -523,6 +527,28 @@ do_cleanup() {
   return 0
 }
 
+# LOGS_READABLE_BY for the service (root, the system config): admins keeps the
+# logs and config to root (umask 077, folder 0700, files 0600); users puts back
+# what a system normally makes (0755/0644) if admins had been set. Applied each
+# time the service starts, so a change takes effect with 'droptrace off' and 'on'.
+# Links are never followed. A per-user install's folders are its own.
+apply_log_modes() {
+  [ $IS_ROOT -eq 1 ] && [ "$CONFIG" = "$SYS_CONF" ] || return 0
+  local d=700 f=600
+  if [ "$LOGS_READABLE_BY" = admins ]; then
+    umask 077
+  else
+    umask 022
+    [ "$(mode_of "$LOG_DIR")" = 700 ] || return 0   # never made admins-only: leave it be
+    d=755 f=644
+  fi
+  [ -d "$LOG_DIR" ] && [ ! -L "$LOG_DIR" ] && chmod "$d" "$LOG_DIR"
+  find "$LOG_DIR" -maxdepth 1 -type f \( -name 'droptrace-*' -o -name '.droptrace.*' \) -exec chmod "$f" {} + 2>/dev/null
+  [ -f "$SYS_CONF" ] && [ ! -L "$SYS_CONF" ] && chmod "$f" "$SYS_CONF"
+  return 0
+}
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null; }
+
 # --- run --------------------------------------------------------------------------------
 cmd_run() {
   parse_settings "$@"
@@ -536,6 +562,7 @@ cmd_run() {
   if pid_running "$old" && [ "$old" != $$ ]; then
     die "already running (process $old, logging to $LOG_DIR). Stop it first with 'droptrace off', or Ctrl+C in its window."
   fi
+  apply_log_modes
   echo $$ > "$PIDFILE"
   [ -t 1 ] && ECHO=1
 
@@ -643,7 +670,7 @@ cmd_check() {
   echo "  target:      $TARGET_NAME${INTERFACE:+ via $INTERFACE}, every ${PING_EVERY}s (timeout ${PING_TIMEOUT}s)"
   echo "  traceroute:  every ${TRACE_EVERY}s, $TRACE_USED, max $TRACE_MAX_HOPS hops${TRACE_NOTE}"
   echo "  dropout:     after $DROP_AFTER missed pings in a row"
-  echo "  logs:        $LOG_DIR"
+  echo "  logs:        $LOG_DIR (readable by $( [ "$LOGS_READABLE_BY" = admins ] && echo 'root only' || echo 'every user'))"
   echo "  cleanup:     $( [ "$KEEP_DAYS" -eq 0 ] && echo 'no age limit' || echo "after $KEEP_DAYS days"), $( [ "$(size_spec "$MAX_LOG_SIZE")" = off ] && echo 'no size limit' || echo "at most $MAX_LOG_SIZE"), $( [ "$(size_spec "$DISK_MIN_FREE")" = off ] && echo 'no free space limit' || echo "keep $DISK_MIN_FREE of the disk free")"
 }
 
@@ -945,6 +972,12 @@ MAX_LOG_SIZE="0"
 # Delete the oldest days when the disk's free space drops below this. A % of the
 # disk ("10%") or a size ("500M", "2G"). 0 turns this off. Today is never deleted.
 DISK_MIN_FREE="10%"
+
+# Who can read the logs and this config (they show your route to the internet
+# and when you were offline). users: every local user. admins: only
+# administrators (root) and the logger, for shared or managed machines. Applies
+# to the service (system) install; a per-user install's folders are its own.
+LOGS_READABLE_BY="users"
 EOF
 }
 
@@ -1212,4 +1245,5 @@ args=(install --yes --mode "$MODE")
 [ -n "$DISK_MIN_FREE" ] && args+=(--disk-min-free "$DISK_MIN_FREE")
 [ -n "$LOG_DIR" ] && args+=(--log-dir "$LOG_DIR")
 [ -n "$INTERFACE" ] && args+=(--interface "$INTERFACE")
+[ -n "$LOGS_READABLE_BY" ] && args+=(--logs-readable-by "$LOGS_READABLE_BY")
 /bin/bash "$engine" "${args[@]}" "$@"

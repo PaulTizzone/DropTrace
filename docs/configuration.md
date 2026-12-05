@@ -104,7 +104,7 @@ Tools that change the files only touch the lines for the settings they change: c
 | `DISK_MIN_FREE` | `10%` | Delete the oldest days when the disk's free space drops below this: a percentage (`10%`) or a size (`500M`, `2G`). `0` turns it off. |
 | `MAX_LOG_SIZE` | `0` | The most space the logs may use, e.g. `1G`. `0` means no limit. |
 | `TIMEZONE` | *(empty)* | Time zone for timestamps, e.g. `Australia/Sydney`. Empty uses the system's. Handy in containers, which are often UTC. |
-| `LOGS_READABLE_BY` | `users` | Who can read the logs, the live status and the settings (they hold your public IP, router, route and Wi-Fi name). `users`: on Windows every local user, on Linux the `droptrace` group (desktop app users are added to it). `admins`: only administrators (root) and the service, for shared or managed machines. The tray app and dashboard window then show nothing, so pair it with `TRAY=0`. The scripts edition doesn't have it. |
+| `LOGS_READABLE_BY` | `users` | Who can read the logs, the live status and the settings (they hold your public IP, router, route and Wi-Fi name). `users`: on Windows every local user, on Linux the `droptrace` group (desktop app users are added to it). `admins`: only administrators (root) and the service, for shared or managed machines. The tray app and dashboard window then show nothing, so pair it with `TRAY=0`. The scripts have it too (`droptrace-scripts.conf`). |
 
 **Updates** *(desktop apps only)*
 

@@ -1356,6 +1356,8 @@ var scriptsDefs = []settingDef{
 	{Key: "KEEP_DAYS"},
 	{Key: "MAX_LOG_SIZE"},
 	{Key: "DISK_MIN_FREE"},
+	{Key: "LOGS_READABLE_BY",
+		Help: "Who can read the logs and this config (they show your route to the internet\nand when you were offline). users: every local user. admins: only\nadministrators (root) and the logger, for shared or managed machines. Applies\nto the service (system) install; a per-user install's folders are its own."},
 }
 
 // scriptsSettingDefs fills each scripts setting from the programs' own.

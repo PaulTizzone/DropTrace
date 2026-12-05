@@ -88,7 +88,7 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
 
 **The program on Linux:** `/usr/local/bin/droptrace`, a `droptrace` system user and group, the service (`droptrace.service`, or OpenRC/runit/SysV with `/usr/local/lib/droptrace/droptrace-service` carrying `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`), config in `/etc/droptrace/`, logs in `/var/log/droptrace/`. See [server: security](server.md#security).
 
-**The scripts edition on Windows:** `C:\Program Files\DropTrace\scripts\` (`DropTrace.ps1`, `droptrace.cmd`, on the machine `PATH`), config and logs in `C:\ProgramData\DropTrace\`, and a visible scheduled task `\DropTrace\droptrace` running `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\DropTrace\scripts\DropTrace.ps1" run` as SYSTEM at startup. It starts no child processes: pings and traceroutes use .NET's own ping class. `-ExecutionPolicy Bypass` stays until the scripts are signed.
+**The scripts edition on Windows:** `C:\Program Files\DropTrace\scripts\` (`DropTrace.ps1`, `droptrace.cmd`, on the machine `PATH`), config and logs in `C:\ProgramData\DropTrace\`, and a visible scheduled task `\DropTrace\droptrace` running `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\DropTrace\scripts\DropTrace.ps1" run` as SYSTEM at startup. It starts no child processes: pings and traceroutes use .NET's own ping class, and its once-a-second loop calls .NET rather than cmdlets, so PowerShell module logging (event 4103) records little. `LOGS_READABLE_BY=admins` works there too (`-LogsReadableBy admins` in the RMM install script). `-ExecutionPolicy Bypass` stays until the scripts are signed.
 
 ## Application control
 

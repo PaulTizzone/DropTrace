@@ -134,6 +134,7 @@ In `droptrace-scripts.conf`. Each means the same as the [setting](configuration.
 | `KEEP_DAYS` | `90` | Delete days older than this. `0` keeps them forever |
 | `MAX_LOG_SIZE` | `0` | Most space the logs may use, e.g. `1G`. Oldest days go first. `0` means no limit |
 | `DISK_MIN_FREE` | `10%` | Delete the oldest days while the disk has less free space than this (`10%`, `2G`). `0` turns it off |
+| `LOGS_READABLE_BY` | `users` | Who can read the service's logs and config: `users` (every local user) or `admins` (only administrators or root, and the logger). Applied each time the service starts; a per-user install's folders are its own anyway |
 
 Cleanup runs at startup, every hour and at midnight: past days are gzipped, then the three limits are applied, oldest days first. Today's logs are never deleted, and each deletion is noted in the log.
 
@@ -164,7 +165,7 @@ The `scripts/rmm` folder has scripts to paste into an RMM tool (NinjaOne, Datto 
 
 **The install scripts are self-contained:** the whole engine is embedded in them (by `scripts/tools/build-scripts.sh`), so nothing is downloaded from GitHub, which client networks often block. The other scripts use the installed copy.
 
-**Settings**, first found wins: script parameters (`-Target 1.1.1.1` on Windows, `--target 1.1.1.1` on Linux/macOS); RMM script variables or environment variables with the same names (NinjaOne: `Target`, `PingEvery`, `KeepDays`, `MaxLogSize`, `DiskMinFree`...; Linux/macOS: `target`, `ping_every`, `keep_days`, `max_log_size`, `disk_min_free`; the older `Targets` still works); the **Settings** block at the top of each script. A setting left empty there keeps what the device already has (the default on a new install, the same as `droptrace-scripts.conf`: one ping a second), so running the install script again to update never resets settings changed since.
+**Settings**, first found wins: script parameters (`-Target 1.1.1.1` on Windows, `--target 1.1.1.1` on Linux/macOS); RMM script variables or environment variables with the same names (NinjaOne: `Target`, `PingEvery`, `KeepDays`, `MaxLogSize`, `DiskMinFree`, `LogsReadableBy`...; Linux/macOS: `target`, `ping_every`, `keep_days`, `max_log_size`, `disk_min_free`, `logs_readable_by`; the older `Targets` still works); the **Settings** block at the top of each script. A setting left empty there keeps what the device already has (the default on a new install, the same as `droptrace-scripts.conf`: one ping a second), so running the install script again to update never resets settings changed since.
 
 **Exit codes:** `0` = done (status: running), `1` = failed (status: not running, so you can alert on it), `2` = not installed.
 

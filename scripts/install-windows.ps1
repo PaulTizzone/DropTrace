@@ -32,6 +32,7 @@ param(
     [string] $MaxLogSize,
     [string] $DiskMinFree,
     [string] $LogDir,
+    [string] $LogsReadableBy,
     [switch] $Yes,
     [switch] $Uninstall,
     [switch] $Purge,
@@ -89,7 +90,7 @@ if ($Uninstall) {
     if ($Purge) { $engineArgs += '-Purge' }
 } else {
     $engineArgs += 'install'
-    foreach ($name in 'Mode', 'Target', 'PingEvery', 'PingTimeout', 'TraceEvery', 'TraceMaxHops', 'KeepDays', 'MaxLogSize', 'DiskMinFree', 'LogDir') {
+    foreach ($name in 'Mode', 'Target', 'PingEvery', 'PingTimeout', 'TraceEvery', 'TraceMaxHops', 'KeepDays', 'MaxLogSize', 'DiskMinFree', 'LogDir', 'LogsReadableBy') {
         # Skip empty values: Windows PowerShell 5.1 drops empty arguments, which would shift the rest
         if ($PSBoundParameters.ContainsKey($name) -and [string]$PSBoundParameters[$name]) { $engineArgs += @("-$name", [string]$PSBoundParameters[$name]) }
     }
