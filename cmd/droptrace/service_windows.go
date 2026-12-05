@@ -463,7 +463,7 @@ func regSet(path, name string, typ uint32, value any) error {
 	var data []byte
 	switch v := value.(type) {
 	case string:
-		u := syscall.StringToUTF16(v)
+		u := utf16z(v)
 		data = unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), len(u)*2)
 	case uint32:
 		data = []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)}
@@ -688,7 +688,7 @@ func createOrUpdateService(exe, account string) error {
 	}
 	defer procCloseServiceHandle.Call(scm)
 	bin := `"` + exe + `" service`
-	deps := append(syscall.StringToUTF16("Tcpip"), 0) // a double-NUL-terminated list
+	deps := append(utf16z("Tcpip"), 0) // a double-NUL-terminated list
 	svc, _, _ := procOpenServiceW.Call(scm, uintptr(unsafe.Pointer(u16(svcName))), 0xF01FF)
 	if svc == 0 {
 		svc, _, err = procCreateServiceW.Call(scm, uintptr(unsafe.Pointer(u16(svcName))), uintptr(unsafe.Pointer(u16(svcDisplayName))),

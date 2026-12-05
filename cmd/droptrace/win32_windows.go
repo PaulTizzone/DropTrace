@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -17,7 +18,6 @@ var (
 	modOle32    = syscall.NewLazyDLL("ole32.dll")
 	modComdlg32 = syscall.NewLazyDLL("comdlg32.dll")
 	modWlanapi  = syscall.NewLazyDLL("wlanapi.dll")
-	modShlwapi  = syscall.NewLazyDLL("shlwapi.dll")
 )
 
 var (
@@ -28,8 +28,6 @@ var (
 	procProcess32FirstW          = modKernel32.NewProc("Process32FirstW")
 	procProcess32NextW           = modKernel32.NewProc("Process32NextW")
 	procTerminateProcess         = modKernel32.NewProc("TerminateProcess")
-	procProcessIdToSessionId     = modKernel32.NewProc("ProcessIdToSessionId")
-	procGetConsoleWindow         = modKernel32.NewProc("GetConsoleWindow")
 
 	procRegisterClassExW              = modUser32.NewProc("RegisterClassExW")
 	procCreateWindowExW               = modUser32.NewProc("CreateWindowExW")
@@ -51,7 +49,6 @@ var (
 	procGetCursorPos                  = modUser32.NewProc("GetCursorPos")
 	procRegisterWindowMessageW        = modUser32.NewProc("RegisterWindowMessageW")
 	procMessageBoxW                   = modUser32.NewProc("MessageBoxW")
-	procSetWindowPos                  = modUser32.NewProc("SetWindowPos")
 	procGetClientRect                 = modUser32.NewProc("GetClientRect")
 	procCreateIconFromResourceEx      = modUser32.NewProc("CreateIconFromResourceEx")
 	procDestroyIcon                   = modUser32.NewProc("DestroyIcon")
@@ -63,8 +60,6 @@ var (
 	procGetDpiForWindow               = modUser32.NewProc("GetDpiForWindow")
 	procGetSystemMetrics              = modUser32.NewProc("GetSystemMetrics")
 	procSystemParametersInfoW         = modUser32.NewProc("SystemParametersInfoW")
-	procSetWindowTextW                = modUser32.NewProc("SetWindowTextW")
-	procIsWindowVisible               = modUser32.NewProc("IsWindowVisible")
 
 	procShellNotifyIconW     = modShell32.NewProc("Shell_NotifyIconW")
 	procShellExecuteExW      = modShell32.NewProc("ShellExecuteExW")
@@ -77,8 +72,6 @@ var (
 
 	procCoInitializeEx = modOle32.NewProc("CoInitializeEx")
 	procCoTaskMemFree  = modOle32.NewProc("CoTaskMemFree")
-
-	procSHCreateMemStream = modShlwapi.NewProc("SHCreateMemStream")
 
 	procOpenSCManagerW                                       = modAdvapi32.NewProc("OpenSCManagerW")
 	procOpenServiceW                                         = modAdvapi32.NewProc("OpenServiceW")
@@ -94,11 +87,9 @@ var (
 	procSetServiceStatus                                     = modAdvapi32.NewProc("SetServiceStatus")
 	procRegisterEventSourceW                                 = modAdvapi32.NewProc("RegisterEventSourceW")
 	procReportEventW                                         = modAdvapi32.NewProc("ReportEventW")
-	procDeregisterEventSource                                = modAdvapi32.NewProc("DeregisterEventSource")
 	procRegCreateKeyExW                                      = modAdvapi32.NewProc("RegCreateKeyExW")
 	procRegSetValueExW                                       = modAdvapi32.NewProc("RegSetValueExW")
 	procRegDeleteTreeW                                       = modAdvapi32.NewProc("RegDeleteTreeW")
-	procRegDeleteValueW                                      = modAdvapi32.NewProc("RegDeleteValueW")
 	procConvertStringSecurityDescriptorToSecurityDescriptorW = modAdvapi32.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
 	procGetSecurityDescriptorDacl                            = modAdvapi32.NewProc("GetSecurityDescriptorDacl")
 	procGetSecurityDescriptorOwner                           = modAdvapi32.NewProc("GetSecurityDescriptorOwner")
@@ -169,4 +160,12 @@ func boolArg(b bool) uintptr {
 func isElevated() bool {
 	r, _, _ := procIsUserAnAdmin.Call()
 	return r != 0
+}
+
+// utf16z is s as a NUL-terminated UTF-16 string for Windows. A NUL inside s
+// would end the string early, so any is dropped (they never come from
+// DropTrace's own text).
+func utf16z(s string) []uint16 {
+	u, _ := syscall.UTF16FromString(strings.ReplaceAll(s, "\x00", ""))
+	return u
 }

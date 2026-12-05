@@ -126,7 +126,7 @@ func saveFileDialog(owner uintptr, suggested string) (string, bool) {
 	}
 	filter := utf16.Encode([]rune(desc + " (*." + ext + ")\x00*." + ext + "\x00All files (*.*)\x00*.*\x00\x00"))
 	buf := make([]uint16, 1024)
-	copy(buf, syscall.StringToUTF16(suggested))
+	copy(buf, utf16z(suggested))
 	home, _ := os.UserHomeDir()
 	dir := filepath.Join(home, "Downloads")
 	if _, err := os.Stat(dir); err != nil {

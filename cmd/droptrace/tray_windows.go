@@ -245,7 +245,7 @@ func trayIcon(s iconState) uintptr {
 }
 
 func setTip(nid *notifyIconData, s string) {
-	u := syscall.StringToUTF16(s)
+	u := utf16z(s)
 	if len(u) > len(nid.Tip) {
 		u = append(u[:len(nid.Tip)-1], 0)
 	}
@@ -278,8 +278,8 @@ func removeTrayIcon() {
 func notify(title, text string) {
 	nid := notifyIconData{Wnd: tray.hwnd, ID: 1, Flags: nifInfo, InfoFlags: 0x1 | 0x20} // NIIF_INFO | NIIF_LARGE_ICON
 	nid.Size = uint32(unsafe.Sizeof(nid))
-	copy(nid.InfoTitle[:len(nid.InfoTitle)-1], syscall.StringToUTF16(truncate(title, 60)))
-	copy(nid.Info[:len(nid.Info)-1], syscall.StringToUTF16(truncate(text, 250)))
+	copy(nid.InfoTitle[:len(nid.InfoTitle)-1], utf16z(truncate(title, 60)))
+	copy(nid.Info[:len(nid.Info)-1], utf16z(truncate(text, 250)))
 	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
 }
 
