@@ -34,10 +34,11 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 msiexec /i DropTrace-v1.0.0-x64.msi /qn TARGETS="1.1.1.1 Cloudflare, 8.8.8.8 Google" KEEP_DAYS=180
 ```
 
-The secrets (`WEBHOOK_URL`, `WEB_PASSWORD`) aren't installer settings: anything on `msiexec`'s command line is recorded by EDR tools and process auditing. Set them after installing, piped in so they never appear on a command line:
+The secrets (`WEBHOOK_URL`, the web page's password) aren't installer settings: anything on `msiexec`'s command line is recorded by EDR tools and process auditing. Set them after installing, as an administrator, so they never appear on a command line:
 
 ```powershell
 "WEBHOOK_URL=https://ntfy.sh/your-topic" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
+& "$env:ProgramFiles\DropTrace\droptrace.exe" web-password      # asks for it; saved only as a hash
 ```
 
 (`install.ps1 -Settings` and the [RMM script](#rmm-script-ninjaone-and-others) do this for you.)
