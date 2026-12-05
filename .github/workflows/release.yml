@@ -53,7 +53,7 @@ jobs:
           # The stamped engines on their own, for the one-line script installers
           # (they check them against SHA256SUMS)
           cp scripts/engine/droptrace.sh scripts/engine/DropTrace.ps1 dist/
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
           path: |
@@ -83,7 +83,7 @@ jobs:
         run: |
           VERSION="$TAG" sh build.sh gui
           mv dist/droptrace-gui "dist/droptrace-gui-linux-${{ matrix.arch }}"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gui-linux-${{ matrix.arch }}
           path: dist/droptrace-gui-linux-*
@@ -121,7 +121,7 @@ jobs:
         run: |
           Write-Host 'SIGNING_ENABLED is true, but no signing step has been added yet. See docs/SIGNING.md.'
           exit 1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: |
