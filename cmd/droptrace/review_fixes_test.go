@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -39,5 +41,31 @@ func TestSaveRejectsBadKeyNames(t *testing.T) {
 	}
 	if err := saveConfigSet(t.TempDir()+"/droptrace.conf", map[string]string{"X\nLOG_DIR": "/tmp"}, false); err == nil {
 		t.Error("a key with a newline was saved")
+	}
+}
+
+func TestPurgeKeepsOtherFilesInACustomLogDir(t *testing.T) {
+	t.Setenv("DT_USER_MODE", "1")
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	custom := filepath.Join(t.TempDir(), "droptrace-and-other-things")
+	os.MkdirAll(custom, 0o755)
+	for _, f := range []string{"droptrace-2026-12-01.log", "droptrace-2026-12-01.jsonl", "baseline.json", "my-notes.txt"} {
+		os.WriteFile(filepath.Join(custom, f), []byte("x"), 0o644)
+	}
+	removeLogDir(custom)
+	if _, err := os.Stat(filepath.Join(custom, "my-notes.txt")); err != nil {
+		t.Fatal("purge deleted a file DropTrace didn't write")
+	}
+	for _, f := range []string{"droptrace-2026-12-01.log", "baseline.json"} {
+		if _, err := os.Stat(filepath.Join(custom, f)); err == nil {
+			t.Errorf("%s was kept", f)
+		}
+	}
+	own := filepath.Join(logRoot(), "default")
+	os.MkdirAll(own, 0o755)
+	os.WriteFile(filepath.Join(own, "anything"), []byte("x"), 0o644)
+	removeLogDir(own)
+	if _, err := os.Stat(own); err == nil {
+		t.Error("a profile's own log folder was kept")
 	}
 }

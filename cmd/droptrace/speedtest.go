@@ -149,6 +149,9 @@ func runSpeedTest(ctx context.Context, quick bool, iface string, progress func(S
 		base = b
 	}
 	t := newSpeedTester(base, capMB, progress)
+	// The desktop app keeps running afterwards: don't leave seven connections open.
+	defer t.client.CloseIdleConnections()
+	defer t.pinger.CloseIdleConnections()
 	res, err := t.run(ctx)
 	if err != nil {
 		return nil, err

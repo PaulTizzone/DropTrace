@@ -311,12 +311,7 @@ func deleteProfile(name string, logs bool) error {
 	}
 	if logs {
 		if cfg, _, _ := LoadConfig(profileConfigPath(p)); cfg != nil && cfg.LogDir != profileLogDir(p) {
-			// A LOG_DIR of its own: delete only our files from it.
-			for _, d := range listDays(cfg.LogDir) {
-				for _, f := range d.Files {
-					os.Remove(f)
-				}
-			}
+			removeOwnLogFiles(cfg.LogDir) // a LOG_DIR of its own: only our files
 		}
 		if err := os.RemoveAll(profileLogDir(p)); err != nil {
 			return err
@@ -386,4 +381,30 @@ func removeConfigs(cfgPath string) {
 		os.Remove(profilesRoot(configRoot()))
 		os.Remove(configRoot())
 	}
+}
+
+// removeLogDir deletes a log folder for uninstall --purge: the whole folder
+// when it's one of DropTrace's own (under the standard log root), otherwise
+// only the files DropTrace wrote there, since LOG_DIR may point at a folder
+// that holds other things too.
+func removeLogDir(dir string) {
+	if rel, err := filepath.Rel(logRoot(), dir); err == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+		os.RemoveAll(dir)
+		return
+	}
+	removeOwnLogFiles(dir)
+}
+
+// removeOwnLogFiles deletes only the files DropTrace writes in a log folder
+// (the daily files and its own state files), then the folder if it's empty.
+func removeOwnLogFiles(dir string) {
+	for _, d := range listDays(dir) {
+		for _, f := range d.Files {
+			os.Remove(f)
+		}
+	}
+	for _, f := range []string{statusFileName, ".state.json", baselineFile, speedFile} {
+		os.Remove(filepath.Join(dir, f))
+	}
+	os.Remove(dir) // only if it's now empty
 }

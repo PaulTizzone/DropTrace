@@ -717,19 +717,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 // purgeData deletes the config, logs and each user's window cache.
 func purgeData() {
 	for _, logDir := range allLogDirs(defaultConfigPath()) {
-		cfg := &Config{LogDir: logDir}
-		inside, _ := filepath.Rel(dataDir(), cfg.LogDir)
-		if strings.HasPrefix(inside, "..") {
-			// A custom log folder: delete only our own files from it.
-			for _, d := range listDays(cfg.LogDir) {
-				for _, f := range d.Files {
-					os.Remove(f)
-				}
-			}
-			os.Remove(statusPath(cfg.LogDir))
-			os.Remove(filepath.Join(cfg.LogDir, ".state.json"))
-			os.Remove(cfg.LogDir) // only if it's now empty
-		}
+		removeLogDir(logDir) // a custom log folder keeps everything but our files
 	}
 	os.RemoveAll(dataDir())
 	users := filepath.Join(os.Getenv("SystemDrive")+`\`, "Users")

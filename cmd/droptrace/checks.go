@@ -363,7 +363,8 @@ func fetchPublicIP(urls []string, iface string) (string, error) {
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
-			Proxy: nil, // talk to the service directly: a proxy would report its own IP
+			Proxy:             nil,  // talk to the service directly: a proxy would report its own IP
+			DisableKeepAlives: true, // a new client each check: don't leave its connection open
 			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
 				// IPv4 address, not IPv6, through INTERFACE when it's set
 				return ifaceDialer(iface, "tcp4", 0).DialContext(ctx, "tcp4", addr)

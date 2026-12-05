@@ -646,11 +646,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 		say("Deleting the config and logs")
 		removeConfigs(cfgPath)
 		for _, logDir := range logDirs {
-			if logDir != "/" && strings.Contains(strings.ToLower(logDir), "droptrace") {
-				os.RemoveAll(logDir)
-			} else {
-				fmt.Printf("Not deleting %s automatically, since it doesn't look like it belongs only to DropTrace. Delete it yourself if it's safe.\n", logDir)
-			}
+			removeLogDir(logDir)
 		}
 		os.Remove(logRoot()) // only if it's now empty
 	} else {
