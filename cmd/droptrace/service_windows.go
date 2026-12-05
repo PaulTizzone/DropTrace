@@ -368,7 +368,7 @@ func prepareFolders(cfg *Config) error {
 		return nil
 	}
 	// LocalService is S-1-5-19.
-	out, err := hiddenCommand("icacls", cfg.LogDir, "/grant", "*S-1-5-19:(OI)(CI)M").CombinedOutput()
+	out, err := hiddenCommand(sysTool("icacls.exe"), cfg.LogDir, "/grant", "*S-1-5-19:(OI)(CI)M").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("giving the service access to %s: %v %s", cfg.LogDir, err, strings.TrimSpace(string(out)))
 	}
@@ -501,7 +501,7 @@ func startMenuShortcut() string {
 func makeShortcut(lnk, target string) error {
 	ps := fmt.Sprintf(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%s');$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.Description='DropTrace: internet dropout monitor';$s.Save()`,
 		strings.ReplaceAll(lnk, "'", "''"), strings.ReplaceAll(target, "'", "''"), strings.ReplaceAll(filepath.Dir(target), "'", "''"))
-	return hiddenCommand("powershell", "-NoProfile", "-NonInteractive", "-Command", ps).Run()
+	return hiddenCommand(sysTool(`WindowsPowerShell\v1.0\powershell.exe`), "-NoProfile", "-NonInteractive", "-Command", ps).Run()
 }
 
 // ---- install and uninstall without the MSI ----
@@ -704,8 +704,9 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	// This program may be running from the folder being removed, so the
 	// folder is deleted a moment after it exits.
 	if self, _ := os.Executable(); strings.HasPrefix(strings.ToLower(self), strings.ToLower(dir)) {
-		cmd := hiddenCommand("cmd.exe")
-		cmd.SysProcAttr.CmdLine = `cmd.exe /c "ping -n 3 127.0.0.1 >nul & rmdir /s /q "` + dir + `""`
+		cmdExe := sysTool("cmd.exe")
+		cmd := hiddenCommand(cmdExe)
+		cmd.SysProcAttr.CmdLine = `"` + cmdExe + `" /c ""` + sysTool("PING.EXE") + `" -n 3 127.0.0.1 >nul & rmdir /s /q "` + dir + `""`
 		cmd.Start()
 	} else {
 		os.RemoveAll(dir)
@@ -1077,7 +1078,7 @@ func cmdInstallUpdate(_ string, opts []string) int {
 		fmt.Fprintln(os.Stderr, progName+":", err)
 		return 1
 	}
-	msiexec := filepath.Join(systemDir(), "msiexec.exe")
+	msiexec := sysTool("msiexec.exe")
 	if err := exec.Command(msiexec, "/i", dst, "/passive", "/norestart").Start(); err != nil {
 		fmt.Fprintln(os.Stderr, progName+":", err)
 		return 1
@@ -1087,6 +1088,10 @@ func cmdInstallUpdate(_ string, opts []string) int {
 
 // systemDir is Windows' System32 folder, asked of Windows itself rather than
 // read from %SystemRoot%, which the environment could change.
+// sysTool is a Windows tool in System32, by its full path, so a copy planted
+// in a folder on PATH is never run in its place.
+func sysTool(name string) string { return filepath.Join(systemDir(), name) }
+
 func systemDir() string {
 	buf := make([]uint16, 300)
 	if n, _, _ := modKernel32.NewProc("GetSystemDirectoryW").Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n > 0 && int(n) < len(buf) {

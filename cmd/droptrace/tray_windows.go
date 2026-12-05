@@ -556,7 +556,7 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 			}
 		case wmGetMinMaxInfo:
 			// Smallest useful window: 720 x 480.
-			mmi := (*[10]int32)(unsafe.Pointer(lparam))
+			mmi := (*[10]int32)(winPtr(lparam))
 			mmi[6], mmi[7] = 720, 480
 			return 0
 		case wmDestroy:

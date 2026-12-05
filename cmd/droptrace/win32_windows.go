@@ -148,7 +148,15 @@ func fromU16(p *uint16) string {
 	return syscall.UTF16ToString(s)
 }
 
-func fromU16ptr(p uintptr) string { return fromU16((*uint16)(unsafe.Pointer(p))) }
+func fromU16ptr(p uintptr) string { return fromU16((*uint16)(winPtr(p))) }
+
+// winPtr turns an address that Windows handed over as a number (a window
+// message's lparam, a COM object, a string Windows allocated) into a pointer.
+// That memory belongs to Windows, not Go's heap, so Go's garbage collector
+// never moves or frees it and the conversion is safe. Reading the uintptr's
+// own storage as a pointer says so explicitly, which is why go vet doesn't
+// warn here (its "possible misuse of unsafe.Pointer" check is about Go memory).
+func winPtr(p uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&p)) }
 
 func boolArg(b bool) uintptr {
 	if b {

@@ -183,21 +183,23 @@ func wlanInterfaces() (uintptr, []wlanIface) {
 	if r, _, _ := procWlanOpenHandle.Call(2, 0, uintptr(unsafe.Pointer(&ver)), uintptr(unsafe.Pointer(&h))); r != 0 {
 		return 0, nil
 	}
-	var list uintptr
-	if r, _, _ := procWlanEnumInterfaces.Call(h, 0, uintptr(unsafe.Pointer(&list))); r != 0 {
+	// Windows writes the list's address into an unsafe.Pointer, so reading
+	// it needs no uintptr-to-pointer conversion (memory Windows owns, freed below).
+	var list unsafe.Pointer
+	if r, _, _ := procWlanEnumInterfaces.Call(h, 0, uintptr(unsafe.Pointer(&list))); r != 0 || list == nil {
 		procWlanCloseHandle.Call(h, 0)
 		return 0, nil
 	}
-	defer procWlanFreeMemory.Call(list)
-	n := *(*uint32)(unsafe.Pointer(list))
+	defer procWlanFreeMemory.Call(uintptr(list))
+	n := *(*uint32)(list)
 	var out []wlanIface
 	const itemSize = 16 + 512 + 4 // GUID, WCHAR[256], state
 	for i := uint32(0); i < n && i < 16; i++ {
-		item := list + 8 + uintptr(i)*itemSize
+		item := unsafe.Add(list, 8+uintptr(i)*itemSize)
 		var w wlanIface
-		copy(w.guid[:], unsafe.Slice((*byte)(unsafe.Pointer(item)), 16))
-		w.desc = syscall.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(item+16)), 256))
-		w.state = *(*uint32)(unsafe.Pointer(item + 16 + 512))
+		copy(w.guid[:], unsafe.Slice((*byte)(item), 16))
+		w.desc = syscall.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Add(item, 16)), 256))
+		w.state = *(*uint32)(unsafe.Add(item, 16+512))
 		out = append(out, w)
 	}
 	return h, out
@@ -206,23 +208,23 @@ func wlanInterfaces() (uintptr, []wlanIface) {
 // wifiConnection asks for an interface's current connection: SSID and signal.
 func wifiConnection(h uintptr, guid *[16]byte) (ssid string, quality int, ok bool) {
 	var size uint32
-	var data uintptr
+	var data unsafe.Pointer                                                           // filled in by Windows, freed below
 	if r, _, _ := procWlanQueryInterface.Call(h, uintptr(unsafe.Pointer(guid)), 7, 0, // wlan_intf_opcode_current_connection
-		uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&data)), 0); r != 0 || data == 0 {
+		uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&data)), 0); r != 0 || data == nil {
 		return "", 0, false
 	}
-	defer procWlanFreeMemory.Call(data)
+	defer procWlanFreeMemory.Call(uintptr(data))
 	if size < 580 {
 		return "", 0, false
 	}
 	// WLAN_CONNECTION_ATTRIBUTES: state, mode, profile name (WCHAR[256]),
 	// then the association: SSID length at 520, SSID at 524, signal at 576.
-	n := *(*uint32)(unsafe.Pointer(data + 520))
+	n := *(*uint32)(unsafe.Add(data, 520))
 	if n > 32 {
 		n = 32
 	}
-	ssid = string(unsafe.Slice((*byte)(unsafe.Pointer(data+524)), n))
-	quality = int(*(*uint32)(unsafe.Pointer(data + 576)))
+	ssid = string(unsafe.Slice((*byte)(unsafe.Add(data, 524)), n))
+	quality = int(*(*uint32)(unsafe.Add(data, 576)))
 	return ssid, quality, true
 }
 

@@ -55,7 +55,7 @@ func clockStatus() (int, string) {
 }
 
 func queryW32Time() (int, string) {
-	cmd := exec.Command("w32tm", "/query", "/status")
+	cmd := exec.Command(sysTool("w32tm.exe"), "/query", "/status")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	out, err := cmd.CombinedOutput()
 	return parseW32TimeStatus(string(out), err)

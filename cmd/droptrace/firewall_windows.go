@@ -18,7 +18,7 @@ const firewallRule = "DropTrace-web-page"
 // syncFirewall makes the rule match the config: removed when the web page is
 // off (or cfg is nil), otherwise (re)added for its port.
 func syncFirewall(cfg *Config) error {
-	hiddenCommand("netsh", "advfirewall", "firewall", "delete", "rule", "name="+firewallRule).Run()
+	hiddenCommand(sysTool("netsh.exe"), "advfirewall", "firewall", "delete", "rule", "name="+firewallRule).Run()
 	if cfg == nil || cfg.WebPort == 0 {
 		return nil
 	}
@@ -32,7 +32,7 @@ func syncFirewall(cfg *Config) error {
 		ports += "," + strconv.Itoa(cfg.WebRedirect)
 	}
 	exe := filepath.Join(programDir(), progName+".exe")
-	out, err := hiddenCommand("netsh", "advfirewall", "firewall", "add", "rule", "name="+firewallRule,
+	out, err := hiddenCommand(sysTool("netsh.exe"), "advfirewall", "firewall", "add", "rule", "name="+firewallRule,
 		"dir=in", "action=allow", "protocol=TCP", "localport="+ports,
 		"profile=private,domain", "program="+exe, "enable=yes").CombinedOutput()
 	if err != nil {

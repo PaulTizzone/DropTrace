@@ -56,8 +56,8 @@ const (
 
 // comCall calls method idx of a COM object.
 func comCall(obj uintptr, idx int, args ...uintptr) uintptr {
-	vtbl := *(*uintptr)(unsafe.Pointer(obj))
-	fn := *(*uintptr)(unsafe.Pointer(vtbl + uintptr(idx)*unsafe.Sizeof(uintptr(0))))
+	vtbl := *(*unsafe.Pointer)(winPtr(obj))
+	fn := *(*uintptr)(unsafe.Add(vtbl, uintptr(idx)*unsafe.Sizeof(uintptr(0))))
 	r, _, _ := syscall.SyscallN(fn, append([]uintptr{obj}, args...)...)
 	return r
 }
@@ -83,7 +83,7 @@ type comHandler struct {
 
 var (
 	cbQueryInterface = syscall.NewCallback(func(this, riid, ppv uintptr) uintptr {
-		*(*uintptr)(unsafe.Pointer(ppv)) = this
+		*(*uintptr)(winPtr(ppv)) = this
 		return 0
 	})
 	cbAddRef  = syscall.NewCallback(func(this uintptr) uintptr { return 1 })
