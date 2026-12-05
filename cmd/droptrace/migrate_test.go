@@ -210,7 +210,9 @@ func TestPasswordHash(t *testing.T) {
 	}
 	// A remembered login is still checked for the user name.
 	w := newWebCredentials("paul", h, "")
-	if !w.check("paul", "correct horse") || !w.check("paul", "correct horse") || w.check("other", "correct horse") || w.check("paul", "x") {
+	first := w.check("paul", "correct horse")
+	remembered := w.check("paul", "correct horse") // from the cache this time
+	if !first || !remembered || w.check("other", "correct horse") || w.check("paul", "x") {
 		t.Error("webCredentials.check is wrong")
 	}
 	// DT_WEB_PASSWORD in the clear (Docker) still works.

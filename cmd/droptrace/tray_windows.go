@@ -140,9 +140,6 @@ func onUI(f func()) {
 	<-done
 }
 
-// trayMutex is the single-instance mutex's handle, kept open while the app runs.
-var trayMutex uintptr
-
 func cmdTray(cfgPath string, opts []string) int {
 	background := false
 	tab := ""
@@ -157,10 +154,9 @@ func cmdTray(cfgPath string, opts []string) int {
 	}
 	runtime.LockOSThread()
 	// One tray app per person: a second start just opens the dashboard.
-	// The handle stays open (in trayMutex) for as long as this app runs. The
+	// The handle is never closed, so the mutex lasts as long as this app. The
 	// error comes from Call itself, which reads it straight after the call.
-	var e error
-	trayMutex, _, e = procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(u16(`Local\droptrace-gui`))))
+	_, _, e := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(u16(`Local\droptrace-gui`))))
 	if errors.Is(e, syscall.ERROR_ALREADY_EXISTS) {
 		if h, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(u16(trayClass))), 0); h != 0 && !background {
 			w := uintptr(0)
