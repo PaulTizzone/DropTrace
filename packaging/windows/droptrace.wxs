@@ -11,7 +11,7 @@
                      written to a NEW config only; an existing config is kept.
                      Not the secrets (WEBHOOK_URL, WEB_PASSWORD): a custom
                      action's command line is logged by EDR tools, so set them
-                     afterwards with `droptrace set --stdin`.
+                     afterwards, piped to droptrace set (its stdin option).
     CONFIG_FILE      a prepared config file to copy in (new installs only)
     TRAY=1|0         start the tray app at sign-in for everyone (default 1)
     SERVICE_ACCOUNT  LocalService (default) or LocalSystem

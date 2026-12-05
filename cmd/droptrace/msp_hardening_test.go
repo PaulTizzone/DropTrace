@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/xml"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,5 +114,17 @@ func TestMSIProperties(t *testing.T) {
 		if !strings.Contains(wxs, key+"=["+key+"]") || !strings.Contains(wxs, `Property Id="`+key+`"`) {
 			t.Errorf("the MSI should take %s", key)
 		}
+	}
+}
+
+// The MSI's source must stay valid XML: WiX refuses a comment holding "--".
+func TestMSISourceIsXML(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "droptrace.wxs"))
+	if err != nil {
+		t.Skip(err)
+	}
+	var v struct{}
+	if err := xml.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
 	}
 }
