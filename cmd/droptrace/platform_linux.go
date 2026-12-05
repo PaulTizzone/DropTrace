@@ -812,3 +812,5 @@ func safeServicePath(p string) bool {
 	}
 	return true
 }
+
+func shortcutProblem() string { return "" }

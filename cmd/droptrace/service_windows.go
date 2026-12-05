@@ -559,11 +559,7 @@ func startMenuShortcut() string {
 	return filepath.Join(os.Getenv("ProgramData"), `Microsoft\Windows\Start Menu\Programs`, "DropTrace.lnk")
 }
 
-func makeShortcut(lnk, target string) error {
-	ps := fmt.Sprintf(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%s');$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.Description='DropTrace: internet dropout monitor';$s.Save()`,
-		strings.ReplaceAll(lnk, "'", "''"), strings.ReplaceAll(target, "'", "''"), strings.ReplaceAll(filepath.Dir(target), "'", "''"))
-	return hiddenCommand(sysTool(`WindowsPowerShell\v1.0\powershell.exe`), "-NoProfile", "-NonInteractive", "-Command", ps).Run()
-}
+// makeShortcut is in shortcut_windows.go.
 
 // ---- install and uninstall without the MSI ----
 
@@ -668,9 +664,13 @@ func cmdInstall(cfgPath string, opts []string) int {
 	regSet(uninstallKey, "NoRepair", regDWORD, uint32(1))
 	trayExe := filepath.Join(dir, trayExeName)
 	if _, err := os.Stat(trayExe); err == nil {
-		makeShortcut(startMenuShortcut(), trayExe)
+		if err := makeShortcut(startMenuShortcut(), trayExe, ""); err != nil {
+			fmt.Fprintln(os.Stderr, "warning: the Start menu shortcut wasn't made:", err)
+		}
 		if tray {
-			makeShortcut(startupShortcut(), trayExe)
+			if err := makeShortcut(startupShortcut(), trayExe, "--background"); err != nil {
+				fmt.Fprintln(os.Stderr, "warning: the shortcut that starts the tray app at sign-in wasn't made:", err)
+			}
 		}
 	}
 	if err := startService(); err != nil {

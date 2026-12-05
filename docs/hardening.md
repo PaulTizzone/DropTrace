@@ -83,7 +83,7 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
 | Machine `PATH` | `C:\Program Files\DropTrace` added |
 | Registry | `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\droptrace` (event log source), `HKLM\Software\DropTrace\Installer` |
 | Firewall | `DropTrace-web-page`, only while the web page is on |
-| Child processes | `C:\Windows\System32\w32tm.exe /query /status` every 10 minutes (clock sync check). At install and settings changes, as an administrator: `netsh.exe` (firewall rule), `powershell.exe` (shortcuts, only without the MSI). All run from System32 by full path |
+| Child processes | `C:\Windows\System32\w32tm.exe /query /status` every 10 minutes (clock sync check). At install and settings changes, as an administrator: `netsh.exe` (firewall rule). All run from System32 by full path. Shortcuts for installs without the MSI are made through the shell's own COM object, not PowerShell, and `check` says if one is missing |
 | Network | As above. Pings use Windows' own ICMP API (the one `ping.exe` uses), not raw sockets |
 
 **The program on Linux:** `/usr/local/bin/droptrace`, a `droptrace` system user and group, the service (`droptrace.service`, or OpenRC/runit/SysV with `/usr/local/lib/droptrace/droptrace-service` carrying `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`), config in `/etc/droptrace/`, logs in `/var/log/droptrace/`. See [server: security](server.md#security).

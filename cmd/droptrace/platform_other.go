@@ -62,3 +62,5 @@ func profileServiceStop() error    { return nil }
 func profileServiceStart() error   { return nil }
 
 func trayAutostarts() bool { return false }
+
+func shortcutProblem() string { return "" }
