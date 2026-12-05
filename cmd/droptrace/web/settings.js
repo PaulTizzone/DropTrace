@@ -75,6 +75,8 @@
         { key: "KEEP_DAYS", label: "Keep logs for", type: "keep" },
         { key: "DISK_MIN_FREE", label: "Keep the disk this free", type: "size", pct: true },
         { key: "MAX_LOG_SIZE", label: "Most space logs may use", type: "size", pct: false },
+        { key: "LOGS_READABLE_BY", label: "Who can read the logs", type: "seg", options: [["users", "Users"], ["admins", "Administrators only"]],
+          note: "The logs, live status and settings show your public IP, router and Wi-Fi name. Administrators only suits shared or managed machines, but then this window and the tray icon can't show anything." },
       ] },
     { id: "advanced", title: "Advanced",
       fields: [
