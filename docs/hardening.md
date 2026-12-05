@@ -20,7 +20,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 | `LOGS_READABLE_BY` | `admins` | The logs, live status and settings show the public IP, router, route and Wi-Fi name. `admins` lets only administrators (root) and the service read them. The tray app and dashboard window then only say so (a grey icon, no notifications), so pair it with `TRAY=0`; `check` warns when it still starts at sign-in. |
 | `TRAY` (MSI only) | `0` | No tray icon at sign-in. Status comes from the RMM script or `droptrace status` as an administrator. |
 | `WEB_PORT` | `0` (the default) | Nothing listens on the network. If you do turn the web page on, it needs a login (`WEB_USER`, and a password set with `droptrace web-password`, kept only as a hash) and won't start without one; leave `WEB_NO_LOGIN` at `no`. |
-| `PUBLIC_IP_CHECK` | `off`, if outbound HTTPS to the IP services isn't allowed | Otherwise it asks `api.ipify.org` and `icanhazip.com` every 5 minutes (a change of public IP is evidence of a line drop). |
+| `PUBLIC_IP_CHECK` | `off`, if outbound HTTPS to the IP services isn't allowed | Otherwise it asks `api.ipify.org` and `icanhazip.com` every 5 minutes (a change of public IP is evidence of a line drop), and traces to the public IP it gets (the CGNAT check). |
 | `TCP_CHECKS` | addresses your firewall allows | The defaults connect to 1.1.1.1 and 8.8.8.8 on port 443. |
 | `UPDATE_CHECK` | `off` (the default) | The desktop app never checks GitHub for updates unless this is on. Deploy upgrades with your RMM instead. |
 
@@ -64,6 +64,7 @@ A custom `LOG_DIR` gets the same locked-down permissions as the standard one (on
 |---|---|---|---|
 | ICMP echo (ping) | `TARGETS` (default 8.8.8.8, 1.1.1.1, 9.9.9.9), `TARGETS6` if the machine has public IPv6, the router | Every second | Change the targets |
 | ICMP traceroute and hop pings | Along the route to the first target, up to `TRACE_MAX_HOPS` (20) hops; the first few hops (`HOP_COUNT`) every second | Every 5 minutes (`TRACE_EVERY`), and at each dropout's start and end | `HOP_COUNT=0` (hops only) |
+| ICMP traceroute to your public IP | Up to 8 hops, usually answered by your own router | When the public IP is first seen or changes, and hourly while it can't tell (the CGNAT check) | `PUBLIC_IP_CHECK=off` |
 | DNS lookups (UDP/TCP 53) | `DNS_SERVERS` (default the system's, 1.1.1.1 and 8.8.8.8), for `DNS_CHECK_NAMES` | Every 30 seconds (`DNS_EVERY`) | `DNS_EVERY=0`, or `DNS_SERVERS=system` |
 | TCP connect (no data sent) | `TCP_CHECKS` (default 1.1.1.1:443, 8.8.8.8:443) | Every 30 seconds, every 2 seconds during a dropout | `TCP_EVERY=0` |
 | HTTPS | `PUBLIC_IP_URLS` (default `api.ipify.org`, `icanhazip.com`) | Every 5 minutes | `PUBLIC_IP_CHECK=off` |

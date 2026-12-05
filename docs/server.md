@@ -65,26 +65,26 @@ And on top of that:
 - **Traceroutes** every 5 minutes, at the start of every dropout and when it ends. It logs when the route changes.
 - **DNS lookups** every 30 seconds, through your normal DNS server and through public ones.
 - **TCP connections** every 30 seconds, which show whether real traffic works when pings don't (some networks deprioritise pings).
-- **Your public IP** every 5 minutes. A change usually means the connection re-authenticated: the line dropped, even if pings barely blipped.
+- **Your public IP** every 5 minutes. A new public IP means the connection to the ISP was set up again, even if pings barely blipped.
 - **IPv6**, automatically, if the machine has a public IPv6 address.
 - **Degraded connections**: periods of high packet loss, latency or jitter (the quality [event rules](configuration.md#event-rules)), even when the connection never fully drops.
-- **CGNAT**: it notes when the route shows you're behind carrier-grade NAT.
+- **CGNAT**: when the public IP is first seen or changes, it traces the route to it. If the public IP answers before any ISP address, it's on your own equipment (no CGNAT); if the trace goes into the ISP first, it isn't (CGNAT, or a VPN on the machine). An ISP router numbered in 100.64.0.0/10 isn't treated as CGNAT by itself: ISPs use that range inside their networks for customers with public IPs too. Needs raw ICMP, so not in user mode.
 - **Its own health**: it logs when it starts and stops, so a gap in the data isn't mistaken for uptime, and warns if the clock isn't synced.
 
 The desktop apps check exactly the same things (they're the same program).
 
 ### Where did it break?
 
-Each dropout gets a verdict on where it most likely broke, worked out from what was still answering while every internet target was silent:
+Each dropout gets a verdict on where the pings stopped, from what was still answering while every internet target was silent:
 
 | Verdict | What it means |
 |---|---|
-| **Local network** | Your router stopped answering too, or a device past it with a private address (usually the ISP's modem, or a second router in a double-NAT setup) did, or on a desktop this computer's Wi-Fi or adapter dropped. The problem is on your premises. |
-| **Router to ISP** | Everything on your side kept answering, but the ISP's first hop (the first public or CGNAT address) didn't. Usually the NBN connection, the line, or the ISP's access equipment. |
-| **Inside the ISP or beyond** | The ISP's first hops kept answering, but nothing beyond them did. |
-| **Pings only** | Pings failed but most of the TCP connection checks still worked, so real traffic was most likely fine. During a dropout these run every 2 seconds. |
+| **Local network** | Your router stopped answering too, or a device past it with a private address before the ISP's first public or CGNAT-range address did (an ISP modem or a second router in a double-NAT setup), or on a desktop this computer's Wi-Fi or adapter went down. |
+| **Router to ISP** | Everything on your side kept answering, but the ISP's first hop (the first public or CGNAT-range address) didn't. |
+| **Inside the ISP or beyond** | Your side kept answering, and so did the ISP's first hops if any were watched, but nothing further did. Private addresses after the ISP's first hop are the ISP's routers. |
+| **Pings only** | Pings failed but most of the TCP connection checks still worked. During a dropout these run every 2 seconds. |
 
-Each verdict comes with its **evidence**, the numbers it's based on: how many pings the router and each hop answered during the dropout (e.g. `router 192.168.1.1 8/8, hop 3 100.66.12.1 0/8, TCP 0/4 worked`). It's in the dashboard, the PDF and the CSVs, so an ISP technician can check the reasoning. A router answering pings shows it's up, not that traffic passes through it, which is why verdicts say "most likely".
+Each verdict comes with its **evidence**, the numbers it's based on: how many pings the router and each hop answered during the dropout (e.g. `router 192.168.1.1 8/8, hop 3 100.66.12.1 0/8, TCP 0/4 worked`). It's in the dashboard, the PDF and the CSVs, so an ISP technician can check it. A verdict says where the pings stopped; a router answering pings shows it's up, not that traffic passes through it.
 
 Hops that never answer pings (many ISP routers ignore them) are left out of the verdict, so they can't cause a false result. A hop whose address changes between traceroutes (load-balanced routers) keeps its history.
 

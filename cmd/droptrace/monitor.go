@@ -231,7 +231,10 @@ type Monitor struct {
 	publicIP    string
 	publicAt    time.Time
 	pipFailAt   time.Time
-	cgnat       string
+	cgnat       string // "yes", "no", or "" when not known: see checkCGNAT
+	cgnatDetail string // what the check found, in words
+	cgnatFor    string // the public IP the check last ran for
+	cgnatAt     time.Time
 	clockOK     int // 1 synced, 0 not, -1 unknown
 	lastTrace   *Rec
 	routeSig    []string
@@ -520,7 +523,7 @@ func (m *Monitor) updateHops(t time.Time, hops []Hop) {
 		if m.gwIP != nil && ip != nil && ip.Equal(m.gwIP) {
 			hp.label = "your router"
 		} else if ip != nil && isCGNAT(ip.String()) {
-			hp.label = "CGNAT"
+			hp.label = "shared range"
 		} else if ip != nil && ip.IsPrivate() {
 			hp.label = "private"
 		} else {
@@ -721,7 +724,7 @@ func (m *Monitor) processRound(t time.Time, res []pingResult) {
 	// A long pause between rounds means the computer slept (or the process was
 	// frozen) without telling us. Treat it like waking up.
 	if !m.lastRound.IsZero() && t.Sub(m.lastRound) > max(30*time.Second, 5*m.cfg.PingEvery) {
-		m.afterPause(t, fmt.Sprintf("no pings ran for %s (the computer was probably asleep or paused)", fmtDur(t.Sub(m.lastRound))))
+		m.afterPause(t, fmt.Sprintf("no pings ran for %s (the computer was asleep or the monitor was held up)", fmtDur(t.Sub(m.lastRound))))
 	}
 	m.lastRound = t
 	if !m.graceUntil.IsZero() {
@@ -1041,10 +1044,9 @@ var layerNames = map[string]string{
 	"unknown": "Unknown",
 }
 
-// verdict works out where a dropout most likely broke, from which probes kept
-// answering during it. A router that answers pings sent to it is up, but that
-// doesn't prove traffic passes through it, so verdicts say "most likely" and
-// carry the numbers they're based on.
+// verdict places a dropout by where the pings stopped: which probes kept
+// answering during it. Its text states what was measured (replies per probe),
+// not guesses at causes, and it carries the numbers it's based on.
 func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 	from, to := start.Unix(), end.Unix()
 	if to <= from {
@@ -1075,6 +1077,14 @@ func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 	if gp != nil {
 		tallyOf(fmt.Sprintf("router %s", gp.ip), gp)
 	}
+	// Private hops count as your side only before the first public or CGNAT
+	// hop: many ISPs number routers inside their own network privately too.
+	ispFrom := 0
+	for _, p := range m.probes {
+		if p.kind == "hop" && p.ip != nil && !(m.gwIP != nil && p.ip.Equal(m.gwIP)) && !homeAddr(p.ip) && (ispFrom == 0 || p.ttl < ispFrom) {
+			ispFrom = p.ttl
+		}
+	}
 	var home, isp []*probe
 	for _, p := range m.probes {
 		if p.kind != "hop" || p.ip == nil || (m.gwIP != nil && p.ip.Equal(m.gwIP)) {
@@ -1084,7 +1094,7 @@ func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 		if !reliable(p) {
 			continue
 		}
-		if homeAddr(p.ip) {
+		if homeAddr(p.ip) && (ispFrom == 0 || p.ttl < ispFrom) {
 			home = append(home, p)
 		} else {
 			isp = append(isp, p)
@@ -1106,6 +1116,10 @@ func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 	v := func(layer, text string) verdict {
 		return verdict{layer, text, strings.Join(ev, ", ")}
 	}
+	got := func(p *probe) string {
+		ok, n := p.tally(from, to)
+		return fmt.Sprintf("%d of %d", ok, n)
+	}
 
 	if lk := m.linkDuring(start, end); lk != nil {
 		what := "network adapter " + lk.name + " went down"
@@ -1113,37 +1127,38 @@ func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 			what = "Wi-Fi (" + lk.name + ") disconnected"
 		}
 		ev = append([]string{what}, ev...)
-		return v("lan", fmt.Sprintf("This computer's %s during the dropout, so the fault was this machine's own connection: the Wi-Fi signal or access point, the cable, or the adapter. It says nothing about the ISP.", what))
+		return v("lan", fmt.Sprintf("This computer's %s during the dropout.", what))
 	}
 	// Most of the TCP checks during the dropout (it runs them every 2 s while
 	// it lasts) working means real traffic flowed and only pings were lost.
 	if g.evType == "dropout" && tcpN >= 2 && tcpOK*2 > tcpN {
-		return v("icmp", fmt.Sprintf("Pings to every target failed, but %d of the %d TCP connection checks during this time worked, so real traffic was most likely flowing. This looks like pings being blocked or deprioritised rather than a true outage.", tcpOK, tcpN))
+		return v("icmp", fmt.Sprintf("Pings to every target failed, but %d of the %d TCP connection checks during this time worked: traffic other than pings was getting through.", tcpOK, tcpN))
 	}
 	if gp != nil && reliable(gp) && !answered(gp) {
-		return v("lan", fmt.Sprintf("Your router (%s) stopped answering too, so the fault was most likely inside your home network: the router itself, cabling, Wi-Fi, a switch, or this machine's own connection.", gp.ip))
+		return v("lan", fmt.Sprintf("Your router (%s) answered %s pings during the dropout, after answering reliably for the 10 minutes before. The pings stopped at or before your router.", gp.ip, got(gp)))
 	}
 	gwOK := gp != nil && reliable(gp) && answered(gp)
-	// Hops with private addresses past your router are still on your side of
-	// the line: usually the ISP's modem, or a second router (double NAT).
+	// Hops with private addresses past your router, before the first ISP
+	// address, are still on your side of the line: usually the ISP's modem, or
+	// a second router (double NAT).
 	side := ""
 	if gwOK {
 		side = fmt.Sprintf("your router (%s)", gp.ip)
 	}
 	for _, h := range home {
 		if !answered(h) {
-			return v("lan", fmt.Sprintf("Your router kept answering, but hop %d (%s), a private address past it, didn't. That's still on your side of the line (usually the ISP's modem or a second router), so the fault was most likely that device or the cable to it.", h.ttl, h.ip))
+			return v("lan", fmt.Sprintf("Your router kept answering, but hop %d (%s), a private address before the ISP's first public address, answered %s pings. The pings stopped at that device on your side of the line (for example a modem or second router) or the cable to it.", h.ttl, h.ip, got(h)))
 		}
 		side = fmt.Sprintf("hop %d (%s, the last device on your side)", h.ttl, h.ip)
 	}
 	if len(isp) == 0 {
 		if side != "" {
-			return v("isp", fmt.Sprintf("%s kept answering, so your home network was fine. The fault was most likely beyond it: the line, the NBN or the ISP. (No ISP hops answered pings reliably beforehand, so it can't be narrowed down further.)", capFirst(side)))
+			return v("isp", fmt.Sprintf("%s kept answering, but none of the internet targets did, so the pings stopped past your network. No ISP hop had answered pings reliably beforehand, so it can't be placed more precisely.", capFirst(side)))
 		}
 		if gp == nil {
-			return v("unknown", "Gateway monitoring is off, so it can't be told whether the fault was in your home network or beyond it.")
+			return v("unknown", "Router monitoring is off, so there's no reading to place the dropout.")
 		}
-		return v("unknown", "Your router wasn't answering pings reliably before the dropout, so the fault can't be placed.")
+		return v("unknown", "Your router wasn't answering pings reliably before the dropout, so there's no reading to place it.")
 	}
 	if side == "" {
 		side = "your router"
@@ -1155,11 +1170,11 @@ func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 			continue
 		}
 		if lastOK == nil {
-			return v("line", fmt.Sprintf("%s kept answering, but the first ISP hop (hop %d, %s) didn't. The break was most likely between your premises and the ISP: usually the NBN connection, the line, or the ISP's access equipment.", capFirst(side), h.ttl, h.ip))
+			return v("line", fmt.Sprintf("%s kept answering, but the ISP's first hop (hop %d, %s) answered %s pings. The pings stopped between your premises and that hop.", capFirst(side), h.ttl, h.ip, got(h)))
 		}
-		return v("isp", fmt.Sprintf("ISP hops answered up to hop %d (%s) but hop %d (%s) didn't, so the break was most likely inside the ISP's network.", lastOK.ttl, lastOK.ip, h.ttl, h.ip))
+		return v("isp", fmt.Sprintf("ISP hops answered up to hop %d (%s), but hop %d (%s) answered %s pings. The pings stopped inside the ISP's network, after hop %d.", lastOK.ttl, lastOK.ip, h.ttl, h.ip, got(h), lastOK.ttl))
 	}
-	return v("isp", fmt.Sprintf("Your router and the ISP's routers up to hop %d (%s) kept answering, but none of the internet targets did. The fault was most likely inside the ISP's network or further out (a router answering pings shows it's up, not that traffic is passing through it).", lastOK.ttl, lastOK.ip))
+	return v("isp", fmt.Sprintf("Your router and the ISP's hops up to hop %d (%s) kept answering, but none of the internet targets did. The pings stopped after hop %d. (A hop answering pings shows it's up, not that traffic was passing through it.)", lastOK.ttl, lastOK.ip, lastOK.ttl))
 }
 
 func capFirst(s string) string {
@@ -1444,7 +1459,6 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 		if len(hops) > 0 && hops[len(hops)-1].Reached {
 			m.checkRoute(t, hops)
 		}
-		m.checkCGNAT(t, hops)
 	}
 }
 
@@ -1478,24 +1492,75 @@ func (m *Monitor) checkRoute(t time.Time, hops []Hop) {
 	m.saveState()
 }
 
-func (m *Monitor) checkCGNAT(t time.Time, hops []Hop) {
-	found := ""
-	for i, h := range hops {
-		if i >= 5 {
+// checkCGNAT traces the route to this connection's own public IP. If the
+// public IP answers before any ISP address, it's on your own equipment (no
+// carrier-grade NAT). If the route goes into the ISP first, the public IP is
+// on the ISP's equipment, which is what carrier-grade NAT looks like. An ISP
+// router numbered in 100.64.0.0/10 alone proves neither: ISPs use that range
+// inside their networks for customers with public IPs too. Runs when the
+// public IP is first seen or changes, and hourly while it can't tell.
+func (m *Monitor) checkCGNAT(ip string) {
+	pub := net.ParseIP(ip)
+	if m.pinger == nil || m.pinger.Unprivileged() || pub == nil || pub.To4() == nil {
+		return
+	}
+	m.mu.RLock()
+	due := !m.inet.down && (ip != m.cgnatFor || (m.cgnat == "" && time.Since(m.cgnatAt) > time.Hour))
+	gw := m.gwIP
+	m.mu.RUnlock()
+	if !due {
+		return
+	}
+	hops := m.pinger.Traceroute(pub, min(m.cfg.TraceMaxHops, 8))
+	state, detail := classifyCGNAT(pub, gw, hops)
+	t := time.Now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cgnatFor, m.cgnatAt = ip, t
+	if state == m.cgnat && detail == m.cgnatDetail {
+		return
+	}
+	was := m.cgnat
+	m.cgnat, m.cgnatDetail = state, detail
+	switch state {
+	case "yes":
+		m.logf(t, "CGNAT: %s", detail)
+		m.event(t, Rec{Type: "cgnat", Title: "Public IP not on your equipment (CGNAT)", Detail: detail})
+	case "no":
+		m.logf(t, "NO CGNAT: %s", detail)
+	default:
+		if was != "" {
+			m.logf(t, "CGNAT check: the trace to the public IP %s got no answer, so it can't tell", ip)
+		}
+	}
+}
+
+// classifyCGNAT reads a traceroute to the public IP: "no" when the public IP
+// answered before any ISP (public or CGNAT) address, "yes" when an ISP address
+// answered before it (or it never answered), "" when nothing past your own
+// network answered.
+func classifyCGNAT(pub, gw net.IP, hops []Hop) (string, string) {
+	var isp *Hop
+	for i := range hops {
+		h := &hops[i]
+		ip := net.ParseIP(h.IP)
+		if ip == nil {
+			continue
+		}
+		if h.Reached || ip.Equal(pub) {
+			if isp == nil {
+				return "no", fmt.Sprintf("your public IP (%s) answered at hop %d, before any ISP address, so it's on your own equipment: no carrier-grade NAT", pub, h.TTL)
+			}
 			break
 		}
-		if isCGNAT(h.IP) {
-			found = fmt.Sprintf("hop %d (%s)", h.TTL, h.IP)
-			break
+		if isp == nil && !homeAddr(ip) && !(gw != nil && ip.Equal(gw)) {
+			isp = h
 		}
 	}
-	if found != "" && m.cgnat == "" {
-		m.logf(t, "CGNAT likely: %s is in the shared 100.64.0.0/10 range used for carrier-grade NAT", found)
-		m.event(t, Rec{Type: "cgnat", Title: "CGNAT likely", Detail: found + " is in the 100.64.0.0/10 range ISPs use for carrier-grade NAT. You share a public IP with other customers, so incoming connections won't reach you."})
+	if isp != nil {
+		return "yes", fmt.Sprintf("the route to your public IP (%s) went through hop %d (%s), an ISP address, so the public IP isn't on your own equipment. Carrier-grade NAT looks like this (so does a VPN on this computer)", pub, isp.TTL, isp.IP)
 	}
-	if found != "" || m.cgnat == "" {
-		m.cgnat = found
-	}
+	return "", ""
 }
 
 // ---- saved state (survives restarts) ----

@@ -72,7 +72,8 @@ type StatusSnapshot struct {
 	TCP           []checkResult     `json:"tcp"`
 	PublicIP      string            `json:"public_ip,omitempty"`
 	PublicIPAt    int64             `json:"public_ip_at,omitempty"`
-	CGNAT         string            `json:"cgnat,omitempty"`
+	CGNAT         string            `json:"cgnat,omitempty"`        // "yes" or "no"; empty when not known
+	CGNATDetail   string            `json:"cgnat_detail,omitempty"` // what the check found
 	Clock         int               `json:"clock"`
 	ClockWhy      string            `json:"clock_why,omitempty"`
 	Today         DaySoFar          `json:"today"`
@@ -103,7 +104,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	defer m.mu.RUnlock()
 	host, _ := os.Hostname()
 	s := StatusSnapshot{Version: version, Host: host, Now: now.Unix(), Started: m.started.Unix(), UptimeSec: int64(now.Sub(m.started).Seconds()),
-		IPv6On: m.ipv6, PublicIP: m.publicIP, CGNAT: m.cgnat, Clock: m.clockOK, ClockWhy: m.clockWhy, Cleanup: m.cleanup, Alerts: m.notify.Status(),
+		IPv6On: m.ipv6, PublicIP: m.publicIP, CGNAT: m.cgnat, CGNATDetail: m.cgnatDetail, Clock: m.clockOK, ClockWhy: m.clockWhy, Cleanup: m.cleanup, Alerts: m.notify.Status(),
 		Asleep: !m.sleepAt.IsZero(), Waking: !m.graceUntil.IsZero(), Edition: edition(), OS: runtime.GOOS, Metrics: m.cfg.Metrics && m.cfg.WebPort > 0, Profile: m.cfg.Profile}
 	zone, _ := now.Zone()
 	s.TZ = zone

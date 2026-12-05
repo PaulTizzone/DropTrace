@@ -74,11 +74,12 @@ type Baseline struct {
 	Version    string               `json:"version"`
 	PingEvery  float64              `json:"ping_every"`
 	Probes     map[string]ProbeBase `json:"probes"`
-	ISPHop     string               `json:"isp_hop,omitempty"` // key of the first hop past your network
-	DNSMs      float64              `json:"dns_ms,omitempty"`  // median lookup time
-	TCPMs      float64              `json:"tcp_ms,omitempty"`  // median connect time
-	IPv6       bool                 `json:"ipv6"`              // IPv6 targets answered
-	CGNAT      string               `json:"cgnat,omitempty"`   // the hop in 100.64.0.0/10, if any
+	ISPHop     string               `json:"isp_hop,omitempty"`     // key of the first hop past your network
+	DNSMs      float64              `json:"dns_ms,omitempty"`      // median lookup time
+	TCPMs      float64              `json:"tcp_ms,omitempty"`      // median connect time
+	IPv6       bool                 `json:"ipv6"`                  // IPv6 targets answered
+	CGNAT      string               `json:"cgnat,omitempty"`       // v0.1.0-alpha only: a hop in 100.64.0.0/10 (ignored: it proves nothing)
+	CGNATCheck string               `json:"cgnat_check,omitempty"` // "yes" or "no": tracing the public IP (checkCGNAT)
 	Connection string               `json:"connection,omitempty"`
 }
 
@@ -285,15 +286,11 @@ func (c *collector) result(t time.Time, cfg *Config) (*Baseline, error) {
 	return bl, nil
 }
 
-// fromHops records what the route says: the first hop past your network,
-// and CGNAT.
+// fromHops records what the route says: the first hop past your network.
 func (bl *Baseline) fromHops(hops []Hop, keyOf func(Hop) string) {
 	for i, h := range hops {
 		if h.IP == "" {
 			continue
-		}
-		if i < 5 && isCGNAT(h.IP) && bl.CGNAT == "" {
-			bl.CGNAT = fmt.Sprintf("hop %d (%s)", h.TTL, h.IP)
 		}
 		if bl.ISPHop == "" && !homeAddr(net.ParseIP(h.IP)) && i > 0 {
 			bl.ISPHop = keyOf(h)
@@ -339,8 +336,11 @@ func (bl *Baseline) describe() string {
 	if bl.IPv6 {
 		extra = append(extra, "IPv6 works")
 	}
-	if bl.CGNAT != "" {
-		extra = append(extra, "CGNAT at "+bl.CGNAT)
+	switch bl.CGNATCheck {
+	case "yes":
+		extra = append(extra, "public IP not on your equipment (CGNAT)")
+	case "no":
+		extra = append(extra, "public IP on your equipment (no CGNAT)")
 	}
 	if bl.Connection != "" {
 		extra = append(extra, bl.Connection)
@@ -387,7 +387,7 @@ func (m *Monitor) finishBaseline(t time.Time) {
 		m.logf(t, "BASELINE postponed: %v. Trying again at %s; the standard limits apply until then.", err, m.collRetry.Format("15:04"))
 		return
 	}
-	bl.CGNAT = m.cgnat
+	bl.CGNATCheck = m.cgnat
 	bl.Connection = connectionKind(m.cfg.Interface, m.wifi)
 	var hops []Hop
 	for _, p := range m.probes {

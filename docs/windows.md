@@ -146,7 +146,7 @@ For machines where you'd rather install nothing but a script, the [scripts editi
 
 The Windows edition also records things only Windows reports to it:
 
-- **Wi-Fi and adapter drops**: when the adapter carrying the internet goes down, or the Wi-Fi disconnects, it's logged, and a dropout during it gets the **Local network** verdict rather than being blamed on the ISP. The Wi-Fi signal is charted.
+- **Wi-Fi and adapter drops**: when the adapter carrying the internet goes down, or the Wi-Fi disconnects, it's logged, and a dropout during it gets the **Local network** verdict. The Wi-Fi signal is charted.
 - **Sleep**: time asleep isn't counted as up or down, and after waking it waits up to a minute for the network to come back before counting misses.
 - **The Windows event log**: start, stop, settings changes and problems go to **Application**, source `droptrace`; so do the web page's sign-ins (event IDs 10 signed in, 11 failed, 12 locked out).
 

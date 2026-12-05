@@ -14,7 +14,7 @@
 > [!WARNING]
 > **Not tested on real systems yet.** DropTrace combines three earlier projects, none of which had been run on a real network, and the Linux desktop app is new and hasn't even been compiled outside CI. See [testing status](docs/testing.md), try it somewhere that doesn't matter first, and please [open an issue](https://github.com/PaulTizzone/droptrace/issues) if something breaks.
 
-DropTrace logs intermittent internet dropouts as evidence for your ISP. It watches your connection every second, works out **where** each dropout most likely happened (your home network, the line between your router and the ISP, or inside the ISP), and turns it all into a technical fault report you can send them.
+DropTrace logs intermittent internet dropouts as evidence for your ISP. It watches your connection every second, records **where** the pings stopped during each dropout (your home network, between your router and the ISP, or inside the ISP), and turns it all into a technical fault report you can send them.
 
 ## What it does
 
@@ -24,7 +24,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 - **Traceroutes** every 5 minutes, and at the start and end of every dropout, so you have the route at the moment it broke and when it came back. A changed route is logged.
 - **DNS checks**: lookups through your own DNS and public servers, so a DNS fault isn't mistaken for a dropout (and you can see whether only your usual DNS is failing).
 - **TCP checks**: real connections to port 443, every 30 s and every 2 s during a dropout, to tell a real outage from a network that just drops pings.
-- **Public IP**: a change usually means the connection re-authenticated, which is a line drop even if the pings barely blipped.
+- **Public IP**: every change is logged (a new public IP means the connection to the ISP was set up again, even if the pings barely blipped), and a trace to your own public IP shows whether it's on your equipment or the ISP's (CGNAT).
 - **The monitor's own health**: clock sync (timestamps your ISP can trust), disk space, the computer sleeping or the monitor stopping (gaps are marked as "not monitored", never counted as downtime). On Windows also network adapters going down and **Wi-Fi** disconnects and signal, so a Wi-Fi fault isn't blamed on the ISP.
 - **Interface choice**: test from one network adapter rather than the default route.
 
@@ -34,7 +34,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 ### Events, incidents and verdicts
 - **Event rules**, one line each in [`events.conf`](events.conf), each with a severity (info, low, medium, high, critical). 22 come built in: a lost ping, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, IPv6 down, DNS outages, TCP failures, public IP and route changes, adapter down, clock not synced, low disk space, and a web page login lockout. Turn any of them off, change their thresholds, or write your own (in the file or with the editor in the desktop app's Settings).
 - **Incidents**: related events roll up into one incident at its highest severity, with every step listed (a lost ping that became a dropout that became an extended outage is **one** incident). Minor events don't clutter the list on their own, and cooldowns stop repeats flooding you.
-- **Verdicts**: every dropout gets a "most likely" location, worked out from which probes kept answering: **Local network**, **Router to ISP**, **Inside the ISP or beyond**, or **Pings only** (pings failed but real traffic still worked). Each verdict comes with the evidence behind it (replies from each probe, TCP checks that worked), so you, or your ISP, can check the reasoning. A second router or ISP modem behind yours (double NAT) counts as your side, not the ISP's.
+- **Verdicts**: every dropout is placed by where the pings stopped, from which probes kept answering: **Local network**, **Router to ISP**, **Inside the ISP or beyond**, or **Pings only** (pings failed but real traffic still worked). Each verdict comes with the evidence behind it (replies from each probe, TCP checks that worked), so you, or your ISP, can check the reasoning. A second router or ISP modem behind yours (double NAT) counts as your side, not the ISP's; private addresses after the ISP's first public or CGNAT-range address count as the ISP's.
 
 ### Reports and exports
 - **ISP fault report (PDF)**: your service details, how it was tested, your baseline against what was observed, a fault summary (counts by severity and location, total downtime, longest outage, time-of-day pattern), every incident with its verdict, evidence and traceroute, supporting evidence (public IP and route changes, DNS and TCP failures, speed tests), and per-hop and per-day appendices.

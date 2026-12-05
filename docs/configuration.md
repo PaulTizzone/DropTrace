@@ -77,7 +77,7 @@ Tools that change the files only touch the lines for the settings they change: c
 
 | Setting | Default | What it does |
 |---|---|---|
-| `PUBLIC_IP_CHECK` | `on` | Ask an outside service for your public IP. `off` if you'd rather nothing contacts a third party. |
+| `PUBLIC_IP_CHECK` | `on` | Ask an outside service for your public IP, log every change, and trace the route to it to see whether it's on your own equipment (CGNAT). `off` if you'd rather nothing contacts a third party (the CGNAT check is off too). |
 | `PUBLIC_IP_URLS` | `https://api.ipify.org, https://icanhazip.com` | Services to ask, in order, over HTTPS (`https://` only). Each must reply with just the IP. |
 | `PUBLIC_IP_EVERY` | `300` | Seconds between checks. |
 

@@ -186,12 +186,10 @@ func measureBaseline(ctx context.Context, cfg *Config, old *Baseline, progress f
 				bl.Probes[k] = p
 			}
 		}
-		bl.ISPHop, bl.CGNAT = old.ISPHop, old.CGNAT
+		bl.ISPHop = old.ISPHop
 	}
-	for _, h := range hopList {
-		if bl.CGNAT == "" && isCGNAT(h.IP) {
-			bl.CGNAT = fmt.Sprintf("hop %d (%s)", h.TTL, h.IP)
-		}
+	if old != nil {
+		bl.CGNATCheck = old.CGNATCheck // setup doesn't trace the public IP: keep what the monitor found
 	}
 	bl.Connection = connectionKind(cfg.Interface, WifiLive{})
 	return bl, nil

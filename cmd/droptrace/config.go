@@ -135,7 +135,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 
 	// Public IP
 	{Key: "PUBLIC_IP_CHECK", Default: "on", Section: "Public IP",
-		Help: "on or off. Asks an outside service for your public IP. A change usually means\nyour connection re-authenticated, which is a line drop even if pings barely blipped."},
+		Help: "on or off. Asks an outside service for your public IP and records every change.\nA new public IP shows the connection to the ISP was set up again, even when pings\nbarely missed. Also checks whether the public IP is on your own equipment (CGNAT)."},
 	{Key: "PUBLIC_IP_URLS", Default: "https://api.ipify.org, https://icanhazip.com", Section: "Public IP",
 		Help: "Services to ask, tried in order, over HTTPS. Each must return just the IP as plain text."},
 	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks."},
@@ -212,7 +212,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_DNS_OUTAGE", Default: "high | dns | all lookups fail", Help: "No DNS server answers."},
 	{Key: "EVENT_DNS_SERVER_FAILING", Default: "medium | dns | system fails", Help: "Your usual DNS fails while public ones work."},
 	{Key: "EVENT_TCP_FAILING", Default: "medium | tcp | any check fails", Help: "A TCP connection check failed."},
-	{Key: "EVENT_PUBLIC_IP_CHANGED", Default: "medium | public ip | changes", Help: "Your public IP changed (usually a re-authentication)."},
+	{Key: "EVENT_PUBLIC_IP_CHANGED", Default: "medium | public ip | changes", Help: "Your public IP changed (the connection to the ISP was set up again)."},
 	{Key: "EVENT_ROUTE_CHANGED", Default: "info | route | changes", Help: "The route to the internet changed."},
 	{Key: "EVENT_ADAPTER_DOWN", Default: "medium | adapter | goes down", Help: "Windows: the network adapter disconnected."},
 	{Key: "EVENT_CLOCK_NOT_SYNCED", Default: "low | system | clock not synced", Help: "The clock isn't synchronised, so times may be off."},

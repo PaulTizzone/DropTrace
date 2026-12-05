@@ -507,7 +507,7 @@ func renderPDF(rep *Report) []byte {
 	add("Time monitored", mon)
 	p.kvTable(kv)
 	if strings.HasPrefix(conn, "Wi-Fi") {
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "This computer used Wi-Fi. Wi-Fi drops are recorded separately and placed in the local network, so they aren't blamed on the ISP.")
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "This computer used Wi-Fi. A dropout while its Wi-Fi was disconnected is placed in the local network.")
 	}
 
 	// 3 Baseline vs observed
@@ -629,7 +629,7 @@ func renderPDF(rep *Report) []byte {
 			}
 			return layerNames[k], layerColor[k], tt.Verdicts[k]
 		})
-		p.para(margin, full, 7.5, "F1", cMuted, "Local network: your router stopped answering too, or this computer's Wi-Fi or adapter dropped. Router to ISP: your router answered but the ISP's first router didn't (usually the line or the NBN connection). Inside the ISP: the ISP's first routers answered but nothing beyond them did. Pings only: pings failed but TCP connections still worked.")
+		p.para(margin, full, 7.5, "F1", cMuted, "Local network: your router (or a device on your side before the ISP) stopped answering too, or this computer's Wi-Fi or adapter went down. Router to ISP: your side kept answering but the ISP's first hop didn't. Inside the ISP or beyond: your side kept answering, and so did the ISP's first hops if any were watched, but nothing further did. Pings only: pings failed but TCP connections still worked.")
 	}
 	if tt.DownSec > 0 || fs.Incidents > 0 {
 		p.subhead("Time of day")
@@ -759,7 +759,7 @@ func renderPDF(rep *Report) []byte {
 	p.subhead(fmt.Sprintf("Public IP changes %d · route changes %d · DNS outages %d · TCP outages %d · router outages %d", tt.IPChanges, tt.RouteChanges, tt.DNSOutages, tt.TCPOutages, tt.GatewayDowns))
 	if len(rows) > 0 {
 		p.table([]string{"When", "Event", "Lasted", "Details"}, []float64{.17, .23, .11, .49}, rows, nil)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP change usually means the connection dropped and re-authenticated, even if pings barely missed. DNS and TCP failures while pings worked show real traffic failing on a connection that looked up.")
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP changes only when the connection to the ISP is set up again, so each change is recorded even if pings barely missed. DNS and TCP failures are counted only while pings to the targets kept working.")
 	} else {
 		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "No other events in this period.")
 	}

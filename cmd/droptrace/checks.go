@@ -185,10 +185,10 @@ func (m *Monitor) processDNS(t time.Time, res []checkResult) {
 	m.eng.signal(t, watchDNS, condAnyFails, len(failed) > 0, false, anyText)
 	m.trackOutage(t, &m.dnsOut, allFail, inetUp, "dns", "DNS OUTAGE", "DNS outage",
 		"every DNS lookup failed on every server",
-		"Pings kept working, but every DNS lookup failed. Websites and apps would have looked down even though the connection was up.")
+		"Pings kept working, but every DNS lookup failed on every DNS server asked.")
 	m.trackOutage(t, &m.dnsSysOut, hasSys && sysAll && otherOK, inetUp, "dns_system", "SYSTEM DNS FAILING", "Your usual DNS server failing",
 		"lookups through this machine's normal DNS server failed, but public DNS servers answered",
-		"This machine's normal DNS server (usually your router or the ISP's DNS) stopped answering, while public DNS servers kept working. Switching DNS servers would have avoided it.")
+		"This machine's own DNS server stopped answering lookups, while the public DNS servers asked at the same time answered.")
 }
 
 // trackOutage turns a condition that's on or off at each check into start and
@@ -220,7 +220,7 @@ func (m *Monitor) trackOutage(t time.Time, o *outage, failing, inetUp bool, typ,
 		r, _ := m.targetRate(o.start.Unix(), t.Unix())
 		reason := ""
 		if r < 0.5 {
-			v = "This happened during an internet dropout, so it's a side effect of the dropout rather than a separate fault."
+			v = "This happened during an internet dropout (most pings to the targets failed at the same time), so it isn't counted as a separate outage."
 			reason = "during-dropout"
 		} else {
 			layer = typ
@@ -354,7 +354,7 @@ func (m *Monitor) processTCP(t time.Time, res []checkResult) {
 	m.eng.signal(t, watchTCP, condAnyFails, len(failed) > 0, false, anyText)
 	m.trackOutage(t, &m.tcpOut, allFail, inetUp, "tcp", "TCP FAILING", "TCP connections failing",
 		"every TCP connection check failed",
-		"Pings kept working, but no TCP connection could be opened. Real traffic (web, apps) was broken even though the connection looked up: something was blocking or breaking it, such as a firewall, the ISP, or a half-working connection.")
+		"Pings kept working, but every TCP connection check failed to open a connection.")
 }
 
 // ---- public IP ----
@@ -407,6 +407,9 @@ func (m *Monitor) publicIPLoop(ctx context.Context) {
 		m.mu.Lock()
 		m.processPublicIP(time.Now(), ip, err)
 		m.mu.Unlock()
+		if err == nil {
+			m.checkCGNAT(ip)
+		}
 	})
 }
 
@@ -421,10 +424,10 @@ func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {
 	}
 	if m.publicIP != "" && ip != m.publicIP {
 		d := fmt.Sprintf("from %s to %s", m.publicIP, ip)
-		m.logf(t, "PUBLIC IP CHANGED %s (the connection probably re-authenticated: a line drop or ISP reset)", d)
+		m.logf(t, "PUBLIC IP CHANGED %s", d)
 		m.eng.signal(t, watchPublicIP, condChanges, false, true, d)
 		m.event(t, Rec{Type: "public_ip", Title: "Public IP changed", Detail: d,
-			Verdict: "A new public IP usually means your connection to the ISP was re-established: the line dropped, the modem or router reconnected, or the ISP reset the session."})
+			Verdict: "The public IP your connection uses changed. A public IP changes when the connection to the ISP is set up again."})
 	} else if m.publicIP == "" {
 		m.logf(t, "PUBLIC IP %s", ip)
 	}

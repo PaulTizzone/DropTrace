@@ -41,7 +41,7 @@ And what the programs add in `.details.log`:
 ```
 [2026-01-15 21:22:42 +1100] *** DROPOUT DETECTED *** (first missed ping at 21:22:41; none of the internet targets answered)
 [2026-01-15 21:22:49 +1100] *** CONNECTION RESTORED *** (down for 8s)
-[2026-01-15 21:22:49 +1100] VERDICT Your router (192.168.1.1) kept answering, but the first ISP hop (hop 2, 100.66.12.1) didn't. The break was most likely between your premises and the ISP: usually the NBN connection, the line, or the ISP's access equipment. (evidence: router 192.168.1.1 8/8, hop 2 100.66.12.1 0/8, hop 3 203.0.113.1 0/8, TCP 0/4 worked, replies counted over 8s)
+[2026-01-15 21:22:49 +1100] VERDICT Your router (192.168.1.1) kept answering, but the ISP's first hop (hop 2, 100.66.12.1) answered 0 of 8 pings. The pings stopped between your premises and that hop. (evidence: router 192.168.1.1 8/8, hop 2 100.66.12.1 0/8, hop 3 203.0.113.1 0/8, TCP 0/4 worked, replies counted over 8s)
 [2026-01-15 21:23:00 +1100] SUMMARY 21:22 internet (+8s with no target answering) - sent 156, replies 152, lost 4 (2.6%), rtt min/avg/max 9.8/14.2/31.5 ms, jitter 1.2 ms
 ```
 
@@ -62,7 +62,7 @@ Lines in `.details.log`:
 | `*** DNS OUTAGE ***`, `*** SYSTEM DNS FAILING ***`, `*** TCP FAILING ***` | DNS or TCP problems, and `ENDED` when they end |
 | `*** WIFI DISCONNECTED ***` / `WIFI CONNECTED`, `*** ADAPTER DOWN ***` / `ADAPTER UP` | Windows: the Wi-Fi or adapter carrying the internet dropped |
 | `SYSTEM SLEEP` / `SYSTEM RESUMED` | Windows: the computer slept; that time isn't counted as up or down |
-| `ROUTE CHANGED`, `PUBLIC IP CHANGED`, `CGNAT likely` | Changes worth knowing about |
+| `ROUTE CHANGED`, `PUBLIC IP CHANGED`, `CGNAT` / `NO CGNAT` (the trace to your public IP) | Changes worth knowing about |
 | `MONITOR STARTED` / `MONITOR STOPPED`, `BASELINE`, `WARNING`, `NOTE` | The monitor itself |
 | `WEB LOGIN` | Someone signed in to the web page (once per address an hour, and again after a wrong login) |
 | `WEB LOGIN FAILED` | A wrong login to the web page, and whether the user name or the password was wrong (neither is logged) |

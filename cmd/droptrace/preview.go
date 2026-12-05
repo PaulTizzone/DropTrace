@@ -109,11 +109,12 @@ func cmdPreview(_ string, opts []string) int {
 	store, _ := NewStore(logDir)
 	m := NewMonitor(cfg, store, nil, &Notifier{})
 	gw := &probe{key: "g:192.168.1.1", kind: "gateway", ip: net.ParseIP("192.168.1.1"), label: "your router"}
-	h2 := &probe{key: "h2:100.66.0.1", kind: "hop", ttl: 2, ip: net.ParseIP("100.66.0.1"), label: "CGNAT"}
+	h2 := &probe{key: "h2:100.66.0.1", kind: "hop", ttl: 2, ip: net.ParseIP("100.66.0.1"), label: "shared range"}
 	h3 := &probe{key: "h3:203.0.113.9", kind: "hop", ttl: 3, ip: net.ParseIP("203.0.113.9")}
 	m.probes = append([]*probe{gw, h2, h3}, m.probes...)
 	m.gwIP = gw.ip
-	m.publicIP, m.cgnat = "203.0.113.77", "hop 2 (100.66.0.1)"
+	m.publicIP, m.cgnat = "203.0.113.77", "no"
+	m.cgnatDetail = "your public IP (203.0.113.77) answered at hop 1, before any ISP address, so it's on your own equipment: no carrier-grade NAT"
 	m.lastDNS = []checkResult{{Label: "google.com via system", OK: true, Ms: 14.2}, {Label: "google.com via 1.1.1.1", OK: true, Ms: 9.8}}
 	m.lastTCP = []checkResult{{Label: "1.1.1.1:443", OK: true, Ms: 11.3}, {Label: "8.8.8.8:443", OK: false, Err: "timed out"}}
 	m.clockOK = 1
@@ -180,7 +181,7 @@ func cmdPreview(_ string, opts []string) int {
 			m.coll.round(res)
 			if m.coll.done(t) {
 				if bl, err := m.coll.result(t, cfg); err == nil {
-					bl.Connection, bl.CGNAT, bl.DNSMs, bl.TCPMs = "Wi-Fi (Wi-Fi)", m.cgnat, 12, 11.3
+					bl.Connection, bl.CGNATCheck, bl.DNSMs, bl.TCPMs = "Wi-Fi (Wi-Fi)", m.cgnat, 12, 11.3
 					m.base, m.eng.base = bl, bl
 				}
 				m.coll = nil

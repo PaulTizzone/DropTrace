@@ -61,9 +61,9 @@ function fmtWhen(t) {
 function isoDay(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 
 const LAYERS = {
-  lan: { name: "Local network", color: "var(--layer-lan)", text: "Your router stopped answering too, or this computer's Wi-Fi or adapter dropped." },
-  line: { name: "Router to ISP", color: "var(--layer-line)", text: "Your router answered, the ISP's first hop didn't: usually the line or NBN connection." },
-  isp: { name: "Inside the ISP or beyond", color: "var(--layer-isp)", text: "The ISP's first hops answered, but nothing beyond them did." },
+  lan: { name: "Local network", color: "var(--layer-lan)", text: "Your router (or a device on your side before the ISP) stopped answering too, or this computer's Wi-Fi or adapter went down." },
+  line: { name: "Router to ISP", color: "var(--layer-line)", text: "Your side kept answering, but the ISP's first hop didn't." },
+  isp: { name: "Inside the ISP or beyond", color: "var(--layer-isp)", text: "Your side kept answering, and so did the ISP's first hops, if any were watched, but nothing further did." },
   icmp: { name: "Pings only", color: "var(--layer-icmp)", text: "Pings failed but TCP connections still worked." },
   unknown: { name: "Unknown", color: "var(--layer-unknown)", text: "Not enough data to place it." },
   ongoing: { name: "Still going", color: "var(--bad)", text: "" },
@@ -725,9 +725,13 @@ function renderPath(s) {
   path.append(pc);
   const gw = s.probes.find(p => p.kind === "gateway");
   if (gw) { path.append(arrow(), node("Your router", "Router", gw.ip, gw)); }
+  // Private hops before the first public or shared-range (100.64.0.0/10) hop are on your side.
+  let ispSeen = false;
   for (const h of s.probes.filter(p => p.kind === "hop")) {
     if (gw && h.ip === gw.ip) continue;
-    path.append(arrow(), node("Hop " + h.ttl + (h.label ? " · " + h.label : ""), h.ip ? (h.label === "CGNAT" ? "ISP (CGNAT)" : "ISP router") : "Silent hop", h.ip, h));
+    if (h.ip && h.label !== "private") ispSeen = true;
+    const kind = !h.ip ? "Silent hop" : ispSeen ? "ISP router" : "Your side";
+    path.append(arrow(), node("Hop " + h.ttl + (h.label ? " · " + h.label : ""), kind, h.ip, h));
   }
   const col = el("div", { class: "targets" });
   for (const t of s.probes.filter(p => p.kind === "target" || p.kind === "target6")) {
@@ -749,7 +753,8 @@ function renderChecks(s) {
   if (s.tcp && s.tcp.length) group("TCP connections", s.tcp.map(c => row(c.ok, c.label, c.ok ? fmtMs(c.ms) + " ms" : c.err)));
   const ipRows = [];
   if (s.public_ip) ipRows.push(el("div", { class: "check" }, el("span", { text: "Public IP" }), el("span", { class: "val mono", text: s.public_ip })));
-  if (s.cgnat) ipRows.push(el("div", { class: "check" }, el("span", { text: "CGNAT" }), el("span", { class: "val", text: "likely · " + s.cgnat })));
+  if (s.cgnat) ipRows.push(el("div", { class: "check", title: s.cgnat_detail || "" }, el("span", { text: "CGNAT" }),
+    el("span", { class: "val", text: s.cgnat === "yes" ? "Yes · public IP not on your equipment" : "No · public IP on your equipment" })));
   if (ipRows.length) group("Public address", ipRows);
   if (!box.children.length) box.append(el("div", { class: "empty-note", text: "The first checks run within 30 seconds of starting." }));
 }
@@ -781,7 +786,7 @@ function renderMonitor(s) {
   if (s.clock === 0) notes.push(el("div", { class: "note warn", text: (s.os === "windows"
     ? "Turn on time sync (Settings > Time & language > Sync now, or w32tm /resync as administrator), so the timestamps can be trusted as evidence." + (s.clock_why ? " Windows Time says: " + s.clock_why + "." : "")
     : "Turn on time sync (NTP) for this machine or its host, e.g. sudo timedatectl set-ntp true, so the timestamps can be trusted as evidence.") }));
-  if (s.wifi) notes.push(el("div", { class: "note", text: "This computer uses Wi-Fi. Wi-Fi drops are recorded and show as \"Local network\" dropouts, so they aren't blamed on the ISP." }));
+  if (s.wifi) notes.push(el("div", { class: "note", text: "This computer uses Wi-Fi. A dropout while this computer's Wi-Fi was disconnected is placed in the local network." }));
   $("#ov-notes").replaceChildren(...notes);
 }
 
