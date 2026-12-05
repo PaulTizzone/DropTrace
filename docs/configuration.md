@@ -223,6 +223,6 @@ For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go
 | Docker (no profiles) | `/config/` (optional), logs in `/data` | | |
 | Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | | |
 
-`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read) and `.state.json` (the last public IP and route, kept across restarts).
+`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read; readable by everyone, never holding secrets), `.state.json` (the last public IP and route, kept across restarts), `baseline.json` (the [baseline](#baseline)) and `speedtests.json` (the last 200 [speed tests](dashboard.md#speed-test)).
 
 On Windows, Windows itself keeps a few registry entries any installed program has (the service, the Apps & features entry, the event log source, the PATH). Settings are never kept in the registry.

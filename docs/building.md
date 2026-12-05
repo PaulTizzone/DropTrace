@@ -14,29 +14,42 @@ The editions are the same code in `cmd/droptrace`, built with different options:
 
 So every edition reads the config, pings, works out verdicts, writes logs and makes reports with exactly the same code. Only the front end differs.
 
-## Building
+## Build prerequisites
 
-With [Go](https://go.dev/dl/) 1.22 or newer:
+| To build | You need |
+|---|---|
+| The CLI (any OS, any CPU) | [Go](https://go.dev/dl/) 1.22 or newer, and git. No C compiler: it's built without cgo. |
+| `./build.sh --all` | The above, on Linux or macOS, plus `sha256sum` |
+| The Linux desktop app | Go, a C compiler, `pkg-config`, and the GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator development packages |
+| The Windows MSI | Windows, Go, the [.NET SDK](https://dotnet.microsoft.com/download) (8 or newer) and WiX 5 |
+| The Docker image | Docker with Buildx (Go isn't needed: it builds inside the image) |
+
+Installing them:
+
+| System | Command |
+|---|---|
+| Arch, CachyOS, Manjaro | `sudo pacman -S --needed go git base-devel gtk3 webkit2gtk-4.1 libayatana-appindicator` |
+| Debian 13, Ubuntu 24.04+ | `sudo apt install golang-go git build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev` |
+| Debian 12, Ubuntu 22.04 | As above, but their `golang-go` is too old: install Go from [go.dev/dl](https://go.dev/dl/) (or `sudo snap install go --classic`) and leave `golang-go` out |
+| Fedora | `sudo dnf install golang git gcc pkgconf gtk3-devel webkit2gtk4.1-devel libayatana-appindicator-gtk3-devel` |
+| Windows | `winget install GoLang.Go Git.Git Microsoft.DotNet.SDK.8`, then `dotnet tool install --global wix --version 5.0.2` and `wix extension add -g WixToolset.Util.wixext/5.0.2` |
+| macOS (the CLI only) | `brew install go` |
+
+The GTK packages are only for the desktop app; leave them out to build the CLI.
+
+## Building
 
 ```bash
 ./build.sh             # the CLI for this machine         -> dist/droptrace
 ./build.sh gui         # the Linux desktop app            -> dist/droptrace-gui
 ./build.sh --all       # the CLI for Linux and Windows, every CPU, plus SHA256SUMS
-go test ./...
+go test ./...           # the tests (CI also runs them with -race)
 go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated data, at http://127.0.0.1:8765 (testing only)
 ```
 
-**The Linux desktop app** needs the development packages:
+**Installing what you built** on Linux: `sudo ./install.sh --from-source` (the CLI), `--server` (the CLI with the web page on) or `--gui` (the desktop app too). It builds with `build.sh`, then installs exactly as the release installer does.
 
-| Distro | Command |
-|---|---|
-| Debian, Ubuntu | `sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev` |
-| Fedora | `sudo dnf install gcc pkgconf gtk3-devel webkit2gtk4.1-devel libayatana-appindicator-gtk3-devel` |
-| Arch | `sudo pacman -S base-devel gtk3 webkit2gtk-4.1 libayatana-appindicator` |
-
-Then install what you built: `sudo ./install.sh --from-source --gui` (add `--server` to turn the web page on).
-
-**The Windows MSI** is built on Windows, with Go, the [.NET SDK](https://dotnet.microsoft.com/download) and [WiX](https://wixtoolset.org/) (`dotnet tool install --global wix --version 5.0.2` and `wix extension add -g WixToolset.Util.wixext/5.0.2`):
+**The Windows MSI** is built on Windows (prerequisites above). `build.ps1` downloads the pinned WebView2 SDK from NuGet and checks its loader's Microsoft signature:
 
 ```powershell
 .\packaging\windows\build.ps1 -Version v1.0.0 -Arch x64     # -> dist\ (MSI, ZIP, programs)

@@ -61,19 +61,20 @@ Usage: %s <command> [options]
                       Save the last N days (default 7) as a ZIP: PDF report,
                       logs and data. The same as the ZIP export on the dashboard.
   cleanup             Run log cleanup now (it also runs by itself).
-  test-webhook        Send a test alert to WEBHOOK_URL.
+  test-webhook        Send a test alert to WEBHOOK_URL (as root/administrator).
   healthcheck         Exit 0 if the monitor is running and recording.
   default-config [events|report|secrets|scripts] [--out FILE]
-                      Print (or save) droptrace.conf, events.conf or report.conf
-                      with every setting and its default.
+                      Print (or save) droptrace.conf, events.conf, report.conf,
+                      secrets.conf or the scripts' droptrace-scripts.conf with
+                      every setting and its default.
   version             Show the version and edition.
 
 Options for every command:
   --profile NAME      Use this profile's settings and logs (default: the active
                       profile, now %s).
   --config FILE       Use this droptrace.conf instead of a profile's (or the
-                      DT_CONFIG environment variable). events.conf and
-                      report.conf are read from the same folder.
+                      DT_CONFIG environment variable). events.conf,
+                      report.conf and secrets.conf are read from the same folder.
 
 Every setting can also come from an environment variable named DT_<KEY>.
 More: https://github.com/PaulTizzone/droptrace

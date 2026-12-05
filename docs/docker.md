@@ -4,6 +4,22 @@ The [server edition](server.md) as a container: `ghcr.io/paultizzone/droptrace`,
 
 **It needs a Linux host and host networking.** With Docker's default (bridge) networking, the container would see Docker's internal gateway instead of your router, and every traceroute would start with an extra hop, so the verdicts would be wrong. Host networking lets it see your real network, exactly as it would running directly on the machine. If it notices it's on Docker's bridge network, it writes a warning to the log. (Docker Desktop on Windows and Mac doesn't give containers the real network even in host mode, so use a Linux machine or VM.)
 
+## Prerequisites
+
+Docker Engine with the Compose plugin, on Linux:
+
+| Distro | Command |
+|---|---|
+| Arch, CachyOS | `sudo pacman -S --needed docker docker-compose && sudo systemctl enable --now docker` |
+| Fedora, Debian, Ubuntu and others | Docker's own packages: [docs.docker.com/engine/install](https://docs.docker.com/engine/install/) (they include `docker compose`) |
+
+## Quick start
+
+```bash
+mkdir droptrace && cd droptrace
+curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml && docker compose up -d
+```
+
 ## Docker Compose (recommended)
 
 Download [docker-compose.yml](../docker-compose.yml) into an empty folder, change anything you want in its `environment:` section, then:
@@ -28,7 +44,7 @@ Then open `http://<host's IP>/`. With host networking the page is on the host's 
 
 | | |
 |---|---|
-| Settings | Environment variables named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEBHOOK_URL` (every setting in [Configuration](configuration.md)). Or mount the same `droptrace.conf` every edition uses at `/config/droptrace.conf`. Environment variables win over the file. |
+| Settings | Environment variables named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEBHOOK_URL` (every setting in [Configuration](configuration.md)). Or mount a folder at `/config` holding the same `droptrace.conf`, `events.conf`, `report.conf` and `secrets.conf` every edition uses (`-v "$PWD/config:/config:ro"`). Environment variables win over the files. There are no profiles in Docker. |
 | Time zone | `TZ`, e.g. `TZ=Australia/Sydney`. The image has the time zone data built in. |
 | Logs and data | `/data` (the image sets `DT_LOG_DIR=/data`). Mount a folder or volume there so the history survives updates. They're the same files every edition writes, so you can copy them to or from a server or desktop install. |
 | Health | Docker's health check runs `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |

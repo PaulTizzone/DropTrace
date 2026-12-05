@@ -27,6 +27,11 @@ They're the right choice for: machines you can't install a program on, quick one
 
 ## Install
 
+**Prerequisites:** Linux needs bash and `curl` or `wget`; setup installs `ping`, `traceroute`, `gzip` and `awk` if they're missing (apt, dnf, yum, pacman or zypper), and service mode needs systemd. To install them yourself: `sudo pacman -S --needed iputils traceroute gzip gawk` (Arch, CachyOS), `sudo apt install iputils-ping traceroute gzip gawk` (Debian, Ubuntu), `sudo dnf install iputils traceroute gzip gawk` (Fedora). macOS 12+ and Windows (PowerShell 5.1) need nothing extra.
+
+> [!NOTE]
+> The one-line Linux and Windows installers below fetch the engine from the repository's `main` branch, not a release, and don't check it against a checksum. For a fixed, versioned copy, use the scripts ZIP from a release.
+
 ### Linux
 
 ```bash

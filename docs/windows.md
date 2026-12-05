@@ -8,7 +8,7 @@ On Windows, DropTrace is:
 - **A Windows service** (`droptrace`) that does the monitoring, all the time, from boot, whether anyone's signed in or not.
 - **A tray icon** that shows how the connection is doing and opens the **dashboard**: graphs, every dropout with a verdict on **where** it happened, the logs, and exports to PDF, ZIP or text. It's the same dashboard as the server edition's web page, in its own window.
 - **A Settings page** that changes everything in the same plain config file every edition and the scripts use. Saving asks for an administrator (UAC).
-- **No web server, no open ports.** The window reads the logs on this computer directly.
+- **No web server, no open ports** unless you turn on the read-only [web page](server.md) (`WEB_PORT`). The window reads the logs on this computer directly.
 - **An MSI installer** that installs and removes cleanly through Windows, with options for silent installs, and **one copy-and-paste script** for NinjaOne and other RMM tools.
 
 It runs on Windows 10, Windows 11 and Windows Server 2016 or later, on x64 and ARM64.
@@ -148,9 +148,9 @@ Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 
 ## Security and permissions
 
-- **Nothing listens on the network.** There's no web server and no open port.
+- **Nothing listens on the network** unless you turn on the web page (`WEB_PORT`, plain HTTP: see [server security](server.md#security)); the MSI then adds a firewall rule for private and domain networks only.
 - **The service runs as LocalService**, a low-privilege built-in account, not SYSTEM. Pinging through Windows' own ping API (the one `ping.exe` uses) needs no special rights. `SERVICE_ACCOUNT=LocalSystem` is there if something needs it (for example, if the Wi-Fi signal doesn't show up).
-- **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators can change everything; the service can read the config and write the logs; users can read both but change nothing.
+- **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators can change everything; the service can read the config and write the logs; users can read both but change nothing. `secrets.conf` (the webhook URL and web password) is readable only by administrators, SYSTEM and the service.
 - **Only administrators can change settings.** Anything that changes the system (saving settings, the service, cleanup, installing an update) goes through UAC to a short-lived helper.
 - **Anyone who can sign in can see the connection history** in the dashboard. On a server, `TRAY=0` leaves the tray icon off.
 - **Outgoing connections**: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, and GitHub only if update checks are on.

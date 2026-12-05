@@ -21,7 +21,7 @@ browser. Check any download against `SHA256SUMS` in the release.
    source, which SignPath requires. Their other conditions: a manual approval
    for every release, MFA on the GitHub and SignPath accounts, a code signing
    policy section on the README, and an existing release to apply with.
-   Apply at https://signpath.org once v0.1.0 is out.
+   Apply at https://signpath.org once v1.0.0 is out.
 2. When approved, add the signing step in `.github/workflows/release.yml` (the
    placeholder step marks the spot) and set the repository variable
    `SIGNING_ENABLED=true`. Sign the two `.exe` files before `wix build` (`WebView2Loader.dll`

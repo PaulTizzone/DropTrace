@@ -6,6 +6,15 @@ It's one program with no dependencies (no `ping`, `traceroute` or libraries), so
 
 ## Install
 
+**Prerequisites:** a Linux machine with root, `sh`, `curl` or `wget`, and `sha256sum` (or busybox / openssl) to check the download. Most distros have them; if not:
+
+| Distro | Command |
+|---|---|
+| Debian, Ubuntu | `sudo apt install curl coreutils` |
+| Fedora, RHEL | `sudo dnf install curl coreutils` |
+| Arch, CachyOS | `sudo pacman -S --needed curl coreutils` |
+| Alpine | `apk add curl` (busybox checks the download) |
+
 As root, on the server:
 
 ```bash
@@ -40,7 +49,7 @@ Every `PING_EVERY` seconds (1 by default) it pings:
 
 - **Several internet targets** (Google, Cloudflare and Quad9 by default). A dropout is only declared when **all** of them stop answering at once, so one provider having a bad moment can't look like your connection failing.
 - **Your router**, so a fault in your home network can be told apart from an internet fault.
-- **The first few hops of the route** (3 by default), found automatically by traceroute. This is how a dropout is placed between your router and the ISP, or inside the ISP's network.
+- **The first hops of the route**, found automatically by traceroute: by default up to the first ISP hop (the first public or CGNAT address) and one more (`HOP_COUNT="auto"`, at most 6). This is how a dropout is placed between your router and the ISP, or inside the ISP's network.
 
 And on top of that:
 
@@ -49,7 +58,7 @@ And on top of that:
 - **TCP connections** every 30 seconds, which show whether real traffic works when pings don't (some networks deprioritise pings).
 - **Your public IP** every 5 minutes. A change usually means the connection re-authenticated: the line dropped, even if pings barely blipped.
 - **IPv6**, automatically, if the machine has a public IPv6 address.
-- **Degraded connections**: minutes with high packet loss, latency or jitter, even when the connection never fully drops.
+- **Degraded connections**: periods of high packet loss, latency or jitter (the quality [event rules](configuration.md#event-rules)), even when the connection never fully drops.
 - **CGNAT**: it notes when the route shows you're behind carrier-grade NAT.
 - **Its own health**: it logs when it starts and stops, so a gap in the data isn't mistaken for uptime, and warns if the clock isn't synced.
 

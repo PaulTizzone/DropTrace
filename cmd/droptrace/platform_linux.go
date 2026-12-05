@@ -41,7 +41,8 @@ const platformUsage = `  install [KEY=value ...] [--server] [--no-dynamic-setup]
                       install "TARGETS=1.1.1.1 Cloudflare" KEEP_DAYS=30.
                       --server turns on the web page (port 80 unless WEB_PORT is
                       given); --no-dynamic-setup skips measuring the connection.
-  uninstall [--purge] Remove what install did. --purge also deletes the config and logs.
+  uninstall [--purge] Remove what install did. --purge also deletes the config and
+                      logs (from a custom LOG_DIR, only DropTrace's own files).
   start | stop | restart
                       Control the service (as root).
   set KEY=value [KEY=value ...]

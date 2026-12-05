@@ -1,10 +1,10 @@
 # The `droptrace` command
 
-Every program edition (CLI, server and desktop app, on Linux and Windows) is the same `droptrace` command; the server adds the web page and the desktop app adds the window. On Windows it's on the PATH after installing. The [scripts](scripts.md#commands) have their own, similar commands.
+Every program edition (CLI, server and desktop app, on Linux and Windows) is the same `droptrace` command; a server install turns on the web page and the desktop app adds the window. On Windows it's on the PATH after installing. The [scripts](scripts.md#commands) have their own, similar commands.
 
 ## The CLI edition
 
-The CLI edition is just this command and the service, with no web page and no window: one file with no dependencies.
+The CLI edition is just this command and the service, with no window: one file with no dependencies. Its web page is off unless `WEB_PORT` is set (a [server install](server.md) sets it).
 
 ```bash
 # Linux (any distro, as root)

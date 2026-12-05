@@ -1,6 +1,6 @@
 # Dashboard, exports and alerts
 
-The server edition's web page and the desktop apps' window are **the same dashboard**. The server serves it read-only over HTTP; the desktop apps show it in their own window, reading this computer's logs directly with nothing listening on the network, and add a **Settings** tab. It loads nothing from outside, so it works during a dropout. Light and dark themes follow your system, with a switch in the corner.
+The web page (on when `WEB_PORT` is set, as a server install does) and the desktop apps' window are **the same dashboard**. The server serves it read-only over HTTP; the desktop apps show it in their own window, reading this computer's logs directly with nothing listening on the network, and add a **Settings** tab. It loads nothing from outside, so it works during a dropout. Light and dark themes follow your system, with a switch in the corner.
 
 | Tab | What's on it |
 |---|---|

@@ -91,6 +91,54 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 
 **Scripts** (Linux, macOS, Windows): see [docs/scripts.md](docs/scripts.md).
 
+> [!NOTE]
+> The installers download the latest GitHub release. Until the first release is published, install from source (below).
+
+## Prerequisites
+
+| Edition | Linux | Windows |
+|---|---|---|
+| **CLI, server** | Root, `sh`, `curl` or `wget`, and `sha256sum` (or busybox / openssl, to check the download). Nothing else: the program is one static file with its own ping and traceroute. | Windows 10 (1709+), 11 or Server 2016+, x64 or ARM64, and an administrator. |
+| **Desktop app** | The above, plus GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator (below), and polkit (`pkexec`) for saving settings. | The above, plus the Edge WebView2 Runtime (in Windows 11 and current Windows 10; the installers add it on Server). |
+| **Docker** | Docker with Compose on a Linux host (host networking). | Not supported: Docker Desktop has no real host networking. |
+| **Scripts** | bash, `ping`, `traceroute`, `gzip`, `awk` (setup installs any that are missing); systemd for service mode. macOS 12+ needs nothing extra. | Windows PowerShell 5.1 (built in). |
+
+```bash
+# Desktop app libraries
+sudo pacman -S --needed gtk3 webkit2gtk-4.1 libayatana-appindicator polkit                 # Arch, CachyOS, Manjaro
+sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 pkexec           # Debian 12+, Ubuntu 22.04+
+sudo dnf install gtk3 webkit2gtk4.1 libayatana-appindicator-gtk3 polkit                     # Fedora
+```
+
+On GNOME the tray icon also needs the AppIndicator extension ([details](docs/gui-linux.md#desktop-environments)).
+
+## Standard install
+
+Each edition's page has the full steps, every installer option, and how to install without the one-liner:
+
+- **Linux CLI or server**: [Server install](docs/server.md#install); settings at install time are `KEY=value` options to `install.sh`.
+- **Linux desktop app**: [Desktop app (Linux)](docs/gui-linux.md#install).
+- **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), the CLI-only `.exe`, or the [RMM script](docs/windows.md#rmm-script-ninjaone-and-others).
+- **Docker**: [Docker](docs/docker.md).
+- **Scripts**: [Scripts](docs/scripts.md#install), with RMM scripts for every OS.
+
+Then check it's working with `droptrace status` and `droptrace check`, and see [Configuration](docs/configuration.md) to change anything.
+
+## Building from source
+
+Needs [Go](https://go.dev/dl/) 1.22 or newer (and, for the Linux desktop app, a C compiler and the GTK development packages). Full details, including the Windows MSI: [Building and releasing](docs/building.md).
+
+```bash
+sudo pacman -S --needed go git base-devel                     # Arch, CachyOS (base-devel only for the desktop app)
+sudo dnf install golang git gcc                               # Fedora
+sudo apt install golang-go git build-essential                # Ubuntu 24.04+ (older Debian/Ubuntu: Go from go.dev/dl)
+winget install GoLang.Go Git.Git                              # Windows
+
+git clone https://github.com/PaulTizzone/droptrace.git && cd droptrace
+./build.sh                                   # the CLI -> dist/droptrace
+sudo ./install.sh --from-source --server     # build and install (or --gui, or neither for the CLI)
+```
+
 ## Documentation
 
 | | |
