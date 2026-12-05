@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -224,7 +226,7 @@ func (n *Notifier) worker() {
 			backoff := []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
 			a.next = time.Now().Add(backoff[minInt(a.tries-1, len(backoff)-1)])
 			// The status file is readable by everyone: keep the URL out.
-			n.lastErr = strings.ReplaceAll(err.Error(), n.url, redactURL(n.url))
+			n.lastErr = webhookErrText(err, n.url)
 		}
 		n.mu.Unlock()
 	}
@@ -238,8 +240,8 @@ func (n *Notifier) send(a *alert) error {
 	switch n.format {
 	case "discord":
 		text := "**" + a.title + "** · " + host + "\n" + a.body
-		if len(text) > 1900 {
-			text = text[:1900] + "…"
+		if r := []rune(text); len(r) > 1900 { // Discord's limit is 2000 characters
+			text = string(r[:1900]) + "…"
 		}
 		body, _ = json.Marshal(map[string]string{"content": text, "username": "droptrace"})
 	case "slack":
@@ -285,6 +287,17 @@ func (n *Notifier) send(a *alert) error {
 		return fmt.Errorf("the webhook answered HTTP %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// webhookErrText is a send error without the webhook's URL in it. Go's own
+// errors quote the URL (with any password starred out, so it no longer
+// matches the setting), and the path or query is often the secret itself.
+func webhookErrText(err error, u string) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return strings.ReplaceAll(err.Error(), u, redactURL(u))
 }
 
 // HTTP headers can't safely carry emoji.

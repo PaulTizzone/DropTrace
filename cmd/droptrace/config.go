@@ -1254,10 +1254,14 @@ func redactURL(u string) string {
 		return "(set)"
 	}
 	rest := u[i+3:]
-	if j := strings.IndexByte(rest, '/'); j >= 0 {
-		return u[:i+3+j] + "/…"
+	if j := strings.IndexAny(rest, "/?#"); j >= 0 {
+		rest = rest[:j]
 	}
-	return u
+	// A login in the URL (user:password@host) is a secret too.
+	if j := strings.LastIndexByte(rest, '@'); j >= 0 {
+		rest = rest[j+1:]
+	}
+	return u[:i+3] + rest + "/…"
 }
 
 // scriptsDefs are the scripts' settings (scripts/droptrace-scripts.conf). Each

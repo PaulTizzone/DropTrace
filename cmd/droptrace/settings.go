@@ -301,6 +301,11 @@ func saveConfigSet(main string, changes map[string]string, create bool) error {
 	}
 	// A secret found in a file anyone can read moves to secrets.conf with
 	// any save (or install).
+	for k := range changes {
+		if !validKeyName(k) {
+			return fmt.Errorf("%q isn't a setting name (letters, numbers and _ only)", k)
+		}
+	}
 	changes = mergeValues(nil, changes)
 	for _, name := range configFileNames {
 		for k, v := range set.Vals[name] {
@@ -439,4 +444,19 @@ func adapterKind(name string) string {
 		return "ethernet"
 	}
 	return "other"
+}
+
+// validKeyName is a name a setting can have in a file: a letter, then
+// letters, numbers and _. Anything else (a space, a newline, "=") could
+// write a second setting into the file without it being checked.
+func validKeyName(k string) bool {
+	if k == "" || !(k[0] >= 'A' && k[0] <= 'Z' || k[0] >= 'a' && k[0] <= 'z') {
+		return false
+	}
+	for _, c := range k {
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
