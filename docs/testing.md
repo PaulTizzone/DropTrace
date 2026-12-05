@@ -45,6 +45,7 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | OpenRC (`command_user`), runit (`chpst`) as the `droptrace` user | Not tested yet |
 | Docker with every capability dropped but two, read-only filesystem | Not tested yet (no Docker in the sandbox) |
 | `LOGS_READABLE_BY=admins`: Windows ACLs, Linux modes and config ownership; a custom `LOG_DIR` locked down (and refused when it holds other files) | Not tested yet (built and vetted; links skipped: unit tests on Linux) |
+| The tray app and window under `LOGS_READABLE_BY=admins` ("Only administrators can read DropTrace's logs", grey icon) | Not tested yet (tray text unit-tested; the banner in a headless browser only) |
 | `LOGS_READABLE_BY` in the scripts: Windows ACLs on install and at each start | Not tested yet (bash modes checked in the sandbox with stand-in tools: 0700/0600 and back to 0755/0644) |
 | Secrets piped to `set --stdin` by `install.ps1` and `DropTrace-RMM.ps1`; the RMM script's clean failure on a bad `Action` | Not tested yet (`set --stdin` unit tests only) |
 | The web page refusing to start without a login | Sandbox only (`check` and unit tests) |

@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -90,8 +92,9 @@ type StatusSnapshot struct {
 	Metrics       bool              `json:"metrics,omitempty"`   // the server is serving /metrics
 
 	// Filled in by the tray app, not the service.
-	Service string `json:"service,omitempty"` // running, stopped, not installed, ...
-	Stale   bool   `json:"stale,omitempty"`   // the status file stopped being updated
+	Service  string `json:"service,omitempty"`   // running, stopped, not installed, ...
+	Stale    bool   `json:"stale,omitempty"`     // the status file stopped being updated
+	NoAccess bool   `json:"no_access,omitempty"` // this user can't read the logs (LOGS_READABLE_BY=admins)
 }
 
 func (m *Monitor) Snapshot() StatusSnapshot {
@@ -254,6 +257,21 @@ func readStatus(logDir string) (s *StatusSnapshot, fresh bool) {
 	}
 	age := time.Since(time.Unix(st.Now, 0))
 	return &st, !st.Stopped && age < 15*time.Second && age > -time.Minute
+}
+
+// logsLocked reports whether this user is refused the service's status file
+// or log folder (LOGS_READABLE_BY=admins), rather than it not being there.
+func logsLocked(logDir string) bool {
+	f, err := os.Open(statusPath(logDir))
+	if err == nil {
+		f.Close()
+		return false
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return true
+	}
+	_, err = os.ReadDir(logDir)
+	return errors.Is(err, fs.ErrPermission)
 }
 
 // statusLive gives the report builder the open events from a status file,

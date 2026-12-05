@@ -60,3 +60,5 @@ func logDirProblem(*Config) string { return "" }
 func profileServiceRunning() bool  { return false }
 func profileServiceStop() error    { return nil }
 func profileServiceStart() error   { return nil }
+
+func trayAutostarts() bool { return false }

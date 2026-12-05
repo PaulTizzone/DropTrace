@@ -700,3 +700,9 @@ func init() {
 	platformCommands["desktop-install"] = cmdDesktopInstall
 	platformCommands["desktop-uninstall"] = cmdDesktopUninstall
 }
+
+// trayAutostarts reports whether the desktop app starts at log-in for everyone.
+func trayAutostarts() bool {
+	_, err := os.Stat("/etc/xdg/autostart/" + appID + ".desktop")
+	return err == nil
+}

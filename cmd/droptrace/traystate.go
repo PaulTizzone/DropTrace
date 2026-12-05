@@ -55,6 +55,8 @@ func trayView(s *StatusSnapshot, svc string) (state iconState, tip string) {
 	switch {
 	case svc == "not installed":
 		state, tip = iconStopped, "DropTrace: the service isn't installed"
+	case s.NoAccess:
+		state, tip = iconStopped, "DropTrace: only administrators can read the logs on this machine"
 	case svc != "running" && svc != "starting":
 		state, tip = iconStopped, "DropTrace: the service is "+svc
 	case s.Asleep:

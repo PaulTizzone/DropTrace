@@ -165,7 +165,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "TIMEZONE", Default: "", Section: "Logs and cleanup",
 		Help: "Time zone for timestamps, e.g. Australia/Sydney. Empty uses the system's."},
 	{Key: "LOGS_READABLE_BY", Default: "users", Section: "Logs and cleanup",
-		Help: "Who can read the logs, the live status and the settings (they hold your public\nIP, router, route and Wi-Fi name). users: on Windows every local user, on Linux\nthe droptrace group (desktop app users are added to it). admins: only\nadministrators (root) and the service, for shared or managed machines; the\ntray app and dashboard window then can't show anything."},
+		Help: "Who can read the logs, the live status and the settings (they hold your public\nIP, router, route and Wi-Fi name). users: on Windows every local user, on Linux\nthe droptrace group (desktop app users are added to it). admins: only\nadministrators (root) and the service, for shared or managed machines; the\ntray app and dashboard window then only say so (pair it with TRAY=0)."},
 
 	// Updates
 	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",

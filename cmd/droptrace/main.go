@@ -504,6 +504,9 @@ func cmdCheck(cfgPath string) int {
 		if p := logDirProblem(cfg); p != "" {
 			fmt.Println("! " + p)
 		}
+		if cfg.LogsAdminOnly && trayAutostarts() {
+			fmt.Println("! LOGS_READABLE_BY is admins, but the tray app starts at sign-in: it can't show anything to users who aren't administrators (on Windows, install with TRAY=0)")
+		}
 	} else {
 		fmt.Printf("- Log folder %s will be created when it starts\n", cfg.LogDir)
 	}

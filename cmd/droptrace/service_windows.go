@@ -1162,3 +1162,9 @@ func fixServiceOwnership() {}
 // restrictLogUmask is Linux only: on Windows LOGS_READABLE_BY sets the
 // folders' ACLs (prepareFolders), which new files inherit.
 func restrictLogUmask(*Config) {}
+
+// trayAutostarts reports whether the tray app starts at sign-in (not TRAY=0).
+func trayAutostarts() bool {
+	_, err := os.Stat(startupShortcut())
+	return err == nil
+}

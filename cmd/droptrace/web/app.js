@@ -432,6 +432,7 @@ async function refreshStatus() {
 
 // notRecording says why there's no live data, or "" when the service is recording.
 function notRecording(s) {
+  if (s.no_access) return "Administrators only";
   if (s.service === "not monitored") return "Not monitored";
   if (s.service && s.service !== "running" && s.service !== "starting") return s.service === "not installed" ? "Not installed" : "Service " + s.service;
   if (s.asleep) return "Paused (asleep)";
@@ -486,7 +487,11 @@ function renderBanner(s) {
   }
   if (off) {
     let title = "Monitoring is stopped", sub = "The DropTrace service isn't running, so nothing is being recorded. The history below is still here.", side = [];
-    if (s.service === "not installed") {
+    if (s.no_access) {
+      title = "Only administrators can read DropTrace's logs on this machine";
+      sub = "It's set up that way (LOGS_READABLE_BY=admins), so this window can't show anything. Monitoring carries on as normal. " +
+        (s.os === "windows" ? "An administrator can see it with droptrace status, or the RMM script." : "Run sudo droptrace status to see it.");
+    } else if (s.service === "not installed") {
       title = "The monitoring service isn't installed";
       sub = (s.os === "windows" ? "Install DropTrace with its installer (MSI) to start recording."
         : "Install the DropTrace service to start recording (sudo droptrace install).") + " This window can still show logs that are already here.";

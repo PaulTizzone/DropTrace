@@ -17,7 +17,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 | Setting | Locked-down value | Why |
 |---|---|---|
 | `DNS_SERVERS` | `system` | By default DropTrace also asks 1.1.1.1 and 8.8.8.8 directly every 30 seconds, which tells "only your DNS is down" apart from a real outage. Many managed networks only allow DNS to their own resolvers or a filtering service, so those queries fail (false DNS alerts) and can look like a filter bypass. `system` asks only the machine's own DNS servers. Both work; the default suits home users. |
-| `LOGS_READABLE_BY` | `admins` | The logs, live status and settings show the public IP, router, route and Wi-Fi name. `admins` lets only administrators (root) and the service read them. The tray app and dashboard window then show nothing, so pair it with `TRAY=0`. |
+| `LOGS_READABLE_BY` | `admins` | The logs, live status and settings show the public IP, router, route and Wi-Fi name. `admins` lets only administrators (root) and the service read them. The tray app and dashboard window then only say so (a grey icon, no notifications), so pair it with `TRAY=0`; `check` warns when it still starts at sign-in. |
 | `TRAY` (MSI only) | `0` | No tray icon at sign-in. Status comes from the RMM script or `droptrace status` as an administrator. |
 | `WEB_PORT` | `0` (the default) | Nothing listens on the network. If you do turn the web page on, it needs a login (`WEB_USER`, and `WEB_PASSWORD` set as below) and won't start without one; leave `WEB_NO_LOGIN` at `no`. |
 | `PUBLIC_IP_CHECK` | `off`, if outbound HTTPS to the IP services isn't allowed | Otherwise it asks `api.ipify.org` and `icanhazip.com` every 5 minutes (a change of public IP is evidence of a line drop). |

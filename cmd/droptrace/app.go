@@ -171,7 +171,8 @@ func (a *app) live() (*StatusSnapshot, LiveView) {
 	if s == nil {
 		host, _ := os.Hostname()
 		zone, _ := time.Now().Zone()
-		s = &StatusSnapshot{Version: version, Host: host, Now: time.Now().Unix(), TZ: zone, Clock: -1, Stale: true, Settings: map[string]string{}, OS: runtime.GOOS}
+		s = &StatusSnapshot{Version: version, Host: host, Now: time.Now().Unix(), TZ: zone, Clock: -1, Stale: true, Settings: map[string]string{}, OS: runtime.GOOS,
+			NoAccess: logsLocked(cfg.LogDir)}
 		return s, nil
 	}
 	if !fresh {
@@ -599,7 +600,7 @@ func (a *app) trayStatus() (*StatusSnapshot, *Config) {
 	}
 	s, fresh := readStatus(cfg.LogDir)
 	if s == nil {
-		s = &StatusSnapshot{Stale: true}
+		s = &StatusSnapshot{Stale: true, NoAccess: logsLocked(cfg.LogDir)}
 	} else if !fresh {
 		s.Stale = true
 	}
