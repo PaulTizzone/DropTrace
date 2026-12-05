@@ -753,8 +753,13 @@ function Get-NtTask([string] $Scope) {
     else { Get-ScheduledTask -TaskPath '\' -TaskName $UserTask -ErrorAction SilentlyContinue }
 }
 
-function Get-RunArguments([string] $Engine) {
-    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" run' -f $Engine
+# -ExecutionPolicy Bypass stays while the scripts are unsigned (Windows'
+# default policy refuses unsigned scripts). Only the per-user task hides its
+# window: a SYSTEM task has none, and isn't hidden in Task Scheduler either, so
+# it doesn't look like something trying not to be seen.
+function Get-RunArguments([string] $Engine, [switch] $HiddenWindow) {
+    $window = if ($HiddenWindow) { '-WindowStyle Hidden ' } else { '' }
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass {0}-File "{1}" run' -f $window, $Engine
 }
 
 function Register-SystemTask([string] $Engine) {
@@ -762,7 +767,7 @@ function Register-SystemTask([string] $Engine) {
     $trigger   = New-ScheduledTaskTrigger -AtStartup
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-        -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -Hidden
+        -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskPath $TaskFolder -TaskName $SystemTask -Action $action -Trigger $trigger -Principal $principal `
         -Settings $settings -Description "droptrace: logs internet dropouts to $SysDir\logs\default. $DtRepo" -Force | Out-Null
 }
@@ -771,9 +776,9 @@ function Register-UserTask([string] $Engine) {
     $user = $Identity.Name
     # On Windows 11 a hidden PowerShell window can still show in Windows Terminal; conhost --headless avoids that
     if ([Environment]::OSVersion.Version.Build -ge 22000) {
-        $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless "{0}" {1}' -f $PowerShellExe, (Get-RunArguments $Engine)) -WorkingDirectory $UsrDir
+        $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless "{0}" {1}' -f $PowerShellExe, (Get-RunArguments $Engine -HiddenWindow)) -WorkingDirectory $UsrDir
     } else {
-        $action = New-ScheduledTaskAction -Execute $PowerShellExe -Argument (Get-RunArguments $Engine) -WorkingDirectory $UsrDir
+        $action = New-ScheduledTaskAction -Execute $PowerShellExe -Argument (Get-RunArguments $Engine -HiddenWindow) -WorkingDirectory $UsrDir
     }
     $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -1323,7 +1328,18 @@ exit $exitCode
 '@
 # =========================================================================================
 
-$engineFile = Join-Path $env:TEMP ('DropTrace-' + [guid]::NewGuid().ToString('N') + '.ps1')
+# The engine is written straight into its Program Files folder (which only
+# administrators can change), never %TEMP%: application control (WDAC,
+# AppLocker) blocks scripts there, and anyone could swap a file in Temp.
+# Install copies it into place and this staging copy is removed.
+$programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+if (Test-Path -LiteralPath (Join-Path $programFiles 'DropTrace\droptrace.exe')) {
+    Write-Output 'ERROR: the DropTrace program (MSI) is installed on this device; use one or the other. Uninstall it first, or use DropTrace-RMM.ps1.'
+    exit 1
+}
+$engineDir = Join-Path $programFiles 'DropTrace\scripts'
+New-Item -ItemType Directory -Path $engineDir -Force | Out-Null
+$engineFile = Join-Path $engineDir 'DropTrace-install.ps1'
 [IO.File]::WriteAllText($engineFile, $EngineSource, (New-Object System.Text.UTF8Encoding($false)))
 
 $engineArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $engineFile, 'install', '-Yes')

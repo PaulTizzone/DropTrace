@@ -68,7 +68,18 @@ __ENGINE__
 '@
 # =========================================================================================
 
-$engineFile = Join-Path $env:TEMP ('DropTrace-' + [guid]::NewGuid().ToString('N') + '.ps1')
+# The engine is written straight into its Program Files folder (which only
+# administrators can change), never %TEMP%: application control (WDAC,
+# AppLocker) blocks scripts there, and anyone could swap a file in Temp.
+# Install copies it into place and this staging copy is removed.
+$programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+if (Test-Path -LiteralPath (Join-Path $programFiles 'DropTrace\droptrace.exe')) {
+    Write-Output 'ERROR: the DropTrace program (MSI) is installed on this device; use one or the other. Uninstall it first, or use DropTrace-RMM.ps1.'
+    exit 1
+}
+$engineDir = Join-Path $programFiles 'DropTrace\scripts'
+New-Item -ItemType Directory -Path $engineDir -Force | Out-Null
+$engineFile = Join-Path $engineDir 'DropTrace-install.ps1'
 [IO.File]::WriteAllText($engineFile, $EngineSource, (New-Object System.Text.UTF8Encoding($false)))
 
 $engineArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $engineFile, 'install', '-Yes')

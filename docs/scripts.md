@@ -172,7 +172,9 @@ The `scripts/rmm` folder has scripts to paste into an RMM tool (NinjaOne, Datto 
 
 For the Windows desktop app there's one all-in-one RMM script instead: see [Windows: RMM script](windows.md#rmm-script-ninjaone-and-others).
 
-Notes: the scripts always start 64-bit PowerShell, even from a 32-bit agent. Run them as SYSTEM or root. Some EDR products watch for hidden PowerShell scheduled tasks running as SYSTEM; the task has a clear name and runs `C:\Program Files\DropTrace\scripts\DropTrace.ps1`, but you may need to allow it.
+Notes: the scripts always start 64-bit PowerShell, even from a 32-bit agent. Run them as SYSTEM or root. The Windows RMM script stages the engine in `C:\Program Files\DropTrace\scripts\` (never `%TEMP%`, which application control blocks), and the SYSTEM task, `\DropTrace\droptrace`, is visible in Task Scheduler and runs `C:\Program Files\DropTrace\scripts\DropTrace.ps1` without a hidden window. It still uses `-ExecutionPolicy Bypass`, because the scripts aren't signed yet, so EDR products that watch for PowerShell tasks running as SYSTEM may need it allowed.
+
+**For managed fleets, use the program (MSI) instead.** Unsigned scripts can't run under application control (WDAC, or AppLocker script rules): they're held to Constrained Language Mode, which blocks the .NET calls the engine needs. The scripts edition is for unmanaged or one-off machines. See [Hardened and managed installs](hardening.md).
 
 ## Supported systems
 
