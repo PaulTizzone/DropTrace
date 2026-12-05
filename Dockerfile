@@ -15,7 +15,7 @@
 
 # Build on the build machine's own CPU and cross-compile for the target, which
 # is much faster than emulating ARM.
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY . .
