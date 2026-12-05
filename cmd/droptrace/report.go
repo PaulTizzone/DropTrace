@@ -524,7 +524,7 @@ func buildReport(cfg *Config, store *Store, from, to time.Time, live LiveView) *
 	}
 
 	// ---- per day ----
-	for _, day := range daysBetween(from, time.Unix(t, 0)) {
+	for _, day := range daysBetween(firstDay(store.dir, from), time.Unix(t, 0)) {
 		db := daily[day]
 		ds := DaySummary{Day: day, Dropouts: dayDrops[day], DownSec: dayDown[day], MonitoredSec: dayMon[day], DegradedMin: degByDay[day]}
 		if db != nil {

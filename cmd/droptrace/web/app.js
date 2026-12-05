@@ -63,7 +63,7 @@ function isoDay(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" 
 const LAYERS = {
   lan: { name: "Local network", color: "var(--layer-lan)", text: "Your router stopped answering too, or this computer's Wi-Fi or adapter dropped." },
   line: { name: "Router to ISP", color: "var(--layer-line)", text: "Your router answered, the ISP's first hop didn't: usually the line or NBN connection." },
-  isp: { name: "Inside the ISP", color: "var(--layer-isp)", text: "The ISP's first hops answered, but nothing beyond them did." },
+  isp: { name: "Inside the ISP or beyond", color: "var(--layer-isp)", text: "The ISP's first hops answered, but nothing beyond them did." },
   icmp: { name: "Pings only", color: "var(--layer-icmp)", text: "Pings failed but TCP connections still worked." },
   unknown: { name: "Unknown", color: "var(--layer-unknown)", text: "Not enough data to place it." },
   ongoing: { name: "Still going", color: "var(--bad)", text: "" },

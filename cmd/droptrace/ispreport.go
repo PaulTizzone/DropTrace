@@ -255,8 +255,31 @@ func ts(u int64) string {
 	return time.Unix(u, 0).Format("2006-01-02 15:04:05 -0700")
 }
 
+// csvSafe stops a spreadsheet running a cell as a formula: text starting
+// with = + - @ or a tab/return gets a leading ' (numbers are left alone).
+func csvSafe(v string) string {
+	if v == "" || !strings.ContainsRune("=+-@\t\r", rune(v[0])) {
+		return v
+	}
+	if _, err := strconv.ParseFloat(v, 64); err == nil {
+		return v
+	}
+	return "'" + v
+}
+
+// safeCSV is a csv.Writer whose every cell goes through csvSafe.
+type safeCSV struct{ *csv.Writer }
+
+func (c safeCSV) Write(row []string) error {
+	out := make([]string, len(row))
+	for i, v := range row {
+		out[i] = csvSafe(v)
+	}
+	return c.Writer.Write(out)
+}
+
 func writeCSV(w io.Writer, table string, rep *Report, store *Store) error {
-	c := csv.NewWriter(w)
+	c := safeCSV{csv.NewWriter(w)}
 	f1 := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 	switch table {
 	case "incidents":

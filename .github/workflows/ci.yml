@@ -15,8 +15,8 @@ jobs:
     name: Go (tests, vet, every CLI build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: stable
       - name: Check formatting
@@ -47,8 +47,8 @@ jobs:
     name: Go 1.22 (the oldest go.mod allows)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.22'
       - name: Build and test
@@ -61,8 +61,8 @@ jobs:
     # The same Ubuntu as the release build, so what's tested is what ships
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: stable
       - name: Install GTK, WebKitGTK and AppIndicator development packages
@@ -77,7 +77,7 @@ jobs:
     name: Scripts (Linux and macOS)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Shell syntax
         run: |
           for f in install.sh build.sh scripts/*.sh scripts/rmm/linux-macos/*.sh scripts/tools/*.sh; do sh -n "$f" 2>/dev/null || bash -n "$f"; done
@@ -94,8 +94,8 @@ jobs:
     name: Windows (tests, PowerShell scripts, MSI)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: stable
       - name: Test on Windows
@@ -137,7 +137,7 @@ jobs:
           & $exe --config "$env:TEMP\dt.conf" check
           # Exit code 1 is fine here (no service installed); a crash isn't.
           & $exe --config "$env:TEMP\dt.conf" status; if ($LASTEXITCODE -gt 2) { exit 1 } else { exit 0 }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ci-build-x64
           path: |

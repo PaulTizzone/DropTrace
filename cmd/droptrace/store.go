@@ -292,6 +292,25 @@ func openMaybeGz(base string) (io.ReadCloser, error) {
 	}{gz, f}, nil
 }
 
+// firstDay moves from up to the oldest day this folder has files for, so a
+// very wide range (from=0, a 10-year export) reads only the days that exist.
+func firstDay(dir string, from time.Time) time.Time {
+	days := listDays(dir)
+	if len(days) == 0 {
+		return from
+	}
+	oldest := days[0].Day
+	for _, d := range days {
+		if d.Day < oldest {
+			oldest = d.Day
+		}
+	}
+	if t, err := time.ParseInLocation(dayFormat, oldest, time.Local); err == nil && from.Before(t) {
+		return t
+	}
+	return from
+}
+
 // daysBetween lists the day names from..to inclusive, in the local time zone.
 func daysBetween(from, to time.Time) []string {
 	var out []string
@@ -311,7 +330,7 @@ func (s *Store) ReadRecs(from, to time.Time, live bool) (mins []Rec, events []Re
 	starts := map[string]Rec{}
 	ended := map[string]bool{}
 	var lastStart int64
-	for _, day := range daysBetween(from, to.Add(24*time.Hour)) {
+	for _, day := range daysBetween(firstDay(s.dir, from), to.Add(24*time.Hour)) {
 		rc, err := openMaybeGz(filepath.Join(s.dir, filePrefix+day+".jsonl"))
 		if err != nil {
 			continue
@@ -396,7 +415,7 @@ type LogEntry struct {
 // limit above 0 keeps the first entries; below 0, the last ones (reading day
 // by day and trimming as it goes, so a long range never sits in memory).
 func (s *Store) ReadLog(from, to time.Time, match func(string) bool, limit int) (out []LogEntry, truncated bool) {
-	for _, day := range daysBetween(from, to) {
+	for _, day := range daysBetween(firstDay(s.dir, from), to) {
 		var dayOut []LogEntry
 		for _, name := range []string{filePrefix + day + ".log", filePrefix + day + ".details.log"} {
 			rc, err := openMaybeGz(filepath.Join(s.dir, name))

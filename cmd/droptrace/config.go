@@ -125,7 +125,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "PUBLIC_IP_CHECK", Default: "on", Section: "Public IP",
 		Help: "on or off. Asks an outside service for your public IP. A change usually means\nyour connection re-authenticated, which is a line drop even if pings barely blipped."},
 	{Key: "PUBLIC_IP_URLS", Default: "https://api.ipify.org, https://icanhazip.com", Section: "Public IP",
-		Help: "Services to ask, tried in order. Each must return just the IP as plain text."},
+		Help: "Services to ask, tried in order, over HTTPS. Each must return just the IP as plain text."},
 	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks."},
 
 	// Web page
@@ -811,8 +811,9 @@ func (c *Config) parse() []string {
 	c.PublicIP = onOff("PUBLIC_IP_CHECK")
 	c.PublicIPURLs = splitList(c.Raw["PUBLIC_IP_URLS"])
 	for _, u := range c.PublicIPURLs {
-		if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
-			bad("PUBLIC_IP_URLS", fmt.Sprintf("%q must start with http:// or https://", u))
+		if !strings.HasPrefix(u, "https://") {
+			// Over plain HTTP anyone on the path could report a false IP.
+			bad("PUBLIC_IP_URLS", fmt.Sprintf("%q must start with https://", u))
 		}
 	}
 	if c.PublicIP && len(c.PublicIPURLs) == 0 {

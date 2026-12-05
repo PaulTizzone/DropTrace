@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
@@ -30,9 +31,10 @@ type pendingKey struct {
 }
 
 type pendingProbe struct {
-	dst  net.IP // where it was sent: a reply must be from it, or quote it
-	sent time.Time
-	ch   chan icmpReply
+	dst   net.IP // where it was sent: a reply must be from it, or quote it
+	sent  time.Time
+	ch    chan icmpReply
+	token [8]byte // random, in the payload: an echo reply must carry it back
 }
 
 type Pinger struct {
@@ -160,6 +162,7 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 		return icmpReply{}, false, errors.New("IPv6 isn't available on this machine")
 	}
 	pp := &pendingProbe{dst: ip, ch: make(chan icmpReply, 1)}
+	rand.Read(pp.token[:])
 	p.mu.Lock()
 	var key pendingKey
 	for i := 0; i < 65536; i++ { // find a free sequence number
@@ -185,7 +188,8 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 	}
 	binary.BigEndian.PutUint16(msg[4:], p.id)
 	binary.BigEndian.PutUint16(msg[6:], key.seq)
-	copy(msg[8:], "droptrace-probe-payload")
+	copy(msg[8:], pp.token[:])
+	copy(msg[16:], "droptrace-probe!")
 	if !v6 { // the kernel fills in the ICMPv6 checksum itself
 		binary.BigEndian.PutUint16(msg[2:], icmpChecksum(msg))
 	}
@@ -312,7 +316,10 @@ func (p *Pinger) readLoop(conn net.PacketConn, v6 bool) {
 		p.mu.Unlock()
 		// The echo reply must come from the address pinged; an error (time
 		// exceeded, unreachable) must quote a packet that was sent to it.
-		if pp == nil || sent.IsZero() || (kind == kindEcho && !from.Equal(pp.dst)) || (kind != kindEcho && !net.IP(quotedDst).Equal(pp.dst)) {
+		// An echo reply also carries back the random token sent with it, so
+		// one can't be forged by guessing the ID and sequence number.
+		if pp == nil || sent.IsZero() || (kind == kindEcho && (!from.Equal(pp.dst) || len(inner) < 16 || !bytes.Equal(inner[8:16], pp.token[:]))) ||
+			(kind != kindEcho && !net.IP(quotedDst).Equal(pp.dst)) {
 			continue
 		}
 		select {

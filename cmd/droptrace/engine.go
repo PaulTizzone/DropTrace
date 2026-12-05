@@ -117,11 +117,18 @@ type engine struct {
 	prevRTT  map[string]float64
 	dropouts map[string][]time.Time // internet, ipv6: when each dropout started
 	quality  map[string]bool        // quality rules (loss, latency, jitter) on the internet active this minute
+	seen     map[string]time.Time   // when each subject (probe key) last had a ping
+	pruned   time.Time
 }
+
+// subjectIdle is how long a subject can go without a ping before its rule
+// states and last reply time are forgotten. Hop keys carry the hop's IP, so
+// a load-balanced route would otherwise add keys for as long as it runs.
+const subjectIdle = 24 * time.Hour
 
 func newEngine(cfg *Config, out EngineOut) *engine {
 	e := &engine{cfg: cfg, out: out, st: map[string]*ruleState{}, inc: map[string]*incident{}, held: map[string][]IncStep{},
-		prevRTT: map[string]float64{}, dropouts: map[string][]time.Time{}, quality: map[string]bool{}}
+		prevRTT: map[string]float64{}, dropouts: map[string][]time.Time{}, quality: map[string]bool{}, seen: map[string]time.Time{}}
 	for _, r := range cfg.Rules {
 		if !r.Off() {
 			e.rules = append(e.rules, r)
@@ -263,6 +270,7 @@ func (e *engine) ping(t time.Time, s subject, x sample, inetDown, allFail bool) 
 	if e == nil {
 		return
 	}
+	e.seen[s.key] = t
 	for _, r := range e.rules {
 		if r.Key == "EVENT_DROPOUT" || !watches(r, s) {
 			continue
@@ -619,6 +627,9 @@ func (e *engine) tick(t time.Time, stopping bool) {
 			}
 		}
 	}
+	if !stopping && t.Sub(e.pruned) >= time.Hour {
+		e.prune(t)
+	}
 	for _, scope := range sortedKeys(e.inc) {
 		in := e.inc[scope]
 		if !stopping && (len(in.active) > 0 || t.Sub(in.last) < incidentQuiet) {
@@ -634,6 +645,32 @@ func (e *engine) tick(t time.Time, stopping bool) {
 			in.start.Format("15:04:05"), end.Format("15:04:05"), fmtDur(end.Sub(in.start))))
 		if e.out.Incident != nil {
 			e.out.Incident(t, r)
+		}
+	}
+}
+
+// prune forgets subjects with no ping for subjectIdle (hops whose address
+// changed): their rule states, unless one is still going, and their last RTT.
+func (e *engine) prune(t time.Time) {
+	e.pruned = t
+	for key, at := range e.seen {
+		if t.Sub(at) < subjectIdle {
+			continue
+		}
+		busy := false
+		for k, st := range e.st {
+			if st.subj.key != key {
+				continue
+			}
+			if st.active {
+				busy = true
+				continue
+			}
+			delete(e.st, k)
+		}
+		if !busy {
+			delete(e.seen, key)
+			delete(e.prevRTT, key)
 		}
 	}
 }

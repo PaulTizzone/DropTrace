@@ -1077,10 +1077,20 @@ func cmdInstallUpdate(_ string, opts []string) int {
 		fmt.Fprintln(os.Stderr, progName+":", err)
 		return 1
 	}
-	msiexec := filepath.Join(os.Getenv("SystemRoot"), "System32", "msiexec.exe")
+	msiexec := filepath.Join(systemDir(), "msiexec.exe")
 	if err := exec.Command(msiexec, "/i", dst, "/passive", "/norestart").Start(); err != nil {
 		fmt.Fprintln(os.Stderr, progName+":", err)
 		return 1
 	}
 	return 0
+}
+
+// systemDir is Windows' System32 folder, asked of Windows itself rather than
+// read from %SystemRoot%, which the environment could change.
+func systemDir() string {
+	buf := make([]uint16, 300)
+	if n, _, _ := modKernel32.NewProc("GetSystemDirectoryW").Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n > 0 && int(n) < len(buf) {
+		return syscall.UTF16ToString(buf[:n])
+	}
+	return `C:\Windows\System32`
 }

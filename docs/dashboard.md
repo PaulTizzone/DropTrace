@@ -19,7 +19,7 @@ The web page (on when `WEB_PORT` is set, as a server install does) and the deskt
 | **Fault report (PDF)** | A technical fault report for your ISP, in seven sections: 1 your [service details](configuration.md#service-details); 2 how it was tested (targets, interval, timeout, wired or Wi-Fi, time zone, clock sync, time monitored); 3 the baseline against what was seen, per target, router and ISP hop, coloured against their limits; 4 the fault summary (incidents by severity and by where they happened, total downtime, longest outage, time of day); 5 every incident with its start, end, severity, verdict, failing probes and traceroute; 6 supporting evidence (public IP and route changes, DNS / TCP failures, speed tests); 7 an appendix of per-hop and per-day numbers. The one to send. |
 | **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV (`tables/`: incidents, events, per-minute numbers, speed tests), and the full logs and data for each day. |
 | **Summary (TXT)** | The report as plain text, easy to paste into an email or a support chat. |
-| **Incidents (CSV)** | Every incident with its severity, where it happened and the verdict, for a spreadsheet. |
+| **Incidents (CSV)** | Every incident with its severity, where it happened and the verdict, for a spreadsheet. (In every CSV, a text cell starting with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet can't run it as a formula.) |
 | **Full log (.log)** | Every line logged in the period. |
 | **Events log (.txt)** | Just the dropouts, verdicts and other events. |
 

@@ -333,6 +333,13 @@ func cmdInstall(cfgPath string, opts []string) int {
 	// 3. The service
 	cfgArg := ""
 	if cfgExplicit { // otherwise the service runs the active profile
+		// The path goes into a systemd unit or a shell script as it is.
+		if abs, err := filepath.Abs(cfgPath); err == nil {
+			cfgPath = abs
+		}
+		if !safeServicePath(cfgPath) {
+			die("the service can't use %q: a config path for the service may only have letters, numbers and / . _ - in it (no spaces)", cfgPath)
+		}
 		cfgArg = " --config " + cfgPath
 	}
 	switch initSys {
@@ -695,3 +702,17 @@ func profileServiceRunning() bool { return !userMode() && serviceStateText() == 
 
 func profileServiceStop() error  { return serviceControl("stop") }
 func profileServiceStart() error { return serviceControl("start") }
+
+// safeServicePath is a path that can go into a unit file or shell script
+// without quoting: an absolute path of letters, numbers and / . _ - only.
+func safeServicePath(p string) bool {
+	if !strings.HasPrefix(p, "/") {
+		return false
+	}
+	for _, c := range p {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-", c)) {
+			return false
+		}
+	}
+	return true
+}

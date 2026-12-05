@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -489,6 +491,9 @@ func cmdCheck(cfgPath string) int {
 	}
 	if cfg.WebhookURL != "" {
 		fmt.Printf("✓ Alerts go to %s (%s format)\n", redactURL(cfg.WebhookURL), webhookFormatOf(cfg))
+		if plainHTTPOffLAN(cfg.WebhookURL) {
+			fmt.Println("! WEBHOOK_URL is plain http:// to a server outside your network: alerts (and the URL's secret) cross the internet unencrypted. Use https://")
+		}
 	}
 	// The config is shared by every edition: say which settings this one skips.
 	unused := unusedKeys()
@@ -668,4 +673,27 @@ func cmdHealthcheck(cfgPath string) int {
 		return 1
 	}
 	return 0
+}
+
+// plainHTTPOffLAN is an http:// URL whose host isn't a private address or a
+// local name (one without a dot, or ending in .lan, .local, .home.arpa or
+// .internal).
+func plainHTTPOffLAN(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	if ip := net.ParseIP(h); ip != nil {
+		return !homeAddr(ip)
+	}
+	if !strings.Contains(h, ".") {
+		return false
+	}
+	for _, s := range []string{".lan", ".local", ".home.arpa", ".internal", ".localdomain"} {
+		if strings.HasSuffix(h, s) {
+			return false
+		}
+	}
+	return true
 }

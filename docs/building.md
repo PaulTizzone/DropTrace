@@ -80,6 +80,8 @@ GitHub Actions then tests everything and builds, in parallel:
 
 and attaches them all to one release with `install.sh`, the three example config files and `SHA256SUMS`. Watch it in the **Actions** tab. Every push and pull request is also tested: Go tests on Linux and Windows, every edition builds (including the GTK app and an MSI), the scripts parse in bash and Windows PowerShell 5.1, and the scripts still write the same config as the program.
 
+Every action the workflows use is pinned to a commit SHA (with its version in a comment); `.github/dependabot.yml` opens a pull request each month when one has a newer release.
+
 Version numbers come from the tag only: `droptrace version` and the scripts show it.
 
 ## Repository layout

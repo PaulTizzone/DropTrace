@@ -218,6 +218,7 @@ func (n *Notifier) worker() {
 			if err == nil {
 				n.sent++
 				n.lastOK = time.Now()
+				n.lastErr = "" // working again
 			} else {
 				n.failed++
 			}
@@ -276,7 +277,7 @@ func (n *Notifier) send(a *alert) error {
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: noDowngrade}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
@@ -298,6 +299,18 @@ func webhookErrText(err error, u string) string {
 		err = ue.Err
 	}
 	return strings.ReplaceAll(err.Error(), u, redactURL(u))
+}
+
+// noDowngrade follows a webhook's redirects only while they stay on HTTPS
+// (or on plain HTTP if that's what the URL was), at most 5 of them.
+func noDowngrade(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return errors.New("too many redirects")
+	}
+	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return errors.New("the webhook redirected from HTTPS to plain HTTP, so it wasn't followed")
+	}
+	return nil
 }
 
 // HTTP headers can't safely carry emoji.

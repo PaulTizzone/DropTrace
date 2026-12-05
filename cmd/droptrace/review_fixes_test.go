@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRedactURLHidesSecrets(t *testing.T) {
@@ -78,5 +79,61 @@ func TestNaNAndInfinityAreRefused(t *testing.T) {
 	}
 	if _, err := parseRule("EVENT_X", "medium | internet | latency over NaNms for 1m"); err == nil {
 		t.Error("a rule with a NaN limit was accepted")
+	}
+}
+
+func TestEngineForgetsIdleHops(t *testing.T) {
+	cfg, _ := buildConfig(map[string]string{"EVENT_HOP_LOSS": "low | any hop | 1 lost"}, false)
+	e := newEngine(cfg, EngineOut{Line: func(time.Time, string) {}, Shown: func(time.Time, Rule, subject, string, IncStep) {}})
+	t0 := time.Date(2026, 12, 5, 10, 0, 0, 0, time.Local)
+	old := subject{key: "h2:100.64.0.1", name: "hop 2", kind: "hop", ttl: 2}
+	e.ping(t0, old, e.probeSample(old.key, true, 5), false, false)
+	if len(e.st) == 0 || len(e.prevRTT) == 0 {
+		t.Fatal("no state was kept for the hop")
+	}
+	now := subject{key: "h2:100.64.0.9", name: "hop 2", kind: "hop", ttl: 2}
+	t1 := t0.Add(25 * time.Hour)
+	e.ping(t1, now, e.probeSample(now.key, true, 5), false, false)
+	e.tick(t1, false)
+	for k, st := range e.st {
+		if st.subj.key == old.key {
+			t.Errorf("state %s kept for a hop not seen for 25 hours", k)
+		}
+	}
+	if _, ok := e.prevRTT[old.key]; ok {
+		t.Error("the old hop's last RTT was kept")
+	}
+	if _, ok := e.prevRTT[now.key]; !ok {
+		t.Error("the current hop's last RTT was dropped")
+	}
+}
+
+func TestCSVCellsCantBeFormulas(t *testing.T) {
+	for in, want := range map[string]string{
+		"=HYPERLINK(\"x\")": "'=HYPERLINK(\"x\")",
+		"+cmd":              "'+cmd",
+		"@SUM(A1)":          "'@SUM(A1)",
+		"-1.5":              "-1.5",
+		"Dropout":           "Dropout",
+		"":                  "",
+	} {
+		if got := csvSafe(in); got != want {
+			t.Errorf("csvSafe(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPlainHTTPWebhookWarning(t *testing.T) {
+	for u, want := range map[string]bool{
+		"http://ntfy.sh/topic":            true,
+		"http://203.0.113.9/x":            true,
+		"https://ntfy.sh/topic":           false,
+		"http://192.168.1.10:8080/topic":  false,
+		"http://gotify.lan/message?token": false,
+		"http://homeassistant:8123/api":   false,
+	} {
+		if got := plainHTTPOffLAN(u); got != want {
+			t.Errorf("plainHTTPOffLAN(%q) = %v", u, got)
+		}
 	}
 }

@@ -264,7 +264,7 @@ Timestamps include the UTC offset, e.g. +1100.
 `
 	add("README.txt", []byte(readme))
 	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
-	for _, day := range daysBetween(from, to.Add(-time.Second)) {
+	for _, day := range daysBetween(firstDay(store.dir, from), to.Add(-time.Second)) {
 		for _, kind := range []struct{ ext, dir string }{{".log", "logs/"}, {".hits.log", "logs/"}, {".details.log", "logs/"}, {".events.log", "logs/"}, {".jsonl", "data/"}} {
 			rc, err := openMaybeGz(filepath.Join(store.dir, filePrefix+day+kind.ext))
 			if err != nil {

@@ -20,7 +20,6 @@ import (
 	"os"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 	"unsafe"
 )
@@ -281,16 +280,25 @@ func message(text string) {
 
 // ---- one app per person ----
 
-// The first copy listens on an abstract socket; later copies ask it to open
-// the window (or Settings) and exit.
+// The first copy listens on a socket; later copies ask it to open the window
+// (or Settings) and exit. The socket sits in $XDG_RUNTIME_DIR, which only this
+// user can reach, so no one else can take its name first; without one, an
+// abstract socket (which anyone could take, so it's checked from both ends).
 func singleInstance(tab string, background bool) (net.Listener, bool) {
-	addr := fmt.Sprintf("@droptrace-gui-%d", os.Getuid())
+	addr := singleInstanceAddr()
 	if c, err := net.DialTimeout("unix", addr, time.Second); err == nil {
+		if !sameUser(c) { // someone else holds the name: run on our own
+			c.Close()
+			return nil, true
+		}
 		if !background {
 			fmt.Fprintf(c, "open %s\n", tab)
 		}
 		c.Close()
 		return nil, false
+	}
+	if !strings.HasPrefix(addr, "@") {
+		os.Remove(addr) // left by a copy that didn't exit cleanly (nothing answered on it)
 	}
 	ln, err := net.Listen("unix", addr)
 	if err != nil {
@@ -321,26 +329,6 @@ func singleInstance(tab string, background bool) (net.Listener, bool) {
 		}
 	}()
 	return ln, true
-}
-
-// sameUser reports whether the other end of a Unix socket runs as this user.
-func sameUser(c net.Conn) bool {
-	uc, ok := c.(*net.UnixConn)
-	if !ok {
-		return false
-	}
-	raw, err := uc.SyscallConn()
-	if err != nil {
-		return false
-	}
-	var cred *syscall.Ucred
-	var cerr error
-	if err := raw.Control(func(fd uintptr) {
-		cred, cerr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
-	}); err != nil || cerr != nil {
-		return false
-	}
-	return int(cred.Uid) == os.Getuid()
 }
 
 // cmdTray is the desktop app: droptrace-gui runs it by default.
