@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestEnsureSelfSignedWritesOnceWithAPrivateKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm()&0o077 != 0 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 { // Windows: an ACL, not mode bits
 		t.Errorf("key mode %v", fi.Mode().Perm())
 	}
 	before, _ := os.ReadFile(filepath.Join(dir, certFileName))
