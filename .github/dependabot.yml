@@ -7,3 +7,13 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # The Dockerfile's build image is pinned by digest. Only digest updates
+  # (the same Go version, rebuilt) come through here: a new Go version is
+  # bumped by hand in every place at once (docs/building.md).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: golang
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]

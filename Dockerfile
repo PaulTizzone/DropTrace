@@ -15,7 +15,10 @@
 
 # Build on the build machine's own CPU and cross-compile for the target, which
 # is much faster than emulating ARM.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+# The build image is pinned by digest as well as version, so a rebuild uses
+# exactly the same compiler; Dependabot updates the digest. Bump the version
+# together with release.yml, ci.yml and install.sh (docs/building.md).
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY . .

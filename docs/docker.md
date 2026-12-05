@@ -18,24 +18,27 @@ Docker Engine with the Compose plugin, on Linux:
 ```bash
 mkdir droptrace && cd droptrace
 curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml
-DROPTRACE_PASSWORD='choose-one' docker compose up -d
+read -rsp 'Password for the web page: ' p && printf "DROPTRACE_PASSWORD='%s'\n" "$p" > .env && chmod 600 .env && unset p
+docker compose up -d
 ```
 
 ## Docker Compose (recommended)
 
-Download [docker-compose.yml](../docker-compose.yml) into an empty folder, change anything you want in its `environment:` section, and give the web page a password (Compose won't start without one): either `DROPTRACE_PASSWORD='choose-one' docker compose up -d`, or a file named `.env` beside it holding `DROPTRACE_PASSWORD=choose-one`, then `docker compose up -d`. The user name is `droptrace`.
+Download [docker-compose.yml](../docker-compose.yml) into an empty folder, change anything you want in its `environment:` section, and give the web page a password (Compose won't start without one) in a file named `.env` beside it: the `read` line above asks for it without showing it and saves it there, readable only by you, so it never appears on a command line or in your shell history (avoid a `'` in it). The user name is `droptrace`. To keep even that file free of the password, put its hash there instead: `DT_WEB_PASSWORD_HASH`, below.
 
 Then open `https://<host's IP>/` and accept the self-signed certificate once (its fingerprint: `docker exec droptrace droptrace cert show`). It's made on first start and kept in `./data`. Port 80 sends browsers on to it.
 
 ## Or plain `docker run`
 
 ```bash
+read -rsp 'Password for the web page: ' DT_WEB_PASSWORD && export DT_WEB_PASSWORD
 docker run -d --name droptrace --restart unless-stopped \
   --network host --cap-drop ALL --cap-add NET_RAW --cap-add NET_BIND_SERVICE \
   --security-opt no-new-privileges --read-only --tmpfs /tmp \
+  --memory 256m --cpus 1 --pids-limit 200 \
   -v "$PWD/data:/data" \
   -e TZ=Australia/Sydney -e DT_WEB_PORT=443 \
-  -e DT_WEB_USER=droptrace -e DT_WEB_PASSWORD='choose-one' \
+  -e DT_WEB_USER=droptrace -e DT_WEB_PASSWORD \
   ghcr.io/paultizzone/droptrace:latest
 ```
 
@@ -50,7 +53,7 @@ Then open `https://<host's IP>/`. With host networking the page is on the host's
 | Logs and data | `/data` (the image sets `DT_LOG_DIR=/data`). Mount a folder or volume there so the history survives updates. They're the same files every edition writes, so you can copy them to or from a server or desktop install. |
 | Web password | `DT_WEB_PASSWORD` may be the password itself: it's hashed in memory when the container starts and never written down. Or give only its hash, as `DT_WEB_PASSWORD_HASH`, made with `docker run --rm -it ghcr.io/paultizzone/droptrace web-password --print` (it asks for the password and prints the hash), or put it in a mounted `secrets.conf`. |
 | Health | Docker's health check runs `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |
-| Security | The container's root, but with every capability dropped except `NET_RAW` and `NET_BIND_SERVICE`, no way to gain more, and a read-only filesystem apart from `/data` (all set in `docker-compose.yml`). Why not another user: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside). |
+| Security | The container's root, but with every capability dropped except `NET_RAW` and `NET_BIND_SERVICE`, no way to gain more, a read-only filesystem apart from `/data`, and limits on memory (256 MB), CPU (one core) and processes (all set in `docker-compose.yml`). Why not another user: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside). |
 
 ```bash
 docker exec droptrace droptrace status     # what it's doing right now

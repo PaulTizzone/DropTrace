@@ -108,7 +108,7 @@ With `WEB_TLS="on"` (the default) the page is served over HTTPS. Unless you give
 
 **The page needs a login.** With `WEB_PORT` set but no `WEB_USER` and password, the page doesn't start (the monitor keeps recording, and `droptrace check` and the details log say why), because it would show anyone who can reach it your connection history, public IP and network layout, and let them download the logs.
 
-Set both: `sudo droptrace set WEB_USER=paul`, then `sudo droptrace web-password`, which asks for the password without showing it (for scripts: `echo "choose-one" | sudo droptrace web-password --stdin`; in Docker, `DT_WEB_USER` and `DT_WEB_PASSWORD`). The browser then asks for them, and the reports include your service details (`report.conf`: name, ISP, service number).
+Set both: `sudo droptrace set WEB_USER=paul`, then `sudo droptrace web-password`, which asks for the password without showing it (for scripts: `echo "choose-one" | sudo droptrace web-password --stdin`; in Docker, `DT_WEB_USER` and `DT_WEB_PASSWORD`: see [Docker](docker.md#docker-compose-recommended)). The browser then asks for them, and the reports include your service details (`report.conf`: name, ISP, service number).
 
 To serve it without a login anyway (say, on a network only you use), set `WEB_NO_LOGIN="yes"`. The reports then leave your service details out. Only a salted hash of the password is kept (`WEB_PASSWORD_HASH`, PBKDF2-SHA256), in `secrets.conf`, which only root and the service can read; you can paste in a hash made with `droptrace web-password --print`. Over HTTPS it's encrypted on the way; with `WEB_TLS` off it isn't, so use one you don't use anywhere else. `/healthz` stays open for health checks.
 

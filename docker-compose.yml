@@ -4,8 +4,9 @@
 #   2. Change the settings below if you want to.
 #   3. Start it with a password for the web page (user name: droptrace, or set
 #      DT_WEB_USER below):
-#        DROPTRACE_PASSWORD='choose-one' docker compose up -d
-#      or put DROPTRACE_PASSWORD=choose-one in a file named .env beside this one.
+#        read -rsp 'Password for the web page: ' p && printf "DROPTRACE_PASSWORD='%s'\n" "$p" > .env && chmod 600 .env && unset p
+#        docker compose up -d
+#      That saves it in .env beside this file, never on a command line.
 #   4. Open the report:     https://<this machine's IP>/   (your browser warns
 #      about the self-signed certificate once; see docs/server.md#https)
 #
@@ -38,6 +39,12 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+
+    # Limits, so a fault can't starve the host. They're generous; if a long
+    # PDF or ZIP export ever fails, raise mem_limit.
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 200
 
     volumes:
       # Logs and report data. Keep this so history survives updates.

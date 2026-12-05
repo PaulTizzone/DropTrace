@@ -83,7 +83,9 @@ curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.
 **Docker**, in an empty folder on a Linux host:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml && DROPTRACE_PASSWORD='choose-one' docker compose up -d
+curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml
+read -rsp 'Password for the web page: ' p && printf "DROPTRACE_PASSWORD='%s'\n" "$p" > .env && chmod 600 .env && unset p
+docker compose up -d
 ```
 
 **Linux desktop**: the same installer with `--gui` instead of `--server`. **CLI only**: leave the option off.
