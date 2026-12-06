@@ -3,11 +3,16 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -413,4 +418,46 @@ func FuzzScriptsLog(f *testing.F) {
 		rebuildDaysData(dir, []string{"2026-12-04"})
 		parseStartedLine(text)
 	})
+}
+
+// The PowerShell engine's ZIPs (Compress-Archive on Windows PowerShell 5.1)
+// name entries with backslashes.
+func TestViewerBackslashZip(t *testing.T) {
+	keepZone(t)
+	sum := sha256.Sum256([]byte(scriptsDay2))
+	man := `{"kind":"droptrace-viewer-export","format":1,"version":"v0.2.0","edition":"scripts","made":1796400000,"from":0,"to":1796400000,"host":"PC1","utc_offset":39600,
+"files":[{"name":"logs/droptrace-2026-12-05.log","size":` + strconv.Itoa(len(scriptsDay2)) + `,"sha256":"` + hex.EncodeToString(sum[:]) + `"}]}`
+	src, err := openViewerSource(writeTestZip(t, map[string]string{viewerManifest: man, `logs\droptrace-2026-12-05.log`: scriptsDay2}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if src.info.Checked != 1 || len(src.info.Problems) != 0 || src.info.Host != "PC1" {
+		t.Errorf("info %+v", src.info)
+	}
+}
+
+// The bash engine's collect --viewer opens in the Viewer.
+func TestScriptsViewerExportOpens(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil || runtime.GOOS == "windows" {
+		t.Skip("needs bash")
+	}
+	keepZone(t)
+	logs := t.TempDir()
+	today := time.Now().Format(dayFormat)
+	os.WriteFile(filepath.Join(logs, "droptrace-"+today+".log"), []byte(strings.ReplaceAll(scriptsDay, "2026-12-04", today)), 0o644)
+	out := filepath.Join(t.TempDir(), "v.tar.gz")
+	cmd := exec.Command("bash", "../../scripts/engine/droptrace.sh", "collect", "--viewer", "--days", "1", "--out", out)
+	cmd.Env = append(os.Environ(), "DT_LOG_DIR="+logs, "HOME="+t.TempDir())
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, b)
+	}
+	src, err := openViewerSource(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if src.info.Kind != "Viewer export" || src.info.Edition != "scripts" || src.info.Checked != 1 || len(src.info.Problems) > 0 {
+		t.Errorf("info %+v", src.info)
+	}
 }

@@ -14,6 +14,7 @@ On the computer that recorded the logs, make a **DropTrace Viewer export**: a ZI
 
 - **Dashboard** (desktop app or web page): **Export → DropTrace Viewer export (ZIP)**, for the period picked.
 - **Command line**: `droptrace export viewer` (the last 7 days), or with a period: `droptrace export viewer --days 30` or `--from 2026-11-01 --to 2026-11-30`. Add `--out FILE` to name it.
+- **Scripts**: `droptrace collect --viewer` (Linux and macOS: a `.tar.gz`) or `droptrace collect -Viewer` (Windows: a `.zip`), with `--days N` / `-Days N` as usual. It holds the logs and the manifest; the scripts have no settings file or baseline to add.
 
 What's in it:
 

@@ -852,9 +852,10 @@ cmd_status() {
 
 # --- collect --------------------------------------------------------------------------------
 cmd_collect() {
-  local days=7 out="" dir cutoff f d files=() name
+  local days=7 out="" dir cutoff f d files=() name viewer=0
   while [ $# -gt 0 ]; do
     case $1 in
+      --viewer) viewer=1 ;;
       --days)   days=$2; shift ;;
       --days=*) days=${1#*=} ;;
       --out)    out=$2; shift ;;
@@ -880,11 +881,60 @@ cmd_collect() {
     case $name in *.gz) gzip -dc "$dir/$name" ;; *) cat "$dir/$name" ;; esac
   done | grep -E 'DROPOUT|RESTORED|SUMMARY .*lost [1-9]' || echo "(none - no dropouts or packet loss logged)"
 
+  if [ "$viewer" = 1 ]; then
+    [ -n "$out" ] || out="${TMPDIR:-/tmp}/droptrace-viewer-$(hostname)-$(date +%Y%m%d-%H%M%S).tar.gz"
+    out=${out%/}
+    viewer_export "$dir" "$out" "${files[@]}" || die "couldn't create $out"
+    echo
+    echo "DropTrace Viewer export saved to: $out"
+    return
+  fi
   [ -n "$out" ] || out="${TMPDIR:-/tmp}/droptrace-logs-$(hostname)-$(date +%Y%m%d-%H%M%S).tar.gz"
   out=${out%/}
   tar -czf "$out" -C "$dir" "${files[@]}" || die "couldn't create $out"
   echo
   echo "Logs saved to: $out"
+}
+
+# json_str prints a JSON string (quotes, backslashes and control characters escaped).
+json_str() {
+  local s=${1//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=$(printf '%s' "$s" | tr -d '\000-\037')
+  printf '"%s"' "$s"
+}
+
+# viewer_export DIR OUT FILE...: a DropTrace Viewer export (docs/viewer.md): the
+# logs under logs/, and manifest.json with each file's SHA-256, as a .tar.gz.
+viewer_export() {
+  local dir=$1 out=$2 stage f sum size sha tz off zone first=1
+  shift 2
+  if command -v sha256sum >/dev/null 2>&1; then sha="sha256sum"; else sha="shasum -a 256"; fi
+  stage=$(mktemp -d "${TMPDIR:-/tmp}/droptrace-viewer-export.XXXXXX") || return 1
+  mkdir "$stage/logs" || { rm -rf "$stage"; return 1; }
+  for f in "$@"; do cp -p "$dir/$f" "$stage/logs/" || { rm -rf "$stage"; return 1; }; done
+  tz=$(readlink /etc/localtime 2>/dev/null); case $tz in *zoneinfo/*) tz=${tz##*zoneinfo/} ;; *) tz="" ;; esac
+  [ -n "${TZ:-}" ] && [ "${TZ#:}" = "$TZ" ] && tz=$TZ
+  zone=$(date +%z)
+  off=$(( (10#${zone:1:2} * 3600 + 10#${zone:3:2} * 60) ))
+  [ "${zone:0:1}" = "-" ] && off=$(( -off ))
+  {
+    printf '{\n  "kind": "droptrace-viewer-export",\n  "format": 1,\n  "version": %s,\n  "edition": "scripts",\n' "$(json_str "$DT_VERSION")"
+    printf '  "made": %s,\n  "from": 0,\n  "to": %s,\n  "host": %s,\n' "$(date +%s)" "$(date +%s)" "$(json_str "$(hostname)")"
+    printf '  "time_zone": %s,\n  "zone_name": %s,\n  "utc_offset": %s,\n  "files": [' "$(json_str "$tz")" "$(json_str "$(date +%Z)")" "$off"
+    for f in "$@"; do
+      sum=$($sha "$stage/logs/$f" | cut -d' ' -f1)
+      size=$(wc -c < "$stage/logs/$f" | tr -d ' ')
+      [ $first = 1 ] || printf ','
+      first=0
+      printf '\n    {"name": %s, "size": %s, "sha256": "%s"}' "$(json_str "logs/$f")" "$size" "$sum"
+    done
+    printf '\n  ]\n}\n'
+  } > "$stage/manifest.json"
+  tar -czf "$out" -C "$stage" manifest.json logs
+  local rc=$?
+  rm -rf "$stage"
+  return $rc
 }
 
 # --- Config file writing ----------------------------------------------------------------------
@@ -1207,6 +1257,7 @@ Commands:
   check       Check the config and show the settings in use
   collect     Show recent dropouts and save the logs to an archive
                 --days N (default 7)   --out FILE
+                --viewer   save a DropTrace Viewer export instead (opens in the Viewer)
   install     Install or update. Asks questions when run with no options
                 --mode service|ondemand   --yes (don't ask)   plus any setting below
   uninstall   Remove it (keeps your config and logs; add --purge to delete them)

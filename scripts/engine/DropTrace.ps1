@@ -41,6 +41,7 @@ param(
     [string] $Out,
     [switch] $Short,
     [switch] $Purge,
+    [switch] $Viewer,
     [switch] $Yes,
     [switch] $PauseAtEnd
 )
@@ -1261,19 +1262,59 @@ function Invoke-Collect {
         Protect-ExportsDir
     }
     $dest = $Out
+    $kind = if ($Viewer) { 'viewer' } else { 'logs' }
     if (-not $dest) {
-        $dest = Join-Path $work ('droptrace-logs-{0}-{1}.zip' -f $env:COMPUTERNAME, (Get-Date).ToString('yyyyMMdd-HHmmss', $Inv))
+        $dest = Join-Path $work ('droptrace-{0}-{1}-{2}.zip' -f $kind, $env:COMPUTERNAME, (Get-Date).ToString('yyyyMMdd-HHmmss', $Inv))
     }
     if ($dest -notlike '*.zip') { $dest += '.zip' }
     # Copy first, so files the logger is writing to can still be zipped
     $staging = Join-Path $work ('droptrace-collect-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
     try {
-        foreach ($f in $files) { Copy-Item -LiteralPath $f.FullName -Destination $staging }
+        $into = $staging
+        if ($Viewer) {
+            $into = Join-Path $staging 'logs'
+            New-Item -ItemType Directory -Path $into -Force | Out-Null
+        }
+        foreach ($f in $files) { Copy-Item -LiteralPath $f.FullName -Destination $into }
+        if ($Viewer) { Write-ViewerManifest $staging $into }
         Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $dest -Force
     } finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
     Write-Output ''
-    Write-Output "Logs saved to: $dest"
+    if ($Viewer) { Write-Output "DropTrace Viewer export saved to: $dest" } else { Write-Output "Logs saved to: $dest" }
+}
+
+# A DropTrace Viewer export's manifest.json (docs/viewer.md): what made it, the
+# time zone, and each log's SHA-256, written as UTF-8 without a byte order mark.
+function Write-ViewerManifest([string] $Staging, [string] $LogsDir) {
+    $tz = [TimeZoneInfo]::Local
+    $iana = ''
+    $convert = [TimeZoneInfo].GetMethod('TryConvertWindowsIdToIanaId', [type[]]@([string], [string].MakeByRefType()))
+    if ($convert) {
+        $ianaId = [ref]''
+        if ([TimeZoneInfo]::TryConvertWindowsIdToIanaId($tz.Id, $ianaId)) { $iana = $ianaId.Value }
+    }
+    $now = [DateTimeOffset]::Now
+    $from = [DateTimeOffset]::new((Get-Date).Date.AddDays( - ($Days - 1)))
+    $list = foreach ($f in Get-ChildItem -LiteralPath $LogsDir -File | Sort-Object Name) {
+        [ordered]@{ name = 'logs/' + $f.Name; size = $f.Length; sha256 = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+    }
+    $manifest = [ordered]@{
+        kind       = 'droptrace-viewer-export'
+        format     = 1
+        version    = $DtVersion
+        edition    = 'scripts'
+        made       = $now.ToUnixTimeSeconds()
+        from       = $from.ToUnixTimeSeconds()
+        to         = $now.ToUnixTimeSeconds()
+        host       = $env:COMPUTERNAME
+        time_zone  = $iana
+        zone_name  = ''
+        utc_offset = [int]$tz.GetUtcOffset($now.DateTime).TotalSeconds
+        files      = @($list)
+    }
+    $json = ConvertTo-Json -InputObject $manifest -Depth 4
+    [IO.File]::WriteAllText((Join-Path $Staging 'manifest.json'), $json, (New-Object Text.UTF8Encoding $false))
 }
 
 # --- uninstall ------------------------------------------------------------------------------------
@@ -1348,6 +1389,7 @@ Commands:
   check       Check the config and show the settings in use
   collect     Show recent dropouts and save the logs to a zip file
                 -Days N (default 7)   -Out C:\path\file.zip
+                -Viewer   save a DropTrace Viewer export instead (opens in the Viewer)
   install     Install or update. Asks questions when run with no options
                 -Mode Service|StartAtLogon|OnDemand   -Yes (don't ask)   plus any setting below
   uninstall   Remove it (keeps your config and logs; add -Purge to delete them)

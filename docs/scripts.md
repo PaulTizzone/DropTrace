@@ -112,7 +112,7 @@ On Windows, options use PowerShell style: `-Short` rather than `--short`.
 | `droptrace restart` | Off and on again, e.g. after editing the config |
 | `droptrace status` | Whether it's running, today's dropouts and the last minute's summary. `--short` gives one line. Exit code 0 means running. |
 | `droptrace check` | Check the config and show the settings in use |
-| `droptrace collect` | Print recent dropouts and minutes with loss, and save the logs to an archive. `--days 14 --out FILE` |
+| `droptrace collect` | Print recent dropouts and minutes with loss, and save the logs to an archive. `--days 14 --out FILE`. Add `--viewer` (`-Viewer` on Windows) for a [DropTrace Viewer export](viewer.md), to see them in the dashboard on any computer |
 | `droptrace install` / `uninstall` | What setup runs; `uninstall --purge` also deletes the config and logs |
 | `droptrace cleanup` | Compress and prune old logs now (it also happens automatically) |
 | `droptrace default-config` | Print the default `droptrace-scripts.conf` |
