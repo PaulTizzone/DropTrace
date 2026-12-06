@@ -1040,6 +1040,7 @@ var layerNames = map[string]string{
 	"lan":     "Local network",
 	"line":    "Router to ISP",
 	"isp":     "Inside the ISP or beyond",
+	"beyond":  "Past your network",
 	"icmp":    "Pings only",
 	"unknown": "Unknown",
 }
@@ -1153,7 +1154,7 @@ func (m *Monitor) verdict(g *group, start, end time.Time) verdict {
 	}
 	if len(isp) == 0 {
 		if side != "" {
-			return v("isp", fmt.Sprintf("%s kept answering, but none of the internet targets did, so the pings stopped past your network. No ISP hop had answered pings reliably beforehand, so it can't be placed more precisely.", capFirst(side)))
+			return v("beyond", fmt.Sprintf("%s kept answering, but none of the internet targets did, so the pings stopped past your network. No ISP hop had answered pings reliably beforehand, so it can't be placed more precisely (between your premises and the ISP, or inside the ISP).", capFirst(side)))
 		}
 		if gp == nil {
 			return v("unknown", "Router monitoring is off, so there's no reading to place the dropout.")

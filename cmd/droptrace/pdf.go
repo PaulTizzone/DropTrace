@@ -35,9 +35,10 @@ var (
 	cAmber  = rgb{0.86, 0.55, 0.06}
 	cGreen  = rgb{0.13, 0.60, 0.33}
 	cPurple = rgb{0.50, 0.33, 0.82}
+	cPink   = rgb{0.76, 0.24, 0.60}
 )
 
-var layerColor = map[string]rgb{"lan": cAmber, "line": cRed, "isp": cPurple, "icmp": cBlue, "unknown": cMuted, "ongoing": cRed}
+var layerColor = map[string]rgb{"lan": cAmber, "line": cRed, "isp": cPurple, "beyond": cPink, "icmp": cBlue, "unknown": cMuted, "ongoing": cRed}
 
 type pdf struct {
 	pages []*bytes.Buffer
@@ -614,7 +615,7 @@ func renderPDF(rep *Report) []byte {
 			total += n
 		}
 		x, full := margin, pageW-2*margin
-		order := []string{"lan", "line", "isp", "icmp", "unknown", "ongoing"}
+		order := []string{"lan", "line", "isp", "beyond", "icmp", "unknown", "ongoing"}
 		for _, k := range order {
 			if n := tt.Verdicts[k]; n > 0 {
 				w := full * float64(n) / float64(total)
@@ -629,7 +630,7 @@ func renderPDF(rep *Report) []byte {
 			}
 			return layerNames[k], layerColor[k], tt.Verdicts[k]
 		})
-		p.para(margin, full, 7.5, "F1", cMuted, "Local network: your router (or a device on your side before the ISP) stopped answering too, or this computer's Wi-Fi or adapter went down. Router to ISP: your side kept answering but the ISP's first hop didn't. Inside the ISP or beyond: your side kept answering, and so did the ISP's first hops if any were watched, but nothing further did. Pings only: pings failed but TCP connections still worked.")
+		p.para(margin, full, 7.5, "F1", cMuted, "Local network: your router (or a device on your side before the ISP) stopped answering too, or this computer's Wi-Fi or adapter went down. Router to ISP: your side kept answering but the ISP's first hop didn't. Inside the ISP or beyond: your side and the ISP's first hops kept answering, but nothing further did. Past your network: your side kept answering, but no ISP hop was answering pings beforehand, so it can't be narrowed down further. Pings only: pings failed but TCP connections still worked.")
 	}
 	if tt.DownSec > 0 || fs.Incidents > 0 {
 		p.subhead("Time of day")

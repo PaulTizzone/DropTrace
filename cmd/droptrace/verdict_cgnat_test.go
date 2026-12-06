@@ -56,3 +56,20 @@ func TestClassifyCGNAT(t *testing.T) {
 		}
 	}
 }
+
+// With no ISP hop answering beforehand, a dropout with your side still up
+// can't be split between the line and the ISP: Past your network.
+func TestVerdictPastYourNetwork(t *testing.T) {
+	base := int64(1_800_000_000)
+	start, end := base+600, base+660
+	m, gw, _, tgts := fakeMonitor(t)
+	m.probes = []*probe{gw, tgts[0], tgts[1]}
+	fill(gw, base, end, true)
+	for _, p := range tgts {
+		fill(p, base, start, true)
+		fill(p, start, end, false)
+	}
+	if v := m.verdict(&m.inet, time.Unix(start, 0), time.Unix(end, 0)); v.Layer != "beyond" || layerNames[v.Layer] != "Past your network" {
+		t.Errorf("no ISP hops watched: got %s (%s)", v.Layer, v.Text)
+	}
+}

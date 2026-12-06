@@ -79,7 +79,7 @@ func summaryText(rep *Report) string {
 	fmt.Fprintf(&b, "Router stopped answering: %d times\n", tt.GatewayDowns)
 	if len(tt.Verdicts) > 0 {
 		fmt.Fprintf(&b, "\nWHERE THE DROPOUTS HAPPENED\n---------------------------\n")
-		for _, k := range []string{"lan", "line", "isp", "icmp", "unknown", "ongoing"} {
+		for _, k := range []string{"lan", "line", "isp", "beyond", "icmp", "unknown", "ongoing"} {
 			if n := tt.Verdicts[k]; n > 0 {
 				name := layerNames[k]
 				if k == "ongoing" {

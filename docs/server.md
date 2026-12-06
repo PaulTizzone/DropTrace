@@ -81,7 +81,8 @@ Each dropout gets a verdict on where the pings stopped, from what was still answ
 |---|---|
 | **Local network** | Your router stopped answering too, or a device past it with a private address before the ISP's first public or CGNAT-range address did (an ISP modem or a second router in a double-NAT setup), or on a desktop this computer's Wi-Fi or adapter went down. |
 | **Router to ISP** | Everything on your side kept answering, but the ISP's first hop (the first public or CGNAT-range address) didn't. |
-| **Inside the ISP or beyond** | Your side kept answering, and so did the ISP's first hops if any were watched, but nothing further did. Private addresses after the ISP's first hop are the ISP's routers. |
+| **Inside the ISP or beyond** | Your side and the ISP's first hops kept answering, but nothing further did. Private addresses after the ISP's first hop are the ISP's routers. |
+| **Past your network** | Your side kept answering, but no ISP hop was answering pings beforehand (some ISPs' routers ignore pings), so it can't be narrowed down to the line or inside the ISP. |
 | **Pings only** | Pings failed but most of the TCP connection checks still worked. During a dropout these run every 2 seconds. |
 
 Each verdict comes with its **evidence**, the numbers it's based on: how many pings the router and each hop answered during the dropout (e.g. `router 192.168.1.1 8/8, hop 3 100.66.12.1 0/8, TCP 0/4 worked`). It's in the dashboard, the PDF and the CSVs, so an ISP technician can check it. A verdict says where the pings stopped; a router answering pings shows it's up, not that traffic passes through it.

@@ -63,7 +63,8 @@ function isoDay(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" 
 const LAYERS = {
   lan: { name: "Local network", color: "var(--layer-lan)", text: "Your router (or a device on your side before the ISP) stopped answering too, or this computer's Wi-Fi or adapter went down." },
   line: { name: "Router to ISP", color: "var(--layer-line)", text: "Your side kept answering, but the ISP's first hop didn't." },
-  isp: { name: "Inside the ISP or beyond", color: "var(--layer-isp)", text: "Your side kept answering, and so did the ISP's first hops, if any were watched, but nothing further did." },
+  isp: { name: "Inside the ISP or beyond", color: "var(--layer-isp)", text: "Your side and the ISP's first hops kept answering, but nothing further did." },
+  beyond: { name: "Past your network", color: "var(--layer-beyond)", text: "Your side kept answering, but no ISP hop was answering pings beforehand, so it can't be narrowed down to the line or inside the ISP." },
   icmp: { name: "Pings only", color: "var(--layer-icmp)", text: "Pings failed but TCP connections still worked." },
   unknown: { name: "Unknown", color: "var(--layer-unknown)", text: "Not enough data to place it." },
   ongoing: { name: "Still going", color: "var(--bad)", text: "" },
@@ -908,14 +909,14 @@ function renderDetails() {
   if (t.dropouts) {
     const total = Object.values(t.verdicts).reduce((a, b) => a + b, 0);
     const bar = el("div", { class: "vbar" }), leg = el("div", { class: "vlegend" });
-    for (const k of ["lan", "line", "isp", "icmp", "unknown", "ongoing"]) {
+    for (const k of ["lan", "line", "isp", "beyond", "icmp", "unknown", "ongoing"]) {
       const n = t.verdicts[k];
       if (!n) continue;
       bar.append(el("span", { style: `width:${(n * 100) / total}%;background:${LAYERS[k].color}`, title: LAYERS[k].name + ": " + n }));
       leg.append(el("span", null, el("i", { style: "background:" + LAYERS[k].color }), el("b", { text: n }), " " + LAYERS[k].name));
     }
     const explain = el("div", { class: "vexplain" });
-    for (const k of ["lan", "line", "isp", "icmp"]) if (t.verdicts[k]) explain.append(el("div", null, el("b", { text: LAYERS[k].name + ": " }), LAYERS[k].text));
+    for (const k of ["lan", "line", "isp", "beyond", "icmp"]) if (t.verdicts[k]) explain.append(el("div", null, el("b", { text: LAYERS[k].name + ": " }), LAYERS[k].text));
     $("#verdicts").replaceChildren(bar, leg, explain);
   }
 
