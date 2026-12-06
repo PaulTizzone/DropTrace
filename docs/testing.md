@@ -7,12 +7,12 @@
 
 ## The test systems
 
-DropTrace is free and tested by one person in his spare time, so each test system stands in for its family. They're virtual machines, except Arch, which is a real desktop on a real home connection (the only place a real dropout can be made on purpose).
+DropTrace is free and tested by one person in his spare time, so each test system stands in for its family. Arch runs on a real laptop on a real home connection; Debian 13 (and the Docker image) run in Proxmox containers; the rest are Proxmox virtual machines.
 
 | Test system | Stands in for | What's tested there |
 |---|---|---|
-| **Arch Linux / CachyOS** (KDE Plasma, real hardware) | Arch, CachyOS, Manjaro, EndeavourOS | Everything on Linux: the desktop app, the service, real dropouts and verdicts, the report |
-| **Debian 13** (VM, no desktop) | Debian, Ubuntu, Mint, Pop!_OS, Raspberry Pi OS | The server edition, the CLI, the scripts, Docker |
+| **Arch Linux / CachyOS** (KDE Plasma, a real laptop) | Arch, CachyOS, Manjaro, EndeavourOS | Everything on Linux: the desktop app, the service, real dropouts and verdicts, the report |
+| **Debian 13** (Proxmox container, no desktop) | Debian, Ubuntu, Mint, Pop!_OS, Raspberry Pi OS | The server edition, the CLI, the scripts, Docker |
 | **Red Hat Enterprise Linux 10** (VM, no desktop) | RHEL, Rocky, AlmaLinux, Oracle Linux, Fedora | The server edition and CLI under SELinux enforcing |
 | **Windows 11 Pro** (VM) | Windows 10 and 11, every edition | Everything on Windows: the MSI, tray app and window, the service, the scripts, application control |
 | **Windows Server 2022**, Desktop Experience (VM) | Windows Server 2016–2025, Server Core | A managed install: silent MSI, the service, the web page, no WebView2 out of the box |
