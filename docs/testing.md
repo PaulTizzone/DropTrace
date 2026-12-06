@@ -27,6 +27,7 @@ DropTrace was written, and its three predecessors merged, in a sandboxed Linux e
 | PDF report in viewers | Rendered from simulated data in the sandbox; not yet with real data |
 | Webhooks: Discord, Slack, ntfy, Gotify | Generic JSON only, to a local test server |
 | Verdicts on a real dropout (pull the modem's WAN cable), including double NAT and `HOP_COUNT=auto` | Not tested yet (unit tests with simulated probes) |
+| The CGNAT check (a trace to your own public IP) on a router that owns its public IP, and on a CGNAT connection | Not tested yet (unit tests with simulated traces) |
 | TCP checks every 2 s during a dropout | Not tested yet (unit tests only) |
 | Ping reply checks: echo replies, time exceeded, unreachable | Echo replies on loopback only |
 | Web page login (`WEB_USER`, hashed password) in browsers; `droptrace web-password` at a terminal | Not tested yet (unit tests only) |
