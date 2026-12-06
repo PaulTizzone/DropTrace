@@ -19,6 +19,8 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 13 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
 | 14 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
 | 15 | [An upgrade keeps your config files' old comments](#an-upgrade-keeps-your-config-files-old-comments) | By design |
+| 16 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
+| 17 | [Linux doesn't watch network adapters or Wi-Fi](#linux-doesnt-watch-network-adapters-or-wi-fi) | Not built yet |
 
 ## The RMM scripts are suspended
 
@@ -109,3 +111,9 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 **What:** upgrading changes your config files only where it must (the `CONFIG_VERSION` line, settings that moved), so the help comments above each setting stay as the older version wrote them.
 **Why:** the files are yours: your own comments and layout are kept. `droptrace default-config` (with `events`, `report` or `secrets`) prints the current help.
+
+## Linux doesn't watch network adapters or Wi-Fi
+
+**What:** on Windows, DropTrace logs adapters going down and Wi-Fi disconnects and signal, and `EVENT_ADAPTER_DOWN` fires. On Linux it only records whether the connection is wired or Wi-Fi (in the baseline, report and speed tests); there are no adapter or Wi-Fi events.
+**Why:** not built for Linux yet.
+**Meanwhile:** a Wi-Fi drop on Linux still shows up: the router stops answering and the dropout's verdict is Local network, with the router's replies as its evidence. For evidence about the internet connection itself, monitor from a wired machine.
