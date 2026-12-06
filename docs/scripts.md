@@ -191,3 +191,5 @@ Notes: the scripts always start 64-bit PowerShell, even from a 32-bit agent. Run
 | **Linux** | Debian, Ubuntu, Mint, Pop!_OS, Raspberry Pi OS, Fedora, RHEL, Rocky, AlmaLinux, Arch, Manjaro, EndeavourOS, CachyOS, openSUSE, SLES | `ping`, `traceroute`, `gzip`, `awk`. Setup installs any that are missing. Service mode needs systemd; elsewhere use on-demand mode. |
 | **macOS** | 12 Monterey and newer | Nothing extra |
 | **Windows** | Windows 10 and 11, Server 2016 and newer | Nothing extra |
+
+Tested on Debian 13 (bash) and Windows 11 Pro (PowerShell) only; the rest, macOS included, should work but isn't tested. See [Testing status](testing.md).

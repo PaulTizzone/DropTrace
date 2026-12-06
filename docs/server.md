@@ -140,6 +140,8 @@ The installer sets it up with whichever init system the machine uses:
 | runit | Void, Artix (runit) |
 | SysV init | Devuan, Slackware and other `/etc/init.d` systems |
 
+**Tested on** Debian 13, Arch Linux and RHEL 10 (with SELinux enforcing), all systemd, x64. The other distros, init systems and CPUs should work but aren't tested: see [Testing status](testing.md).
+
 Anything else can run `droptrace run` from its own startup scripts, or use [Docker](docker.md). **Proxmox LXC containers** (privileged or unprivileged) and **VMs** should work as they are.
 
 ## Troubleshooting

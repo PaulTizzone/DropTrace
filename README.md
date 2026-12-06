@@ -12,7 +12,7 @@
 > **Cybersecurity baseline notice.** DropTrace is a free project, built and maintained at no cost, and its owner can't justify spending money on it. Some controls that cybersecurity baselines expect are paid for, such as a code-signing certificate, an independent security audit or a professional code review, so DropTrace does not meet every common baseline, including parts of the ASD's Essential Eight. [Security baselines](docs/security-baselines.md) lists which baselines and controls it meets, which it doesn't, and any workaround.
 
 > [!WARNING]
-> **Not tested on real systems yet.** DropTrace combines three earlier projects, none of which had been run on a real network, and the Linux desktop app is new and hasn't even been compiled outside CI. See [testing status](docs/testing.md), try it somewhere that doesn't matter first, and please [open an issue](https://github.com/PaulTizzone/droptrace/issues) if something breaks.
+> **Not tested on real systems yet.** DropTrace combines three earlier projects, none of which had been run on a real network, and the Linux desktop app is new and hasn't even been compiled outside CI. Testing will cover only Debian 13, Arch Linux, RHEL 10, Windows 11 Pro and Windows Server 2022; other systems should work but aren't tested. See [testing status](docs/testing.md), try it somewhere that doesn't matter first, and please [open an issue](https://github.com/PaulTizzone/droptrace/issues) if something breaks.
 
 DropTrace logs intermittent internet dropouts as evidence for your ISP. It watches your connection every second, records **where** the pings stopped during each dropout (your home network, between your router and the ISP, or inside the ISP), and turns it all into a technical fault report you can send them.
 
@@ -164,4 +164,4 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Known limitations](docs/known-limitations.md) | What DropTrace doesn't do (yet), why, and what to do meanwhile |
 | [Building and releasing](docs/building.md) | Building from source, the release workflow, the repository layout |
 | [Moving from network-trace](docs/migrating.md) | For anyone using the three earlier repositories |
-| [Testing status](docs/testing.md) | What's been tried, and where |
+| [Testing status](docs/testing.md) | The five systems it's tested on, and what's been tried there |

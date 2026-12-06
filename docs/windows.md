@@ -156,6 +156,7 @@ The Windows edition also records things only Windows reports to it:
 |---|---|
 | **Windows** | Windows 10 (1709 or later, 22H2 recommended), Windows 11, Windows Server 2016, 2019, 2022 and 2025 |
 | **CPUs** | x64 and ARM64 |
+| **Tested on** | Windows 11 Pro and Windows Server 2022, x64, only. The rest should work but isn't tested: see [Testing status](testing.md). |
 | **Server Core** | The service, commands and RMM script work; there's no tray icon or dashboard window. Use `droptrace collect` or the RMM script's `DumpLogs` for reports. |
 
 Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.

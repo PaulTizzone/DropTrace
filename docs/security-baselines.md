@@ -75,7 +75,7 @@ The Essential Eight is a set of controls for an organisation's own Windows netwo
 | PO1 | Runs on current, supported OS releases (ISM-1501, 1407) | 1 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |
 | PO2 | Doesn't hold back OS, driver or firmware updates (ISM-1695, 1696, 1697, 1904) | 1 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |
 
-- **PO1:** it runs on Windows 11, Windows 10 and Server 2016–2025, and current Linux distributions; it never needs an old release. The Linux desktop app is built on Ubuntu 22.04 so it also runs on newer ones.
+- **PO1:** it runs on Windows 11, Windows 10 and Server 2016–2025, and current Linux distributions; it never needs an old release. Only Windows 11 Pro, Server 2022, Debian 13, Arch Linux and RHEL 10 are tested ([Testing status](testing.md)). The Linux desktop app is built on Ubuntu 22.04 so it also runs on newer ones.
 - **PO2:** it brings no drivers, firmware or OS components of its own. The dashboard window uses the system's Edge WebView2 Runtime (kept up to date by Microsoft) or the distribution's WebKitGTK, both patched with the OS. The Docker image has no operating system in it (only the program and CA certificates), so there's nothing in it to patch apart from DropTrace itself.
 - *Your organisation's:* everything else in this strategy.
 
@@ -215,7 +215,7 @@ How DropTrace is developed, which is the same for every edition.
 - **SD5:** only Go's standard library and the platform's own libraries (WebView2, GTK, WebKitGTK).
 - **SD6:** secure defaults are a design rule (IS1). Notable choices: secrets never on command lines, PBKDF2-SHA256 for the web password, links never followed when cleaning up or locking down folders, every system tool by full path.
 - **SD7:** static analysis on every change (IS6), and several AI reviews, but no person has reviewed it. Workaround as IS5.
-- **SD8:** unit tests run on Linux and Windows for every change, but nothing has run on real hardware yet ([Testing status](testing.md)). Workaround: pilot it on your own lab machines.
+- **SD8:** unit tests run on Linux and Windows for every change, but nothing has run on real hardware yet, and testing will cover only five systems: Debian 13, Arch Linux, RHEL 10, Windows 11 Pro and Windows Server 2022 ([Testing status](testing.md)). Workaround: pilot it on your own lab machines, on your own OS builds.
 - **SD9:** govulncheck on every change, Dependabot for the build's actions, and a [reporting policy](../SECURITY.md) (but see IS2 and PA3).
 
 ### OWASP ASVS (the web page)
