@@ -157,14 +157,14 @@ The Essential Eight rows above give the ISM controls they map to. Beyond those, 
 | | Requirement | All editions |
 |---|---|---|
 | IS1 | Secure by default: nothing listens, least privilege, safe defaults | 🟢 |
-| IS2 | A vulnerability disclosure policy and a private way to report | 🟡 |
+| IS2 | A vulnerability disclosure policy and a private way to report | 🟢 |
 | IS3 | Releases can be verified as built from this repository's source | 🟢 |
 | IS4 | A software bill of materials (SBOM) | 🟢 |
 | IS5 | Code reviewed by people, and independent security testing | 🟡 |
 | IS6 | Static analysis and vulnerability checks in development | 🟢 |
 
 - **IS1:** the web page is off unless turned on and needs a login when it is, the services run with least privilege (except the scripts and Docker: see RA1), secrets stay off command lines, and every locked-down option is in [Hardened and managed installs](hardening.md).
-- **IS2:** [SECURITY.md](../SECURITY.md) is the policy and asks for reports through GitHub's private vulnerability reporting, **which isn't turned on for the repository yet**. Workaround until it is: contact the maintainer through GitHub without details and ask for a private channel.
+- **IS2:** [SECURITY.md](../SECURITY.md) is the policy, and reports go privately through GitHub's private vulnerability reporting, which is turned on.
 - **IS3:** every release file, and the Docker image, carries build provenance signed with Sigstore, which proves it was built by this repository's release workflow from the tagged source: `gh attestation verify FILE --repo PaulTizzone/droptrace` ([more](SIGNING.md)). That isn't code signing, which Windows and application control need (AC1).
 - **IS4:** each release has an SPDX SBOM (`droptrace-vX.Y.Z.spdx.json`), and the Docker image carries one. It's short: the programs use only Go's standard library (no outside packages; the GTK and WebView2 libraries come from the system).
 - **IS5:** no person has reviewed the code, and there's been no paid audit or penetration test ([SECURITY.md](../SECURITY.md)). AI reviews have been done, but they don't stand in for a person's. Workaround: review it yourselves before deploying (start with the code that runs elevated, listed in SECURITY.md), or commission a review.
@@ -210,13 +210,13 @@ How DropTrace is developed, which is the same for every edition.
 | SD9 | RV.1, RV.2 Find, assess and fix vulnerabilities | 🟢 |
 
 - **SD1:** the requirements are written down (the design, [Hardened and managed installs](hardening.md), [Known limitations](known-limitations.md)) and builds run only in GitHub Actions with least-privilege tokens, but it's one maintainer and an AI, with no separation of duties. Workaround: none needed to use it, but weigh this with IS5.
-- **SD2:** only the maintainer can push, but the main branch has no branch protection and changes aren't reviewed by a second person, and hardware-key 2FA on the account isn't confirmed here. Workaround: pin the release or commit you reviewed.
+- **SD2:** only the maintainer can push, the account uses hardware-key 2FA, and repository rules protect the code: the main branch can't be deleted or force-pushed (no one can bypass that), changes to it must pass CI (the maintainer can bypass this, and does for direct pushes), and release tags (`v*`) can't be moved or deleted except deliberately by the maintainer. Not met: changes aren't reviewed by a second person. Workaround: pin the release or commit you reviewed.
 - **SD3, SD4:** releases are kept on GitHub with `SHA256SUMS`, signed build provenance and an SBOM (IS3, IS4).
 - **SD5:** only Go's standard library and the platform's own libraries (WebView2, GTK, WebKitGTK).
 - **SD6:** secure defaults are a design rule (IS1). Notable choices: secrets never on command lines, PBKDF2-SHA256 for the web password, links never followed when cleaning up or locking down folders, every system tool by full path.
 - **SD7:** static analysis on every change (IS6), and several AI reviews, but no person has reviewed it. Workaround as IS5.
 - **SD8:** unit tests run on Linux and Windows for every change, but nothing has run on real hardware yet, and testing will cover only five systems: Debian 13, Arch Linux, RHEL 10, Windows 11 Pro and Windows Server 2022 ([Testing status](testing.md)). Workaround: pilot it on your own lab machines, on your own OS builds.
-- **SD9:** govulncheck on every change, Dependabot for the build's actions, and a [reporting policy](../SECURITY.md) (but see IS2 and PA3).
+- **SD9:** govulncheck on every change, Dependabot alerts and security updates for the build's actions and image, and a [reporting policy](../SECURITY.md) with private reporting (but see PA3).
 
 ### OWASP ASVS (the web page)
 
@@ -291,7 +291,7 @@ How releases are built and published, the same for every edition. [SLSA](https:/
 - **SC3, SC4:** see IS6; workflow tokens are read-only except for the one job that publishes, and no workflow runs untrusted pull-request code with secrets.
 - **SC5:** GitHub Actions are pinned by commit, Go by version, and the Dockerfile's build image by digest; Dependabot keeps them current.
 - **SC6:** the release carries its signed provenance (`droptrace-vX.Y.Z.sigstore.json`) and SBOM (IS3, IS4). The programs themselves aren't code-signed (AC1).
-- **SC7:** as SD2 and IS5.
+- **SC7:** branch protection is in place (SD2), but changes aren't reviewed by a second person (IS5).
 - **SC8:** Go fuzz tests cover the config reader and writer, setting values, event rules and the password hash. Every change runs their seeds; a scheduled run fuzzes each for five minutes a week.
 
 ## Summary
@@ -308,10 +308,9 @@ Every control that isn't met, with its workaround. Details are in the notes unde
 | RA3 Administrator prompt shows what changes | GUI | 🟡 | `TRAY=0` and `droptrace set` as an administrator; approve only prompts you started |
 | UA2, WA2 Trusted certificate, HSTS | Server, Docker | 🟡 | Your own certificate, or a reverse proxy |
 | UA5, CS3 Constrained Language Mode, script allowlisting | Scripts (Windows) | 🟡 | Sign them yourself, or use the MSI |
-| IS2 Private vulnerability reporting | All | 🟡 | Ask the maintainer for a private channel until it's turned on |
 | IS5, SD7, CS9 Human review, independent testing | All | 🟡 | Review it yourselves, or commission a review or penetration test |
 | SD1 Separation of duties in development | All | 🟡 | Weigh it with IS5 |
-| SD2, SC7 Branch protection, second reviewer | All | 🟡 | Pin the release or commit you reviewed |
+| SD2, SC7 Second reviewer | All | 🟡 | Pin the release or commit you reviewed |
 | SD8 Tested on real hardware | All | 🟡 | Pilot on your own lab machines |
 | SC2b SLSA Build L3 | All | 🟡 | Build from the tagged source yourself |
 | WA7 Sessions and logout | Server, Docker | 🟡 | A reverse proxy with its own sessions |
