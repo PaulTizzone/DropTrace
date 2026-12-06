@@ -3,11 +3,15 @@
    Anyone can look and try changes; saving asks for an administrator (UAC on
    Windows, the polkit prompt on Linux), so only an administrator can change
    what the service does. Every change is checked with the service's own
-   rules before it's saved. */
+   rules before it's saved.
+   The Configurator (configurator/) uses this page too, with
+   window.DT_CONFIGURATOR set: no secrets, no tests, no saving, and its own
+   intro and footer; it makes files instead. */
 "use strict";
 
 (function () {
   const root = () => document.getElementById("settings-root");
+  const CONF = window.DT_CONFIGURATOR || null;
 
   /* What each setting looks like on the page. Help text comes from the
      program, so it matches the config file's comments. */
@@ -89,6 +93,59 @@
       ] },
   ];
 
+  // The Configurator also makes the server's and Docker's settings, which the
+  // desktop app's page leaves out.
+  const WEB_SECTION = { id: "web", title: "Web page", intro: "The read-only dashboard in a browser (the server edition and Docker). Its password is never set here: set it on the machine with droptrace web-password, or in Docker's .env file.",
+    fields: [
+      { key: "WEB_PORT", label: "Port", type: "number", min: 0, max: 65535, unit: "0 turns it off (the Docker Compose file always turns it on, on 443)" },
+      { key: "WEB_TLS", label: "HTTPS", type: "toggle" },
+      { key: "WEB_REDIRECT_PORT", label: "Redirect port", type: "number", min: 0, max: 65535, showIf: v => v.WEB_TLS !== "off" },
+      { key: "WEB_BIND", label: "Listen on", type: "text", placeholder: "0.0.0.0" },
+      { key: "WEB_NO_LOGIN", label: "Login", type: "seg", options: [["no", "Required"], ["yes", "None (anyone who can reach it)"]] },
+      { key: "WEB_USER", label: "User name", type: "text", placeholder: "droptrace", showIf: v => v.WEB_NO_LOGIN !== "yes" },
+      { key: "WEB_LOGIN_ATTEMPTS", label: "Wrong logins before lockout", type: "number", min: 0, max: 1000, showIf: v => v.WEB_NO_LOGIN !== "yes" },
+      { key: "WEB_LOGIN_LOCKOUT", label: "Lockout", type: "text", placeholder: "1h", showIf: v => v.WEB_NO_LOGIN !== "yes" },
+      { key: "WEB_TRUSTED_PROXY", label: "Trusted reverse proxies", type: "list", placeholder: "192.168.1.2" },
+      { key: "WEB_CERT", label: "Your own certificate", type: "text", placeholder: "/etc/ssl/droptrace.pem", showIf: v => v.WEB_TLS !== "off" },
+      { key: "WEB_KEY", label: "Its key", type: "text", placeholder: "/etc/ssl/droptrace.key", showIf: v => v.WEB_TLS !== "off" },
+      { key: "METRICS", label: "Prometheus metrics", type: "toggle" },
+    ] };
+
+  const SCRIPT_SECTIONS = [
+    { id: "targets", title: "Target", intro: "The scripts ping one target: given a list, they use the last one. A dropout is 3 missed pings in a row.",
+      fields: [{ key: "TARGETS", label: "Internet target", type: "targets", v6: "any" }] },
+    { id: "timing", title: "Timing",
+      fields: [
+        { key: "PING_EVERY", label: "Ping every", type: "number", min: 0.5, max: 60, step: 0.5, unit: "seconds" },
+        { key: "PING_TIMEOUT", label: "Reply timeout", type: "number", min: 0.1, max: 10, step: 0.1, unit: "seconds" },
+      ] },
+    { id: "route", title: "Traceroute",
+      fields: [
+        { key: "TRACE_EVERY", label: "Traceroute every", type: "seconds", min: 30, max: 86400 },
+        { key: "TRACE_MAX_HOPS", label: "Traceroute max hops", type: "number", min: 1, max: 64, unit: "hops" },
+        { key: "TRACE_PROTOCOL", label: "Probe type", type: "seg", options: [["icmp", "ICMP"], ["udp", "UDP"], ["tcp", "TCP"]] },
+      ] },
+    { id: "storage", title: "Storage", intro: "Logs are kept as one pair of files per day. Today's are never deleted.",
+      fields: [
+        { key: "LOG_DIR", label: "Log folder", type: "folder" },
+        { key: "KEEP_DAYS", label: "Keep logs for", type: "keep" },
+        { key: "DISK_MIN_FREE", label: "Keep the disk this free", type: "size", pct: true },
+        { key: "MAX_LOG_SIZE", label: "Most space logs may use", type: "size", pct: false },
+        { key: "LOGS_READABLE_BY", label: "Who can read the logs", type: "seg", options: [["users", "Users"], ["admins", "Administrators only"]] },
+      ] },
+    { id: "advanced", title: "Advanced",
+      fields: [{ key: "INTERFACE", label: "Network adapter", type: "adapter" }] },
+  ];
+
+  // The sections this page shows.
+  function sections() {
+    if (!CONF) return SECTIONS;
+    if (CONF.mode() === "scripts") return SCRIPT_SECTIONS;
+    const out = SECTIONS.map(s => s.id === "alerts" ? Object.assign({}, s, { intro: "Every event is logged. These decide which ones tell you. The webhook's URL is a secret, so it's set on the machine, never here.", fields: s.fields.filter(f => f.key !== "WEBHOOK_URL") }) : s);
+    out.splice(out.findIndex(s => s.id === "storage"), 0, WEB_SECTION);
+    return out;
+  }
+
   const S = { data: null, values: {}, errors: {}, checkTimer: null, checking: 0, changes: {}, format: "", outside: false, saving: false, rows: {} };
 
   // List editors keep their rows (blank ones included) between redraws, for
@@ -127,7 +184,7 @@
   // secrets.conf's settings: "set", "not set" or "unknown" (never the value)
   function secretState(key) { return (S.data && S.data.secrets && S.data.secrets[key]) || "unknown"; }
   // Whether webhook alerts will be on: a URL typed in, or one already saved.
-  function hookOn(v) { return v.WEBHOOK_URL !== undefined ? v.WEBHOOK_URL !== "" : secretState("WEBHOOK_URL") !== "not set"; }
+  function hookOn(v) { if (CONF) return true; return v.WEBHOOK_URL !== undefined ? v.WEBHOOK_URL !== "" : secretState("WEBHOOK_URL") !== "not set"; }
 
   function set(key, value, rerender) {
     S.values[key] = value;
@@ -186,7 +243,7 @@
 
   // Notice when the file is changed outside this window (a script, Notepad,
   // or the Settings page in another session).
-  setInterval(async () => {
+  if (!CONF) setInterval(async () => {
     if (currentTab() !== "settings" || !S.data || S.saving || document.hidden) return;
     try {
       const d = await NT.get("/app/settings");
@@ -230,8 +287,8 @@
     const d = S.data;
     if (!d) return;
     const scrollY = window.scrollY;
-    const nav = h("nav", { class: "set-nav" }, SECTIONS.map(s => h("a", { href: "#settings", "data-sec": s.id, onclick: e => { e.preventDefault(); document.getElementById("sec-" + s.id).scrollIntoView({ behavior: "smooth", block: "start" }); } }, s.title)));
-    const top = h("div", { class: "card set-intro" },
+    const nav = h("nav", { class: "set-nav" }, sections().map(s => h("a", { href: "#settings", "data-sec": s.id, onclick: e => { e.preventDefault(); document.getElementById("sec-" + s.id).scrollIntoView({ behavior: "smooth", block: "start" }); } }, s.title)));
+    const top = CONF ? CONF.intro(d) : h("div", { class: "card set-intro" },
       h("div", { class: "set-intro-row" },
         h("div", null,
           h("h2", { text: "Settings" }),
@@ -246,7 +303,7 @@
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + ". Scripts and the RMM script can change the same file."),
       (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; ")) : null,
       d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null);
-    const body = h("div", { class: "set-body" }, top, SECTIONS.map(renderSection));
+    const body = h("div", { class: "set-body" }, top, sections().map(renderSection));
     const footer = h("div", { class: "set-footer", id: "set-footer" });
     root().replaceChildren(h("div", { class: "set-layout" }, nav, body), footer);
     showErrors();
@@ -310,6 +367,16 @@
     if (!f) return;
     const n = Object.keys(S.changes).length;
     const errs = Object.keys(S.errors).filter(k => k !== "_").length;
+    if (CONF) {
+      let note = n ? n + (n === 1 ? " setting changed" : " settings changed") : (d => d.loaded.length ? "Nothing changed yet" : "The defaults")(S.data);
+      if (errs) note += " · " + errs + (errs === 1 ? " setting needs fixing" : " settings need fixing");
+      f.classList.add("show");
+      f.replaceChildren(h("div", { class: "set-footer-msg" }, h("span", { text: note })),
+        h("div", { class: "set-footer-btns" },
+          h("button", { class: "btn", disabled: !n, onclick: () => load(true) }, "Undo changes"),
+          h("button", { class: "btn primary", disabled: errs > 0, onclick: async () => { await check(); if (Object.keys(S.errors).length) { toast("Fix the marked settings first.", "bad"); jumpToFirstError(); return; } CONF.make(S.values); } }, "Make the files")));
+      return;
+    }
     let msg = n ? n + (n === 1 ? " unsaved change" : " unsaved changes") : "No unsaved changes";
     if (errs) msg += " · " + errs + (errs === 1 ? " setting needs fixing" : " settings need fixing");
     f.classList.toggle("show", n > 0 || errs > 0 || S.outside);
@@ -328,6 +395,7 @@
   /* ---------- tests (ping, DNS, TCP, webhook...) ---------- */
 
   function testButton(what, args, label) {
+    if (CONF) return null; // tests need the program on the machine
     const out = h("span", { class: "test-out small" });
     const btn = h("button", { class: "btn small-btn", onclick: async () => {
       if (!NT.inApp) { out.textContent = "Tests run in the app"; return; }
@@ -538,7 +606,8 @@
       return rowList(rows, (r, i) => {
         const ip = h("input", { type: "text", value: r.ip, placeholder: f.v6 ? "2606:4700:4700::1111" : "1.1.1.1", class: "ip", "aria-label": "IP address" });
         const label = h("input", { type: "text", value: r.label, placeholder: "Label (optional)", class: "label", "aria-label": "Label" });
-        const mark = () => ip.classList.toggle("bad-input", ip.value.trim() !== "" && !(f.v6 ? isIPv6(ip.value.trim()) : isIPv4(ip.value.trim())));
+        const ok = x => f.v6 === "any" ? isIPv4(x) || isIPv6(x) : f.v6 ? isIPv6(x) : isIPv4(x);
+        const mark = () => ip.classList.toggle("bad-input", ip.value.trim() !== "" && !ok(ip.value.trim()));
         ip.addEventListener("input", () => { r.ip = ip.value; mark(); commit(false); });
         label.addEventListener("input", () => { r.label = label.value; commit(false); });
         mark();
@@ -665,7 +734,7 @@
 
     gateway(f, v) {
       const mode = v === "auto" || v === "off" ? v : "manual";
-      const detected = S.data.gateway ? "Found: " + S.data.gateway : "No router found right now";
+      const detected = CONF ? "Found by the program when it starts" : S.data.gateway ? "Found: " + S.data.gateway : "No router found right now";
       const parts = [segmented([["auto", "Automatic"], ["manual", "Set by hand"], ["off", "Off"]], mode, m => set(f.key, m === "manual" ? (S.data.gateway || "192.168.1.1") : m, true))];
       if (mode === "auto") parts.push(h("span", { class: "muted small", text: detected }));
       if (mode === "manual") {
@@ -697,6 +766,11 @@
     },
 
     folder(f, v) {
+      if (CONF) {
+        const c = h("input", { type: "text", value: v, class: "wide mono", placeholder: "Empty: the standard place for the system" });
+        c.addEventListener("input", () => set(f.key, c.value.trim()));
+        return h("div", null, c, h("div", { class: "small muted", text: "A full path on the machine that will use this file. Pick a folder of its own: the service is given write access to it." }));
+      }
       const i = h("input", { type: "text", value: v, class: "wide mono", placeholder: S.data.log_dir_auto + "  (standard place)" });
       i.addEventListener("input", () => set(f.key, i.value.trim()));
       const browse = h("button", { class: "btn", onclick: async () => {
@@ -737,6 +811,11 @@
     },
 
     adapter(f, v) {
+      if (CONF) {
+        const c = h("input", { type: "text", value: v, class: "wide", placeholder: "Empty: the default route" });
+        c.addEventListener("input", () => set(f.key, c.value.trim()));
+        return h("div", null, c, h("div", { class: "small muted", text: "e.g. eth0 or enp3s0 (Linux), Ethernet or Wi-Fi (Windows: the name in Network Connections)." }));
+      }
       const s = h("select", null, h("option", { value: "", selected: v === "" }, "Automatic (whichever adapter the system uses)"),
         (S.data.adapters || []).map(a => h("option", { value: a.name, selected: a.name === v },
           a.name + (a.kind === "wifi" ? " · Wi-Fi" : a.kind === "ethernet" ? " · Ethernet" : "") + (a.up ? "" : " · disconnected"))));

@@ -26,11 +26,12 @@ Each [profile](#profiles) has its own four files. `DT_CONFIG` (or `--config FILE
 | Edition | How |
 |---|---|
 | Desktop app | The Settings page (asks for an administrator to save) |
+| Any edition, before or after installing | The [Configurator](configurator.md): the same page in your browser, which hands you the files (and a Docker Compose file) to copy on |
 | Any program | `sudo droptrace set KEY=value [KEY=value ...]` (Windows: an administrator prompt). Changes only those lines, in whichever file has them, then restarts the service. For secrets, pipe them in: `echo "WEBHOOK_URL=..." \| sudo droptrace set --stdin`; for the web page's password, `sudo droptrace web-password`. |
 | Anything | Edit the files, then `droptrace check` and `droptrace restart` |
 | Docker | `DT_` environment variables in `docker-compose.yml`, then `docker compose up -d` |
 
-Tools that change the files only touch the lines for the settings they change: comments, order and line endings are kept.
+Tools that change the files (the Configurator too) only touch the lines for the settings they change: comments, order and line endings are kept.
 
 ## Settings
 

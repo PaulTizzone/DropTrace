@@ -1,9 +1,9 @@
 # DropTrace (server edition) with Docker Compose.
 #
 #   1. Copy this file to a folder on the machine that will run it.
-#   2. Change the settings below if you want to.
-#   3. Start it with a password for the web page (user name: droptrace, or set
-#      DT_WEB_USER below):
+#   2. Change the settings below if you want to (or make this file again with
+#      the Configurator: https://paultizzone.github.io/DropTrace/configurator/).
+#   3. Start it with a password for the web page (user name: DT_WEB_USER below):
 #        read -rsp 'Password for the web page: ' p && printf "DROPTRACE_PASSWORD='%s'\n" "$p" > .env && chmod 600 .env && unset p
 #        docker compose up -d
 #      That saves it in .env beside this file, never on a command line.
@@ -54,7 +54,7 @@ services:
 
     environment:
       # Your time zone, so timestamps match your clock.
-      TZ: Australia/Sydney
+      TZ: "Australia/Sydney"
 
       # The report page: HTTPS on 443, with a self-signed certificate made on
       # first start (kept in ./data). Port 80 only sends browsers on to it.
@@ -64,7 +64,7 @@ services:
       DT_WEB_REDIRECT_PORT: "80"
 
       # The page's login. The password must be given (step 3 above); wrong
-      # ones lock that address out (5 tries, then an hour).
+      # ones lock that address out (5 tries, then 1h).
       DT_WEB_USER: "droptrace"
       DT_WEB_PASSWORD: "${DROPTRACE_PASSWORD:?set DROPTRACE_PASSWORD (see the top of this file)}"
       # DT_WEB_LOGIN_ATTEMPTS: "5"
@@ -82,5 +82,7 @@ services:
       # DT_HOP_COUNT: "auto"
       # DT_KEEP_DAYS: "90"
       # DT_DISK_MIN_FREE: "10%"
-      # DT_WEBHOOK_URL: "https://ntfy.sh/your-secret-topic"
       # DT_METRICS: "on"
+      # Webhook alerts: put the URL in .env beside this file, as a line like
+      # DROPTRACE_WEBHOOK='https://ntfy.sh/your-secret-topic', and add:
+      # DT_WEBHOOK_URL: "${DROPTRACE_WEBHOOK}"

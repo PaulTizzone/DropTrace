@@ -40,6 +40,11 @@ jobs:
           for f in droptrace.conf events.conf report.conf secrets.conf; do diff -u $f /tmp/$f; done
       - name: Build every CLI program
         run: sh build.sh --all
+      - name: Build the Configurator (WebAssembly) and check it in Node
+        run: |
+          GOOS=js GOARCH=wasm go vet ./cmd/droptrace
+          configurator/build.sh
+          node configurator/smoke-test.js dist/configurator
       - name: Build the Viewer AppImages
         run: |
           bash packaging/linux/build-appimage.sh v0.0.0-ci amd64

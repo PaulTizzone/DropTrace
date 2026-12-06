@@ -36,6 +36,7 @@ Tick a box only when it has passed on that system.
 - [ ] The PDF report and evidence ZIP from real data, opened in a PDF viewer and a spreadsheet
 - [ ] `LOGS_READABLE_BY=admins` (the window says only administrators can read the logs) and a custom `LOG_DIR`
 - [ ] `INTERFACE` set to one adapter
+- [ ] The [Configurator](configurator.md) in Firefox and Chrome: open this machine's config files, change some, the files back on the machine pass `droptrace check`, only the changed lines differ; the scripts mode; Copy as shell command pasted into an SSH session
 - [ ] The Viewer AppImage on KDE: double-click, pick a Viewer export from the Debian server in the file dialog, the dashboard in Firefox; Open another file; it stops a few minutes after the tab closes; its temp folder is gone afterwards
 
 ### Debian 13
@@ -45,6 +46,7 @@ Tick a box only when it has passed on that system.
 - [ ] Scripts edition (bash) as a systemd service with its sandboxing; `LOGS_READABLE_BY` both ways; an IPv6 target; `collect`, and `collect --viewer` opened in the Viewer
 - [ ] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match
 - [ ] The scripts refusing to install over the program, and the program installing over the scripts
+- [ ] Docker with a Compose file from the Configurator (a few settings changed, a webhook in `.env`): it starts and uses them
 - [ ] Docker with Compose: every capability dropped but two, read-only filesystem, a long PDF and ZIP export within the 256 MB limit, an alpha config in `/config` upgraded at start
 
 ### Red Hat Enterprise Linux 10
@@ -90,8 +92,8 @@ These are built for, and checked by CI or reasoning where they can be, but nobod
 
 ## What CI and the sandbox check
 
-- **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, webhooks, upgrades from the alpha's own files, profiles, secrets, the Viewer and its exports, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI, the Viewer's exe and AppImages, the AppImage started and serving), the scripts parsed in bash and Windows PowerShell 5.1 and their config compared with the program's, govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
-- **In the sandbox (Linux, no real network, no desktop):** the server installed and uninstalled as a SysV service and as the `droptrace` user, the page served over HTTPS and its login answered (curl only), the dashboard and wizard in a headless browser with simulated data, the Viewer in a headless browser on a Viewer export of that data and on scripts logs, the bash engine logging a simulated dropout with stand-in tools, ping replies on loopback. The GTK code was only type-checked there.
+- **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, webhooks, upgrades from the alpha's own files, profiles, secrets, the Viewer and its exports, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI, the Viewer's exe and AppImages, the AppImage started and serving, the Configurator's WebAssembly checked in Node), the scripts parsed in bash and Windows PowerShell 5.1 and their config compared with the program's, govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
+- **In the sandbox (Linux, no real network, no desktop):** the server installed and uninstalled as a SysV service and as the `droptrace` user, the page served over HTTPS and its login answered (curl only), the dashboard and wizard in a headless browser with simulated data, the Viewer in a headless browser on a Viewer export of that data and on scripts logs, the Configurator in a headless browser (opening, pasting, both modes, making the files), the bash engine logging a simulated dropout with stand-in tools, ping replies on loopback. The GTK code was only type-checked there.
 
 ## macOS
 

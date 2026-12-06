@@ -24,7 +24,7 @@ docker compose up -d
 
 ## Docker Compose (recommended)
 
-Download [docker-compose.yml](../docker-compose.yml) into an empty folder, change anything you want in its `environment:` section, and give the web page a password (Compose won't start without one) in a file named `.env` beside it: the `read` line above asks for it without showing it and saves it there, readable only by you, so it never appears on a command line or in your shell history (avoid a `'` in it). The user name is `droptrace`. To keep even that file free of the password, put its hash there instead: `DT_WEB_PASSWORD_HASH`, below.
+Download [docker-compose.yml](../docker-compose.yml) into an empty folder (or make one with your settings in the [Configurator](configurator.md)), change anything you want in its `environment:` section, and give the web page a password (Compose won't start without one) in a file named `.env` beside it: the `read` line above asks for it without showing it and saves it there, readable only by you, so it never appears on a command line or in your shell history (avoid a `'` in it). The user name is `droptrace` (`DT_WEB_USER`). To keep even that file free of the password, put its hash there instead: `DT_WEB_PASSWORD_HASH`, below.
 
 Then open `https://<host's IP>/` and accept the self-signed certificate once (its fingerprint: `docker exec droptrace droptrace cert show`). It's made on first start and kept in `./data`. Port 80 sends browsers on to it.
 

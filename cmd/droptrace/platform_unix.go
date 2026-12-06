@@ -2,10 +2,7 @@
 
 package main
 
-import (
-	"os"
-	"syscall"
-)
+import "os"
 
 // writeSecretFile creates path (which mustn't exist) readable by its owner
 // only from the start, then gives it to the service (protectSecretFile).
@@ -22,14 +19,6 @@ func writeSecretFile(path string, data []byte) error {
 		return err
 	}
 	return protectSecretFile(path)
-}
-
-func diskSpace(dir string) (free, total int64, err error) {
-	var st syscall.Statfs_t
-	if err = syscall.Statfs(dir, &st); err != nil {
-		return 0, 0, err
-	}
-	return int64(st.Bavail) * int64(st.Bsize), int64(st.Blocks) * int64(st.Bsize), nil // #nosec G115 -- disk sizes are far below 2^63 bytes
 }
 
 // clockAdvice is what the "clock not synchronised" event says.

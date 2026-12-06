@@ -59,6 +59,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 - **Profiles** for laptops used on several networks: separate settings, baseline, logs and reports for each, switched by hand.
 - **Desktop app extras**: a tray icon that shows the connection's state, a welcome wizard on first launch, and a Settings page that edits the config for you (with an administrator prompt for system changes).
 - **Settings in plain text files**, every one documented, or as `DT_` environment variables (handy for Docker). `droptrace check` checks them and shows where each came from.
+- **[Configurator](docs/configurator.md)**: a web page with the desktop app's Settings page that makes (or updates) the config files and a Docker Compose file, running entirely in your browser: <https://paultizzone.github.io/DropTrace/configurator/>
 
 ## Pick an edition
 
@@ -82,7 +83,7 @@ macOS has the scripts for now; [the programs are to come](docs/testing.md#macos)
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
 ```
 
-**Docker**, in an empty folder on a Linux host:
+**Docker**, in an empty folder on a Linux host (or make your own `docker-compose.yml` with the [Configurator](docs/configurator.md)):
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/docker-compose.yml
@@ -157,6 +158,7 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Desktop app: Linux](docs/gui-linux.md) · [Windows](docs/windows.md) | Install, tray, settings, desktop environments, MSI options, RMM |
 | [Scripts](docs/scripts.md) | The bash / PowerShell editions and RMM scripts |
 | [Configuration](docs/configuration.md) | Every setting, profiles for laptops on several networks, and where files go |
+| [Configurator](docs/configurator.md) | Making or updating config files and a Docker Compose file in your browser |
 | [Hardened and managed installs](docs/hardening.md) | For MSPs and locked-down machines: locked-down settings, every outbound connection, what it leaves on a machine, application control |
 | [Security baselines](docs/security-baselines.md) | Essential Eight and other common baselines: what DropTrace meets, what it fails, and workarounds |
 | [Commands](docs/commands.md) | The `droptrace` command |

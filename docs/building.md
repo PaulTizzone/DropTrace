@@ -45,6 +45,7 @@ The GTK packages are only for the desktop app; leave them out to build the CLI.
 ./build.sh gui         # the Linux desktop app            -> dist/droptrace-gui
 ./build.sh viewer      # the Viewer for this machine       -> dist/droptrace-viewer
 packaging/linux/build-appimage.sh v1.0.0 amd64   # the Viewer AppImage (x86_64 build machine; downloads the pinned appimagetool and runtime)
+configurator/build.sh  # the Configurator (the program built for WebAssembly) -> dist/configurator/
 ./build.sh --all       # the CLI for Linux and Windows, every CPU, plus SHA256SUMS
 go test ./...           # the tests (CI also runs them with -race)
 go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated data, at http://127.0.0.1:8765 (testing only)
@@ -63,7 +64,9 @@ go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated da
 
 **The scripts:** the engines are edited directly in `scripts/engine/`. Their config, `scripts/droptrace-scripts.conf`, is written by the program from its own settings (`go run ./cmd/droptrace default-config scripts --out scripts/droptrace-scripts.conf`), so the keys, defaults and syntax match `droptrace.conf`. After changing it, an engine, or the RMM templates, run `scripts/tools/build-scripts.sh`: it copies the config into both engines (as the default they write) and rebuilds the self-contained RMM install scripts. CI fails if they're out of date. The shared log lines are in [log-format.md](log-format.md); a test runs the bash engine's formatting against the program's.
 
-**`droptrace.conf`, `events.conf`, `report.conf` and `secrets.conf`** are written by the program: after changing a setting's default or help text in `config.go`, run `go run ./cmd/droptrace default-config --out droptrace.conf` (and `default-config events --out events.conf`, `default-config report --out report.conf`, `default-config secrets --out secrets.conf`, `default-config scripts --out scripts/droptrace-scripts.conf`). Tests check that they match.
+**The [Configurator](configurator.md)** is the program built with `GOOS=js GOARCH=wasm`: `configurator_js.go` hands the page `configurator.go`'s answers (loading, checking and writing config text, and the Compose file), and `platform_js.go` stands in for the few parts that need an operating system. The page (`configurator/`) reuses the dashboard's `app.css` and `settings.js`, which has a Configurator mode. `configurator/build.sh` puts them, Go's `wasm_exec.js` and `droptrace.wasm` in `dist/configurator/`; CI builds it and runs `configurator/smoke-test.js` against it in Node. `pages.yml` publishes it to GitHub Pages from each release tag (or by hand from the Actions tab).
+
+**`droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` and `docker-compose.yml`** are written by the program: after changing a setting's default or help text in `config.go`, run `go run ./cmd/droptrace default-config --out droptrace.conf` (and `default-config events --out events.conf`, `default-config report --out report.conf`, `default-config secrets --out secrets.conf`, `default-config scripts --out scripts/droptrace-scripts.conf`, `default-config compose --out docker-compose.yml`). Tests check that they match.
 
 ## Releasing
 
@@ -80,6 +83,7 @@ GitHub Actions then tests everything and builds, in parallel:
 | Linux desktop app | `droptrace-gui-linux-amd64` and `-arm64` (built on Ubuntu 22.04, so they run on newer distros) |
 | Windows | `DropTrace-vX.Y.Z-x64.msi` / `-arm64.msi`, portable ZIPs, `droptrace-windows-*.exe`, the Viewer's `droptrace-viewer-windows-amd64.exe` / `-arm64.exe`, `install.ps1`, `DropTrace-RMM.ps1` |
 | Docker (`docker.yml`) | `ghcr.io/paultizzone/droptrace` for amd64, arm64 and armv7, with an SBOM and signed build provenance |
+| Configurator (`pages.yml`) | The [Configurator](configurator.md) on GitHub Pages, for this version |
 
 and attaches them all to one release with `install.sh`, the example config files, `SHA256SUMS`, an SBOM (`droptrace-vX.Y.Z.spdx.json`) and the signed build provenance for every file (`droptrace-vX.Y.Z.sigstore.json`; also stored as GitHub artifact attestations, so `gh attestation verify FILE --repo PaulTizzone/droptrace` checks any download). Watch it in the **Actions** tab. Every push and pull request is also tested: Go tests on Linux and Windows, every edition builds (including the GTK app and an MSI), the scripts parse in bash and Windows PowerShell 5.1, and the scripts still write the same config as the program. CI also runs `govulncheck` (it fails on a known vulnerability), PSScriptAnalyzer under Windows PowerShell 5.1 (it fails on any error or warning; the rules left out, and why, are in `PSScriptAnalyzerSettings.psd1`), `staticcheck` over every build (CLI, GTK desktop, preview, Windows) with the results merged, so code one build uses isn't reported unused (it fails the build), and `gosec` (reported for review, not blocking; single by-design findings carry a `#nosec <rule> -- why` comment, and the rules left out whole are listed with their reasons in `ci.yml`). Every change also runs the fuzz tests' seeds (`fuzz_test.go`).
 
@@ -99,23 +103,25 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` | The default config files, with every setting explained (written by the program) |
 | `install.sh` | The Linux installer for every edition (downloads a release, or `--from-source`) |
 | `build.sh` | Builds the programs |
-| `Dockerfile`, `docker-compose.yml` | The Docker image (the CLI packaged), and a ready-to-use Compose file |
+| `Dockerfile`, `docker-compose.yml` | The Docker image (the CLI packaged), and a ready-to-use Compose file (written by the program) |
+| `configurator/` | The [Configurator](configurator.md)'s page, its build script and its Node smoke test |
 | `cmd/droptrace/` | The program (all editions) |
 | `cmd/droptrace/web/` | The dashboard page, shared by the web page and both desktop apps |
 | `cmd/droptrace/desktop/` | The Linux desktop files (menu entry and icon named after the app ID `io.github.paultizzone.DropTrace`, autostart, polkit policy), embedded in the program |
 | `scripts/` | The scripts edition: `droptrace-scripts.conf`, `engine/` (bash and PowerShell), installers, `rmm/` scripts, `tools/build-scripts.sh` |
 | `packaging/windows/` | The MSI (WiX), its build script (which also builds the Viewer's `.exe`), `install.ps1`, and the RMM script for the desktop app |
 | `packaging/linux/` | `build-appimage.sh`: the Viewer as an AppImage |
-| `.github/workflows/` | CI, the release, and the Docker image |
+| `.github/workflows/` | CI, the release, the Docker image, the Configurator's GitHub Pages site, and the scheduled checks |
 
 Inside `cmd/droptrace/`:
 
 | Files | What they do |
 |---|---|
-| `main.go` | Commands |
+| `main.go`, `main_cmd.go` | Commands |
+| `configurator.go`, `configurator_js.go`, `platform_js.go` | The [Configurator](configurator.md): config text in and out, the Compose file, and its WebAssembly side |
 | `config.go`, `rules.go`, `settings.go` | The config: defaults, the four files, `DT_` variables, the event rule parser, the careful config writer, and the Settings page's checks |
 | `monitor.go`, `probe.go`, `checks.go` | The monitor: pings, traceroutes, dropouts, verdicts, degraded minutes, DNS / TCP / public IP checks |
-| `icmp_other.go`, `icmp_windows.go` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows |
+| `icmp_other.go`, `icmp_windows.go`, `disk_unix.go` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows |
 | `usermode.go` | User mode (the Flatpak): the person's own folders, the monitor in the app |
 | `profile.go`, `profile_cmd.go` | Profiles: where each one's config and logs live, the active one, and `droptrace profile` (which the desktop apps run too) |
 | `engine.go`, `baseline.go`, `setup.go` | The rules engine and incidents; the measured baseline and `droptrace setup` |

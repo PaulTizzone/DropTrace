@@ -119,7 +119,7 @@ On Windows, options use PowerShell style: `-Short` rather than `--short`.
 
 ## Settings
 
-In `droptrace-scripts.conf`. Each means the same as the [setting](configuration.md) of the same name in `droptrace.conf`, with the same default and syntax. `DT_<KEY>` environment variables win over the file, as in the programs.
+In `droptrace-scripts.conf` (the [Configurator](configurator.md) makes one in your browser). Each means the same as the [setting](configuration.md) of the same name in `droptrace.conf`, with the same default and syntax. `DT_<KEY>` environment variables win over the file, as in the programs.
 
 | Setting | Default | What it does |
 |---|---|---|

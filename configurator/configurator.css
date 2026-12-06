@@ -1,0 +1,9 @@
+/* The Configurator's own bits; everything else is the dashboard's app.css. */
+.conf-intro.drop { outline: 2px dashed var(--accent); outline-offset: 4px; }
+.conf-load { margin-top: 12px; }
+.conf-paste-box { margin-top: 10px; }
+.conf-paste-box summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
+.conf-paste, .conf-text { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; white-space: pre; overflow: auto; }
+.conf-files { margin: 16px 0 96px; }
+.conf-file { margin-top: 16px; }
+.conf-file-head b { margin-right: 4px; }

@@ -45,7 +45,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `uninstall [--purge]` | Removes what install did. `--purge` also deletes the config and logs (from a custom `LOG_DIR`, only the files DropTrace wrote). |
 | `desktop-install`, `desktop-uninstall` | Linux: adds or removes the desktop app's menu entry, autostart and admin prompt (`install.sh --gui` runs it). |
 | `tray` | Opens the desktop app (`droptrace-gui` does this by itself). |
-| `default-config [events\|report\|secrets\|scripts] [--out FILE]` | Prints (or saves) `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` or the scripts' `droptrace-scripts.conf` with every setting and its default: the same files every edition writes. |
+| `default-config [events\|report\|secrets\|scripts\|compose] [--out FILE]` | Prints (or saves) `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` or the scripts' `droptrace-scripts.conf` with every setting and its default (the same files every edition writes), or the server's `docker-compose.yml`. The [Configurator](configurator.md) makes them with your own settings. |
 | `version` | Shows the version, the edition (`cli` or `gui`) and the platform. |
 
 Every command takes `--profile NAME` to use that profile's settings and logs instead of the active one's (`droptrace --profile Work export pdf`), or `--config FILE` to use another config file outside the profiles (or set `DT_CONFIG`).
