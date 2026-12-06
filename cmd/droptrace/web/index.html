@@ -244,7 +244,7 @@
 <section id="tab-export" class="tab" hidden>
   <div class="card">
     <div class="card-head"><h2>Download a report</h2></div>
-    <p class="muted">Pick a period, then save. Everything comes straight from this computer's logs; nothing is uploaded anywhere.</p>
+    <p class="muted" id="ex-note">Pick a period, then save. Everything comes straight from this computer's logs; nothing is uploaded anywhere.</p>
     <div class="toolbar">
       <div class="seg" id="ex-range-seg">
         <button data-range="today">Today</button><button data-range="yesterday">Yesterday</button><button data-range="24h">24h</button>
@@ -264,6 +264,10 @@
       <a class="export" id="ex-zip" href="#">
         <span class="ex-icon zip">ZIP</span>
         <span><b>Evidence pack (ZIP)</b><br><span class="muted small">The PDF, a text summary, the tables as CSV, and the full logs and data for each day.</span></span>
+      </a>
+      <a class="export" id="ex-viewer" href="#">
+        <span class="ex-icon zip">ZIP</span>
+        <span><b>DropTrace Viewer export (ZIP)</b><br><span class="muted small">Just the files the DropTrace Viewer needs to show this same dashboard on another computer, with nothing installed.</span></span>
       </a>
       <a class="export" id="ex-sum" href="#">
         <span class="ex-icon txt">TXT</span>

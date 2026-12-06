@@ -178,10 +178,13 @@ func buildReport(cfg *Config, store *Store, from, to time.Time, live LiveView) *
 	mins, events := store.ReadRecs(from, to, live != nil)
 	f, t := from.Unix(), to.Unix()
 	now := time.Now()
-	if t > now.Unix() {
-		t = now.Unix()
+	if c := clockNow(); t > c.Unix() {
+		t = c.Unix()
 	}
 	host, _ := os.Hostname()
+	if cfg.Origin != nil {
+		host = cfg.Origin.Host // the Viewer: the machine the logs came from
+	}
 	zone, _ := now.Zone()
 	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: now.Unix(), Host: host, Version: version, TZ: time.Local.String() + " (" + zone + ")",
 		ProbeData: map[string][]ProbePoint{}, Thresholds: map[string]float64{"loss": cfg.DegLoss, "latency": cfg.DegLatency, "jitter": cfg.DegJitter}}

@@ -54,11 +54,15 @@ Usage: %s <command> [options]
                       Test download and upload speed with Cloudflare. Uses up
                       to 250 MB (--quick: 50 MB). Saved to the logs and the
                       report unless --no-save (as root/administrator).
-  export pdf|zip|csv|txt|log [--days N | --from DATE [--to DATE]] [--out FILE]
+  export pdf|zip|csv|txt|log|viewer [--days N | --from DATE [--to DATE]] [--out FILE]
                       Make what the Export page makes: the ISP fault report (pdf),
                       the evidence pack (zip), a table as CSV (--table incidents,
-                      events, minutes or speedtests), the text summary or the log.
+                      events, minutes or speedtests), the text summary, the log,
+                      or a DropTrace Viewer export (viewer) to open elsewhere.
                       The last 7 days unless --days or --from; --out - prints it.
+  viewer [FILE] [--browser]
+                      Open a Viewer export, evidence ZIP or folder of logs from
+                      another computer in a read-only dashboard.
   collect [--days N] [--out FILE.zip]
                       Save the last N days (default 7) as a ZIP: PDF report,
                       logs and data. The same as the ZIP export on the dashboard.
@@ -90,6 +94,9 @@ More: https://github.com/PaulTizzone/droptrace
 
 // edition names this build, as shown by `version` and on the dashboard.
 func edition() string {
+	if defaultCommand == "viewer" {
+		return "viewer"
+	}
 	if hasGUI && defaultCommand == "tray" {
 		return "gui"
 	}
@@ -158,6 +165,18 @@ func main() {
 	}
 	// A config outside the profiles folder (--config, DT_CONFIG) means no profiles.
 	cfgExplicit = profileOf(cfgPath) == ""
+	if defaultCommand == "viewer" {
+		// droptrace-viewer is the Viewer and nothing else: no service,
+		// settings or admin commands, whatever it's given.
+		if len(rest) > 0 && (rest[0] == "version" || rest[0] == "--version") {
+			fmt.Printf("DropTrace Viewer %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
+			os.Exit(0)
+		}
+		if len(rest) == 0 || rest[0] != "viewer" {
+			rest = append([]string{"viewer"}, rest...)
+		}
+		exitAfter(cmdViewer(rest[1:]))
+	}
 	if len(rest) == 0 {
 		if defaultCommand != "" {
 			rest = []string{defaultCommand} // the tray build opens the tray app
@@ -190,6 +209,8 @@ func main() {
 		exitAfter(cmdProfile(cfgPath, opts))
 	case "export":
 		exitAfter(cmdExport(cfgPath, opts))
+	case "viewer":
+		exitAfter(cmdViewer(opts))
 	case "cert":
 		exitAfter(cmdCert(cfgPath, opts))
 	case "web-password":

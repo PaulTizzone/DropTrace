@@ -565,6 +565,9 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		case wmDestroy:
 			closeWebView()
 			dash.hwnd = 0
+			if viewerInWindow {
+				procPostQuitMessage.Call(0) // the Viewer is just this window
+			}
 			return 0
 		}
 	}

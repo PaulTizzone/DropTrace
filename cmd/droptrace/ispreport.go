@@ -31,6 +31,7 @@ type ReportMethod struct {
 	Connection    string  `json:"connection,omitempty"`
 	LatencyLimits string  `json:"latency_limits"`
 	ClockWarnings int     `json:"clock_warnings"`
+	Partial       bool    `json:"partial,omitempty"` // the Viewer, from logs without their settings: only what the logs record is known
 }
 
 func reportMethod(cfg *Config, bl *Baseline, events []Rec) ReportMethod {
@@ -56,6 +57,17 @@ func reportMethod(cfg *Config, bl *Baseline, events []Rec) ReportMethod {
 	for _, e := range events {
 		if e.Type == "clock" {
 			m.ClockWarnings++
+		}
+	}
+	if cfg.Origin != nil && cfg.Origin.Partial {
+		// Only what the logs' MONITOR STARTED line says is known.
+		m.Partial = true
+		m.Gateway, m.HopCount, m.HopAuto, m.DNSEvery, m.TCPEvery, m.PublicIPEvery = "", 0, false, 0, 0, 0
+		if bl == nil {
+			m.LatencyLimits = ""
+		}
+		if m.Connection == wiredOrWifi(cfg.Interface) && bl == nil {
+			m.Connection = ""
 		}
 	}
 	return m
@@ -357,7 +369,7 @@ func writeCSV(w io.Writer, table string, rep *Report, store *Store) error {
 // [--table T] [--out FILE]`: everything the Export page makes, from the command line.
 func cmdExport(cfgPath string, opts []string) int {
 	if len(opts) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: export pdf|zip|csv|txt|log [--days N | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--table incidents|events|minutes|speedtests] [--out FILE]")
+		fmt.Fprintln(os.Stderr, "usage: export pdf|zip|csv|txt|log|viewer [--days N | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--table incidents|events|minutes|speedtests] [--out FILE]")
 		return 1
 	}
 	kind := strings.ToLower(opts[0])
@@ -409,19 +421,22 @@ func cmdExport(cfgPath string, opts []string) int {
 	}
 	cfg := mustConfig(cfgPath)
 	store := &Store{dir: cfg.LogDir}
-	ext := map[string]string{"pdf": ".pdf", "zip": ".zip", "csv": ".csv", "txt": ".txt", "log": ".log"}[kind]
+	ext := map[string]string{"pdf": ".pdf", "zip": ".zip", "csv": ".csv", "txt": ".txt", "log": ".log", "viewer": ".zip"}[kind]
 	if ext == "" {
-		fmt.Fprintf(os.Stderr, "%s: export makes pdf, zip, csv, txt or log (got %q)\n", progName, kind)
+		fmt.Fprintf(os.Stderr, "%s: export makes pdf, zip, csv, txt, log or viewer (got %q)\n", progName, kind)
 		return 1
 	}
 	if out == "" {
-		what := map[string]string{"pdf": "report", "zip": "evidence", "txt": "summary", "log": "log", "csv": table}[kind]
+		what := map[string]string{"pdf": "report", "zip": "evidence", "txt": "summary", "log": "log", "csv": table, "viewer": "viewer"}[kind]
 		out = exportName(what, from, to) + ext
 	}
 	write := func(w io.Writer) error {
 		if kind == "log" {
 			writeLogText(w, store, from, to, logMatcher("", ""))
 			return nil
+		}
+		if kind == "viewer" {
+			return writeViewerExport(w, cfg, store, from, to, false)
 		}
 		rep := buildReport(cfg, store, from, to, nil)
 		var err error

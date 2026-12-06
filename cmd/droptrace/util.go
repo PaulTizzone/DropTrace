@@ -17,6 +17,10 @@ func fieldsOf(s string) []string   { return strings.Fields(s) }
 const tsFormat = "2006-01-02 15:04:05 -0700"
 const dayFormat = "2006-01-02"
 
+// clockNow is "now" for the dashboard's periods (Today, 24h, 7 days...).
+// The Viewer sets it to the end of the logs it shows.
+var clockNow = time.Now
+
 func fmtDur(d time.Duration) string {
 	s := int64(math.Round(d.Seconds()))
 	if s < 60 {

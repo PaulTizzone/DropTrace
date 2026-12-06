@@ -476,7 +476,11 @@ func renderPDF(rep *Report) []byte {
 	} else if md.HopCount == 0 {
 		hops = "no route hops"
 	}
-	add("Also pinged", fmt.Sprintf("%s, and %s", gw, hops))
+	if md.Partial {
+		add("Also pinged", "not recorded in these logs")
+	} else {
+		add("Also pinged", fmt.Sprintf("%s, and %s", gw, hops))
+	}
 	add("Ping interval", fmt.Sprintf("every %s, reply needed within %s", fmtSecs(time.Duration(md.PingEvery*float64(time.Second))), fmtSecs(time.Duration(md.PingTimeout*float64(time.Second)))))
 	add("A dropout is", fmt.Sprintf("every internet target missing %d pings in a row; it ends at the first reply", md.DropAfter))
 	other := []string{fmt.Sprintf("traceroute every %s and at the start and end of every dropout", fmtDur(time.Duration(md.TraceEvery)*time.Second))}
@@ -490,7 +494,11 @@ func renderPDF(rep *Report) []byte {
 		other = append(other, "public IP every "+fmtDur(time.Duration(md.PublicIPEvery)*time.Second))
 	}
 	add("Other checks", strings.Join(other, "; "))
-	add("Latency limits", md.LatencyLimits)
+	if md.Partial && md.LatencyLimits == "" {
+		add("Latency limits", "not recorded in these logs")
+	} else {
+		add("Latency limits", md.LatencyLimits)
+	}
 	conn := md.Connection
 	if conn == "" {
 		conn = "not known"

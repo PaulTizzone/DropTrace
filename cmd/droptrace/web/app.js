@@ -433,6 +433,7 @@ async function refreshStatus() {
 
 // notRecording says why there's no live data, or "" when the service is recording.
 function notRecording(s) {
+  if (s.viewer) return "Viewer: read-only";
   if (s.no_access) return "Administrators only";
   if (s.service === "not monitored") return "Not monitored";
   if (s.service && s.service !== "running" && s.service !== "starting") return s.service === "not installed" ? "Not installed" : "Service " + s.service;
@@ -447,16 +448,19 @@ function renderStatus() {
   $("#host").textContent = s.host + " · " + s.tz;
   $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
   const server = !!s.web_page;
-  $("#foot-note").textContent = server ? (s.web_login ? "Read-only page with a login, over plain HTTP: keep it on your own network." : "Read-only page with no login: keep it on your own network.")
+  $("#foot-note").textContent = s.viewer ? "DropTrace Viewer: shows " + s.viewer.file + " read-only. Nothing is installed, changed or uploaded."
+    : server ? (s.web_login ? "Read-only page with a login, over plain HTTP: keep it on your own network." : "Read-only page with no login: keep it on your own network.")
     : "Reads this computer's logs directly: nothing is served on the network or uploaded.";
   const setTab = document.querySelector('[data-tab="settings"]');
-  if (setTab) setTab.hidden = server;
-  if (server && currentTab() === "settings") location.hash = "overview";
+  if (setTab) setTab.hidden = server || !!s.viewer;
+  if ((server || s.viewer) && currentTab() === "settings") location.hash = "overview";
+  const exNote = $("#ex-note");
+  if (exNote && s.viewer) exNote.textContent = "Pick a period, then save. Everything comes from " + s.viewer.file + ", as it was when it was exported.";
   const pill = $("#live-pill");
   const off = notRecording(s);
   pill.className = "pill " + (off ? "stale" : s.internet.down ? "down" : "up");
   $("#live-text").textContent = off || (s.internet.down ? "DOWN " + fmtDur(s.now - s.internet.since) : s.waking ? "Reconnecting" : "Connected");
-  document.title = (!off && s.internet.down ? "● DOWN · " : "") + "DropTrace · " + s.host + (s.profile && s.profiles && s.profiles.length > 1 ? " · " + s.profile : "");
+  document.title = (!off && s.internet.down ? "● DOWN · " : "") + (s.viewer ? "DropTrace Viewer · " : "DropTrace · ") + s.host + (s.profile && s.profiles && s.profiles.length > 1 ? " · " + s.profile : "");
   if (window.renderProfileButton) window.renderProfileButton(s);
   if (currentTab() === "overview") renderOverview();
 }
@@ -474,7 +478,38 @@ function serviceButton(action, label) {
   } }, label);
 }
 
+// viewerBanner says what's being shown in the Viewer: which file, from
+// where, the period, and whether its files matched their checksums.
+function viewerBanner(s) {
+  const v = s.viewer, b = $("#banner");
+  const from = fmtDay(v.from) + " " + new Date(v.from * 1000).getFullYear(), to = fmtDay(v.to - 1) + " " + new Date((v.to - 1) * 1000).getFullYear();
+  const bits = [(v.kind === "logs" ? "Logs" : v.kind.charAt(0).toUpperCase() + v.kind.slice(1)) + " from " + s.host, from === to ? from : from + " to " + to];
+  if (v.made) bits.push("exported " + fmtDay(v.made) + " " + fmtClock(v.made));
+  if (v.version) bits.push("recorded by DropTrace " + v.version + (v.edition === "scripts" ? " (scripts)" : ""));
+  let sub = bits.join(" · ") + ".";
+  if (v.depth !== "full") sub += (v.depth === "basic" ? " Basic logs" : " Some days have basic logs") + " (the scripts'): dropouts, missed pings and minute summaries, but no verdicts, events, router or hop data.";
+  b.className = "banner " + (v.problems && v.problems.length ? "warn" : "up");
+  $("#banner-icon").innerHTML = v.problems && v.problems.length ? ICONS.warn : ICONS.ok;
+  $("#banner-title").textContent = "Viewing " + v.file;
+  if (v.problems && v.problems.length) sub += " ⚠ " + v.problems.length + " file" + (v.problems.length > 1 ? "s don't" : " doesn't") + " match the export's checksums: " + v.problems.slice(0, 3).join("; ") + (v.problems.length > 3 ? "; …" : "");
+  else if (v.checked) sub += " All " + v.checked + " files match the export's checksums.";
+  if (v.notes && v.notes.length) sub += " " + v.notes.join(" ");
+  $("#banner-sub").textContent = sub;
+  const side = [];
+  if (v.can_open) side.push(el("button", { class: "btn", onclick: async ev => {
+    ev.target.disabled = true;
+    try {
+      const r = await NT.post("/viewer/open");
+      if (r.error) toast(r.error, "bad");
+      else if (r.ok) toast("Opening it in a new Viewer", "good");
+    } catch (e) { toast(e.message, "bad"); }
+    ev.target.disabled = false;
+  } }, "Open another file…"));
+  $("#banner-side").replaceChildren(...side);
+}
+
 function renderBanner(s) {
+  if (s.viewer) return viewerBanner(s);
   const b = $("#banner");
   const off = notRecording(s);
   const notShown = window.profileBanner && window.profileBanner(s);
@@ -588,7 +623,7 @@ function renderBaseline(s) {
   } else if (s.baseline_state === "off") {
     parts = [el("b", { text: "No baseline:" }), el("span", { text: "standard limits (slow from 150 ms, severe from 400 ms, jitter from 30 ms). DYNAMIC_SETUP is off." })];
   }
-  if (parts && !s.web_page && window.openRemeasure && s.baseline_state !== "measuring")
+  if (parts && !s.web_page && !s.viewer && window.openRemeasure && s.baseline_state !== "measuring")
     parts.push(el("span", { class: "grow" }), el("button", { class: "btn small-btn", onclick: () => window.openRemeasure() }, b ? "Re-measure" : "Measure now"));
   box.hidden = !parts || s.stale;
   if (parts) box.replaceChildren(...parts);
@@ -764,6 +799,20 @@ function renderMonitor(s) {
   const kv = $("#ov-monitor");
   kv.replaceChildren();
   const add = (k, v) => kv.append(el("div", { class: "k", text: k }), el("div", { class: "v" }, v));
+  if (s.viewer) {
+    // The Viewer: where the logs came from, instead of a live monitor.
+    const v = s.viewer;
+    kv.previousElementSibling.querySelector("h2").textContent = "This file";
+    add("File", v.file);
+    add("Computer", s.host);
+    if (v.version) add("Recorded by", "DropTrace " + v.version + (v.edition === "scripts" ? " (scripts)" : ""));
+    if (v.made) add("Exported", fmtDay(v.made) + " " + new Date(v.made * 1000).getFullYear() + " " + fmtClock(v.made));
+    add("Days", String(v.days));
+    add("Detail", v.depth === "full" ? "full" : v.depth === "basic" ? "basic (shared logs only)" : "full for some days, basic for others");
+    add("Checksums", v.checked ? (v.problems && v.problems.length ? v.problems.length + " problem(s)" : "all " + v.checked + " match") : "none in this file");
+    $("#ov-notes").replaceChildren(...(v.problems || []).map(p => el("div", { class: "note warn", text: p })));
+    return;
+  }
   add("Service", s.service || "unknown");
   if (!s.stale) add("Running for", fmtDur(s.uptime_sec));
   add("Clock", s.clock === 1 ? "synchronised" : s.clock === 0 ? el("span", { style: "color:var(--bad);font-weight:600", text: "NOT synchronised" }) : "unknown");
@@ -805,8 +854,8 @@ function renderOverview() {
     renderBanner(s);
     renderMonitor(s);
     renderBaseline(s);
-    $("#path").replaceChildren(el("div", { class: "empty-note", text: "The live path appears while the service is recording." }));
-    $("#ov-checks").replaceChildren(el("div", { class: "empty-note", text: "No live checks while the service isn't recording." }));
+    $("#path").replaceChildren(el("div", { class: "empty-note", text: s.viewer ? "Live data isn't kept in an export: the route at each dropout is in Details." : "The live path appears while the service is recording." }));
+    $("#ov-checks").replaceChildren(el("div", { class: "empty-note", text: s.viewer ? "Live checks aren't kept in an export: DNS, TCP and public IP problems are in Details." : "No live checks while the service isn't recording." }));
     $("#ov-events").replaceChildren(el("div", { class: "empty-note", text: "See the Details tab for past events." }));
   } else if (s) {
     renderBanner(s);
@@ -1048,6 +1097,7 @@ function updateExportLinks() {
   const qs = exportQS();
   $("#ex-pdf").href = "/export/report.pdf?" + qs;
   $("#ex-zip").href = "/export/logs.zip?" + qs;
+  $("#ex-viewer").href = "/export/viewer.zip?" + qs;
   $("#ex-sum").href = "/export/summary.txt?" + qs;
   $("#ex-csv").href = "/export/table.csv?table=incidents&" + qs;
   $("#ex-log").href = "/export/log.txt?" + qs;

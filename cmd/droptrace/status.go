@@ -91,6 +91,7 @@ type StatusSnapshot struct {
 	Secrets       map[string]bool   `json:"secrets,omitempty"`   // which of secrets.conf's settings are set (never their values)
 	OS            string            `json:"os"`                  // linux, windows, darwin
 	Metrics       bool              `json:"metrics,omitempty"`   // the server is serving /metrics
+	Viewer        *ViewerInfo       `json:"viewer,omitempty"`    // the Viewer: the file being shown
 
 	// Filled in by the tray app, not the service.
 	Service  string `json:"service,omitempty"`   // running, stopped, not installed, ...

@@ -239,7 +239,14 @@ func webview2ClientDLL() (string, error) {
 	return "", errors.New("the WebView2 Runtime's files weren't found")
 }
 
+// webviewDataOverride puts WebView2's data somewhere else: the Viewer keeps
+// it in its own temporary folder, so it leaves nothing behind.
+var webviewDataOverride string
+
 func webviewDataFolder() string {
+	if webviewDataOverride != "" {
+		return webviewDataOverride
+	}
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
 		base = os.TempDir()

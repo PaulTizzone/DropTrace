@@ -5,7 +5,7 @@
 "use strict";
 
 (function () {
-  const inApp = () => !(state.status && state.status.web_page);
+  const inApp = () => !(state.status && (state.status.web_page || state.status.viewer));
   const capFirst = s => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
   let userMode = false;
   const WZ_ICONS = {
@@ -77,7 +77,7 @@
       if (last.down_capped || last.up_capped) kids.push(el("div", { class: "note warn small", text: "Capped: it stopped at the data limit before the speed settled, so the real speed may be higher." }));
       if (speed.unsaved) kids.push(el("div", { class: "note small" }, "Not saved to the report. ", el("button", { class: "link-btn", onclick: () => saveSpeed(speed.unsaved) }, "Save it")));
     } else {
-      kids.push(el("div", { class: "empty-note", text: inApp() ? "No speed tests yet. They only run when you ask, and are kept in the report." : "No speed tests yet. Run one from the desktop app or with: droptrace speedtest" }));
+      kids.push(el("div", { class: "empty-note", text: state.status && state.status.viewer ? "No speed tests in this file." : inApp() ? "No speed tests yet. They only run when you ask, and are kept in the report." : "No speed tests yet. Run one from the desktop app or with: droptrace speedtest" }));
     }
     if (j && j.state === "failed") kids.push(el("div", { class: "note bad small", text: "The speed test didn't finish: " + j.error }));
     const btns = el("div", { class: "speed-btns" });

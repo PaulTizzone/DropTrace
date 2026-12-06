@@ -83,6 +83,12 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **What:** the speed test always uses the default route, even when `INTERFACE` is set for the pings and checks.
 **Why:** agreed for v1: a speed test is an occasional extra, run by hand, and the default route is normally the interface being monitored.
 
+## The Viewer's page shows clock times in this computer's time zone
+
+**What:** in the [Viewer](viewer.md), the dashboard's clock times (charts, event times) are in the time zone of the computer you're viewing on. Days, periods, the PDF and the other exports use the time zone the logs were written in.
+**Why:** the page's times come from the browser, which only knows its own time zone; the same is true of the web page viewed from another time zone.
+**Meanwhile:** when the two time zones differ, go by the PDF or the logs, whose times carry their UTC offset.
+
 ## Docker needs host networking, and runs as root inside
 
 **What:** `docker-compose.yml` uses `network_mode: host`, and the container runs as its own root user. Scanners and the CIS Docker Benchmark flag an image without a `USER`.

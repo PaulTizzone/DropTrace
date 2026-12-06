@@ -87,7 +87,7 @@
   window.renderProfileButton = function (s) {
     let b = $("#profile-btn");
     const list = s.profiles || [];
-    if (!list.length || s.web_page) { if (b) b.hidden = true; return; }
+    if (!list.length || s.web_page || s.viewer) { if (b) b.hidden = true; return; }
     if (!b) {
       b = el("button", { class: "profile-btn", id: "profile-btn", title: "Profiles: settings and logs for each network", onclick: openProfiles });
       $(".top-right").prepend(b);

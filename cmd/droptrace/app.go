@@ -53,6 +53,8 @@ type app struct {
 	readOnly    bool     // no Settings page at all (the server's web page)
 	hideService bool     // leave report.conf's details out (a web page with no login)
 	webLogin    bool     // the web page asks for WEB_USER and a password
+
+	viewer *viewerSource // the Viewer: a file's logs, not this machine's (viewer.go)
 }
 
 type cachedReport struct {
@@ -130,6 +132,12 @@ func (a *app) viewProfile(name string) {
 func (a *app) config() (*Config, *Store) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.viewer != nil {
+		if a.store == nil {
+			a.cfg, a.store, a.cache = a.viewer.cfg, &Store{dir: a.viewer.logDir}, map[string]cachedReport{}
+		}
+		return a.cfg, a.store
+	}
 	path := a.pathLocked()
 	// The newest change to any of the config files (events.conf and
 	// report.conf count too).
@@ -162,6 +170,9 @@ func (a *app) config() (*Config, *Store) {
 // live is the running monitor's own state (server), or else the service's
 // status file (desktop apps).
 func (a *app) live() (*StatusSnapshot, LiveView) {
+	if a.viewer != nil {
+		return a.viewerStatus(), nil
+	}
 	if mon := a.monitor(); mon != nil {
 		s := mon.Snapshot()
 		s.Service = "running"
@@ -200,13 +211,15 @@ func (a *app) routes() http.Handler {
 	mux.Handle("/static/", http.StripPrefix("/static/", static))
 	mux.HandleFunc("/api/status", func(rw http.ResponseWriter, r *http.Request) {
 		s, live := a.live()
-		if a.monitor() == nil { // a monitor in this process reports on itself; the desktop app asks the system
+		if a.viewer != nil {
+			// History only: nothing live, no service.
+		} else if a.monitor() == nil { // a monitor in this process reports on itself; the desktop app asks the system
 			s.Service = serviceStateText()
 		}
 		if previewService != "" {
 			s.Service = previewService
 		}
-		s.WebPage = a.readOnly
+		s.WebPage = a.readOnly && a.viewer == nil
 		s.WebLogin = a.webLogin
 		if !a.fixed {
 			s.Profile, s.ActiveProfile, s.Profiles = profileOf(a.path()), activeProfile(), listProfiles()
@@ -220,7 +233,7 @@ func (a *app) routes() http.Handler {
 			s.Probes, s.Ongoing, s.DNS, s.TCP = nil, nil, nil, nil
 			s.Internet = GroupLive{}
 		}
-		now := time.Now()
+		now := clockNow()
 		if rep := a.report(startOfDay(now), now, 20*time.Second, live); rep != nil {
 			s.Today = DaySoFar{Dropouts: rep.Totals.Dropouts, DownSec: rep.Totals.DownSec, UptimePct: rep.Totals.UptimePct}
 		}
@@ -342,6 +355,17 @@ func (a *app) routes() http.Handler {
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("evidence", from, to)+`.zip"`)
 		writeZip(rw, cfg, store, rep)
 	})
+	mux.HandleFunc("/export/viewer.zip", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		cfg, store := a.config()
+		rw.Header().Set("Content-Type", "application/zip")
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+exportName("viewer", from, to)+`.zip"`)
+		writeViewerExport(rw, cfg, store, from, to, a.hideService)
+	})
 	mux.HandleFunc("/api/speedtests", func(rw http.ResponseWriter, r *http.Request) {
 		cfg, _ := a.config()
 		list := loadSpeedTests(cfg.LogDir)
@@ -350,6 +374,10 @@ func (a *app) routes() http.Handler {
 		}
 		writeJSON(rw, list)
 	})
+	if a.viewer != nil {
+		a.viewerRoutes(mux)
+		return mux
+	}
 	if a.readOnly {
 		return mux
 	}
@@ -467,7 +495,7 @@ func (r *recorder) Write(b []byte) (int, error) {
 // parseRange reads ?range=24h|7d|today|yesterday|... or ?from=&to= (unix seconds or YYYY-MM-DD).
 func parseRange(r *http.Request) (time.Time, time.Time, error) {
 	q := r.URL.Query()
-	now := time.Now()
+	now := clockNow()
 	if fs, ts := q.Get("from"), q.Get("to"); fs != "" {
 		from, err := parseWhen(fs, false)
 		if err != nil {

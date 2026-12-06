@@ -40,6 +40,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 - **ISP fault report (PDF)**: your service details, how it was tested, your baseline against what was observed, a fault summary (counts by severity and location, total downtime, longest outage, time-of-day pattern), every incident with its verdict, evidence and traceroute, supporting evidence (public IP and route changes, DNS and TCP failures, speed tests), and per-hop and per-day appendices.
 - **Evidence ZIP**: the report plus CSV tables (incidents, events, per-minute stats, speed tests) and every log file.
 - **CSV, text summary and raw logs** for any period, from the dashboard or the command line (`droptrace export pdf|zip|csv|txt|log`).
+- **[DropTrace Viewer](docs/viewer.md)**: a **Viewer export** (`droptrace export viewer`) opens on any other computer in the same read-only dashboard, with nothing installed. The Viewer also opens evidence ZIPs and the scripts' logs.
 - **Plain-text daily logs** in a [documented format](docs/log-format.md): every missed ping, every per-minute summary, every dropout and every traceroute, readable without DropTrace. Old days are cleaned up by age, total size or free disk space.
 
 ### Dashboard
@@ -159,6 +160,7 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Security baselines](docs/security-baselines.md) | Essential Eight and other common baselines: what DropTrace meets, what it fails, and workarounds |
 | [Commands](docs/commands.md) | The `droptrace` command |
 | [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
+| [DropTrace Viewer](docs/viewer.md) | Viewing logs from another computer in the same dashboard, read-only: Viewer exports, evidence ZIPs, the scripts' logs |
 | [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the shared logs |
 | [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date, and what an update upgrades for you |
 | [Known limitations](docs/known-limitations.md) | What DropTrace doesn't do (yet), why, and what to do meanwhile |

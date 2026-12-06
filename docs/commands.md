@@ -33,6 +33,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `speedtest [--quick] [--json] [--no-save]` | Tests download and upload speed with Cloudflare (at most 250 MB, or 50 MB with `--quick`; see [Speed test](dashboard.md#speed-test)). Saved to the logs and the report unless `--no-save`. |
 | `export ...` | Makes any [export](#exports). |
 | `start`, `stop`, `restart` | Controls the service. (`on` and `off` work too, like the scripts.) |
+| `viewer [FILE] [--browser] [--no-open]` | Opens a Viewer export, evidence ZIP, or ZIP, `.tar.gz` or folder of logs in a read-only dashboard: see [DropTrace Viewer](viewer.md). |
 | `collect [--days N] [--out FILE.zip]` | Saves the last N days (default 7) as the evidence ZIP (the same as `export zip`). |
 | `web-password [--stdin] [--print]` | Sets the web page's password: asks for it twice without showing it (or reads one line from standard input, for scripts), and saves only its salted hash as `WEB_PASSWORD_HASH` in `secrets.conf`. Run it as root or an administrator. `--print` saves nothing and prints the hash instead, to paste into `secrets.conf` or `DT_WEB_PASSWORD_HASH` yourself. |
 | `cert [show \| renew]` | The web page's HTTPS certificate: `show` prints its names, expiry and fingerprint; `renew` makes a new self-signed one (as root / administrator), used after a restart. See [HTTPS](server.md#https). |
@@ -66,6 +67,7 @@ droptrace status
 | `csv` | One table as CSV: `--table incidents` (the default), `events`, `minutes` or `speedtests` |
 | `txt` | The text summary |
 | `log` | The full log |
+| `viewer` | A [DropTrace Viewer export](viewer.md#make-a-viewer-export): exactly what the Viewer needs to show this dashboard elsewhere |
 
 The period is the last 7 days unless given: `--days N`, or `--from 2026-11-01 [--to 2026-11-30]`. Without `--out` the file is saved in the current folder, named after what it is and the period; `--out -` prints it instead.
 

@@ -341,6 +341,7 @@ type Config struct {
 
 	// report.conf
 	Service ServiceDetails
+	Origin  *ExportOrigin // the Viewer: where these logs came from (viewer.go)
 
 	// Worked out from the rules (see deriveInterim): the dropout count and
 	// the charts' threshold lines.
