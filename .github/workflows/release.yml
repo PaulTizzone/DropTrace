@@ -1,43 +1,83 @@
 name: Release
 
 # Builds every edition and attaches them all to one GitHub release, which the
-# installers and the update checks download from. Either of these starts it:
-#   - publishing a release on GitHub's website (Releases > Draft a new release,
-#     with a new tag like v1.0.0)
-#   - pushing a tag:  git tag v1.0.0 && git push origin v1.0.0
-# The Docker image is published by docker.yml from the same tag.
+# installers and the update checks download from. The workflow makes and
+# publishes the release itself, so releases can be immutable (Settings >
+# General > Releases): it builds, makes a draft, attaches every file, and only
+# then publishes it. Either of these starts it:
+#   - Actions > Release > Run workflow: pick the branch, type the new tag
+#     (v0.2.0-alpha). The tag is made when the release is published, on the
+#     commit the run started from; docker.yml and pages.yml are then started
+#     for it (a tag made by the workflow doesn't start them by itself).
+#   - pushing a tag:  git tag v0.2.0-alpha && git push origin v0.2.0-alpha
+#     (docker.yml and pages.yml start from the tag push themselves).
+# Don't publish a release on GitHub's website: with immutable releases, a
+# release published before its files are attached can't be given them.
 # Every file gets signed build provenance (GitHub artifact attestations,
 # signed with Sigstore), and the release carries an SBOM. To check a download:
 #   gh attestation verify FILE --repo PaulTizzone/droptrace
 # Releases are never marked pre-release: the installers and update checks use
-# "latest". A pre-release is named as one instead (v0.2.0-alpha.1).
+# "latest". A pre-release is named as one instead (v0.2.0-alpha).
 on:
   push:
     tags: ["v*"]
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "New version tag, like v0.2.0-alpha (made when the release is published, on the branch's newest commit)"
+        required: true
+        type: string
 
 # Only the publish job may change the release; the build jobs only read.
 permissions:
   contents: read
 
-# Publishing a release on the website also creates its tag, which fires both
-# events; run once per tag, and upload with --clobber so a second run is harmless.
+# One run per tag at a time.
 concurrency:
-  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
-env:
-  TAG: ${{ github.event.release.tag_name || github.ref_name }}
-
 jobs:
+  prepare:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then tag=$INPUT_TAG; else tag=$GITHUB_REF_NAME; fi
+          if ! printf '%s' "$tag" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::'$tag' isn't a version tag like v0.2.0 or v0.2.0-alpha."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] &&
+             gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Tag $tag already exists. Pick a new one (a pushed tag starts its own run)."
+            exit 1
+          fi
+          # A published release can't be changed (it's immutable), so don't build one twice.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag is already published."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   cli-server:
     name: CLI (Linux, every CPU) and scripts
+    needs: prepare
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -74,6 +114,9 @@ jobs:
 
   gui-linux:
     name: Linux desktop app (${{ matrix.arch }})
+    needs: prepare
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     strategy:
       matrix:
         include:
@@ -84,7 +127,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.4' # pinned for reproducible releases; ci.yml's govulncheck job uses the same
@@ -100,11 +143,14 @@ jobs:
 
   windows:
     name: Windows (CLI, desktop app, MSI)
+    needs: prepare
     runs-on: windows-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.4' # pinned for reproducible releases; ci.yml's govulncheck job uses the same
@@ -143,16 +189,20 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: [cli-server, gui-linux, windows]
+    needs: [prepare, cli-server, gui-linux, windows]
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      SHA: ${{ needs.prepare.outputs.sha }}
     permissions:
+      actions: write       # to start docker.yml and pages.yml for a tag this run made
       contents: write
       id-token: write      # to sign the build provenance (Sigstore)
       attestations: write  # to store it on GitHub
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
@@ -181,8 +231,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" out/* --clobber
-          else
-            gh release create "$TAG" out/* --title "$TAG" --generate-notes
-          fi
+          repo=$GITHUB_REPOSITORY
+          drafts() {
+            gh api "repos/$repo/releases" --paginate \
+              --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id"
+          }
+          # A draft left by a failed run is replaced, so the release holds only this run's files.
+          for id in $(drafts); do gh api -X DELETE "repos/$repo/releases/$id"; done
+          # A draft first, with every file attached; publishing it makes the tag
+          # (if it isn't there yet) and, with immutable releases, locks it.
+          gh release create "$TAG" out/* --draft --target "$SHA" --title "$TAG" --generate-notes
+          id=$(drafts | head -n 1)
+          [ -n "$id" ] || { echo "::error::The draft release wasn't found."; exit 1; }
+          gh api -X PATCH "repos/$repo/releases/$id" \
+            -F draft=false -F prerelease=false -f make_latest=true >/dev/null
+          echo "Published $TAG: $GITHUB_SERVER_URL/$repo/releases/tag/$TAG"
+      - name: Start the Docker image and the Configurator for the new tag
+        # A tag pushed by a person starts them itself; one made by this run doesn't.
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in docker.yml pages.yml; do
+            for try in 1 2 3 4 5; do
+              gh workflow run "$wf" --ref "$TAG" && break
+              [ "$try" = 5 ] && { echo "::error::Couldn't start $wf; run it from the Actions tab on $TAG."; exit 1; }
+              sleep 10
+            done
+          done

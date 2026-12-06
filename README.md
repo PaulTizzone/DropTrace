@@ -73,7 +73,37 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | **[Viewer](docs/viewer.md)** | Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or the scripts' logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
 | **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar (suspended for now: see [Known limitations](docs/known-limitations.md#the-rmm-scripts-are-suspended)). | ✓ | ✓ | ✓ |
 
-macOS has the scripts for now; [the programs are to come](docs/testing.md#macos).
+macOS has the scripts for now; [the programs are to come](docs/testing.md#macos). [Editions](docs/editions.md) describes each one in more detail.
+
+### Features by edition
+
+| | Scripts | CLI | Server | Docker | Desktop app | Viewer |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Runs all the time, from boot | ✓¹ | ✓ | ✓ | ✓ | ✓ | |
+| Internet targets pinged | 1 | Several | Several | Several | Several | |
+| Router and ISP hops pinged | | ✓ | ✓ | ✓ | ✓ | |
+| Traceroutes (scheduled, and at each dropout and recovery) | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| IPv6, DNS, TCP and public IP checks; CGNAT check | | ✓ | ✓ | ✓ | ✓ | |
+| Network adapter and Wi-Fi monitoring | | Windows | Windows | | Windows | |
+| Baseline of your connection | | ✓ | ✓ | ✓ | ✓ | |
+| Event rules, incidents and verdicts (where it broke) | | ✓ | ✓ | ✓ | ✓ | Shows them² |
+| Alerts by webhook | | ✓ | ✓ | ✓ | ✓ | |
+| Desktop notifications and tray icon | | | | | ✓ | |
+| Dashboard | | | Web page | Web page | Window | Window or browser |
+| Settings page and welcome wizard | | | | | ✓ | |
+| Speed test | | ✓ | ✓ | ✓ | ✓ | |
+| Profiles (one set of settings and logs per network) | | ✓ | ✓ | | ✓ | |
+| Shared daily logs | ✓ | ✓ | ✓ | ✓ | ✓ | Reads them |
+| ISP fault report (PDF), evidence ZIP, CSV | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Viewer export | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Opens a network port | | | ✓ (HTTPS) | ✓ (HTTPS) | Only if you turn on the web page | Linux: this computer only, while open |
+| Needs root / administrator to install | Service mode only | ✓ | ✓ | Docker | ✓ | |
+| Linux · Windows · macOS | ✓ · ✓ · ✓ | ✓ · ✓ · | ✓ · ✓ · | ✓ · · | ✓ · ✓ · | ✓ · ✓ · |
+
+¹ In service mode (a systemd service, a launchd daemon or a SYSTEM task); also on demand, or from sign-in as a normal user.
+² Read from the logs it opens: verdicts for the programs' logs; the scripts' dropouts are shown but not placed.
+
+The [Configurator](docs/configurator.md) isn't an edition: it's a web page that writes the config files, for any of them.
 
 ## Quick start
 
@@ -154,6 +184,7 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 
 | | |
 |---|---|
+| [Editions](docs/editions.md) | Every edition and variant, what each does, and which to pick |
 | [Server and Docker](docs/server.md) · [Docker](docs/docker.md) | Install, the web page, security |
 | [Desktop app: Linux](docs/gui-linux.md) · [Windows](docs/windows.md) | Install, tray, settings, desktop environments, MSI options, RMM |
 | [Scripts](docs/scripts.md) | The bash / PowerShell editions and RMM scripts |

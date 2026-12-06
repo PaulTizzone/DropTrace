@@ -72,8 +72,12 @@ go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated da
 
 To publish a release (which the installers, the RMM scripts and the update checks download), either:
 
-- on GitHub, go to **Releases → Draft a new release**, type a new tag like `v1.0.0` in **Choose a tag**, pick **Create new tag on publish**, and click **Publish release**; or
-- from a clone: `git tag v1.0.0 && git push origin v1.0.0`
+- on GitHub, go to **Actions → Release → Run workflow**, pick the branch (usually `main`), type the new tag (like `v0.2.0-alpha`) and click **Run workflow**. The tag is made on that branch's newest commit when the release is published, and the workflow then starts the Docker image and the Configurator for it; or
+- from a clone: `git tag v0.2.0-alpha && git push origin v0.2.0-alpha`.
+
+Don't publish a release on the website (**Draft a new release**): the workflow makes the release itself, as a draft with every file attached, and publishes it only once they're all there. That's what lets releases be **immutable** (Settings → General → Releases): once published, nobody can change or swap a release's files or move its tag. A failed run leaves only a draft (and, for a pushed tag, the tag): re-run it, or delete the draft and start again. A tag that already has a published release is refused.
+
+Releases are never marked pre-release, because the installers and update checks use GitHub's "latest". A test release says so in its name instead (`v0.2.0-alpha`, `v0.2.0-alpha.1`).
 
 GitHub Actions then tests everything and builds, in parallel:
 

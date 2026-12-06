@@ -1,6 +1,6 @@
 name: Docker image
 
-# On a version tag (which publishing a release on the website also creates),
+# On a version tag (pushed, or started by release.yml for a tag it made),
 # builds the image for amd64, arm64 and armv7 and publishes it to
 #   ghcr.io/paultizzone/droptrace:<version> and :latest
 # with an SBOM and signed build provenance, which anyone can check:
@@ -44,7 +44,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=ref,event=pr
-            type=raw,value=manual-${{ github.run_number }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=raw,value=manual-${{ github.run_number }},enable=${{ github.event_name == 'workflow_dispatch' && github.ref_type != 'tag' }}
           labels: |
             org.opencontainers.image.title=DropTrace
             org.opencontainers.image.description=DropTrace: logs internet dropouts, works out where they happened, and serves a read-only report page with graphs and PDF/ZIP exports
