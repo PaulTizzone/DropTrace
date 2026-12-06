@@ -69,6 +69,7 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | **[CLI](docs/commands.md)** | The monitor as a service, run and controlled from the command line, every export included. One file, no dependencies. | ✓ | ✓ | |
 | **[Server](docs/server.md)** | The CLI installed with its read-only **web page** turned on (HTTPS): graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
 | **[Desktop app](docs/gui-linux.md)** | The monitor as a service, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
+| **[Viewer](docs/viewer.md)** | Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or the scripts' logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
 | **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar (suspended for now: see [Known limitations](docs/known-limitations.md#the-rmm-scripts-are-suspended)). | ✓ | ✓ | ✓ |
 
 macOS has the scripts for now; [the programs are to come](docs/testing.md#macos).

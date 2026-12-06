@@ -32,6 +32,10 @@ import (
 var viewerIdle = 4 * time.Minute
 
 func viewerUsage() {
+	name := progName + " viewer"
+	if defaultCommand == "viewer" {
+		name = "droptrace-viewer"
+	}
 	fmt.Fprintf(os.Stderr, `DropTrace Viewer %s: shows DropTrace logs from another computer, read-only.
 
 Usage: %s [FILE] [--browser] [--no-open]
@@ -43,7 +47,7 @@ Usage: %s [FILE] [--browser] [--no-open]
   --no-open   don't open a browser; just print the address (e.g. over SSH)
 
 More: https://github.com/PaulTizzone/droptrace/blob/main/docs/viewer.md
-`, version, progName)
+`, version, name)
 }
 
 func cmdViewer(opts []string) int {

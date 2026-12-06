@@ -6,7 +6,18 @@ Nothing is installed, nothing is sent anywhere, and the files you open are never
 
 ## Get it
 
-The Viewer is part of every edition: `droptrace viewer FILE` opens a file.
+Download it from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest). It's portable: one file, nothing to install, and nothing left behind.
+
+| System | File | To open a file |
+|---|---|---|
+| Windows 10/11, Server 2016+ | `droptrace-viewer-windows-amd64.exe` (or `-arm64`) | Double-click it and pick the file, or drag the file onto it |
+| Linux | `DropTrace-Viewer-<version>-amd64.AppImage` (or `-arm64`) | Make it executable (`chmod +x`, or Properties → Allow executing), then double-click it and pick the file, or run `./DropTrace-Viewer-*.AppImage FILE` |
+
+Releases list each file's SHA-256 in `SHA256SUMS`, with [signed build provenance](SIGNING.md). The Viewer isn't code-signed yet, so Windows SmartScreen may warn the first time (More info → Run anyway); see [Known limitations](known-limitations.md#releases-arent-code-signed).
+
+Every other edition has the Viewer built in too: `droptrace viewer FILE`.
+
+If the AppImage won't start (an error about FUSE), run it with `--appimage-extract-and-run`, or install your distribution's `fuse3` (or `fuse`) package. Picking a file needs `kdialog` (KDE) or `zenity` (GNOME and most others); without either, give the file on the command line.
 
 ## Make a Viewer export
 

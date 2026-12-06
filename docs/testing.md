@@ -36,12 +36,14 @@ Tick a box only when it has passed on that system.
 - [ ] The PDF report and evidence ZIP from real data, opened in a PDF viewer and a spreadsheet
 - [ ] `LOGS_READABLE_BY=admins` (the window says only administrators can read the logs) and a custom `LOG_DIR`
 - [ ] `INTERFACE` set to one adapter
+- [ ] The Viewer AppImage on KDE: double-click, pick a Viewer export from the Debian server in the file dialog, the dashboard in Firefox; Open another file; it stops a few minutes after the tab closes; its temp folder is gone afterwards
 
 ### Debian 13
 
 - [ ] Server edition: `install.sh --server`, the systemd service, the page over HTTPS from another machine; uninstall with `--purge`
 - [ ] CLI: `check`, `set --stdin`, `profile`, every `export` format
-- [ ] Scripts edition (bash) as a systemd service with its sandboxing; `LOGS_READABLE_BY` both ways; an IPv6 target; `collect`
+- [ ] Scripts edition (bash) as a systemd service with its sandboxing; `LOGS_READABLE_BY` both ways; an IPv6 target; `collect`, and `collect --viewer` opened in the Viewer
+- [ ] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match
 - [ ] The scripts refusing to install over the program, and the program installing over the scripts
 - [ ] Docker with Compose: every capability dropped but two, read-only filesystem, a long PDF and ZIP export within the 256 MB limit, an alpha config in `/config` upgraded at start
 
@@ -63,7 +65,8 @@ Tick a box only when it has passed on that system.
 - [ ] A real dropout through the VM's network (the host's Wi-Fi off) gives a sensible verdict
 - [ ] Without the MSI: `install.ps1`, the Start menu and sign-in shortcuts, uninstall finishing at the next restart
 - [ ] `droptrace web-password` in a console
-- [ ] Scripts edition: the engine in Program Files as the SYSTEM task, the ProgramData lock-down, `off`, `collect`; PowerShell module logging volume (event 4103)
+- [ ] Scripts edition: the engine in Program Files as the SYSTEM task, the ProgramData lock-down, `off`, `collect`, `collect -Viewer` opened in the Viewer; PowerShell module logging volume (event 4103)
+- [ ] The Viewer exe: double-click and pick a file, drag a ZIP onto it, the window, Save As for each export, Open another file; under WDAC and SmartScreen
 - [ ] Updating from the tray once v0.2.0 is out (downloaded, checked against SHA256SUMS, installed through the admin-only folder)
 - [ ] With an App Control for Business (WDAC) policy enforced and Defender's ASR rules in block mode, using the hash rules in [Hardened and managed installs](hardening.md)
 
@@ -73,6 +76,7 @@ Tick a box only when it has passed on that system.
 - [ ] The service, its pings and traceroutes, `w32tm` clock check, folder permissions
 - [ ] Web page with `WEB_PORT=443` and its firewall rule, reached from another machine
 - [ ] The tray app with no WebView2 installed: it offers to install it, and the bootstrapper's signature is checked
+- [ ] The Viewer exe with no WebView2: it opens the browser instead
 
 ## Supported in theory, not tested
 
@@ -86,8 +90,8 @@ These are built for, and checked by CI or reasoning where they can be, but nobod
 
 ## What CI and the sandbox check
 
-- **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, webhooks, upgrades from the alpha's own files, profiles, secrets, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI), the scripts parsed in bash and Windows PowerShell 5.1 and their config compared with the program's, govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
-- **In the sandbox (Linux, no real network, no desktop):** the server installed and uninstalled as a SysV service and as the `droptrace` user, the page served over HTTPS and its login answered (curl only), the dashboard and wizard in a headless browser with simulated data, the bash engine logging a simulated dropout with stand-in tools, ping replies on loopback. The GTK code was only type-checked there.
+- **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, webhooks, upgrades from the alpha's own files, profiles, secrets, the Viewer and its exports, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI, the Viewer's exe and AppImages, the AppImage started and serving), the scripts parsed in bash and Windows PowerShell 5.1 and their config compared with the program's, govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
+- **In the sandbox (Linux, no real network, no desktop):** the server installed and uninstalled as a SysV service and as the `droptrace` user, the page served over HTTPS and its login answered (curl only), the dashboard and wizard in a headless browser with simulated data, the Viewer in a headless browser on a Viewer export of that data and on scripts logs, the bash engine logging a simulated dropout with stand-in tools, ping replies on loopback. The GTK code was only type-checked there.
 
 ## macOS
 

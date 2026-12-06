@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build DropTrace from source. Needs Go 1.22 or newer.
 #
-#   ./build.sh [cli|gui]   build one edition for this machine -> dist/droptrace or dist/droptrace-gui
+#   ./build.sh [cli|gui|viewer]   build one edition for this machine
+#                          -> dist/droptrace, dist/droptrace-gui or dist/droptrace-viewer
 #   ./build.sh --all       the CLI for Linux and Windows, every CPU
 #                          -> dist/droptrace-<os>-<arch>[.exe] + SHA256SUMS
 #
@@ -21,8 +22,9 @@ mkdir -p dist
 build() {   # build <edition> <output> (GOOS/GOARCH/GOARM from the environment)
 	case $1 in
 		cli) CGO_ENABLED=0 go build -trimpath -ldflags "$FLAGS" -o "$2" ./cmd/droptrace ;;
+		viewer) CGO_ENABLED=0 go build -trimpath -ldflags "$FLAGS -X main.defaultCommand=viewer" -o "$2" ./cmd/droptrace ;;
 		gui) CGO_ENABLED=1 go build -trimpath -tags gui -ldflags "$FLAGS -X main.defaultCommand=tray" -o "$2" ./cmd/droptrace ;;
-		*) echo "build.sh: unknown edition $1 (cli or gui)" >&2; exit 1 ;;
+		*) echo "build.sh: unknown edition $1 (cli, gui or viewer)" >&2; exit 1 ;;
 	esac
 }
 
@@ -30,6 +32,7 @@ if [ "${1:-}" != "--all" ]; then
 	edition=${1:-cli}
 	out=dist/droptrace
 	[ "$edition" = gui ] && out=dist/droptrace-gui
+	[ "$edition" = viewer ] && out=dist/droptrace-viewer
 	build "$edition" "$out"
 	echo "Built $out ($VERSION)"
 	exit 0

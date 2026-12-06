@@ -32,6 +32,10 @@ if ($LASTEXITCODE) { throw 'go build (service) failed' }
 # that opens the tray by default.
 go build -trimpath -ldflags "$ld -H=windowsgui -X main.defaultCommand=tray" -o "$bin\droptrace-gui.exe" ./cmd/droptrace
 if ($LASTEXITCODE) { throw 'go build (tray) failed' }
+# The DropTrace Viewer: the same program again, opening the Viewer by default.
+# Portable only (not in the MSI): one .exe that runs from anywhere.
+go build -trimpath -ldflags "$ld -H=windowsgui -X main.defaultCommand=viewer" -o "$bin\droptrace-viewer.exe" ./cmd/droptrace
+if ($LASTEXITCODE) { throw 'go build (viewer) failed' }
 Remove-Item Env:GOOS, Env:GOARCH
 
 # The icon, drawn by the program itself.
@@ -73,4 +77,5 @@ Copy-Item -Force "$bin\droptrace.exe", "$bin\droptrace-gui.exe", "$bin\WebView2L
 Compress-Archive -Force -Path "$stage\*" -DestinationPath $zipOut
 # A bare copy of the program too, for scripts that only need the CLI.
 Copy-Item -Force "$bin\droptrace.exe" (Join-Path $OutDir "droptrace-windows-$goarch.exe")
+Copy-Item -Force "$bin\droptrace-viewer.exe" (Join-Path $OutDir "droptrace-viewer-windows-$goarch.exe")
 Write-Host "Built $msi and $zipOut"

@@ -11,6 +11,7 @@ The editions are the same code in `cmd/droptrace`, built with different options:
 | CLI | `go build ./cmd/droptrace` | Any OS. Static, no cgo. Includes the read-only web page and `/metrics`, off until `WEB_PORT` is set ("server" is an install option, not a build). |
 | Linux desktop app | `CGO_ENABLED=1 go build -tags gui -ldflags "-X main.defaultCommand=tray" ./cmd/droptrace` | Needs GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator development packages (below). |
 | Windows | `GOOS=windows go build ./cmd/droptrace` | Every Windows build includes the tray and window (plain Win32 calls, no cgo). Built with `-H=windowsgui -X main.defaultCommand=tray` it's `droptrace-gui.exe`, the tray app. |
+| [Viewer](viewer.md) | `go build -ldflags "-X main.defaultCommand=viewer" ./cmd/droptrace` | The CLI that only opens the Viewer (every edition also has `droptrace viewer`). Released portable: `droptrace-viewer.exe` (with `-H=windowsgui`) and an AppImage (`packaging/linux/build-appimage.sh`). |
 
 So every edition reads the config, pings, works out verdicts, writes logs and makes reports with exactly the same code. Only the front end differs.
 
@@ -42,6 +43,8 @@ The GTK packages are only for the desktop app; leave them out to build the CLI.
 ```bash
 ./build.sh             # the CLI for this machine         -> dist/droptrace
 ./build.sh gui         # the Linux desktop app            -> dist/droptrace-gui
+./build.sh viewer      # the Viewer for this machine       -> dist/droptrace-viewer
+packaging/linux/build-appimage.sh v1.0.0 amd64   # the Viewer AppImage (x86_64 build machine; downloads the pinned appimagetool and runtime)
 ./build.sh --all       # the CLI for Linux and Windows, every CPU, plus SHA256SUMS
 go test ./...           # the tests (CI also runs them with -race)
 go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated data, at http://127.0.0.1:8765 (testing only)
@@ -73,9 +76,9 @@ GitHub Actions then tests everything and builds, in parallel:
 
 | Job | Makes |
 |---|---|
-| CLI | `droptrace-linux-*` (amd64, arm64, armv7, armv6, 386, riscv64), and `droptrace-scripts-vX.Y.Z.zip` (stamped with the version) |
+| CLI | `droptrace-linux-*` (amd64, arm64, armv7, armv6, 386, riscv64), `droptrace-scripts-vX.Y.Z.zip` (stamped with the version), and the Viewer's `DropTrace-Viewer-vX.Y.Z-amd64.AppImage` / `-arm64` |
 | Linux desktop app | `droptrace-gui-linux-amd64` and `-arm64` (built on Ubuntu 22.04, so they run on newer distros) |
-| Windows | `DropTrace-vX.Y.Z-x64.msi` / `-arm64.msi`, portable ZIPs, `droptrace-windows-*.exe`, `install.ps1`, `DropTrace-RMM.ps1` |
+| Windows | `DropTrace-vX.Y.Z-x64.msi` / `-arm64.msi`, portable ZIPs, `droptrace-windows-*.exe`, the Viewer's `droptrace-viewer-windows-amd64.exe` / `-arm64.exe`, `install.ps1`, `DropTrace-RMM.ps1` |
 | Docker (`docker.yml`) | `ghcr.io/paultizzone/droptrace` for amd64, arm64 and armv7, with an SBOM and signed build provenance |
 
 and attaches them all to one release with `install.sh`, the example config files, `SHA256SUMS`, an SBOM (`droptrace-vX.Y.Z.spdx.json`) and the signed build provenance for every file (`droptrace-vX.Y.Z.sigstore.json`; also stored as GitHub artifact attestations, so `gh attestation verify FILE --repo PaulTizzone/droptrace` checks any download). Watch it in the **Actions** tab. Every push and pull request is also tested: Go tests on Linux and Windows, every edition builds (including the GTK app and an MSI), the scripts parse in bash and Windows PowerShell 5.1, and the scripts still write the same config as the program. CI also runs `govulncheck` (it fails on a known vulnerability), PSScriptAnalyzer under Windows PowerShell 5.1 (it fails on any error or warning; the rules left out, and why, are in `PSScriptAnalyzerSettings.psd1`), `staticcheck` over every build (CLI, GTK desktop, preview, Windows) with the results merged, so code one build uses isn't reported unused (it fails the build), and `gosec` (reported for review, not blocking; single by-design findings carry a `#nosec <rule> -- why` comment, and the rules left out whole are listed with their reasons in `ci.yml`). Every change also runs the fuzz tests' seeds (`fuzz_test.go`).
@@ -101,7 +104,8 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | `cmd/droptrace/web/` | The dashboard page, shared by the web page and both desktop apps |
 | `cmd/droptrace/desktop/` | The Linux desktop files (menu entry and icon named after the app ID `io.github.paultizzone.DropTrace`, autostart, polkit policy), embedded in the program |
 | `scripts/` | The scripts edition: `droptrace-scripts.conf`, `engine/` (bash and PowerShell), installers, `rmm/` scripts, `tools/build-scripts.sh` |
-| `packaging/windows/` | The MSI (WiX), its build script, `install.ps1`, and the RMM script for the desktop app |
+| `packaging/windows/` | The MSI (WiX), its build script (which also builds the Viewer's `.exe`), `install.ps1`, and the RMM script for the desktop app |
+| `packaging/linux/` | `build-appimage.sh`: the Viewer as an AppImage |
 | `.github/workflows/` | CI, the release, and the Docker image |
 
 Inside `cmd/droptrace/`:
@@ -118,6 +122,7 @@ Inside `cmd/droptrace/`:
 | `store.go`, `report.go`, `status.go`, `cleanup.go` | The daily files, the numbers for a period, the live status file, log cleanup |
 | `pdf.go`, `exports.go`, `notify.go` | The PDF report, the text summary and ZIP, webhook alerts |
 | `app.go`, `traystate.go`, `icon.go` | The dashboard's API (used by every front end, including which profile it shows), the tray icon's state, the icons |
+| `viewer*.go` | The [Viewer](viewer.md): opening files safely, the minutes rebuilt from the scripts' logs, the Viewer export, the window or browser page |
 | `web_server.go`, `firewall_windows.go` | The read-only web page and Prometheus metrics (on when `WEB_PORT` is set), and its Windows firewall rule |
 | `platform_linux.go`, `linux_desktop.go`, `gui_linux.go`, `gui_linux.c` | Linux: services (systemd, OpenRC, runit, SysV), the desktop app's logic, and its GTK side (`-tags gui`) |
 | `*_windows.go` | Windows: the service, install, permissions, event log, adapters and Wi-Fi, the tray app and WebView2 window |

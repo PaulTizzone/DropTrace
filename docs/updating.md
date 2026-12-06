@@ -12,6 +12,7 @@ Every edition is released together, from one tag, with one version number. Updat
 | **Linux desktop app** | Re-run `install.sh --gui`. With update checks on, the tray menu shows **Update available** and links to the release. |
 | **Windows CLI** | Download the new `droptrace-windows-*.exe` and run its `install` again as administrator. |
 | **Scripts** | Run the setup again: it updates in place and keeps the config. |
+| **[Viewer](viewer.md)** (portable) | Download the new `droptrace-viewer-windows-*.exe` or AppImage in place of the old one. A newer Viewer opens every older export. |
 | **Many Windows machines** | Deploy the new MSI with your RMM's software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). It upgrades in place and keeps the settings. (The RMM script is [suspended](known-limitations.md#the-rmm-scripts-are-suspended) for now.) |
 
 Update checks are **off by default** (`UPDATE_CHECK`), and only the desktop apps ever check. The service never goes online for updates.
@@ -51,3 +52,4 @@ Done for you by the update:
 | **Docker** | `docker compose down`, then delete the folder (the logs are in `./data`). |
 | **Windows** | **Settings → Apps → Installed apps → DropTrace → Uninstall**. The config and logs in `C:\ProgramData\DropTrace` are kept, unless you uninstall with `msiexec /x <msi> PURGE=1`. Each person's dashboard window cache (`%LOCALAPPDATA%\droptrace`) is left for them to delete ([why](known-limitations.md#uninstalling-leaves-each-persons-window-cache)). Everything else (the service, programs, shortcuts, PATH entry, event log source) is removed. |
 | **Scripts** | `droptrace uninstall` (add `--purge` / `-Purge` to delete the config and logs). |
+| **[Viewer](viewer.md)** (portable) | Delete the file. It keeps nothing else. |

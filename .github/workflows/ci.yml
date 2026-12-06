@@ -40,6 +40,17 @@ jobs:
           for f in droptrace.conf events.conf report.conf secrets.conf; do diff -u $f /tmp/$f; done
       - name: Build every CLI program
         run: sh build.sh --all
+      - name: Build the Viewer AppImages
+        run: |
+          bash packaging/linux/build-appimage.sh v0.0.0-ci amd64
+          bash packaging/linux/build-appimage.sh v0.0.0-ci arm64
+          f=dist/DropTrace-Viewer-v0.0.0-ci-amd64.AppImage
+          "./$f" --appimage-extract-and-run version
+          # Opens a folder of logs and serves it (no browser here), then stops.
+          mkdir -p /tmp/vlogs
+          printf '[2026-12-04 10:00:00 +1100] MONITOR STARTED (DropTrace v0, scripts, log format 2; targets 8.8.8.8; ping every 1s, timeout 1s; traceroute every 300s, 20 hops max; dropout after 3 missed in a row)\n' > /tmp/vlogs/droptrace-2026-12-04.log
+          timeout 5 "./$f" --appimage-extract-and-run /tmp/vlogs --no-open | tee /tmp/viewer.out || true
+          grep -q 'http://127.0.0.1:' /tmp/viewer.out
 
   vulncheck:
     name: govulncheck (known vulnerabilities, with the release's Go)
@@ -140,7 +151,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shell syntax
         run: |
-          for f in install.sh build.sh scripts/*.sh scripts/rmm/linux-macos/*.sh scripts/tools/*.sh; do sh -n "$f" 2>/dev/null || bash -n "$f"; done
+          for f in install.sh build.sh packaging/linux/*.sh scripts/*.sh scripts/rmm/linux-macos/*.sh scripts/tools/*.sh; do sh -n "$f" 2>/dev/null || bash -n "$f"; done
           bash -n scripts/engine/droptrace.sh
       - name: Generated scripts are up to date
         run: bash scripts/tools/build-scripts.sh --check
@@ -206,6 +217,7 @@ jobs:
           & $exe default-config --out "$env:TEMP\dt.conf"
           & $exe --config "$env:TEMP\dt.conf" check
           # Exit code 1 is fine here (no service installed); a crash isn't.
+          if (-not (Test-Path 'dist/droptrace-viewer-windows-amd64.exe')) { throw 'no Viewer exe' }
           & $exe --config "$env:TEMP\dt.conf" status; if ($LASTEXITCODE -gt 2) { exit 1 } else { exit 0 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -58,10 +58,15 @@ jobs:
           # The stamped engines on their own, for the one-line script installers
           # (they check them against SHA256SUMS)
           cp scripts/engine/droptrace.sh scripts/engine/DropTrace.ps1 dist/
+      - name: The Viewer as a portable AppImage
+        run: |
+          bash packaging/linux/build-appimage.sh "$TAG" amd64
+          bash packaging/linux/build-appimage.sh "$TAG" arm64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
           path: |
+            dist/DropTrace-Viewer-*.AppImage
             dist/droptrace-linux-*
             dist/droptrace-scripts-*.zip
             dist/droptrace.sh
@@ -133,6 +138,7 @@ jobs:
             dist/*.msi
             dist/*.zip
             dist/droptrace-windows-*.exe
+            dist/droptrace-viewer-windows-*.exe
             dist/*.ps1
 
   publish:
