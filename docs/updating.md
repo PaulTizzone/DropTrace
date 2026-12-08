@@ -28,6 +28,14 @@ Updates are meant to need nothing from you. Whatever an older version left behin
 - **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`), upgraded by the installers.
 - **Logs are never rewritten**: they're the evidence. Each day's `MONITOR STARTED` line says which [log format](log-format.md#log-format-versions) it uses, and DropTrace reads every format it has written.
 
+### From v0.3.0-alpha
+
+No files change format. What's different after the update:
+
+| What changes | Notes |
+|---|---|
+| A new event rule, `EVENT_WRONG_NETWORK` (medium), for the [wrong-network warning](configuration.md#profiles) | It works without being in your `events.conf` (the default applies); only with two or more profiles. Each profile learns the network it's on at the first minute after the update, into `networks.json` beside its logs. To turn it off: `sudo droptrace set "EVENT_WRONG_NETWORK=off \| router \| not this profile's network"`. |
+
 ### From v0.2.0-alpha
 
 No files change format. What's different after the update:

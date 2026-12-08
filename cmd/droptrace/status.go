@@ -82,6 +82,7 @@ type StatusSnapshot struct {
 	Settings      map[string]string `json:"settings"`
 	TZ            string            `json:"tz"`
 	Wifi          *WifiLive         `json:"wifi,omitempty"`
+	Network       *NetworkLive      `json:"network,omitempty"` // the router's network and whether it's this profile's
 	Asleep        bool              `json:"asleep,omitempty"`
 	Waking        bool              `json:"waking,omitempty"`    // waiting for the network after a sleep
 	Stopped       bool              `json:"stopped,omitempty"`   // the monitor's last word before stopping
@@ -116,6 +117,10 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	if m.wifi.Adapter != "" {
 		w := m.wifi
 		s.Wifi = &w
+	}
+	if m.network != nil {
+		n := *m.network
+		s.Network = &n
 	}
 	s.Internet = GroupLive{Down: m.inet.down}
 	if m.inet.down {

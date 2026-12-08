@@ -54,7 +54,7 @@ Copies of the `.log` lines for every **MISSED** ping and for the **TRACEROUTE**s
 
 ### The programs' own files
 
-`.details.log` uses the same `[ts] TEXT` form with its own lines (router and hop misses, `SUMMARY` lines for the internet as a whole, the router and hops, `VERDICT`, `DNS FAIL`, `PUBLIC IP CHANGED`, `EVENT` and more). Those can change between versions. `.jsonl` and `.events.log` are described in [Logs and evidence](logs.md#the-log-files).
+`.details.log` uses the same `[ts] TEXT` form with its own lines (router and hop misses, `SUMMARY` lines for the internet as a whole, the router and hops, `VERDICT`, `DNS FAIL`, `PUBLIC IP CHANGED`, `NETWORK`, `EVENT` and more). Those can change between versions. `.jsonl` and `.events.log` are described in [Logs and evidence](logs.md#the-log-files).
 
 ## Log format versions
 

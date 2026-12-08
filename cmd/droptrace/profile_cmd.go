@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
 
 // `droptrace profile ...`: list, make, switch, rename and delete profiles
@@ -20,9 +21,14 @@ const profileUsage = `usage: droptrace profile [list]
        droptrace profile use NAME
        droptrace profile rename OLD NEW
        droptrace profile delete NAME [--logs [--yes]]
+       droptrace profile network [list | add | forget] [NAME]
 
 Names use letters, numbers, - and _ only. "default" always exists.
 A new profile copies the active one's settings unless --blank or --copy-from.
+Each profile remembers the networks it's used on (by the router's MAC
+address) and warns when it's on another one: "network add" remembers the
+network the service sees now, "network forget" clears them (the next one is
+learned). NAME is the active profile unless given.
 `
 
 func cmdProfile(cfgPath string, opts []string) int {
@@ -34,7 +40,8 @@ func cmdProfile(cfgPath string, opts []string) int {
 		fmt.Fprintf(os.Stderr, "%s: profiles aren't used with --config or DT_CONFIG\n", progName)
 		return 1
 	}
-	if sub != "list" && sub != "help" && !profileAdmin() {
+	readOnly := sub == "list" || sub == "help" || (sub == "network" && (len(opts) == 0 || opts[0] == "list"))
+	if !readOnly && !profileAdmin() {
 		fmt.Fprintf(os.Stderr, "%s: changing profiles needs administrator rights. %s\n", progName, adminHint())
 		return 1
 	}
@@ -157,8 +164,64 @@ func cmdProfile(cfgPath string, opts []string) int {
 			fmt.Printf("Deleted the profile %s. Its logs are still in %s.\n", p, profileLogDir(p))
 		}
 		return 0
+	case "network", "networks":
+		return profileNetwork(opts)
 	case "help", "--help", "-h":
 		fmt.Print(profileUsage)
+		return 0
+	}
+	fmt.Fprint(os.Stderr, profileUsage)
+	return 1
+}
+
+// profileNetwork is `profile network [list | add | forget] [NAME]`.
+func profileNetwork(opts []string) int {
+	action := "list"
+	if len(opts) > 0 {
+		action, opts = opts[0], opts[1:]
+	}
+	if len(opts) > 1 {
+		fmt.Fprint(os.Stderr, profileUsage)
+		return 1
+	}
+	name := activeProfile()
+	if len(opts) == 1 {
+		if name = findProfile(configRoot(), opts[0]); name == "" {
+			fmt.Fprintf(os.Stderr, "%s: there's no profile called %s\n", progName, opts[0])
+			return 1
+		}
+	}
+	switch action {
+	case "list", "ls":
+		cfg, _, err := LoadConfig(profileConfigPath(name))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+			return 1
+		}
+		nets := loadNetworks(cfg.LogDir)
+		if len(nets) == 0 {
+			fmt.Printf("%s doesn't remember a network yet: it learns the first one it's used on.\n", name)
+			return 0
+		}
+		fmt.Printf("%s's networks (by the router's MAC address):\n", name)
+		for _, n := range nets {
+			fmt.Printf("  %s  since %s\n", networkText(n.Router, n.MAC, n.Wifi), time.Unix(n.Learned, 0).Format("2006-01-02 15:04"))
+		}
+		return 0
+	case "add":
+		n, err := addNetwork(name)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+			return 1
+		}
+		fmt.Printf("%s remembers this network: router %s (at most %d networks; the oldest goes first).\n", name, networkText(n.Router, n.MAC, n.Wifi), maxNetworks)
+		return 0
+	case "forget", "clear":
+		if err := forgetNetworks(name); err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+			return 1
+		}
+		fmt.Printf("%s's networks are forgotten: it learns the next one it's used on.\n", name)
 		return 0
 	}
 	fmt.Fprint(os.Stderr, profileUsage)
@@ -298,6 +361,8 @@ func profileNative(a *app, in map[string]any, direct bool, asAdmin func(args ...
 		if b, _ := in["logs"].(bool); b {
 			args = append(args, "--logs", "--yes")
 		}
+	case "remember": // the wrong-network banner: remember this network for name
+		args = []string{"profile", "network", "add", name}
 	default:
 		out["error"] = "unknown action"
 		return out
@@ -325,6 +390,8 @@ func profileNative(a *app, in map[string]any, direct bool, asAdmin func(args ...
 		case "delete":
 			b, _ := in["logs"].(bool)
 			err = deleteProfile(name, b)
+		case "remember":
+			_, err = addNetwork(name)
 		}
 		if err != nil {
 			out["error"] = err.Error()
@@ -348,7 +415,7 @@ func profileNative(a *app, in map[string]any, direct bool, asAdmin func(args ...
 	switch action {
 	case "new":
 		a.viewProfile(findProfile(configRoot(), name))
-	case "use", "delete":
+	case "use", "delete", "remember":
 		a.viewProfile("")
 	case "rename":
 		a.viewProfile(str("to"))

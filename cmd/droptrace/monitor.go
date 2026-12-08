@@ -238,6 +238,7 @@ type Monitor struct {
 	clockOK     int // 1 synced, 0 not, -1 unknown
 	lastTrace   *Rec
 	routeSig    []string
+	network     *NetworkLive // the router's network, once checked (network.go)
 	recent      []Rec
 	notes       []Note // the latest alert notes, for the desktop apps
 	noteSeq     int64
@@ -1370,6 +1371,7 @@ func (m *Monitor) maintenance(t time.Time) {
 		}
 		m.mu.Unlock()
 	}
+	m.checkNetwork(t)
 	m.mu.Lock()
 	m.loadBaselineFile(t)
 	if m.coll == nil && m.base == nil && m.cfg.DynamicSetup && !m.collRetry.IsZero() && !t.Before(m.collRetry) {

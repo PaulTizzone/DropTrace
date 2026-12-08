@@ -451,7 +451,7 @@
     "all lookups fail": "Every lookup fails", "system fails": "Your usual DNS server fails", "any check fails": "Any check fails",
     "changes": "Changes", "goes down": "Goes down", "clock not synced": "Clock not synchronised",
     "disk below DISK_MIN_FREE": "Free disk space low", "monitor starts or stops": "Starts or stops",
-    "web login locked out": "Web page login locked out",
+    "web login locked out": "Web page login locked out", "not this profile's network": "Not this profile's network",
   };
   const isCustom = k => S.data.defaults[k] === undefined;
   const shippedSeverity = k => (S.data.defaults[k] || "medium |").split("|")[0].trim();

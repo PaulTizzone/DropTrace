@@ -16,6 +16,8 @@ void dt_tray(const char *icon);
 void dt_set_tray(const char *icon, const char *tip);
 void dt_set_label(int id, const char *label);
 void dt_set_visible(int id, int on);
+void dt_profiles_clear(void);
+void dt_profiles_add(int id, const char *label, int active);
 int dt_has_tray(void);
 char *dt_file_dialog(int mode, const char *title, const char *suggested);
 void dt_message(const char *text);

@@ -54,6 +54,8 @@ const (
 	menuUpdate
 	menuQuit
 	menuCheckUpdate
+	menuProfiles
+	menuProfileBase = 100 // + the profile's place in gui.profiles
 )
 
 var gui struct {
@@ -64,6 +66,9 @@ var gui struct {
 	tab     string
 	state   iconState
 	tip     string
+	// The Profiles submenu as last made (GTK thread only).
+	profiles []string
+	profKey  string
 }
 
 // ---- running things on the GTK thread ----
@@ -178,6 +183,7 @@ func refreshTray() {
 	s, cfg := gui.d.app.trayStatus()
 	svc := gui.d.serviceState()
 	state, tip := trayView(s, svc)
+	profs, active := trayProfiles(gui.d.app)
 	var title, body string
 	var notifyNow bool
 	if cfg != nil {
@@ -205,6 +211,16 @@ func refreshTray() {
 		C.dt_set_visible(menuStart, cbool(!running && svc != "not installed"))
 		C.dt_set_visible(menuRestart, cbool(running))
 		C.dt_set_visible(menuStop, cbool(running))
+		if key := strings.Join(profs, "\n") + "\x00" + active; key != gui.profKey {
+			gui.profKey, gui.profiles = key, profs
+			C.dt_profiles_clear()
+			for i, p := range profs {
+				l := C.CString(p)
+				C.dt_profiles_add(C.int(menuProfileBase+i), l, cbool(p == active))
+				C.free(unsafe.Pointer(l))
+			}
+			C.dt_set_visible(menuProfiles, cbool(len(profs) > 0))
+		}
 		up := gui.d.update.Load()
 		C.dt_set_visible(menuUpdate, cbool(up != nil))
 		C.dt_set_visible(menuCheckUpdate, cbool(up == nil))
@@ -265,6 +281,19 @@ func goMenu(id C.int) {
 		go checkUpdateMenu()
 	case menuQuit:
 		C.gtk_main_quit()
+	default:
+		if i := int(id) - menuProfileBase; i >= 0 && i < len(gui.profiles) {
+			name := gui.profiles[i]
+			go func() {
+				if name != activeProfile() {
+					if p := trayUseProfile(gui.d.app, name, userMode(), gui.d.asAdmin, func() error { return gui.d.inAppControl("restart") }); p != "" {
+						message(p)
+					}
+				}
+				postMain(func() { gui.profKey = "" }) // tick the right one again, even after a cancel
+				refreshTray()
+			}()
+		}
 	}
 }
 

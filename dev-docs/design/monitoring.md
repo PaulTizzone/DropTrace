@@ -28,7 +28,7 @@ From what kept answering; hops must have answered reliably in the 10 minutes bef
 - options: `alert=always|never`, `cooldown=5m`
 - EVENT_DROPOUT defines when the internet counts as down (uptime, reports, verdicts); it can't be off and must be `all targets | N lost in a row`.
 
-The 22 defaults are written by `default-config events` (events.conf in the repo shows them).
+The 23 defaults are written by `default-config events` (events.conf in the repo shows them).
 
 Behaviour: incidents escalate (packet lost → consecutive loss → dropout → extended outage) and show as one incident at its highest severity with the steps listed. Low and info events don't open an incident: they join an open one, or are held 2 minutes and become its opening steps if something medium or worse follows. Incidents close 60 s after the last event. Target losses during a dropout aren't separate events. Every event is logged; the dashboard and alerts are throttled by cooldown (default 5 m). Event lines: `[2026-12-04 10:15:02 +1100] EVENT medium Consecutive loss: 8.8.8.8, 4 lost in a row (4s)` and `EVENT END high Dropout: down for 42s, verdict: router to isp`.
 

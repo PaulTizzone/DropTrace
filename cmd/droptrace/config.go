@@ -221,6 +221,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_LOW_DISK_SPACE", Default: "medium | system | disk below DISK_MIN_FREE", Help: "Old logs are being deleted for space."},
 	{Key: "EVENT_MONITOR", Default: "info | system | monitor starts or stops", Help: "The monitor started or stopped."},
 	{Key: "EVENT_WEB_LOCKOUT", Default: "medium | system | web login locked out", Help: "Someone (an address) got the web page's password wrong WEB_LOGIN_ATTEMPTS times and is locked out."},
+	{Key: "EVENT_WRONG_NETWORK", Default: "medium | router | not this profile's network", Help: "With two or more profiles: the router (by its MAC address) isn't one this profile has been used on."},
 }
 
 func inSection(section string, defs []settingDef) []settingDef {
@@ -1141,7 +1142,8 @@ var configHeaders = map[string]string{ // #nosec G101 -- config file headers tha
 #            N dropouts within <time>
 #            fails, all lookups fail, system fails, any check fails, changes,
 #            goes down, clock not synced, disk below DISK_MIN_FREE,
-#            monitor starts or stops
+#            monitor starts or stops, web login locked out,
+#            not this profile's network
 # options:   alert=always or alert=never (ignore the severity settings below),
 #            cooldown=<time> (quiet time before this rule shows or alerts again)
 #

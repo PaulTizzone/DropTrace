@@ -113,6 +113,36 @@
     };
   };
 
+  // networkBanner: the router isn't one of the monitored profile's networks
+  // (#15). The desktop apps offer to switch or to remember it; the web page
+  // only says so.
+  window.networkBanner = function (s) {
+    const n = s.network;
+    if (!n || !n.wrong || !s.profile || s.viewer) return null;
+    const p = s.profile;
+    let router = n.router + " (MAC " + n.mac + (n.wifi ? ", Wi-Fi " + n.wifi : "") + ")";
+    let sub = "The router here, " + router + ", isn't one " + p + " has been used on. Recording carries on, into " + p + "'s logs.";
+    if (n.match) sub += " " + n.match + " has been used on it.";
+    const side = [];
+    if ((s.profiles || []).length && !s.web_page) { // the desktop apps, as for the profile button
+      if (n.match) side.push(el("button", { class: "btn primary", onclick: () => confirmUse(n.match) }, "Switch to " + n.match));
+      side.push(el("button", { class: "btn" + (n.match ? "" : " primary"), onclick: () => confirmRemember(p, router, n.count) }, "Remember for " + p));
+    }
+    return { title: "Not " + p + "'s network", sub, side };
+  };
+
+  function confirmRemember(name, router, count) {
+    const d = dialog("Remember this network for " + name + "?", el("div", { class: "dlg-body" },
+      el("p", { text: name + " then treats the router " + router + " as one of its own networks, as for a new router or a second one at the same place. Recording carries on as now." }),
+      el("p", { class: "muted small", text: "A profile remembers up to 4 networks" + (count >= 4 ? " (it has 4: the oldest is forgotten)" : "") + ". It asks for an administrator on a system install." })), [
+      el("button", { class: "btn", onclick: () => d.close() }, "Cancel"),
+      el("button", { class: "btn primary", onclick: async ev => {
+        ev.target.disabled = true;
+        if (await run({ action: "remember", name }, name + " remembers this network.")) d.close();
+        else ev.target.disabled = false;
+      } }, "Remember")]);
+  }
+
   /* ---------- the profiles dialog ---------- */
 
   function openProfiles() {

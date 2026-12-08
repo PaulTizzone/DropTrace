@@ -120,6 +120,7 @@ var tray struct {
 	watch      trayWatch
 	update     *releaseInfo
 	updateSeen string
+	profiles   []string // the Profiles submenu as last shown (window thread)
 }
 
 var (
@@ -317,6 +318,7 @@ const (
 	cmdCheckUpdate
 	cmdAbout
 	cmdExit
+	cmdProfileBase = 300 // + the profile's place in tray.profiles
 )
 
 func showMenu() {
@@ -333,6 +335,20 @@ func showMenu() {
 	procAppendMenuW.Call(sub, 0, cmdExportZIP, uintptr(unsafe.Pointer(u16("Evidence ZIP, last 7 days..."))))
 	procAppendMenuW.Call(m, popup, sub, uintptr(unsafe.Pointer(u16("Quick export"))))
 	add(0, cmdOpenLogs, "Open logs folder")
+	tray.profiles = nil
+	if names, active := trayProfiles(tray.app); len(names) > 0 {
+		const checked, radio = 0x8, 0x200 // MF_CHECKED, MFT_RADIOCHECK
+		ps, _, _ := procCreatePopupMenu.Call()
+		for i, p := range names {
+			flags := uint32(radio)
+			if p == active {
+				flags |= checked
+			}
+			procAppendMenuW.Call(ps, uintptr(flags), uintptr(cmdProfileBase+i), uintptr(unsafe.Pointer(u16(p))))
+		}
+		procAppendMenuW.Call(m, popup, ps, uintptr(unsafe.Pointer(u16("Profiles"))))
+		tray.profiles = names
+	}
 	add(sep, 0, "")
 	svc := serviceStateText()
 	add(disabled, 0, "Service: "+svc)
@@ -401,6 +417,22 @@ func onMenu(id int) {
 			procDestroyWindow.Call(dash.hwnd)
 		}
 		procDestroyWindow.Call(tray.hwnd)
+	default:
+		if i := id - cmdProfileBase; i >= 0 && i < len(tray.profiles) {
+			name := tray.profiles[i]
+			go func() {
+				if name == activeProfile() {
+					return
+				}
+				p := trayUseProfile(tray.app, name, false, func(args ...string) (int, error) {
+					return runElevated(trayExePath(), args, false)
+				}, nil)
+				if p != "" {
+					runOnUI(func() { messageBox(0, p, mbIconWarning) })
+				}
+				runOnUI(refreshTray)
+			}()
+		}
 	}
 }
 

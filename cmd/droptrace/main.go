@@ -42,7 +42,8 @@ Usage: %s <command> [options]
                       service does the same thing in the background.
 %s  status              Is it running, and what's the connection doing right now.
   check               Check the config and show every setting and where it came from.
-  profile [list | new NAME | use NAME | rename OLD NEW | delete NAME]
+  profile [list | new NAME | use NAME | rename OLD NEW | delete NAME |
+           network [list | add | forget] [NAME]]
                       Profiles: separate settings and logs for each network this
                       device is used on (a laptop at home, at work, ...). One is
                       active at a time; "default" always exists. Changing them
@@ -120,8 +121,9 @@ func pkexecAllowed(cfgPath string, rest []string) error {
 	if len(rest) == 0 || !pkexecCommands[rest[0]] {
 		return errors.New("through pkexec, only the desktop app's own admin commands can be run")
 	}
-	if rest[0] == "profile" && (len(rest) < 2 || !map[string]bool{"new": true, "use": true, "rename": true, "delete": true}[rest[1]]) {
-		return errors.New("through pkexec, only profile new, use, rename and delete can be run")
+	if rest[0] == "profile" && (len(rest) < 2 || !map[string]bool{"new": true, "use": true, "rename": true, "delete": true}[rest[1]]) &&
+		!(len(rest) >= 3 && rest[1] == "network" && rest[2] == "add") {
+		return errors.New("through pkexec, only profile new, use, rename, delete and network add can be run")
 	}
 	if profileOf(cfgPath) == "" || filepath.Base(cfgPath) != "droptrace.conf" {
 		return fmt.Errorf("through pkexec, the config must be a profile's droptrace.conf in %s", profilesRoot(configRoot()))

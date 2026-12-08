@@ -97,3 +97,23 @@ func trayView(s *StatusSnapshot, svc string) (state iconState, tip string) {
 	}
 	return state, tip
 }
+
+// trayProfiles is the tray's Profiles submenu: every profile and the
+// monitored one, or nil when there are none to switch (--config, the Viewer).
+func trayProfiles(a *app) (names []string, active string) {
+	if a.fixed || a.viewer != nil {
+		return nil, ""
+	}
+	return listProfiles(), activeProfile()
+}
+
+// trayUseProfile switches the monitored profile from the tray, the way the
+// dashboard does (through the admin prompt on a system install), and says
+// why when it didn't work.
+func trayUseProfile(a *app, name string, direct bool, asAdmin func(args ...string) (int, error), restart func() error) (problem string) {
+	out := profileNative(a, map[string]any{"action": "use", "name": name}, direct, asAdmin, restart)
+	if e, _ := out["error"].(string); e != "" {
+		return "Switching to " + name + " didn't work: " + e
+	}
+	return ""
+}

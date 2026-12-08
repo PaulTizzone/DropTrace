@@ -157,7 +157,7 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 |---|---|
 | severity | `info`, `low`, `medium`, `high`, `critical`, `off` |
 | watch | `any target`, `all targets`, `target <ip>`, `router`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter` (Windows), `system` |
-| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [in a row \| within T]`, `loss over X% for T`, `latency over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> for T`, `jitter over <ms \| JITTER_HIGH> for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out` |
+| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [in a row \| within T]`, `loss over X% for T`, `latency over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> for T`, `jitter over <ms \| JITTER_HIGH> for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `not this profile's network` (router only) |
 | options | `alert=always` or `alert=never` (ignore the severity settings), `cooldown=T` (quiet time before it shows or alerts again) |
 
 Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PING_EVERY`. The shipped rules:
@@ -186,6 +186,7 @@ Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PI
 | `EVENT_LOW_DISK_SPACE` | `medium \| system \| disk below DISK_MIN_FREE` |
 | `EVENT_MONITOR` | `info \| system \| monitor starts or stops` |
 | `EVENT_WEB_LOCKOUT` | `medium \| system \| web login locked out` |
+| `EVENT_WRONG_NETWORK` | `medium \| router \| not this profile's network` |
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row`.
 
@@ -204,7 +205,8 @@ For a device used on more than one network, such as a laptop at home, at work an
 - One profile is **active** at a time, and the service monitors that one. `default` always exists, can't be renamed or deleted, and is used when nothing else is chosen.
 - Names use letters, numbers, `-` and `_` only (at most 32, not starting with `-`), so they're safe folder names everywhere. They're compared ignoring case.
 - A new profile copies the active one's settings (or another's, or the standard ones), except `LOG_DIR`, so it always gets its own logs.
-- Switching restarts the service. Profiles don't switch by themselves: switch when the device moves to another network.
+- Switching restarts the service. Profiles don't switch by themselves: switch when the device moves to another network (the tray icon's **Profiles** menu, the profile button, or `profile use`).
+- **Wrong-network warning:** each profile remembers the networks it's used on, by the router's MAC (hardware) address: the first one by itself, and up to 4 in all. With two or more profiles, when the router isn't one of the monitored profile's networks, it records the `EVENT_WRONG_NETWORK` event (medium) and the dashboard says so, with **Switch to** a profile that has been used on it, or **Remember for** this profile (a new router, or a second one at the same place). Recording carries on either way. Only the MAC address counts (Linux can't read the Wi-Fi name yet); on Windows the Wi-Fi name is shown too. No check through a VPN or PPP link with no MAC address, or in Docker.
 - Another profile's settings can be edited at any time; they're used once it's active.
 - Cleanup covers every profile's logs: each keeps to its own `KEEP_DAYS`, and the active profile's `MAX_LOG_SIZE` and `DISK_MIN_FREE` cover them all together, oldest day first.
 - Deleting a profile keeps its logs unless you ask for them to go too; a new profile with the same name picks them up again.
@@ -219,6 +221,9 @@ sudo droptrace profile use Work               # monitor Work from now on (restar
 droptrace --profile default export pdf --days 30
 sudo droptrace profile rename Work Office
 sudo droptrace profile delete Office          # --logs also deletes its logs
+droptrace profile network list                # the networks a profile remembers
+sudo droptrace profile network add            # remember the network the service sees now (for the active profile, or NAME)
+sudo droptrace profile network forget Work    # forget them: it learns the next one it's used on
 ```
 
 ## Where files go
@@ -237,6 +242,6 @@ For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go
 | Docker (no profiles) | `/config/` (optional), logs and the web page's certificate in `/data` | | |
 | Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | | |
 
-`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read; never holding secrets), `.state.json` (the last public IP and route, kept across restarts), `baseline.json` (the [baseline](#baseline)) and `speedtests.json` (the last 200 [speed tests](dashboard.md#speed-test)).
+`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read; never holding secrets), `.state.json` (the last public IP and route, kept across restarts), `baseline.json` (the [baseline](#baseline)) `speedtests.json` (the last 200 [speed tests](dashboard.md#speed-test)) and `networks.json` (the networks the profile remembers, for the [wrong-network warning](#profiles)).
 
 On Windows, Windows itself keeps a few registry entries any installed program has (the service, the Apps & features entry, the event log source, the PATH). Settings are never kept in the registry.

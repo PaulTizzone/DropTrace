@@ -548,6 +548,15 @@ function renderBanner(s) {
     $("#banner-side").replaceChildren(...side);
     return;
   }
+  const wrongNet = !s.internet.down && window.networkBanner && window.networkBanner(s);
+  if (wrongNet) {
+    b.className = "banner warn";
+    $("#banner-icon").innerHTML = ICONS.warn;
+    $("#banner-title").textContent = wrongNet.title;
+    $("#banner-sub").textContent = wrongNet.sub;
+    $("#banner-side").replaceChildren(...wrongNet.side);
+    return;
+  }
   const targets = s.probes.filter(p => p.kind === "target");
   const answering = targets.filter(p => p.ok).length;
   const live = targets.filter(p => p.ok);

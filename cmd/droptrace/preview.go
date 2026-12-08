@@ -119,6 +119,11 @@ func cmdPreview(_ string, opts []string) int {
 	m.lastTCP = []checkResult{{Label: "1.1.1.1:443", OK: true, Ms: 11.3}, {Label: "8.8.8.8:443", OK: false, Err: "timed out"}}
 	m.clockOK = 1
 	m.wifi = WifiLive{Adapter: "Wi-Fi", SSID: "HomeNet", Quality: 78, Connected: true}
+	for _, o := range opts {
+		if o == "wrong-network" { // `preview wrong-network`: the wrong-network banner (#15)
+			m.network = &NetworkLive{Router: "192.168.1.1", MAC: "aa:bb:cc:00:11:22", Wifi: "HomeNet", Wrong: true, Match: "Work", Count: 1}
+		}
+	}
 
 	now := time.Now().Truncate(time.Second)
 	start := now.Add(-40 * time.Hour)
@@ -228,8 +233,10 @@ func cmdPreview(_ string, opts []string) int {
 	a.fixed = false
 	a.native = previewNative(a)
 	addr := "127.0.0.1:8765"
-	if len(opts) > 0 {
-		addr = opts[0]
+	for _, o := range opts {
+		if o != "wrong-network" {
+			addr = o
+		}
 	}
 	fmt.Printf("preview on http://%s/  (data in %s)\n", addr, dir)
 	h := a.routes()

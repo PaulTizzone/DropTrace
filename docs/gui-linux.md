@@ -64,6 +64,7 @@ The window works everywhere GTK does, on X11 and Wayland. The **tray icon** uses
 - **Open dashboard** and **Settings**
 - **Save PDF report, last 24 hours** and **Save evidence ZIP, last 7 days**, saved wherever you choose
 - **Open logs folder**
+- **Profiles**: tick the one to monitor ([profiles](configuration.md#profiles); asks for an administrator)
 - The **service** state, with **Start**, **Stop** or **Restart** (these ask for an administrator)
 - **Check for updates now**, or **Update available** once there's a new release ([updating](updating.md))
 - **Quit**: closes only the app; the service keeps monitoring

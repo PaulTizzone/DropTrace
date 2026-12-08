@@ -29,6 +29,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `profile new NAME [--blank \| --copy-from P]` | Makes a profile, copying the active one's settings unless `--blank` or `--copy-from`. |
 | `profile use NAME` | Makes it the active profile and restarts the service, which then monitors it. |
 | `profile rename OLD NEW` | Renames a profile and its log folder (not `default`). |
+| `profile network [list \| add \| forget] [NAME]` | The networks a profile remembers for the [wrong-network warning](configuration.md#profiles) (the active profile's unless NAME): `add` remembers the router the service sees now, `forget` clears them so it learns the next one. `add` and `forget` need root or an administrator. |
 | `profile delete NAME [--logs]` | Deletes a profile's settings (not `default` or the active one). `--logs` deletes its logs too, after typing its name (`--yes` skips that). |
 | `speedtest [--quick] [--json] [--no-save]` | Tests download and upload speed with Cloudflare (at most 250 MB, or 50 MB with `--quick`; see [Speed test](dashboard.md#speed-test)). Saved to the logs and the report unless `--no-save`. |
 | `export ...` | Makes any [export](#exports). |

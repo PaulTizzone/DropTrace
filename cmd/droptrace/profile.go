@@ -403,7 +403,7 @@ func removeLogDir(dir string) {
 // ownLogFile is a file DropTrace keeps in a log folder.
 func ownLogFile(name string) bool {
 	switch name {
-	case statusFileName, ".state.json", baselineFile, speedFile, certFileName, keyFileName:
+	case statusFileName, ".state.json", baselineFile, speedFile, networksFile, certFileName, keyFileName:
 		return true
 	}
 	return strings.HasPrefix(name, filePrefix)
@@ -415,7 +415,7 @@ func removeOwnLogFiles(dir string) {
 			os.Remove(f)
 		}
 	}
-	for _, f := range []string{statusFileName, ".state.json", baselineFile, speedFile, certFileName, keyFileName} {
+	for _, f := range []string{statusFileName, ".state.json", baselineFile, speedFile, networksFile, certFileName, keyFileName} {
 		os.Remove(filepath.Join(dir, f))
 	}
 	os.Remove(dir) // only if it's now empty

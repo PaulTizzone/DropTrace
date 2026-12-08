@@ -64,7 +64,7 @@ The icon by the clock is a pulse line that changes **shape** as well as colour:
 
 Hover for the details (latency, Wi-Fi signal, how long it's been down). Events at `NOTIFY_SEVERITY` or worse (medium unless changed) show as Windows notifications: see [Alerts](dashboard.md#alerts).
 
-**Click** the icon to open the dashboard. **Right-click** for: **Open dashboard**, **Settings**, **Quick export** (a PDF of the last 24 hours, or an evidence ZIP of the last 7 days), **Open logs folder**, the **service** state with **Start / Stop / Restart** (these ask for an administrator), **Check for updates now**, or **Install update** once there's one ([updating](updating.md)), **About** and **Exit** (closes only the tray app; the service keeps monitoring).
+**Click** the icon to open the dashboard. **Right-click** for: **Open dashboard**, **Settings**, **Quick export** (a PDF of the last 24 hours, or an evidence ZIP of the last 7 days), **Open logs folder**, **Profiles** (pick the one to monitor, with an administrator prompt; see [profiles](configuration.md#profiles)), the **service** state with **Start / Stop / Restart** (these ask for an administrator), **Check for updates now**, or **Install update** once there's one ([updating](updating.md)), **About** and **Exit** (closes only the tray app; the service keeps monitoring).
 
 What's on the dashboard: [Dashboard, exports and alerts](dashboard.md). Light and dark follow Windows. Only one tray app runs per person: starting it again just brings up the dashboard.
 

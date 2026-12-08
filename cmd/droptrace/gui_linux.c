@@ -15,6 +15,7 @@ static GtkWidget *dt_win = NULL;
 static WebKitWebView *dt_view = NULL;
 static AppIndicator *dt_ind = NULL;
 static GtkWidget *dt_items[16];
+static GtkWidget *dt_prof_menu = NULL; // the Profiles submenu
 
 // ---- running Go code on the GTK thread ----
 
@@ -116,6 +117,8 @@ void dt_tray(const char *icon) {
 	dt_item(m, 4, "Save PDF report, last 24 hours...");
 	dt_item(m, 5, "Save evidence ZIP, last 7 days...");
 	dt_item(m, 6, "Open logs folder");
+	dt_prof_menu = gtk_menu_new();
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(dt_item(m, 14, "Profiles")), dt_prof_menu);
 	dt_item(m, -1, NULL);
 	gtk_widget_set_sensitive(dt_item(m, 7, "Service"), FALSE); // the service line
 	dt_item(m, 8, "Start service (admin)");
@@ -141,6 +144,21 @@ void dt_set_label(int id, const char *label) {
 }
 void dt_set_visible(int id, int on) {
 	if (id > 0 && id < 16 && dt_items[id] != NULL) gtk_widget_set_visible(dt_items[id], on);
+}
+
+// The Profiles submenu is made again whenever the profiles change: emptied,
+// then one radio item per profile (the monitored one ticked).
+void dt_profiles_clear(void) {
+	if (dt_prof_menu != NULL) gtk_container_foreach(GTK_CONTAINER(dt_prof_menu), (GtkCallback)gtk_widget_destroy, NULL);
+}
+void dt_profiles_add(int id, const char *label, int active) {
+	if (dt_prof_menu == NULL) return;
+	GtkWidget *it = gtk_check_menu_item_new_with_label(label);
+	gtk_check_menu_item_set_draw_as_radio(GTK_CHECK_MENU_ITEM(it), TRUE);
+	gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(it), active); // before the signal, so it doesn't fire
+	g_signal_connect(it, "activate", G_CALLBACK(dt_on_menu), GINT_TO_POINTER(id));
+	gtk_menu_shell_append(GTK_MENU_SHELL(dt_prof_menu), it);
+	gtk_widget_show(it);
 }
 
 // Is there a tray to put the icon in? (Plain GNOME has none unless the
