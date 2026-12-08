@@ -4,7 +4,7 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 
 ## At the start of every task
 
-1. **Model and effort check.** Before starting, say in one line which model and effort level suit the task, using the table below. You know your own model name; you can't see the effort setting. If the suggestion differs from what you're running (or the effort might), ask Paul to switch with `/model` and `/effort` (or the model picker in the editor) and wait for him. Skip this for follow-ups within the same task.
+1. **Model and effort check. Do no work until Paul confirms.** Before starting, work out which model and effort level suit the task, using the table below, and say so in one line. Then stop. Don't read files, run commands or make changes until Paul replies that the model and effort are set (or that he wants to stay as he is). You know your own model name; you can't see the effort setting, so ask Paul to switch with `/model` and `/effort` (or the model picker in the editor) whenever the suggestion differs from what you're running, and ask him to confirm the effort either way. Do this even when your suggestion matches what you're running. Skip it for follow-ups within the same task.
 
    | Task | Model | Effort |
    |---|---|---|
