@@ -169,7 +169,7 @@ jobs:
           name: windows
           path: |
             dist/*.msi
-            dist/*.zip
+            dist/DropTrace-*.zip
             dist/droptrace-windows-*.exe
             dist/droptrace-viewer-windows-*.exe
             dist/*.ps1
@@ -194,7 +194,7 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: cp install.sh droptrace.conf events.conf report.conf secrets.conf out/
+      - run: cp install.sh out/
       - name: SBOM (what's in the programs, DropTrace and Go's standard library)
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
