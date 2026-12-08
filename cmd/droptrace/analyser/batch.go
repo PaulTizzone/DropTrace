@@ -41,6 +41,11 @@ import (
 // change when the analyser does.
 var CacheDir string
 
+// BatchWorkers is how many days are worked out at once: one per processor
+// when it's 0. A process that's recording sets it low (StartMonitor), so a
+// report after a restart, with nothing kept yet, can't take its memory.
+var BatchWorkers int
+
 func diskCache() string {
 	if about.Version == "dev" {
 		return ""
@@ -153,7 +158,11 @@ func AnalyseDays(cfg *config.Config, days []string) []*DayResult {
 	out := make([]*DayResult, len(days))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
-	for range min(len(days), max(1, runtime.NumCPU())) {
+	n := BatchWorkers
+	if n <= 0 {
+		n = runtime.GOMAXPROCS(0)
+	}
+	for range min(len(days), n) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

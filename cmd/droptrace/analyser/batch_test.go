@@ -14,6 +14,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 )
 
 // until writes rounds, every target answering or none, up to t.
@@ -267,5 +268,35 @@ func TestBatchCarriesOnToday(t *testing.T) {
 	events := append(got.Events, got.Open...)
 	if !reflect.DeepEqual(got.Mins, wantMins) || !reflect.DeepEqual(events, wantEvents) {
 		t.Errorf("carried on: %d minutes, events %s\nwant %d minutes, %s", len(got.Mins), evList(events), len(wantMins), evList(wantEvents))
+	}
+}
+
+// Read a few bytes at a time, a log gives the same entries, traceroutes and
+// all, as read in one go.
+func TestTailReadsInPieces(t *testing.T) {
+	lg := newLiveLog(t, time.Date(2026, 12, 4, 9, 0, 0, 0, time.Local))
+	lg.start()
+	lg.rounds(20, true)
+	trace, _ := logstore.TraceLine("scheduled", "8.8.8.8", 30, []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 0.4}, {TTL: 2}, {TTL: 3, IP: "8.8.8.8", RTTms: 9, Reached: true}})
+	lg.store.Raw(lg.now, trace)
+	lg.rounds(20, true)
+	type got struct {
+		at int64
+		e  logstore.RawEntry
+	}
+	read := func(chunk int) []got {
+		old := readChunk
+		readChunk = chunk
+		defer func() { readChunk = old }()
+		var out []got
+		feed := func(_ string, at int64, e logstore.RawEntry) { out = append(out, got{at, e}) }
+		tl := &tail{day: "2026-12-04"}
+		tl.read(lg.cfg.LogDir, -1, feed)
+		tl.flush(feed)
+		return out
+	}
+	whole, pieces := read(1<<20), read(7)
+	if len(whole) < 40 || !reflect.DeepEqual(whole, pieces) {
+		t.Fatalf("%d entries whole, %d in pieces", len(whole), len(pieces))
 	}
 }

@@ -132,10 +132,11 @@ func main() {
 // useAnalysisCache keeps the analyser's results for finished days in the
 // person's own cache folder, so reports and the Viewer don't work them out
 // again each time. The running monitor (run, service, preview) keeps them in
-// memory only, and so does anything run as root: a folder in a person's home
-// isn't one root should read results from.
+// memory only, and so does anything run as root, SYSTEM or a service's
+// account: a folder in a person's home isn't one root should read results
+// from, and a system account's profile isn't where anyone looks for them.
 func useAnalysisCache(cmd string) {
-	if cmd == "run" || cmd == "service" || cmd == "preview" || os.Geteuid() == 0 {
+	if cmd == "run" || cmd == "service" || cmd == "preview" || platform.SystemAccount() {
 		return
 	}
 	if d, err := os.UserCacheDir(); err == nil {

@@ -417,6 +417,10 @@ func (tl *tail) pos() int64 {
 	return tl.off - int64(len(tl.part))
 }
 
+// readChunk is how much of a file read takes at a time: a day's raw log
+// (10 MB or more) is never held whole.
+var readChunk = 256 << 10
+
 // read gives feed each entry finished since the last read, up to the byte
 // upTo (a replay up to there), or to the end when upTo is below 0. An entry
 // is written in one go, so when nothing new has come since the last read, the
@@ -445,14 +449,33 @@ func (tl *tail) read(dir string, upTo int64, feed func(day string, at int64, e l
 	if upTo >= 0 {
 		r = io.LimitReader(rc, upTo-tl.off)
 	}
-	data, _ := io.ReadAll(r)
-	if len(data) == 0 {
-		tl.flush(feed)
-		return false
+	buf := make([]byte, readChunk)
+	got := false
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			got = true
+			tl.lines(buf[:n], feed)
+		}
+		if err != nil {
+			break
+		}
 	}
+	if !got {
+		tl.flush(feed)
+	}
+	return got
+}
+
+// lines takes the next bytes of the file: the lines they finish, and the
+// start of the next one.
+func (tl *tail) lines(chunk []byte, feed func(day string, at int64, e logstore.RawEntry)) {
 	lineAt := tl.off - int64(len(tl.part))
-	tl.off += int64(len(data))
-	data = append(tl.part, data...)
+	tl.off += int64(len(chunk))
+	data := chunk
+	if len(tl.part) > 0 {
+		data = append(tl.part, chunk...)
+	}
 	for {
 		i := bytes.IndexByte(data, '\n')
 		if i < 0 {
@@ -475,8 +498,7 @@ func (tl *tail) read(dir string, upTo int64, feed func(day string, at int64, e l
 			tl.held, tl.heldAt = &e, at
 		}
 	}
-	tl.part = append([]byte(nil), data...)
-	return true
+	tl.part = append([]byte(nil), data...) // its own copy: chunk is reused
 }
 
 // flush gives feed the entry held back: it's finished.

@@ -42,6 +42,10 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 		return nil, err
 	}
 	notify := analyser.NewNotifier(cfg)
+	// Reports work out at most 2 days at a time here, whatever the
+	// processor count: memory the recording might need (Docker's limit is
+	// 256 MB) isn't spent on a report.
+	analyser.BatchWorkers = 2
 	// The analyser reads the log back to where the last run left off, then
 	// follows it as the engine writes (dev-docs/design/architecture.md).
 	live := analyser.StartLive(cfg, notify, analyser.LiveOut{Events: store.Events, System: store.System})

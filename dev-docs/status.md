@@ -32,4 +32,4 @@ All open work: `gh issue list`.
 - The install's login prompt (#28) at a real terminal, and its silence without one (only the prompt logic is tested, with a pipe).
 - The wrong-network check (#15) on real networks: the router's MAC from the ARP table on Linux and Windows; the tray Profiles menu on KDE and Windows (built, never clicked).
 - Settings → Web page (#29) saving through pkexec and UAC (only the Settings API and the save are tested).
-- The analyser (#31): the events log and an alert for a real dropout; the dashboard's first load after a restart on the slowest machine (each day in the period is worked out again, about 1 s a day of 1-second pings on a desktop CPU); the cache folder on Windows (`%LOCALAPPDATA%\droptrace\analysis`).
+- The analyser (#31): the events log and an alert for a real dropout; the dashboard's first load after a restart on the slowest machine (each day in the period is worked out again, 2 at a time: about 1 s a day of 1-second pings on a desktop CPU, under 100 MB); the cache folder on Windows (`%LOCALAPPDATA%\droptrace\analysis`).
