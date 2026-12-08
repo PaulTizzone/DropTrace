@@ -64,7 +64,7 @@ var secretDefs = withFile(fileSecrets, []settingDef{
 	{Key: "WEBHOOK_URL", Default: "", Section: "Alerts",
 		Help: "Where to send webhook alerts (WEBHOOK_SEVERITY and WEBHOOK_FORMAT are in\nevents.conf). Empty turns them off. Works with Discord, Slack, ntfy, Gotify, or\nany service that accepts a JSON POST. The URL is usually the secret itself."},
 	{Key: "WEB_PASSWORD_HASH", Default: "", Section: "Web page",
-		Help: "The web page's password, as a salted hash (WEB_USER is in droptrace.conf). Set\nit with `droptrace web-password`, which asks for the password; or paste in a\nhash it made. Set both to turn the login on."},
+		Help: "The web page's password, as a salted hash (WEB_USER is in droptrace.conf). Set\nit with `droptrace web-password`, which asks for the password; or paste in a\nhash it made. Needs WEB_USER too to turn the login on."},
 })
 
 // plainPasswordKey is the web password in the clear. It's never stored:
@@ -155,7 +155,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
 	{Key: "WEB_USER", Default: "", Section: "Web page",
-		Help: "A user name and password for the web page (a browser login box). The page\nneeds both: without them it doesn't start, unless WEB_NO_LOGIN is yes. The\npassword is in secrets.conf as WEB_PASSWORD_HASH: set it with\n`droptrace web-password`."},
+		Help: "A user name and password for the web page (a browser login box). The page\nneeds both: without them it doesn't start, unless WEB_NO_LOGIN is yes. Set\nboth with `droptrace web-password --user NAME` (the password goes in\nsecrets.conf, only as a hash: WEB_PASSWORD_HASH)."},
 	{Key: "WEB_NO_LOGIN", Default: "no", Section: "Web page",
 		Help: "yes serves the web page without a login, to anyone who can reach it (it shows\nyour public IP, router and route). Its reports then leave your service details\n(report.conf) out. no (the default) keeps the page off until there's a login."},
 	{Key: "WEB_LOGIN_ATTEMPTS", Default: "5", Section: "Web page",
@@ -931,8 +931,13 @@ func (c *Config) parse() []string {
 			bad("WEB_PASSWORD_HASH", err.Error())
 		}
 	}
-	if (c.WebUser == "") != (c.WebPassHash == "" && c.WebPassPlain == "") {
-		bad("WEB_PASSWORD_HASH", "set WEB_USER and the password (`droptrace web-password`) together, or leave both empty for no login")
+	if strings.Contains(c.WebUser, ":") {
+		bad("WEB_USER", "can't contain a colon (the browser's login can't carry one)")
+	}
+	// WEB_USER alone is fine (the page stays off until the password is set,
+	// #9); a password with no user name isn't.
+	if c.WebUser == "" && (c.WebPassHash != "" || c.WebPassPlain != "") {
+		bad("WEB_USER", "a password is set but no user name: set WEB_USER too (`droptrace web-password --user NAME` sets both), or empty WEB_PASSWORD_HASH for no login")
 	}
 	c.WebNoLogin = onOff("WEB_NO_LOGIN")
 	c.WebTLS = onOff("WEB_TLS")
@@ -1315,6 +1320,12 @@ func removable(key, v string) bool {
 // dropKey, as a change, removes the key's line from a file (a secret moving
 // out of droptrace.conf or events.conf into secrets.conf).
 const dropKey = "\x00drop"
+
+// webHasLogin says WEB_USER and a password are both set, so the web page asks
+// for them. WEB_USER alone isn't a login: the page stays off (#9).
+func (c *Config) webHasLogin() bool {
+	return c.WebUser != "" && (c.WebPassHash != "" || c.WebPassPlain != "")
+}
 
 // describe lists every setting with its value and where it came from,
 // grouped by file.

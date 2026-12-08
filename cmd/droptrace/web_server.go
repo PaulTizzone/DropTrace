@@ -32,8 +32,8 @@ func startWebServer(cfg *Config, r *runner) (func(), error) {
 	}
 	a := newApp("")
 	a.mon, a.readOnly = r.mon, true
-	a.hideService = cfg.WebUser == ""
-	a.webLogin = cfg.WebUser != ""
+	a.hideService = !cfg.webHasLogin()
+	a.webLogin = cfg.webHasLogin()
 	page := http.NewServeMux()
 	page.Handle("/", a.routes())
 	if cfg.Metrics {
@@ -57,7 +57,7 @@ func startWebServer(cfg *Config, r *runner) (func(), error) {
 		},
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/", withLogin(cfg.WebUser, newWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, limitExports(page)))
+	mux.Handle("/", withLogin(loginUser(cfg), newWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, limitExports(page)))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
 	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 10 * time.Minute,
@@ -265,10 +265,31 @@ func writeMetrics(rw http.ResponseWriter, m *Monitor) {
 // yes: it then doesn't start (the monitor still records), so the public IP,
 // router and route are never shown to the whole network by accident.
 func webNeedsLogin(cfg *Config) bool {
-	return cfg.WebPort != 0 && cfg.WebUser == "" && !cfg.WebNoLogin
+	return cfg.WebPort != 0 && !cfg.webHasLogin() && !cfg.WebNoLogin
 }
 
-const webNeedsLoginText = "the web page needs a login: set WEB_USER, and a password with `droptrace web-password` (or WEB_NO_LOGIN=yes to serve it to anyone on the network)"
+// loginUser is the user name withLogin asks for: empty (no login) unless the
+// password is set too.
+func loginUser(cfg *Config) string {
+	if !cfg.webHasLogin() {
+		return ""
+	}
+	return cfg.WebUser
+}
+
+const webNeedsLoginText = "the web page needs a login: set it with `droptrace web-password --user NAME` (or WEB_NO_LOGIN=yes to serve it to anyone on the network)"
+
+// webLoginNotice is what `set` adds after saving when the page is on but
+// stays off for want of a login, or "".
+func webLoginNotice(cfg *Config) string {
+	if !webNeedsLogin(cfg) {
+		return ""
+	}
+	if cfg.WebUser != "" {
+		return "! The web page stays off until it has a password: run `" + progName + " web-password`."
+	}
+	return "! The web page stays off until it has a login: run `" + progName + " web-password --user NAME`, or set WEB_NO_LOGIN=yes."
+}
 
 // webPageLine is what `install` prints about the page.
 func webPageLine(cfg *Config) string {
@@ -276,7 +297,7 @@ func webPageLine(cfg *Config) string {
 		return ""
 	}
 	if webNeedsLogin(cfg) {
-		return "Report page: off until it has a login. Set WEB_USER, and a password with\n  `" + progName + " web-password`, or WEB_NO_LOGIN=yes to serve it without one."
+		return "Report page: off until it has a login. Set it with\n  `" + progName + " web-password --user NAME`, or WEB_NO_LOGIN=yes to serve it without one."
 	}
 	line := "Report page: " + webPageURL(cfg)
 	if cfg.WebTLS && cfg.WebCert == "" {

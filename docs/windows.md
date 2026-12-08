@@ -38,10 +38,10 @@ The secrets (`WEBHOOK_URL`, the web page's password) aren't installer settings: 
 
 ```powershell
 "WEBHOOK_URL=https://ntfy.sh/your-topic" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
-"WEB_USER=paul`nWEB_PASSWORD=choose-one" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin   # saved only as a hash
+& "$env:ProgramFiles\DropTrace\droptrace.exe" web-password --user paul   # asks for the password; saved only as a hash
 ```
 
-Set `WEB_USER` and the password in one go like this: either alone is refused for now ([#9](https://github.com/PaulTizzone/droptrace/issues/9)). Once both are set, `droptrace web-password` changes the password (it asks for it without showing it).
+Once the login is set, `droptrace web-password` alone changes the password.
 
 (`install.ps1 -Settings` and the [RMM script](#rmm-script-ninjaone-and-others) do this for you.)
 
@@ -89,7 +89,7 @@ The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). The Start menu shortcut is still there. |
 | `SERVICE_ACCOUNT` | `Service` | `Service` runs the service as its own virtual account, `NT SERVICE\droptrace`: as unprivileged as LocalService, but no other service shares it. `LocalService` or `LocalSystem` (SYSTEM) instead, if something needs them. |
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
-| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall; `WEB_FIREWALL=off` adds none. Set `WEB_USER` and the password together after installing (see above; not `WEB_USER` on the `msiexec` line for now, [#9](https://github.com/PaulTizzone/droptrace/issues/9)); the lockout settings and `WEB_TRUSTED_PROXY` work as well. |
+| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall; `WEB_FIREWALL=off` adds none. `WEB_USER` can go here; the page stays off until the password is set after installing with `droptrace web-password` (see above). The lockout settings and `WEB_TRUSTED_PROXY` work as well. |
 | `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start (see [Baseline](configuration.md#baseline)). |
 | `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs. |
 

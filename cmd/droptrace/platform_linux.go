@@ -92,6 +92,11 @@ func cmdSet(cfgPath string, opts []string) int {
 	switch code {
 	case applyOK:
 		fmt.Println("Saved. Service:", serviceStateText())
+		if cfg, _, err := LoadConfig(cfgPath); err == nil {
+			if n := webLoginNotice(cfg); n != "" {
+				fmt.Println(n)
+			}
+		}
 	case applyInvalid:
 		cur, _, _ := fileValues(cfgPath)
 		if _, err := buildConfig(mergeValues(cur, changes), false); err != nil {

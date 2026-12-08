@@ -97,3 +97,41 @@ func TestSecretChanges(t *testing.T) {
 		t.Errorf("removing a secret that can't be read: %v", ch)
 	}
 }
+
+// #9: the login set the documented ways. WEB_USER on its own saves (the page
+// stays off until the password comes); web-password then saves both; a
+// password with no user name, or a colon in the name, is refused.
+func TestWebLoginInSteps(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, fileCore)
+	t.Setenv("DT_LOG_DIR", dir)
+	os.WriteFile(path, []byte(defaultConfigText(fileCore, nil)), 0o644)
+
+	if err := applySettings(path, map[string]string{plainPasswordKey: "pw"}); err == nil {
+		t.Error("a password with no WEB_USER should be refused")
+	}
+	if err := applySettings(path, map[string]string{"WEB_USER": "a:b"}); err == nil {
+		t.Error("a colon in WEB_USER should be refused")
+	}
+	if err := applySettings(path, map[string]string{"WEB_PORT": "443", "WEB_USER": "paul"}); err != nil {
+		t.Fatalf("WEB_USER alone should save: %v", err)
+	}
+	c, _, err := LoadConfig(path)
+	if err != nil || c.webHasLogin() || !webNeedsLogin(c) || !strings.Contains(webLoginNotice(c), "web-password") {
+		t.Fatalf("WEB_USER alone: the page should stay off and say why (%v)", err)
+	}
+	// What `web-password` hands to `set`.
+	if err := applySettings(path, map[string]string{"WEB_USER": "paul", plainPasswordKey: "pw"}); err != nil {
+		t.Fatal(err)
+	}
+	c, _, err = LoadConfig(path)
+	if err != nil || !c.webHasLogin() || webNeedsLogin(c) || webLoginNotice(c) != "" ||
+		!newWebCredentials(c.WebUser, c.WebPassHash, c.WebPassPlain).check("paul", "pw") {
+		t.Fatalf("after web-password the login should work (%v)", err)
+	}
+	for _, u := range []string{"", "a:b", "a\nb"} {
+		if webUserProblem(u) == "" {
+			t.Errorf("%q should be refused as a user name", u)
+		}
+	}
+}

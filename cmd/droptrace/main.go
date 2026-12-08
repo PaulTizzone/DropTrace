@@ -440,10 +440,14 @@ func cmdCheck(cfgPath string) int {
 		fmt.Println("! LOGS_READABLE_BY is admins, but the tray app starts at sign-in: it can't show anything to users who aren't administrators (on Windows, install with TRAY=0)")
 	}
 	if webNeedsLogin(cfg) {
-		fmt.Printf("! WEB_PORT is %d but the web page has no login, so it won't start. Set WEB_USER and a password (`%s web-password`), or WEB_NO_LOGIN=yes\n", cfg.WebPort, progName)
+		what := "no login"
+		if cfg.WebUser != "" {
+			what = "WEB_USER but no password"
+		}
+		fmt.Printf("! WEB_PORT is %d but the web page has %s, so it won't start. Set the login with `%s web-password --user NAME`, or WEB_NO_LOGIN=yes\n", cfg.WebPort, what, progName)
 	} else if cfg.WebPort != 0 {
 		login := "no login (WEB_NO_LOGIN=yes: anyone on the network can see it)"
-		if cfg.WebUser != "" {
+		if cfg.webHasLogin() {
 			login = "a login"
 			if cfg.LoginAttempts > 0 && cfg.LoginLockout > 0 {
 				login += fmt.Sprintf(", locked out for %s after %d wrong tries", fmtDur(cfg.LoginLockout), cfg.LoginAttempts)

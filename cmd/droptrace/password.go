@@ -146,23 +146,35 @@ func (w *webCredentials) check(user, password string) bool {
 	return true
 }
 
-// cmdWebPassword is `droptrace web-password [--stdin] [--print]`: it asks
-// for the web page's password twice without showing it (or reads one line
-// from standard input, for scripts) and saves its hash, as `set` does. With
-// --print it only prints the hash, to paste into secrets.conf or
-// DT_WEB_PASSWORD_HASH yourself.
+// cmdWebPassword is `droptrace web-password [--user NAME] [--stdin] [--print]`:
+// it asks for the web page's password twice without showing it (or reads one
+// line from standard input, for scripts) and saves its hash, as `set` does,
+// with WEB_USER in the same save. The user name is --user's, else WEB_USER's;
+// with neither it asks for one (#9). With --print it only prints the hash, to
+// paste into secrets.conf or DT_WEB_PASSWORD_HASH yourself.
 func cmdWebPassword(cfgPath string, opts []string) int {
+	const usage = "usage: web-password [--user NAME] [--stdin] [--print]"
 	fromStdin, printOnly := false, false
-	for _, o := range opts {
-		switch o {
-		case "--stdin", "-":
+	user, userGiven := "", false
+	for i := 0; i < len(opts); i++ {
+		switch o := opts[i]; {
+		case o == "--stdin" || o == "-":
 			fromStdin = true
-		case "--print":
+		case o == "--print":
 			printOnly = true
+		case o == "--user" && i+1 < len(opts):
+			i++
+			user, userGiven = opts[i], true
+		case strings.HasPrefix(o, "--user="):
+			user, userGiven = strings.TrimPrefix(o, "--user="), true
 		default:
-			fmt.Fprintf(os.Stderr, "%s: usage: web-password [--stdin] [--print]\n", progName)
+			fmt.Fprintf(os.Stderr, "%s: %s\n", progName, usage)
 			return 2
 		}
+	}
+	if userGiven && printOnly {
+		fmt.Fprintf(os.Stderr, "%s: --print only prints the password's hash: leave out --user\n", progName)
+		return 2
 	}
 	in := bufio.NewReader(os.Stdin)
 	line := func() (string, error) {
@@ -171,6 +183,30 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 			return "", err
 		}
 		return strings.TrimRight(s, "\r\n"), nil
+	}
+	if !printOnly && !userGiven {
+		cur, _, _ := fileValues(cfgPath)
+		user = cur["WEB_USER"]
+		if strings.TrimSpace(user) == "" {
+			if fromStdin {
+				fmt.Fprintf(os.Stderr, "%s: WEB_USER isn't set: add --user NAME\n", progName)
+				return 2
+			}
+			fmt.Print("User name for the web page: ")
+			s, err := line()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+				return 2
+			}
+			user = s
+		}
+	}
+	user = strings.TrimSpace(user)
+	if !printOnly {
+		if msg := webUserProblem(user); msg != "" {
+			fmt.Fprintf(os.Stderr, "%s: %s\n", progName, msg)
+			return 2
+		}
 	}
 	var pw string
 	if fromStdin {
@@ -219,11 +255,24 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 		return 1
 	}
 	go func() {
-		fmt.Fprintf(w, "%s=%s\n", plainPasswordKey, pw)
+		fmt.Fprintf(w, "WEB_USER=%s\n%s=%s\n", user, plainPasswordKey, pw)
 		w.Close()
 	}()
 	old := os.Stdin
 	os.Stdin = r
 	defer func() { os.Stdin = old; r.Close() }()
 	return platformCommands["set"](cfgPath, []string{"--stdin"})
+}
+
+// webUserProblem says what's wrong with a user name for the web page's login,
+// or "". HTTP basic auth can't carry a colon, and a line break would end the
+// setting's line.
+func webUserProblem(u string) string {
+	switch {
+	case u == "":
+		return "the user name can't be empty"
+	case strings.ContainsAny(u, ":\r\n"):
+		return "the user name can't contain a colon or a line break"
+	}
+	return ""
 }

@@ -35,20 +35,23 @@ func TestSetArgsStdin(t *testing.T) {
 	}
 }
 
-// The web page doesn't start without a login unless WEB_NO_LOGIN is yes.
+// The web page doesn't start without a login (WEB_USER and a password) unless
+// WEB_NO_LOGIN is yes. WEB_USER alone isn't a login (#9).
 func TestWebNeedsLogin(t *testing.T) {
 	cases := []struct {
 		port          int
-		user          string
+		user, hash    string
 		noLogin, want bool
 	}{
-		{0, "", false, false},
-		{443, "", false, true},
-		{443, "", true, false},
-		{443, "paul", false, false},
+		{0, "", "", false, false},
+		{443, "", "", false, true},
+		{443, "", "", true, false},
+		{443, "paul", "", false, true},
+		{443, "paul", "", true, false},
+		{443, "paul", "pbkdf2-sha256$x", false, false},
 	}
 	for _, c := range cases {
-		cfg := &Config{WebPort: c.port, WebUser: c.user, WebNoLogin: c.noLogin}
+		cfg := &Config{WebPort: c.port, WebUser: c.user, WebPassHash: c.hash, WebNoLogin: c.noLogin}
 		if got := webNeedsLogin(cfg); got != c.want {
 			t.Errorf("%+v: got %v", c, got)
 		}

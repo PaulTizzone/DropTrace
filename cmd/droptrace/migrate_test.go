@@ -164,9 +164,9 @@ func TestPlainPasswordIgnoredInCurrentFormat(t *testing.T) {
 	path := filepath.Join(dir, fileCore)
 	os.WriteFile(path, []byte(defaultConfigText(fileCore, map[string]string{"WEB_USER": "paul"})), 0o644)
 	os.WriteFile(filepath.Join(dir, fileSecrets), []byte(defaultConfigText(fileSecrets, nil)+"WEB_PASSWORD=\"hunter2\"\n"), 0o600)
-	_, warn, err := LoadConfig(path)
-	if err == nil || !strings.Contains(strings.Join(warn, "\n"), "web-password") {
-		t.Fatalf("expected the login to be half-set and a warning: %v %v", err, warn)
+	c, warn, err := LoadConfig(path)
+	if err != nil || c.webHasLogin() || !strings.Contains(strings.Join(warn, "\n"), "web-password") {
+		t.Fatalf("expected no login (WEB_USER alone) and a warning: %v %v", err, warn)
 	}
 	// Setting it hashes it and removes the old line.
 	if err := applySettings(path, map[string]string{plainPasswordKey: "s3cret"}); err != nil {
@@ -176,7 +176,7 @@ func TestPlainPasswordIgnoredInCurrentFormat(t *testing.T) {
 	if strings.Contains(string(b), "hunter2") || strings.Contains(string(b), "s3cret") || !strings.Contains(string(b), "WEB_PASSWORD_HASH=\"pbkdf2-sha256$") {
 		t.Fatalf("secrets.conf after set:\n%s", b)
 	}
-	c, _, err := LoadConfig(path)
+	c, _, err = LoadConfig(path)
 	if err != nil || !newWebCredentials("paul", c.WebPassHash, "").check("paul", "s3cret") {
 		t.Fatalf("the new password doesn't log in: %v", err)
 	}
