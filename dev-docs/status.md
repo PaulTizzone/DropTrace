@@ -12,7 +12,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Next
 
 1. #14: test v0.3.0-alpha on the VMs (the checklist in the issue).
-2. Then: #10 (retest Full from a stable connection), #15 wrong-network warning, #17 code signing, v1.0.0, #20 the scripts' rewrite.
+2. Then: #15 wrong-network warning, #28 and #29 (the web login at install and in the desktop Settings), #17 code signing, #10 (retest Full from a stable connection; postponed by Paul), v1.0.0, #20 the scripts' rewrite.
 
 All open work: `gh issue list`.
 
