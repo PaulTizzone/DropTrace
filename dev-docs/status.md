@@ -5,7 +5,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Where we are
 
 - **Released:** v0.3.0-alpha (latest, immutable; the first with signed SHA256SUMS). v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
-- **In main, not released:** nothing yet.
+- **In main, not released:** Linux `uninstall --purge` leaves nothing behind (#27).
 - **Focus:** the programs (CLI, server, desktop app). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.2.0-alpha upgrades passed on four machines; Server 2022 broke during the update (not pursued: pre-1.0 upgrades aren't supported, #13).
 
