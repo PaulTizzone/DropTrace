@@ -22,7 +22,7 @@ For roaming devices: each profile has its own config files and its own log folde
 - `droptrace profile list|new|use|rename|delete`, `--profile NAME` on every command; the desktop app runs the same commands behind its admin prompt. The window can show any profile; the tray follows the monitored one.
 - A new profile copies the active one's settings (not LOG_DIR) unless asked for standard ones. Switching restarts the service and moves the firewall ports. Deleting keeps logs unless asked. Cleanup covers every profile (own KEEP_DAYS; the active profile's size and free-space limits over all).
 - `--config` / `DT_CONFIG` bypass profiles (Docker).
-- Wrong-network warning: agreed, not built (#15).
+- Wrong-network warning: agreed, not built (#15). The tray gets a Profiles submenu to switch from (decided 2026-12-08).
 
 ## Timing and thresholds
 

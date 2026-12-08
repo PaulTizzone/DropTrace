@@ -11,15 +11,14 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Next
 
-1. #9 (both fixes), #10, #11.
+1. #9 (both fixes), #11.
 2. #14: the next release.
-3. Then: #15 wrong-network warning, #16 install-update, #17 and #18 signing, v1.0.0, #20 the scripts' rewrite.
+3. Then: #10 (postponed: retest the 403s from a stable connection), #15 wrong-network warning, #16 install-update, #17 and #18 signing, v1.0.0, #20 the scripts' rewrite.
 
 All open work: `gh issue list`.
 
 ## Open questions for Paul
 
-- #15: a tray submenu for profiles?
 - Old repos (network-trace, -linuxserver, -windows): delete or archive.
 
 ## Untested on real hardware (try first)
