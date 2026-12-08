@@ -11,7 +11,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Next
 
-1. #31, v0.4.0-beta: the steps in the issue, in order. Steps 1 (the package split) and 2 (the raw log, format 3, with the events and system logs) are done; next is step 3, the analyser over the raw log (no release before it). The new build and its cleanup land together.
+1. #31, v0.4.0-beta: the steps in the issue, in order. Steps 1 (the package split), 2 (the raw log, format 3, with the events and system logs) and 3 (the analyser, live in the backend and a day at a time over files, with its cache) are done; next is step 4, the front ends on the analyser. The new build and its cleanup land together.
 2. #30 (root writes in the log folder follow planted links): later, before a production release; the handover is in the issue's comment.
 3. Before the beta's release: Paul's test pass on real hardware, including "Untested on real hardware" below.
 4. Then: #17 code signing, #20 the scripts' rewrite (writing the new raw log), v1.0.0. #10 is on hold (label `on hold`): wait for Paul.
@@ -32,3 +32,4 @@ All open work: `gh issue list`.
 - The install's login prompt (#28) at a real terminal, and its silence without one (only the prompt logic is tested, with a pipe).
 - The wrong-network check (#15) on real networks: the router's MAC from the ARP table on Linux and Windows; the tray Profiles menu on KDE and Windows (built, never clicked).
 - Settings → Web page (#29) saving through pkexec and UAC (only the Settings API and the save are tested).
+- The analyser (#31): the events log and an alert for a real dropout; the dashboard's first load after a restart on the slowest machine (each day in the period is worked out again, about 1 s a day of 1-second pings on a desktop CPU); the cache folder on Windows (`%LOCALAPPDATA%\droptrace\analysis`).
