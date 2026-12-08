@@ -62,6 +62,6 @@ docker logs droptrace                      # its start-up messages
 docker compose pull && docker compose up -d   # update to the latest version
 ```
 
-Image tags: `latest` (the newest release), the exact version (e.g. `1.0.0`), and the minor version (e.g. `1.0`, which follows bug-fix releases).
+Image tags: `latest` (the newest release), the exact version (e.g. `1.0.0`), and the minor version (e.g. `1.0`, which follows bug-fix releases; not made for pre-release versions like `0.2.0-alpha`).
 
 The first time the image is published, GitHub makes the package private. Make it public once so anyone can pull it without logging in: on GitHub, **Packages → droptrace → Package settings → Change visibility → Public**.

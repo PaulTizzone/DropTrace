@@ -24,11 +24,10 @@ curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.
 Then set a login (the page stays off until it has one; see [Security](#security)):
 
 ```bash
-sudo droptrace set WEB_USER=paul
-sudo droptrace web-password        # asks for the password twice, without showing it
+read -rsp 'Password: ' p && printf 'WEB_USER=paul\nWEB_PASSWORD=%s\n' "$p" | sudo droptrace set --stdin; unset p
 ```
 
-and open **`https://<server's IP>/`**. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
+(Both in one step: setting either alone is refused for now, [#9](https://github.com/PaulTizzone/droptrace/issues/9). The password is saved only as a hash.) If the server has a firewall, open the page's ports: `sudo firewall-cmd --permanent --add-service=https --add-service=http && sudo firewall-cmd --reload` (RHEL, Fedora, Rocky, Alma) or `sudo ufw allow 443/tcp && sudo ufw allow 80/tcp` (Ubuntu, when ufw is on). Then open **`https://<server's IP>/`**. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
 
 **Plain HTTP instead** (simpler, nothing to accept in the browser, but logins and pages cross your network readable): `--http` in place of `--server`, then open `http://<server's IP>/`.
 
@@ -48,9 +47,6 @@ cd droptrace && sudo ./install.sh --from-source --server
 ```
 
 **Without the installer:** download `droptrace-linux-<cpu>` from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest), then `chmod +x` it and run `sudo ./droptrace-linux-amd64 install --server` (the same thing the installer does).
-
-> [!NOTE]
-> The one-line installer downloads from the latest GitHub release. Until the first release is published, install from source.
 
 ## What it checks
 
@@ -109,7 +105,7 @@ With `WEB_TLS="on"` (the default) the page is served over HTTPS. Unless you give
 
 **The page needs a login.** With `WEB_PORT` set but no `WEB_USER` and password, the page doesn't start (the monitor keeps recording, and `droptrace check` and the details log say why), because it would show anyone who can reach it your connection history, public IP and network layout, and let them download the logs.
 
-Set both: `sudo droptrace set WEB_USER=paul`, then `sudo droptrace web-password`, which asks for the password without showing it (for scripts: `echo "choose-one" | sudo droptrace web-password --stdin`; in Docker, `DT_WEB_USER` and `DT_WEB_PASSWORD`: see [Docker](docker.md#docker-compose-recommended)). The browser then asks for them, and the reports include your service details (`report.conf`: name, ISP, service number).
+Set both in one step, the password piped in so it's never on a command line: `printf 'WEB_USER=paul\nWEB_PASSWORD=%s\n' "$p" | sudo droptrace set --stdin` (setting either alone is refused for now, [#9](https://github.com/PaulTizzone/droptrace/issues/9); `droptrace web-password` changes the password once both are set; in Docker, `DT_WEB_USER` and `DT_WEB_PASSWORD`: see [Docker](docker.md#docker-compose-recommended)). The browser then asks for them, and the reports include your service details (`report.conf`: name, ISP, service number).
 
 To serve it without a login anyway (say, on a network only you use), set `WEB_NO_LOGIN="yes"`. The reports then leave your service details out. Only a salted hash of the password is kept (`WEB_PASSWORD_HASH`, PBKDF2-SHA256), in `secrets.conf`, which only root and the service can read; you can paste in a hash made with `droptrace web-password --print`. Over HTTPS it's encrypted on the way; with `WEB_TLS` off it isn't, so use one you don't use anywhere else. `/healthz` stays open for health checks.
 

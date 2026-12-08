@@ -43,6 +43,9 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            # Every release is "latest", pre-release versions included (v0.2.0-alpha):
+            # the metadata action's automatic latest leaves those out.
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
             type=ref,event=pr
             type=raw,value=manual-${{ github.run_number }},enable=${{ github.event_name == 'workflow_dispatch' && github.ref_type != 'tag' }}
           labels: |
