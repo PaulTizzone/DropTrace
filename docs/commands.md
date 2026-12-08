@@ -67,7 +67,8 @@ droptrace status
 | `zip` | The evidence pack: the PDF, a text summary, CSV tables, logs and data |
 | `csv` | One table as CSV: `--table incidents` (the default), `events`, `minutes` or `speedtests` |
 | `txt` | The text summary |
-| `log` | The full log |
+| `log` | The full log: the raw, events and system logs together |
+| `hits` | The raw log's failures, as the earlier `.hits.log` held: the rounds when a target missed, each dropout and its traceroutes, and the lines saying what measured them and how |
 | `viewer` | A [DropTrace Viewer export](viewer.md#make-a-viewer-export): exactly what the Viewer needs to show this dashboard elsewhere |
 
 The period is the last 7 days unless given: `--days N`, or `--from 2026-11-01 [--to 2026-11-30]`. Without `--out` the file is saved in the current folder, named after what it is and the period; `--out -` prints it instead.

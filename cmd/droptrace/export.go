@@ -16,11 +16,11 @@ import (
 
 // ---- `droptrace export` ----
 
-// cmdExport is `droptrace export pdf|zip|csv|txt|log [--days N | --from D [--to D]]
+// cmdExport is `droptrace export pdf|zip|csv|txt|log|hits|viewer [--days N | --from D [--to D]]
 // [--table T] [--out FILE]`: everything the Export page makes, from the command line.
 func cmdExport(cfgPath string, opts []string) int {
 	if len(opts) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: export pdf|zip|csv|txt|log|viewer [--days N | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--table incidents|events|minutes|speedtests] [--out FILE]")
+		fmt.Fprintln(os.Stderr, "usage: export pdf|zip|csv|txt|log|hits|viewer [--days N | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--table incidents|events|minutes|speedtests] [--out FILE]")
 		return 1
 	}
 	kind := strings.ToLower(opts[0])
@@ -72,18 +72,18 @@ func cmdExport(cfgPath string, opts []string) int {
 	}
 	cfg := mustConfig(cfgPath)
 	store := &logstore.Store{Dir: cfg.LogDir}
-	ext := map[string]string{"pdf": ".pdf", "zip": ".zip", "csv": ".csv", "txt": ".txt", "log": ".log", "viewer": ".zip"}[kind]
+	ext := map[string]string{"pdf": ".pdf", "zip": ".zip", "csv": ".csv", "txt": ".txt", "log": ".log", "hits": ".log", "viewer": ".zip"}[kind]
 	if ext == "" {
-		fmt.Fprintf(os.Stderr, "%s: export makes pdf, zip, csv, txt, log or viewer (got %q)\n", about.Name, kind)
+		fmt.Fprintf(os.Stderr, "%s: export makes pdf, zip, csv, txt, log, hits or viewer (got %q)\n", about.Name, kind)
 		return 1
 	}
 	if out == "" {
-		what := map[string]string{"pdf": "report", "zip": "evidence", "txt": "summary", "log": "log", "csv": table, "viewer": "viewer"}[kind]
+		what := map[string]string{"pdf": "report", "zip": "evidence", "txt": "summary", "log": "log", "hits": "hits", "csv": table, "viewer": "viewer"}[kind]
 		out = analyser.ExportName(what, from, to) + ext
 	}
 	write := func(w io.Writer) error {
-		if kind == "log" {
-			analyser.WriteLogText(w, store, from, to, analyser.LogMatcher("", ""))
+		if kind == "log" || kind == "hits" {
+			analyser.WriteLogText(w, store, from, to, analyser.LogMatcher(map[string]string{"hits": "hits"}[kind], ""))
 			return nil
 		}
 		if kind == "viewer" {

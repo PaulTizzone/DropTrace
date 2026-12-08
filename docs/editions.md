@@ -22,7 +22,7 @@ Only one DropTrace runs on a machine: the scripts refuse to install over a progr
 
 The monitor as a service (systemd, OpenRC, runit or SysV on Linux; a Windows service), controlled with the [`droptrace` command](commands.md).
 
-- **Does:** everything the monitor does (several targets, your router and the ISP's hops, traceroutes, IPv6, DNS, TCP and public IP checks, baseline, event rules, incidents, verdicts, webhooks, speed test, profiles), and every export from the command line (`droptrace export pdf|zip|csv|txt|log|viewer`).
+- **Does:** everything the monitor does (several targets, your router and the ISP's hops, traceroutes, IPv6, DNS, TCP and public IP checks, baseline, event rules, incidents, verdicts, webhooks, speed test, profiles), and every export from the command line (`droptrace export pdf|zip|csv|txt|log|hits|viewer`).
 - **Doesn't:** show a dashboard. The web page is built in but off; turning it on makes it the [server](#server).
 - **Runs as:** its own `droptrace` user on Linux, with only the two capabilities it needs; the virtual account `NT SERVICE\droptrace` on Windows. No open ports.
 - **Get it:** `install.sh` on Linux; `droptrace-windows-<cpu>.exe` (then `droptrace install`) or the MSI on Windows.

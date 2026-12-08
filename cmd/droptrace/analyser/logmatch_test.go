@@ -12,6 +12,9 @@ func TestLogMatcherKinds(t *testing.T) {
 	entries := map[string]logstore.LogEntry{
 		"ping":     {Text: ts + "PING 8.8.8.8 12.4 | 1.1.1.1 9.8", File: logstore.RawExt},
 		"missed":   {Text: ts + "PING 8.8.8.8 * | 1.1.1.1 9.8", File: logstore.RawExt},
+		"hopmiss":  {Text: ts + "PING 8.8.8.8 12.4 | 1.1.1.1 9.8 | router 192.168.1.1 0.4 | hop3 203.0.113.1 *", File: logstore.RawExt},
+		"retrace":  {Text: ts + "TRACEROUTE (restored) to 8.8.8.8, 20 hops max: reached the target", File: logstore.RawExt},
+		"start":    {Text: ts + "START DropTrace v0.4.0-beta (cli), log format 3", File: logstore.RawExt},
 		"notsent":  {Text: ts + "PING 8.8.8.8 !notsent | 1.1.1.1 9.8", File: logstore.RawExt},
 		"dropout":  {Text: ts + "*** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41)", File: logstore.RawExt},
 		"verdict":  {Text: ts + "VERDICT internet dropout from 21:22:41, down for 8s: ...", File: logstore.EventsExt},
@@ -24,12 +27,13 @@ func TestLogMatcherKinds(t *testing.T) {
 		"settings": {Text: ts + "SETTINGS targets 8.8.8.8", File: logstore.RawExt},
 	}
 	want := map[string][]string{
-		"events":     {"dropout", "verdict", "wifi", "warning"},
+		"events":     {"dropout", "verdict", "wifi", "warning", "start"},
+		"hits":       {"missed", "notsent", "dropout", "retrace", "start", "settings"},
 		"dropouts":   {"dropout", "verdict"},
 		"missed":     {"missed", "notsent"},
-		"pings":      {"ping", "missed", "notsent"},
+		"pings":      {"ping", "missed", "notsent", "hopmiss"},
 		"dns":        {"dns"},
-		"traceroute": {"trace"},
+		"traceroute": {"trace", "retrace"},
 		"adapter":    {"wifi", "signal"},
 		"system":     {"login", "warning"},
 	}

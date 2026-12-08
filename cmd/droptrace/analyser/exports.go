@@ -57,9 +57,6 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 		}
 		return false
 	}
-	missed := func(body string) bool { // a PING line with a ping that failed
-		return strings.HasPrefix(body, "PING ") && (strings.Contains(body+" |", " * |") || strings.Contains(body, " !"))
-	}
 	var keep func(file, body string) bool
 	switch kind {
 	case "", "all":
@@ -79,7 +76,15 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 			return contains(body, "DROPOUT", "CONNECTION RESTORED", "IPV6 RESTORED") || prefix(body, "VERDICT")
 		}
 	case "missed":
-		keep = func(_, body string) bool { return missed(body) || prefix(body, "TARGET DOWN", "TARGET UP") }
+		keep = func(_, body string) bool { return targetMissed(body) || prefix(body, "TARGET DOWN", "TARGET UP") }
+	case "hits":
+		// The raw log's failures (what .hits.log held): the rounds when a
+		// target missed, the dropouts with their traceroutes, and the lines
+		// that say who measured and how.
+		keep = func(file, body string) bool {
+			return file == logstore.RawExt && (targetMissed(body) || prefix(body, "*** DROPOUT DETECTED", "*** CONNECTION RESTORED",
+				"TRACEROUTE (dropout)", "TRACEROUTE (restored)", "DROPTRACE ", "START ", "SETTINGS ", "STOP "))
+		}
 	case "pings":
 		keep = func(_, body string) bool { return prefix(body, "PING ") }
 	case "traceroute":
@@ -108,6 +113,21 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 		}
 		return q == "" || strings.Contains(strings.ToLower(e.Text), q)
 	}
+}
+
+// targetMissed says whether a PING line has a target that didn't answer
+// (the targets are the replies with no "router" or "hopN" before them).
+func targetMissed(body string) bool {
+	rest, ok := strings.CutPrefix(body, "PING ")
+	if !ok {
+		return false
+	}
+	for _, seg := range strings.Split(rest, " | ") {
+		if f := strings.Fields(seg); len(f) == 2 && (f[1] == logstore.NoReply || strings.HasPrefix(f[1], "!")) {
+			return true
+		}
+	}
+	return false
 }
 
 // Exports: a plain-text log, a plain-text summary, the PDF report, and a ZIP
