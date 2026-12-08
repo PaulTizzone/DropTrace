@@ -388,7 +388,7 @@ func onMenu(id int) {
 	case cmdUpdate:
 		go installUpdate()
 	case cmdAbout:
-		msg := fmt.Sprintf("DropTrace %s\n\nLogs internet dropouts as evidence for your ISP.\n\nService: %s\nConfig: %s\n\nhttps://github.com/PaulTizzone/droptrace\n\nReleased into the public domain (The Unlicense). No warranty.",
+		msg := fmt.Sprintf("DropTrace %s\n\nLogs internet dropouts as evidence for your ISP.\n\nService: %s\nConfig: %s\n\nhttps://github.com/PaulTizzone/droptrace\n\nCopyright (c) 2026 Paul Tizzone. MIT License. No warranty.",
 			version, serviceStateText(), tray.app.path())
 		messageBox(0, msg, mbIconInfo)
 	case cmdExit:

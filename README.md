@@ -6,7 +6,7 @@
 > **Code Review.** The repository owner has no Go experience, and the code has only been reviewed by AI: by other instances of Claude and by Gemini. No person has reviewed it line by line.
 
 > [!CAUTION]
-> **Use at your own risk.** DropTrace is released into the public domain under [The Unlicense](LICENSE): anyone may use, copy, change, sell or redistribute it, for any purpose, with no credit needed. It comes with **no warranty of any kind**. Review the code yourself before you deploy it, especially anything that runs as root or administrator. The repository owner takes no responsibility for any problems, damage or loss that come from using it.
+> **Use at your own risk.** DropTrace is released under the [MIT License](LICENSE): anyone may use, copy, change, sell or redistribute it, for any purpose, as long as the copyright notice and licence are kept with it. It comes with **no warranty of any kind**. Review the code yourself before you deploy it, especially anything that runs as root or administrator. The repository owner takes no responsibility for any problems, damage or loss that come from using it.
 
 > [!NOTE]
 > **Cybersecurity baseline notice.** DropTrace is a free project, built and maintained at no cost, and its owner can't justify spending money on it. Some controls that cybersecurity baselines expect are paid for, such as a code-signing certificate, an independent security audit or a professional code review, so DropTrace does not meet every common baseline, including parts of the ASD's Essential Eight. [Security baselines](docs/security-baselines.md) lists which baselines and controls it meets, which it doesn't, and any workaround.

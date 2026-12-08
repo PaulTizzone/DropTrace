@@ -31,6 +31,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} \
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/droptrace /droptrace
+COPY LICENSE /LICENSE
 COPY --from=build /out/data /data
 COPY --from=build /out/config /config
 
