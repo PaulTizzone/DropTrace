@@ -58,6 +58,9 @@ The service, plus a **tray icon** that shows the connection's state and sends no
 
 ## Scripts
 
+> [!WARNING]
+> **On hold:** the scripts and the RMM scripts will be completely rewritten once the programs are finished, to match them. Until then they get no new features or fixes and aren't in releases after v0.2.0-alpha ([details](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)).
+
 Bash for Linux and macOS, PowerShell (Windows PowerShell 5.1) for Windows, with their own small config, `droptrace-scripts.conf`. They use the system's own `ping` and `traceroute`.
 
 - **Does:** pings **one** target, runs traceroutes on a schedule and at every dropout and recovery, writes the shared logs (every missed ping, a summary each minute, dropouts at 3 missed pings in a row) and cleans up old ones. `collect --viewer` makes a Viewer export.
@@ -67,7 +70,7 @@ Bash for Linux and macOS, PowerShell (Windows PowerShell 5.1) for Windows, with 
 
 ### RMM scripts
 
-Ready-made scripts for NinjaOne and other RMM tools that install the MSI or the scripts and report back. **Suspended for now**: they still run, but have known problems waiting on a rewrite. See [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended).
+Ready-made scripts for NinjaOne and other RMM tools that install the MSI or the scripts and report back. **Suspended, and on hold with the scripts**: they still run, but have known problems waiting on the rewrite, and releases after v0.2.0-alpha don't include them. See [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended).
 
 ## Viewer
 

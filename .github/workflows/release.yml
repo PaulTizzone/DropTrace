@@ -69,7 +69,7 @@ jobs:
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
   cli-server:
-    name: CLI (Linux, every CPU) and scripts
+    name: CLI (Linux, every CPU) and the Viewer AppImages
     needs: prepare
     runs-on: ubuntu-latest
     env:
@@ -86,18 +86,8 @@ jobs:
         run: go test ./...
       - name: Build
         run: VERSION="$TAG" sh build.sh --all
-      - name: Scripts ZIP (stamped with the version)
-        run: |
-          sed -i "s/^DT_VERSION=\"dev\"/DT_VERSION=\"$TAG\"/" scripts/engine/droptrace.sh
-          sed -i "s/^\$DtVersion  = 'dev'/\$DtVersion  = '$TAG'/" scripts/engine/DropTrace.ps1
-          bash scripts/tools/build-scripts.sh
-          mkdir -p stage/droptrace-scripts
-          cp -r scripts/* LICENSE stage/droptrace-scripts/
-          rm -rf stage/droptrace-scripts/tools
-          (cd stage && zip -qr "../dist/droptrace-scripts-$TAG.zip" droptrace-scripts)
-          # The stamped engines on their own, for the one-line script installers
-          # (they check them against SHA256SUMS)
-          cp scripts/engine/droptrace.sh scripts/engine/DropTrace.ps1 dist/
+      # The scripts and RMM scripts are on hold for a complete rewrite, so
+      # releases don't include them for now (v0.2.0-alpha is the last that does).
       - name: The Viewer as a portable AppImage
         run: |
           bash packaging/linux/build-appimage.sh "$TAG" amd64
@@ -108,9 +98,6 @@ jobs:
           path: |
             dist/DropTrace-Viewer-*.AppImage
             dist/droptrace-linux-*
-            dist/droptrace-scripts-*.zip
-            dist/droptrace.sh
-            dist/DropTrace.ps1
 
   gui-linux:
     name: Linux desktop app (${{ matrix.arch }})
@@ -165,7 +152,7 @@ jobs:
         run: |
           ./packaging/windows/build.ps1 -Version $env:TAG -Arch x64
           ./packaging/windows/build.ps1 -Version $env:TAG -Arch arm64
-          Copy-Item packaging/windows/DropTrace-RMM.ps1, packaging/windows/install.ps1 dist/
+          Copy-Item packaging/windows/install.ps1 dist/   # DropTrace-RMM.ps1 is on hold (not released)
 
       # Code signing isn't set up yet, so releases are unsigned (see
       # docs/SIGNING.md). When it is, set the repository variable
@@ -207,8 +194,6 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - name: Pin the RMM script to this release's MSIs
-        run: sh scripts/tools/pin-rmm.sh out/DropTrace-RMM.ps1 "$TAG" out/*.msi
       - run: cp install.sh droptrace.conf events.conf report.conf secrets.conf out/
       - name: SBOM (what's in the programs, DropTrace and Go's standard library)
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4

@@ -88,7 +88,7 @@ These are built for, and checked by CI or reasoning where they can be, but nobod
 - **Linux:** openSUSE and SLES, Alpine (OpenRC), Void (runit), Devuan and other SysV systems, Proxmox LXC containers, the desktop app on GNOME, XFCE and Cinnamon, ARM boards (Raspberry Pi), user mode and Flatpak (no Flatpak built yet).
 - **Windows:** Windows 10, Server 2016, 2019 and 2025, Server Core, ARM64; Huntress and Defender for Endpoint alongside it (the MSP pilot's lab, not ours).
 - **macOS:** the scripts ([below](#macos)).
-- **The RMM scripts:** [suspended](known-limitations.md#the-rmm-scripts-are-suspended), so not tested until they're rewritten.
+- **The scripts and RMM scripts:** [on hold for a complete rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), so their checklist lines wait for it.
 - **At the v0.2.0 release:** pinning the RMM script to it, the SBOM and signed build provenance, the Docker image's attestation (checked in that release's Actions log).
 
 ## What CI and the sandbox check

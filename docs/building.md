@@ -70,12 +70,14 @@ go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated da
 
 ## Releasing
 
-To publish a release (which the installers, the RMM scripts and the update checks download), either:
+To publish a release (which the installers and the update checks download), either:
 
 - on GitHub, go to **Actions → Release → Run workflow**, pick the branch (usually `main`), type the new tag (like `v0.2.0-alpha`) and click **Run workflow**. The tag is made on that branch's newest commit when the release is published, and the workflow then starts the Docker image and the Configurator for it; or
 - from a clone: `git tag v0.2.0-alpha && git push origin v0.2.0-alpha`.
 
 Don't publish a release on the website (**Draft a new release**): the workflow makes the release itself, as a draft with every file attached, and publishes it only once they're all there. That's what lets releases be **immutable** (Settings → General → Releases): once published, nobody can change or swap a release's files or move its tag. A failed run leaves only a draft (and, for a pushed tag, the tag): re-run it, or delete the draft and start again. A tag that already has a published release is refused.
+
+The scripts and RMM scripts are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), so releases don't include them for now; their installers fetch them from v0.2.0-alpha. CI still checks them.
 
 Releases are never marked pre-release, because the installers and update checks use GitHub's "latest". A test release says so in its name instead (`v0.2.0-alpha`, `v0.2.0-alpha.1`).
 
@@ -83,9 +85,9 @@ GitHub Actions then tests everything and builds, in parallel:
 
 | Job | Makes |
 |---|---|
-| CLI | `droptrace-linux-*` (amd64, arm64, armv7, armv6, 386, riscv64), `droptrace-scripts-vX.Y.Z.zip` (stamped with the version), and the Viewer's `DropTrace-Viewer-vX.Y.Z-amd64.AppImage` / `-arm64` |
+| CLI | `droptrace-linux-*` (amd64, arm64, armv7, armv6, 386, riscv64) and the Viewer's `DropTrace-Viewer-vX.Y.Z-amd64.AppImage` / `-arm64` |
 | Linux desktop app | `droptrace-gui-linux-amd64` and `-arm64` (built on Ubuntu 22.04, so they run on newer distros) |
-| Windows | `DropTrace-vX.Y.Z-x64.msi` / `-arm64.msi`, portable ZIPs, `droptrace-windows-*.exe`, the Viewer's `droptrace-viewer-windows-amd64.exe` / `-arm64.exe`, `install.ps1`, `DropTrace-RMM.ps1` |
+| Windows | `DropTrace-vX.Y.Z-x64.msi` / `-arm64.msi`, portable ZIPs, `droptrace-windows-*.exe`, the Viewer's `droptrace-viewer-windows-amd64.exe` / `-arm64.exe`, `install.ps1` |
 | Docker (`docker.yml`) | `ghcr.io/paultizzone/droptrace` for amd64, arm64 and armv7, with an SBOM and signed build provenance |
 | Configurator (`pages.yml`) | The [Configurator](configurator.md) on GitHub Pages, for this version |
 

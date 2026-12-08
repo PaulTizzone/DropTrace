@@ -4,28 +4,35 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 | | Limitation | Status |
 |---|---|---|
-| 1 | [The RMM scripts are suspended](#the-rmm-scripts-are-suspended) | Temporary |
-| 2 | [The desktop app's update isn't checked for a publisher](#the-desktop-apps-update-isnt-checked-for-a-publisher) | Temporary, until releases are signed |
-| 3 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
-| 4 | [v0.1.0-alpha can't be installed with the one-line installers](#v010-alpha-cant-be-installed-with-the-one-line-installers) | Fixed from v0.2.0 |
-| 5 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
-| 6 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
-| 7 | [The web page's login is a password only](#the-web-pages-login-is-a-password-only) | By design |
-| 8 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
-| 9 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
-| 10 | [Uninstalling leaves each person's window cache](#uninstalling-leaves-each-persons-window-cache) | By design |
-| 11 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
-| 12 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
-| 13 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
-| 14 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
-| 15 | [An upgrade keeps your config files' old comments](#an-upgrade-keeps-your-config-files-old-comments) | By design |
-| 16 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
-| 17 | [Linux doesn't watch network adapters or Wi-Fi](#linux-doesnt-watch-network-adapters-or-wi-fi) | Not built yet |
+| 1 | [The scripts and RMM scripts are on hold for a rewrite](#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite) | Temporary |
+| 2 | [The RMM scripts are suspended](#the-rmm-scripts-are-suspended) | Temporary |
+| 3 | [The desktop app's update isn't checked for a publisher](#the-desktop-apps-update-isnt-checked-for-a-publisher) | Temporary, until releases are signed |
+| 4 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
+| 5 | [v0.1.0-alpha can't be installed with the one-line installers](#v010-alpha-cant-be-installed-with-the-one-line-installers) | Fixed from v0.2.0 |
+| 6 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
+| 7 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
+| 8 | [The web page's login is a password only](#the-web-pages-login-is-a-password-only) | By design |
+| 9 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
+| 10 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
+| 11 | [Uninstalling leaves each person's window cache](#uninstalling-leaves-each-persons-window-cache) | By design |
+| 12 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
+| 13 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
+| 14 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
+| 15 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
+| 16 | [An upgrade keeps your config files' old comments](#an-upgrade-keeps-your-config-files-old-comments) | By design |
+| 17 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
+| 18 | [Linux doesn't watch network adapters or Wi-Fi](#linux-doesnt-watch-network-adapters-or-wi-fi) | Not built yet |
+
+## The scripts and RMM scripts are on hold for a rewrite
+
+**What:** the [scripts edition](scripts.md) and the RMM scripts get no new features or fixes, and releases after v0.2.0-alpha don't include them (no scripts ZIP, engines or `DropTrace-RMM.ps1`). The scripts' one-line installers fetch them from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha).
+**Why:** both will be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them.
+**Meanwhile:** use the [programs](editions.md) for anything new. Machines already running the scripts keep logging, and a program installed over them carries on their history.
 
 ## The RMM scripts are suspended
 
 **What:** `DropTrace-RMM.ps1` and everything in `scripts/rmm/` shouldn't be used until further notice.
-**Why:** two reviews (December 2026) found problems in them: setting names passed to `msiexec` unchecked (so whoever may run the script could add MSI properties), an unverified `-MsiSource`, an MSI log with a fixed name in `C:\Windows\Temp`, `HealthCheck` stopping under Windows PowerShell 5.1 when the program prints a warning, a failed WebView2 download stopping the whole install, and generic variable names (`Action`, `Purge`) that a machine-wide variable of the same name could fill. Their requirements are being rewritten before they're fixed.
+**Why:** two reviews (December 2026) found problems in them, and they're now [on hold for a complete rewrite](#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite): setting names passed to `msiexec` unchecked (so whoever may run the script could add MSI properties), an unverified `-MsiSource`, an MSI log with a fixed name in `C:\Windows\Temp`, `HealthCheck` stopping under Windows PowerShell 5.1 when the program prints a warning, a failed WebView2 download stopping the whole install, and generic variable names (`Action`, `Purge`) that a machine-wide variable of the same name could fill. Their requirements are being rewritten before they're fixed.
 **Meanwhile:** deploy the MSI with your RMM's own software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0 DNS_SERVERS=system LOGS_READABLE_BY=admins`), and check on it with `droptrace status` run as an administrator.
 
 ## The desktop app's update isn't checked for a publisher

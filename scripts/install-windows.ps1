@@ -11,7 +11,8 @@
 
   Without downloading anything first (PowerShell as Administrator):
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/install-windows.ps1))) -Mode Service
-  This fetches the engine from the latest release and checks it against its
+  This fetches the engine from release v0.2.0-alpha (the last with the scripts in it
+  while they're on hold for a rewrite) and checks it against its
   SHA256SUMS (-NoVerify skips the check; not recommended).
 
   -Mode Service       runs as SYSTEM in the background and starts with Windows (needs administrator)
@@ -57,14 +58,15 @@ function Exit-Install([int] $Code) {
 }
 if ($PSScriptRoot) { $engine = Join-Path $PSScriptRoot 'engine\DropTrace.ps1' }
 if (-not $engine -or -not (Test-Path -LiteralPath $engine)) {
-    # Running on its own (e.g. from irm): fetch the engine from the latest
-    # release, and check it against the release's checksums.
-    Write-Output "==> Downloading droptrace from the latest release on github.com/$Repo"
+    # Running on its own (e.g. from irm): fetch the engine from the last
+    # release with the scripts in it (they're on hold for a rewrite), and check it against the release's checksums.
+    $ScriptsRelease = 'v0.2.0-alpha'
+    Write-Output "==> Downloading droptrace from release $ScriptsRelease on github.com/$Repo"
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $tmp = Join-Path $env:TEMP ('droptrace-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp -Force | Out-Null
     $engine = Join-Path $tmp 'DropTrace.ps1'
-    $base = "https://github.com/$Repo/releases/latest/download"
+    $base = "https://github.com/$Repo/releases/download/$ScriptsRelease"
     try {
         Invoke-WebRequest -UseBasicParsing -Uri "$base/DropTrace.ps1" -OutFile $engine
     } catch {

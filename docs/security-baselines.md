@@ -30,7 +30,7 @@ The editions:
 
 The [DropTrace Viewer](viewer.md) isn't a service and keeps nothing, so it has [its own short section](#the-droptrace-viewer) rather than columns in every table.
 
-Not assessed: the RMM scripts (`DropTrace-RMM.ps1`, `scripts/rmm/`), which are [suspended](known-limitations.md#the-rmm-scripts-are-suspended), and the scripts on macOS.
+Not assessed: the RMM scripts (`DropTrace-RMM.ps1`, `scripts/rmm/`), which are [suspended](known-limitations.md#the-rmm-scripts-are-suspended), and the scripts on macOS. The Scripts columns describe v0.2.0-alpha's scripts, which are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite); they'll be reassessed then.
 
 ## Baselines
 

@@ -11,7 +11,7 @@ Every edition is released together, from one tag, with one version number. Updat
 | **Windows desktop app** | Run the newer MSI, or turn on **update checks** (Settings → Updates): once a day the tray app asks GitHub for the latest release and, when there's one, offers **Install update** in its menu. That downloads the MSI and checks it against `SHA256SUMS`; then, through UAC, the MSI is copied into a folder only administrators can change, checked again there, and run. |
 | **Linux desktop app** | Re-run `install.sh --gui`. With update checks on, the tray menu shows **Update available** and links to the release. |
 | **Windows CLI** | Download the new `droptrace-windows-*.exe` and run its `install` again as administrator. |
-| **Scripts** | Run the setup again: it updates in place and keeps the config. |
+| **Scripts** | Nothing to update for now: they're [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite) and v0.2.0-alpha is the last release with them. Running the setup again reinstalls that version and keeps the config. |
 | **[Viewer](viewer.md)** (portable) | Download the new `droptrace-viewer-windows-*.exe` or AppImage in place of the old one. A newer Viewer opens every older export. |
 | **Many Windows machines** | Deploy the new MSI with your RMM's software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). It upgrades in place and keeps the settings. (The RMM script is [suspended](known-limitations.md#the-rmm-scripts-are-suspended) for now.) |
 

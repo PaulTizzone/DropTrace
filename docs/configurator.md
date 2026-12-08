@@ -11,7 +11,7 @@ It's DropTrace itself, built for WebAssembly, running in your browser: the same 
 | Mode | Files |
 |---|---|
 | **Programs** (CLI, desktop app, server, Docker) | `droptrace.conf`, `events.conf` and `report.conf`, plus a `docker-compose.yml` for the server edition with your settings in it |
-| **Scripts** | `droptrace-scripts.conf` |
+| **Scripts** | `droptrace-scripts.conf` (for v0.2.0-alpha's scripts, which are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)) |
 
 Each file can be downloaded, copied, or copied as shell lines that write it (`cat > droptrace.conf <<'DROPTRACE_EOF' …`), for pasting into an SSH session in the folder it goes in.
 

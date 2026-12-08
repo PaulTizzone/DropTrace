@@ -38,7 +38,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 > [!WARNING]
 > **The RMM scripts are suspended: don't use them until further notice.** `DropTrace-RMM.ps1` and the scripts in `scripts/rmm/` are being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)). Deploy the MSI with your RMM's own software deployment instead (`msiexec /i ... /qn TRAY=0 ...`, below).
 
-Paste `DropTrace-RMM.ps1` from the release as one script, with script variables `Action` and `Settings`, then run:
+Paste `DropTrace-RMM.ps1` from release v0.2.0-alpha (the last to include it) as one script, with script variables `Action` and `Settings`, then run:
 
 ```powershell
 .\DropTrace-RMM.ps1 -Action Install -NoTray -Settings "DNS_SERVERS=system; LOGS_READABLE_BY=admins; KEEP_DAYS=180"

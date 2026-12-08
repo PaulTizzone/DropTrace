@@ -10,12 +10,16 @@
 #
 # Without downloading the repo:
 #   curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/install-linux.sh | sudo bash -s -- --mode service
-#   (this fetches the engine from the latest release and checks it against its
+#   (this fetches the engine from release v0.2.0-alpha, the last with the scripts in
+#   it while they're on hold for a rewrite, and checks it against its
 #   SHA256SUMS; --no-verify skips the check, not recommended)
 #
 # Every other option is passed to "droptrace install". Run "droptrace help" to see them all.
 
 REPO="PaulTizzone/droptrace"
+# The scripts are on hold for a complete rewrite and aren't in newer releases,
+# so the engine comes from the last release that has it.
+SCRIPTS_RELEASE="v0.2.0-alpha"
 
 [ "$(uname -s)" = Linux ] || { echo "This installer is for Linux. On a Mac use install-macos.sh; on Windows, install-windows.ps1." >&2; exit 1; }
 
@@ -32,18 +36,18 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)
 engine="$here/engine/droptrace.sh"
 
 if [ ! -f "$engine" ]; then
-  # Running on its own (e.g. piped from curl): fetch the engine from the latest
-  # release, and check it against the release's checksums.
+  # Running on its own (e.g. piped from curl): fetch the engine from
+  # $SCRIPTS_RELEASE, and check it against the release's checksums.
   tmp=$(mktemp -d) || exit 1
   trap 'rm -rf "$tmp"' EXIT   # so no exec below: the folder goes when this ends
-  base="https://github.com/$REPO/releases/latest/download"
+  base="https://github.com/$REPO/releases/download/$SCRIPTS_RELEASE"
   get() {
     if command -v curl >/dev/null 2>&1; then curl -fsSL --proto '=https' --tlsv1.2 "$1" -o "$2"
     elif command -v wget >/dev/null 2>&1; then wget -q "$1" -O "$2"
     else echo "Neither curl nor wget is installed, so the download isn't possible. Install one, or download the scripts ZIP instead." >&2; exit 1
     fi
   }
-  echo "==> Downloading droptrace from the latest release on github.com/$REPO"
+  echo "==> Downloading droptrace from release $SCRIPTS_RELEASE on github.com/$REPO"
   get "$base/droptrace.sh" "$tmp/droptrace.sh" \
     || { echo "The download failed. If no release has been published yet, clone the repo and run scripts/install-linux.sh from it." >&2; exit 1; }
   if [ $verify -eq 1 ]; then

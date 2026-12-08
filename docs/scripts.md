@@ -1,5 +1,8 @@
 # Scripts edition (Linux, macOS, Windows)
 
+> [!WARNING]
+> **The scripts and the RMM scripts are on hold.** They'll be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them. Until then they get no new features or fixes, and releases after v0.2.0-alpha don't include them: the installers below fetch them from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha). For anything new, use the [programs](editions.md). See [Known limitations](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite).
+
 > [!CAUTION]
 > The scripts, and especially the RMM scripts, haven't been run on a real system or in an RMM yet. Try them on one or two test machines first.
 
@@ -30,7 +33,7 @@ They're the right choice for: machines you can't install a program on, quick one
 **Prerequisites:** Linux needs bash and `curl` or `wget`; setup installs `ping`, `traceroute`, `gzip` and `awk` if they're missing (apt, dnf, yum, pacman or zypper), and service mode needs systemd. To install them yourself: `sudo pacman -S --needed iputils traceroute gzip gawk` (Arch, CachyOS), `sudo apt install iputils-ping traceroute gzip gawk` (Debian, Ubuntu), `sudo dnf install iputils traceroute gzip gawk` (Fedora). macOS 12+ and Windows (PowerShell 5.1) need nothing extra.
 
 > [!NOTE]
-> Run on their own (the one-liners below), the installers fetch the engine (`droptrace.sh` or `DropTrace.ps1`) from the latest release and check it against the release's `SHA256SUMS`, stopping if it doesn't match (`--no-verify` / `-NoVerify` skips the check; not recommended).
+> Run on their own (the one-liners below), the installers fetch the engine (`droptrace.sh` or `DropTrace.ps1`) from release v0.2.0-alpha and check it against the release's `SHA256SUMS`, stopping if it doesn't match (`--no-verify` / `-NoVerify` skips the check; not recommended).
 
 ### Linux
 
@@ -47,7 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/
 
 ### macOS
 
-Download the scripts ZIP from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest) (`droptrace-scripts-vX.Y.Z.zip`) and unzip it, then in Terminal:
+Download the scripts ZIP from [release v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha) (`droptrace-scripts-v0.2.0-alpha.zip`) and unzip it, then in Terminal:
 
 ```bash
 cd ~/Downloads/droptrace-scripts && bash install-macos.sh
@@ -55,7 +58,7 @@ cd ~/Downloads/droptrace-scripts && bash install-macos.sh
 
 ### Windows
 
-Download and extract the scripts ZIP, then right-click **install-windows.ps1** and choose **Run with PowerShell**. Or, in PowerShell as administrator, without downloading anything first:
+Download and extract the scripts ZIP from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha), then right-click **install-windows.ps1** and choose **Run with PowerShell**. Or, in PowerShell as administrator, without downloading anything first:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/install-windows.ps1))) -Mode Service
