@@ -30,7 +30,7 @@ They're the right choice for: machines you can't install a program on, quick one
 **Prerequisites:** Linux needs bash and `curl` or `wget`; setup installs `ping`, `traceroute`, `gzip` and `awk` if they're missing (apt, dnf, yum, pacman or zypper), and service mode needs systemd. To install them yourself: `sudo pacman -S --needed iputils traceroute gzip gawk` (Arch, CachyOS), `sudo apt install iputils-ping traceroute gzip gawk` (Debian, Ubuntu), `sudo dnf install iputils traceroute gzip gawk` (Fedora). macOS 12+ and Windows (PowerShell 5.1) need nothing extra.
 
 > [!NOTE]
-> Run on their own (the one-liners below), the installers fetch the engine (`droptrace.sh` or `DropTrace.ps1`) from the latest release and check it against the release's `SHA256SUMS`, stopping if it doesn't match (`--no-verify` / `-NoVerify` skips the check; not recommended). Until the first release is published, run them from a cloned repo.
+> Run on their own (the one-liners below), the installers fetch the engine (`droptrace.sh` or `DropTrace.ps1`) from the latest release and check it against the release's `SHA256SUMS`, stopping if it doesn't match (`--no-verify` / `-NoVerify` skips the check; not recommended).
 
 ### Linux
 

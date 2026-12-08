@@ -131,9 +131,6 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 
 **Scripts** (Linux, macOS, Windows): see [docs/scripts.md](docs/scripts.md).
 
-> [!NOTE]
-> The installers download the latest GitHub release. Until the first release is published, install from source (below).
-
 ## Prerequisites
 
 | Edition | Linux | Windows |
