@@ -18,7 +18,7 @@ All open work: `gh issue list`.
 
 ## Open questions for Paul
 
-- Old repos (network-trace, -linuxserver, -windows): delete or archive.
+- None.
 
 ## Untested on real hardware (try first)
 
