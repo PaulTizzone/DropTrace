@@ -22,7 +22,7 @@ It runs on Windows 10, Windows 11 and Windows Server 2016 or later, on x64 and A
 
 When it finishes, the dashboard opens. The service is running and starts by itself at boot, and the tray icon starts when anyone signs in.
 
-**Or in PowerShell, as administrator**, which picks the right MSI and checks it against the published checksum:
+**Or in PowerShell, as administrator**, which picks the right MSI and checks it against the release's signed checksums:
 
 ```powershell
 irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1 | iex

@@ -530,21 +530,35 @@ func installUpdate() {
 	if messageBox(0, "Install DropTrace "+info.Version+"? (You have "+version+".)\n\nThe monitor pauses for a few seconds while it updates, and this window closes. Open DropTrace from the Start menu afterwards.", mbYesNo|mbIconInfo) != idYes {
 		return
 	}
+	if info.Sums == "" || info.SumsSig == "" {
+		messageBox(0, "The update wasn't installed: DropTrace "+info.Version+"'s release has no signed checksums (SHA256SUMS and SHA256SUMS.sig), so its installer can't be checked.", mbIconWarning)
+		return
+	}
 	dir, err := os.MkdirTemp("", "droptrace-update-")
 	if err != nil {
 		messageBox(0, "The update couldn't start: "+err.Error(), mbIconWarning)
 		return
 	}
 	msi := filepath.Join(dir, info.MSIName)
-	sums := filepath.Join(dir, "SHA256SUMS")
+	sumsPath := filepath.Join(dir, "SHA256SUMS")
+	sigPath := filepath.Join(dir, "SHA256SUMS.sig")
 	err = downloadFile(info.MSI, msi, 200<<20)
 	if err == nil {
-		err = downloadFile(info.Sums, sums, 1<<20)
+		err = downloadFile(info.Sums, sumsPath, 1<<20)
+	}
+	if err == nil {
+		err = downloadFile(info.SumsSig, sigPath, 4<<10)
+	}
+	var sums, sig []byte
+	if err == nil {
+		sums, err = os.ReadFile(sumsPath)
+	}
+	if err == nil {
+		sig, err = os.ReadFile(sigPath)
 	}
 	var sum string
 	if err == nil {
-		b, _ := os.ReadFile(sums)
-		sum, err = checkSHA256(msi, info.MSIName, string(b))
+		sum, err = checkSignedSHA256(msi, info.MSIName, sums, sig)
 	}
 	if err != nil {
 		os.RemoveAll(dir)

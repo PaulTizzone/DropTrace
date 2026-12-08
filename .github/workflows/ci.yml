@@ -197,6 +197,13 @@ jobs:
           $found | Format-Table -AutoSize RuleName, Severity, ScriptName, Line, Message | Out-String -Width 300 | Write-Host
           # Errors and warnings fail the build (the rules left out, and why, are in PSScriptAnalyzerSettings.psd1).
           if ($found.Count) { exit 1 }
+      - name: install.ps1 checks release signatures (Windows PowerShell 5.1 and PowerShell 7)
+        shell: pwsh
+        run: |
+          foreach ($ps in 'powershell', 'pwsh') {
+            & $ps -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install-ps1.ps1
+            if ($LASTEXITCODE) { exit 1 }
+          }
       - name: The PowerShell engine reads its config (Windows PowerShell 5.1)
         shell: powershell
         run: |

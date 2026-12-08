@@ -16,6 +16,10 @@ name: Release
 # Every file gets signed build provenance (GitHub artifact attestations,
 # signed with Sigstore), and the release carries an SBOM. To check a download:
 #   gh attestation verify FILE --repo PaulTizzone/droptrace
+# SHA256SUMS is signed with DropTrace's release key (SHA256SUMS.sig), which the
+# installers and the Windows app's updater check. The key is a secret of the
+# "release" environment, so the publish job waits for Paul to approve it
+# (Actions > the run > Review deployments). Setup: docs/SIGNING.md.
 # Releases are never marked pre-release: the installers and update checks use
 # "latest". A pre-release is named as one instead (v0.2.0-alpha).
 on:
@@ -181,6 +185,7 @@ jobs:
     name: Publish the release
     needs: [prepare, cli-server, gui-linux, windows]
     runs-on: ubuntu-latest
+    environment: release   # holds RELEASE_SIGNING_KEY; Paul approves each run
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
       SHA: ${{ needs.prepare.outputs.sha }}
@@ -208,6 +213,20 @@ jobs:
           upload-release-assets: false
       - name: Checksums
         run: cd out && sha256sum * | sort -k2 > SHA256SUMS && cat SHA256SUMS
+      - name: Sign the checksums (SHA256SUMS.sig)
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::RELEASE_SIGNING_KEY isn't set in the release environment, so the checksums can't be signed (docs/SIGNING.md)."
+            exit 1
+          fi
+          key=$(mktemp)   # readable by this user only; deleted when the step ends
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          openssl dgst -sha256 -sign "$key" -out out/SHA256SUMS.sig out/SHA256SUMS
+          # Check it with the public key the program and the installers hold.
+          openssl dgst -sha256 -verify cmd/droptrace/release-key.pem -signature out/SHA256SUMS.sig out/SHA256SUMS
       - name: Signed build provenance for every file
         id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

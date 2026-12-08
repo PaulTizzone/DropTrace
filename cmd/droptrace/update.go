@@ -2,9 +2,14 @@ package main
 
 import (
 	"bufio"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/sha256"
+	"crypto/x509"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -21,8 +26,9 @@ import (
 // and only by asking GitHub for the latest release (the newest one,
 // pre-releases included, when this is a pre-release such as v0.2.0-alpha.1:
 // someone testing those wants the next one). Installing an update
-// downloads the MSI, checks it against the release's SHA256SUMS, and runs it
-// through UAC: nothing is installed without an administrator saying yes.
+// downloads the MSI, checks SHA256SUMS's signature (SHA256SUMS.sig) and the
+// MSI against SHA256SUMS, and runs it through UAC: nothing is installed
+// without an administrator saying yes.
 
 const (
 	releasesAPI    = "https://api.github.com/repos/PaulTizzone/droptrace/releases/latest"
@@ -35,6 +41,7 @@ type releaseInfo struct {
 	MSI     string // download URL of the MSI for this machine
 	MSIName string
 	Sums    string // download URL of SHA256SUMS
+	SumsSig string // download URL of SHA256SUMS.sig
 }
 
 // httpClient never follows a redirect from HTTPS to plain HTTP.
@@ -99,6 +106,8 @@ func fetchLatestRelease() (*releaseInfo, error) {
 		switch {
 		case name == "SHA256SUMS":
 			info.Sums = a.URL
+		case name == "SHA256SUMS.sig":
+			info.SumsSig = a.URL
 		case strings.HasSuffix(name, "-"+arch+".msi"):
 			info.MSI, info.MSIName = a.URL, name
 		}
@@ -289,4 +298,66 @@ func checkSHA256(path, name, sums string) (string, error) {
 		return "", fmt.Errorf("the download's checksum doesn't match (got %s, expected %s)", got, want)
 	}
 	return want, nil
+}
+
+// releaseKeyPEM is the public key that signs each release's SHA256SUMS
+// (SHA256SUMS.sig: ECDSA P-256 over SHA-256, in the DER form openssl
+// writes). Only release.yml's publish job can use the private key, and only
+// once Paul approves the run (docs/SIGNING.md). More than one key may be
+// listed, so a new key can be trusted a release before it's used.
+// install.sh and install.ps1 hold the same key (a test checks).
+//
+//go:embed release-key.pem
+var releaseKeyPEM []byte
+
+// parseReleaseKeys reads every P-256 public key in a PEM file.
+func parseReleaseKeys(b []byte) ([]*ecdsa.PublicKey, error) {
+	var keys []*ecdsa.PublicKey
+	for {
+		var blk *pem.Block
+		blk, b = pem.Decode(b)
+		if blk == nil {
+			break
+		}
+		if blk.Type != "PUBLIC KEY" {
+			return nil, fmt.Errorf("release key: unexpected %s block", blk.Type)
+		}
+		k, err := x509.ParsePKIXPublicKey(blk.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("release key: %w", err)
+		}
+		ec, ok := k.(*ecdsa.PublicKey)
+		if !ok || ec.Curve != elliptic.P256() {
+			return nil, errors.New("release key: not an ECDSA P-256 key")
+		}
+		keys = append(keys, ec)
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("release key: none found")
+	}
+	return keys, nil
+}
+
+// verifySums checks SHA256SUMS against its signature with any of keys.
+func verifySums(keys []*ecdsa.PublicKey, sums, sig []byte) error {
+	h := sha256.Sum256(sums)
+	for _, k := range keys {
+		if ecdsa.VerifyASN1(k, h[:], sig) {
+			return nil
+		}
+	}
+	return errors.New("the release's checksums (SHA256SUMS) aren't signed with DropTrace's release key")
+}
+
+// checkSignedSHA256 checks SHA256SUMS's signature with the release key, then
+// the file at path against the line for name in it.
+func checkSignedSHA256(path, name string, sums, sig []byte) (string, error) {
+	keys, err := parseReleaseKeys(releaseKeyPEM)
+	if err != nil {
+		return "", err
+	}
+	if err := verifySums(keys, sums, sig); err != nil {
+		return "", err
+	}
+	return checkSHA256(path, name, string(sums))
 }

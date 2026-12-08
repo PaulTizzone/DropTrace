@@ -37,7 +37,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 ## The desktop app's update isn't checked for a publisher
 
-**What:** with update checks on (`UPDATE_CHECK`, off by default), the Windows tray app's **Install update** checks the MSI against the release's `SHA256SUMS`, then runs it through UAC. It can't yet check who signed it, because nothing is signed. Run by hand, `droptrace install-update FILE.msi SHA256` likewise installs whichever MSI it's given, once an administrator approves the prompt.
+**What:** with update checks on (`UPDATE_CHECK`, off by default), the Windows tray app's **Install update** checks the release's `SHA256SUMS` is signed with DropTrace's release key and the MSI matches it, then runs it through UAC. It can't yet check who signed it, because nothing is signed. Run by hand, `droptrace install-update FILE.msi SHA256` likewise installs whichever MSI it's given, once an administrator approves the prompt.
 **Why:** the publisher check is written and switches on once releases are signed (`releasePublisher`, [SIGNING.md](SIGNING.md)).
 **Meanwhile:** leave `UPDATE_CHECK` off on managed machines and deploy updates yourself, and never approve a DropTrace administrator prompt you didn't start.
 

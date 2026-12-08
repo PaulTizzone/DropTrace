@@ -7,8 +7,9 @@
 
     irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1 | iex
 
-  It picks the x64 or ARM64 MSI, checks it against the release's SHA256SUMS,
-  installs the WebView2 Runtime if the dashboard needs it, and runs the MSI.
+  It picks the x64 or ARM64 MSI, checks the release's SHA256SUMS is signed with
+  DropTrace's release key and the MSI matches it, installs the WebView2
+  Runtime if the dashboard needs it, and runs the MSI.
   To pass settings, run it as a script block:
 
     & ([scriptblock]::Create((irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1))) -Settings @{ WEBHOOK_URL = 'https://ntfy.sh/your-topic' }
@@ -25,6 +26,49 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+# The public key that signs each release's SHA256SUMS (as SHA256SUMS.sig).
+# The same as cmd/droptrace/release-key.pem: a test checks.
+$ReleaseKey = @'
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErk0mPGJsq5mCwI0CsnMszp/UDq5a
+7ukdWQZvDuDdCKTPWp0vVqOP4XVRayvM2Yygsg9ewwQ0Z3eeOrU+rGH7iA==
+-----END PUBLIC KEY-----
+'@
+
+# Test-SumsSignature says whether Signature (ECDSA P-256 over SHA-256, in the
+# DER form openssl writes) signs Sums with the P-256 public key in KeyPem.
+# Written for Windows PowerShell 5.1 as well as PowerShell 7, so it builds the
+# key and the signature for Windows' own ECDSA by hand. CI tests it
+# (packaging/windows/test-install-ps1.ps1).
+function Test-SumsSignature([byte[]] $Sums, [byte[]] $Signature, [string] $KeyPem) {
+    # A P-256 public key is this 27-byte header, then the point's X and Y.
+    $der = [Convert]::FromBase64String((($KeyPem -replace '-----[A-Z ]+-----', '') -replace '\s', ''))
+    $head = -join ($der[0..26] | ForEach-Object { $_.ToString('x2') })
+    if ($der.Length -ne 91 -or $head -ne '3059301306072a8648ce3d020106082a8648ce3d03010703420004') { throw 'The release key is not an ECDSA P-256 public key.' }
+    # BCRYPT_ECCKEY_BLOB: "ECS1", the key length (32), X, Y.
+    $blob = [byte[]](@(0x45, 0x43, 0x53, 0x31, 32, 0, 0, 0) + $der[27..90])
+    $key = [Security.Cryptography.CngKey]::Import($blob, [Security.Cryptography.CngKeyBlobFormat]::EccPublicBlob)
+    # The signature: SEQUENCE { INTEGER r, INTEGER s }, which Windows wants as r and s, 32 bytes each.
+    $s = $Signature
+    if (-not $s -or $s.Length -lt 8 -or $s[0] -ne 0x30 -or $s[1] -ne $s.Length - 2) { return $false }
+    $raw = New-Object byte[] 64
+    $i = 2
+    foreach ($at in 0, 32) {
+        if ($i + 2 -gt $s.Length -or $s[$i] -ne 0x02) { return $false }
+        $n = [int]$s[$i + 1]; $i += 2
+        if ($n -lt 1 -or $i + $n -gt $s.Length) { return $false }
+        $from = $i; $len = $n
+        while ($len -gt 1 -and $s[$from] -eq 0) { $from++; $len-- }
+        if ($len -gt 32) { return $false }
+        [Array]::Copy($s, $from, $raw, $at + 32 - $len, $len)
+        $i += $n
+    }
+    if ($i -ne $s.Length) { return $false }
+    $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($Sums)
+    $ec = New-Object Security.Cryptography.ECDsaCng($key)
+    try { return $ec.VerifyHash($hash, $raw) } finally { $ec.Dispose(); $key.Dispose() }
+}
+
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { Write-Host 'Please run PowerShell as administrator (right-click > Run as administrator) and try again.' -ForegroundColor Yellow; return }
 
@@ -35,7 +79,8 @@ Write-Host 'Finding the latest release...'
 $rel = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/PaulTizzone/droptrace/releases/latest' -Headers @{ 'User-Agent' = 'droptrace-installer' }
 $asset = $rel.assets | Where-Object { $_.name -like "*-$arch.msi" } | Select-Object -First 1
 $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
-if (-not $asset -or -not $sums) { throw "The latest release ($($rel.tag_name)) is missing the $arch MSI or SHA256SUMS." }
+$sumsSig = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS.sig' } | Select-Object -First 1
+if (-not $asset -or -not $sums -or -not $sumsSig) { throw "The latest release ($($rel.tag_name)) is missing the $arch MSI, SHA256SUMS or SHA256SUMS.sig, so it can't be checked. Nothing was installed." }
 
 # A download folder only SYSTEM and Administrators can change, so nothing else
 # running on the machine can swap a file between checking it and running it.
@@ -64,6 +109,11 @@ try {
     Write-Host "Downloading $($asset.name)..."
     Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $msi
     Invoke-WebRequest -UseBasicParsing -Uri $sums.browser_download_url -OutFile (Join-Path $work 'SHA256SUMS')
+    Invoke-WebRequest -UseBasicParsing -Uri $sumsSig.browser_download_url -OutFile (Join-Path $work 'SHA256SUMS.sig')
+    $sumsBytes = [IO.File]::ReadAllBytes((Join-Path $work 'SHA256SUMS'))
+    $sigBytes = [IO.File]::ReadAllBytes((Join-Path $work 'SHA256SUMS.sig'))
+    if (-not (Test-SumsSignature -Sums $sumsBytes -Signature $sigBytes -KeyPem $ReleaseKey)) { throw "$($rel.tag_name)'s checksums (SHA256SUMS) aren't signed with DropTrace's release key. Nothing was installed. Please report this: https://github.com/PaulTizzone/droptrace/security" }
+    Write-Host 'Release signature OK.'
     $want = Get-Content (Join-Path $work 'SHA256SUMS') | Where-Object { $_ -match [regex]::Escape($asset.name) + '$' } | ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1
     $got = (Get-FileHash -Algorithm SHA256 $msi).Hash
     if (-not $want -or $want.ToUpper() -ne $got.ToUpper()) { throw "The download's checksum doesn't match (expected $want, got $got). Nothing was installed." }

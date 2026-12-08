@@ -15,14 +15,15 @@
 #   --from-source       build the chosen edition with Go instead of downloading it
 #                       (run from a cloned repo: sudo ./install.sh --from-source --server)
 #   --no-verify         install even if the download can't be checked against the
-#                       release's SHA256SUMS (not recommended)
+#                       release's signed SHA256SUMS (not recommended)
 #   --uninstall [--purge]   remove DropTrace (--purge also deletes the config and logs)
 #
 # Run it again at any time to update: it fetches the latest release and keeps
 # your config. Settings given as KEY=value are saved into /etc/droptrace/.
 #
 # It downloads the right program for this machine from the latest GitHub
-# release, checks it against the published checksums, and runs
+# release, checks the release's checksums (SHA256SUMS) are signed with
+# DropTrace's release key (with openssl) and the download matches them, and runs
 # "droptrace install". Written for plain POSIX sh, so it works on Alpine
 # (busybox), Debian, Ubuntu, Fedora, Arch and the rest.
 
@@ -30,6 +31,15 @@ set -eu
 
 REPO="PaulTizzone/droptrace"
 BIN=/usr/local/bin
+
+# The public key that signs each release's SHA256SUMS (as SHA256SUMS.sig).
+# The same as cmd/droptrace/release-key.pem: a test checks.
+RELEASE_KEY='-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErk0mPGJsq5mCwI0CsnMszp/UDq5a
+7ukdWQZvDuDdCKTPWp0vVqOP4XVRayvM2Yygsg9ewwQ0Z3eeOrU+rGH7iA==
+-----END PUBLIC KEY-----'
+# Released before checksums were signed (#18): checked against SHA256SUMS only.
+UNSIGNED_RELEASES="v0.2.0-alpha"
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'droptrace: %s\n' "$*" >&2; exit 1; }
@@ -106,13 +116,24 @@ else
 	if [ "$edition" = gui ] && [ "$arch" != amd64 ] && [ "$arch" != arm64 ]; then
 		die "the desktop app is built for x86-64 and ARM64 only. Build it from source on this machine (see docs/building.md)."
 	fi
-	base="https://github.com/$REPO/releases/latest/download"
 	fetch() {
 		if command -v curl >/dev/null 2>&1; then curl -fsSL --proto '=https' --tlsv1.2 "$1" -o "$2"
 		elif command -v wget >/dev/null 2>&1; then wget -q "$1" -O "$2"
 		else die "neither curl nor wget is installed, so nothing can be downloaded."
 		fi
 	}
+	# The latest release's tag, from where GitHub's "latest" link points, so
+	# every file comes from the same release.
+	latest="https://github.com/$REPO/releases/latest"
+	if command -v curl >/dev/null 2>&1; then
+		tag=$(curl -fsSI --proto '=https' --tlsv1.2 -o /dev/null -w '%{redirect_url}' "$latest" 2>/dev/null || true)
+	else
+		tag=$(wget -S --spider "$latest" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | head -n 1 || true)
+	fi
+	tag=$(printf '%s' "${tag##*/tag/}" | tr -d '\r\n')
+	printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' ||
+		die "the latest release couldn't be found on GitHub. If no release has been published yet, clone the repo and run: sudo ./install.sh --from-source"
+	base="https://github.com/$REPO/releases/download/$tag"
 	# sha256 <file>: its SHA-256, from whichever tool this system has.
 	sha256() {
 		if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -127,9 +148,22 @@ else
 			die "the checksums (SHA256SUMS) couldn't be downloaded, so the download can't be checked. $nocheck"
 		[ -n "$(sha256 "$tmp/SHA256SUMS")" ] ||
 			die "no SHA-256 tool was found (sha256sum, busybox, openssl or shasum), so the download can't be checked. $nocheck"
+		case " $UNSIGNED_RELEASES " in
+		*" $tag "*) say "$tag was released before checksums were signed: checking against SHA256SUMS only" ;;
+		*)
+			command -v openssl >/dev/null 2>&1 ||
+				die "openssl isn't installed, so the release's signature can't be checked. Install it (Debian/Ubuntu: apt install openssl; Fedora: dnf install openssl; Alpine: apk add openssl), then run this again. $nocheck"
+			fetch "$base/SHA256SUMS.sig" "$tmp/SHA256SUMS.sig" 2>/dev/null ||
+				die "the checksums' signature (SHA256SUMS.sig) couldn't be downloaded, so the download can't be checked. $nocheck"
+			printf '%s\n' "$RELEASE_KEY" > "$tmp/release-key.pem"
+			openssl dgst -sha256 -verify "$tmp/release-key.pem" -signature "$tmp/SHA256SUMS.sig" "$tmp/SHA256SUMS" >/dev/null 2>&1 ||
+				die "$tag's checksums (SHA256SUMS) aren't signed with DropTrace's release key, so nothing was installed. Please report this: https://github.com/$REPO/security"
+			say "Release signature OK ($tag)"
+			;;
+		esac
 	fi
 	get() {   # get <asset> <file>
-		say "Downloading $1"
+		say "Downloading $1 ($tag)"
 		fetch "$base/$1" "$tmp/$2" ||
 			die "the download failed. If no release has been published yet, clone the repo and run: sudo ./install.sh --from-source"
 		[ $verify -eq 1 ] || return 0
@@ -142,7 +176,7 @@ else
 	if [ $verify -eq 1 ]; then
 		say "Checksums OK"
 	else
-		say "Not checked against SHA256SUMS (--no-verify)"
+		say "Not checked against the release's signed SHA256SUMS (--no-verify)"
 	fi
 fi
 

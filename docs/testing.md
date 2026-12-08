@@ -70,7 +70,7 @@ Tick a box only when it has passed on that system.
 - [ ] `droptrace web-password` in a console
 - [ ] Scripts edition: the engine in Program Files as the SYSTEM task, the ProgramData lock-down, `off`, `collect`, `collect -Viewer` opened in the Viewer; PowerShell module logging volume (event 4103)
 - [ ] The Viewer exe: double-click and pick a file, drag a ZIP onto it, the window, Save As for each export, Open another file; under WDAC and SmartScreen
-- [ ] Updating from the tray once v0.2.0 is out (downloaded, checked against SHA256SUMS, installed through the admin-only folder)
+- [ ] Updating from the tray once v0.2.0 is out (downloaded, checked against the signed SHA256SUMS, installed through the admin-only folder)
 - [ ] With an App Control for Business (WDAC) policy enforced and Defender's ASR rules in block mode, using the hash rules in [Hardened and managed installs](hardening.md)
 
 ### Windows Server 2022

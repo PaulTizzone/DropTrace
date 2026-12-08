@@ -4,8 +4,8 @@ Releases are **not code-signed yet**. Windows shows a SmartScreen warning
 ("Windows protected your PC") for an unsigned program downloaded in a browser:
 choose **More info → Run anyway**. Installs pushed by an RMM agent (NinjaOne and
 others) aren't affected, because SmartScreen only checks files downloaded in a
-browser. Check any download against `SHA256SUMS` in the release, or, better,
-against its signed build provenance, which proves it was built by this
+browser. Check any download against the release's signed `SHA256SUMS`
+([below](#signed-checksums)), or against its signed build provenance, which proves it was built by this
 repository's release workflow from the tagged source:
 `gh attestation verify FILE --repo PaulTizzone/droptrace` (for the Docker image,
 `gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/droptrace`).
@@ -14,6 +14,49 @@ and `gh release verify-asset vX.Y.Z FILE --repo PaulTizzone/droptrace` checks a
 download against GitHub's signed list of the release's files.
 That's not the same as code signing: Windows and application control don't
 read it.
+
+## Signed checksums
+
+Each release's `SHA256SUMS` is signed with DropTrace's release key (ECDSA
+P-256), as `SHA256SUMS.sig`. `install.sh`, `install.ps1` and the Windows app's
+**Install update** check the signature before they trust the checksums, and
+stop if it's missing or wrong (`install.sh` needs `openssl` for this). Releases
+up to v0.2.0-alpha aren't signed; `install.sh` checks those against
+`SHA256SUMS` only. To check a download by hand:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/cmd/droptrace/release-key.pem
+openssl dgst -sha256 -verify release-key.pem -signature SHA256SUMS.sig SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+The public key is `cmd/droptrace/release-key.pem`, built into the program and
+copied into both installers (a test checks they match). The private key is the
+secret `RELEASE_SIGNING_KEY` of the repository's `release` environment, which
+only the publish job in `release.yml` uses, and only after Paul approves the
+run. So a stolen GitHub token can't publish a release the updater or the
+installers will accept.
+
+**Setting it up** (done once; Settings → Environments):
+
+1. Make the key pair (the private key never goes in the repository):
+   `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out droptrace-release.key`,
+   then `openssl pkey -in droptrace-release.key -pubout -out cmd/droptrace/release-key.pem`.
+2. **New environment** named `release`. Tick **Required reviewers** and add
+   yourself; leave **Prevent self-review** off. Under **Deployment branches
+   and tags**, choose **Selected branches and tags** and add the branch `main`
+   and the tag pattern `v*`.
+3. Add the private key as the environment's secret:
+   `gh secret set RELEASE_SIGNING_KEY --env release --repo PaulTizzone/droptrace < droptrace-release.key`.
+4. Keep a copy offline (a password manager or a USB stick in a drawer) and
+   delete the file from the computer.
+
+**Changing the key.** Planned: in one release, add the new public key to
+`release-key.pem` after the current one (the program then trusts either);
+in the next, make it the only key there and in both installers, and replace
+the secret. If the key is lost or leaked, make a new one at once: Windows apps
+from before the change can't check the new releases, so they need the next
+MSI installed by hand. Say so in the release notes.
 
 ## What signing would and wouldn't do
 

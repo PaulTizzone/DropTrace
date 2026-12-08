@@ -135,7 +135,7 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 
 | Edition | Linux | Windows |
 |---|---|---|
-| **CLI, server** | Root, `sh`, `curl` or `wget`, and `sha256sum` (or busybox / openssl, to check the download). Nothing else: the program is one static file with its own ping and traceroute. | Windows 10 (1709+), 11 or Server 2016+, x64 or ARM64, and an administrator. |
+| **CLI, server** | Root, `sh`, `curl` or `wget`, and `openssl` and `sha256sum` (or busybox), to check the download (Alpine: `apk add openssl`). Nothing else: the program is one static file with its own ping and traceroute. | Windows 10 (1709+), 11 or Server 2016+, x64 or ARM64, and an administrator. |
 | **Desktop app** | The above, plus GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator (below), and polkit (`pkexec`) for saving settings. | The above, plus the Edge WebView2 Runtime (in Windows 11 and current Windows 10; the installers add it on Server). |
 | **Docker** | Docker with Compose on a Linux host (host networking). | Not supported: Docker Desktop has no real host networking. |
 | **Scripts** | bash, `ping`, `traceroute`, `gzip`, `awk` (setup installs any that are missing); systemd for service mode. macOS 12+ needs nothing extra. | Windows PowerShell 5.1 (built in). |

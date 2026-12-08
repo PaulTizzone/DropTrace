@@ -31,7 +31,7 @@ sudo droptrace web-password --user paul
 
 **Plain HTTP instead** (simpler, nothing to accept in the browser, but logins and pages cross your network readable): `--http` in place of `--server`, then open `http://<server's IP>/`.
 
-The installer downloads the right program for the CPU (amd64, arm64, armv7, armv6, 386 or riscv64), checks it against the release's `SHA256SUMS` (and stops if it can't; `--no-verify` skips the check, not recommended), copies it to `/usr/local/bin/droptrace` and sets it up as a service. Run it again at any time to update.
+The installer downloads the right program for the CPU (amd64, arm64, armv7, armv6, 386 or riscv64), checks the release's `SHA256SUMS` is signed with DropTrace's release key and the program matches it (and stops if it can't: the signature check needs `openssl`, which Alpine lacks until `apk add openssl`; `--no-verify` skips both checks, not recommended), copies it to `/usr/local/bin/droptrace` and sets it up as a service. Run it again at any time to update.
 
 **With your own settings straight away** (anything from [Configuration](configuration.md)):
 

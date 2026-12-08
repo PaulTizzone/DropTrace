@@ -12,7 +12,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Next
 
 1. #14: the next release.
-2. Then: #10 (postponed: retest the 403s from a stable connection), #15 wrong-network warning, #16 install-update, #17 and #18 signing, v1.0.0, #20 the scripts' rewrite.
+2. Then: #10 (postponed: retest the 403s from a stable connection), #15 wrong-network warning, #16 install-update, #17 code signing, v1.0.0, #20 the scripts' rewrite.
 
 All open work: `gh issue list`.
 

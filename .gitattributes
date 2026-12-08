@@ -5,3 +5,6 @@
 # Windows scripts get Windows line endings, so older Notepad versions show them properly
 *.ps1  text eol=crlf
 *.cmd  text eol=crlf
+# Signed test data and the release key: byte for byte, whatever the checkout
+cmd/droptrace/testdata/release-sig/* -text
+cmd/droptrace/release-key.pem text eol=lf
