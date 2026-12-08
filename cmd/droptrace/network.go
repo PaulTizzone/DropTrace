@@ -98,7 +98,31 @@ func saveNetworks(logDir string, nets []knownNetwork) error {
 		nets = nets[len(nets)-maxNetworks:]
 	}
 	b, _ := json.MarshalIndent(networksState{Format: stateFormat, Networks: nets}, "", "  ")
-	return writeFileAtomic(filepath.Join(logDir, networksFile), append(b, '\n'), 0o640)
+	return writeNewThenReplace(filepath.Join(logDir, networksFile), append(b, '\n'), 0o640)
+}
+
+// writeNewThenReplace writes path through a temporary file that must not
+// exist yet (O_EXCL, which also refuses a link), then renames it over path
+// (which replaces a link rather than following it). `profile network add`
+// runs as root in a folder the service's user owns: a link planted there
+// must never make root write somewhere else.
+func writeNewThenReplace(path string, b []byte, perm os.FileMode) error {
+	tmp := path + ".tmp"
+	os.Remove(tmp) // a leftover, or a link: removing a link removes only the link
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return replaceFile(tmp, path)
 }
 
 func hasNetwork(nets []knownNetwork, mac string) bool {
@@ -217,7 +241,18 @@ func addNetwork(profile string) (knownNetwork, error) {
 	if err != nil {
 		return knownNetwork{}, err
 	}
-	n := knownNetwork{MAC: st.Network.MAC, Router: st.Network.Router, Wifi: st.Network.Wifi, Learned: time.Now().Unix()}
+	// The status file is the service user's: take only a real MAC and an IP
+	// address from it, and a Wi-Fi name of at most 32 bytes (an SSID's limit).
+	n := knownNetwork{MAC: normalMAC(st.Network.MAC), Learned: time.Now().Unix()}
+	if ip := net.ParseIP(st.Network.Router); ip != nil {
+		n.Router = ip.String()
+	}
+	if w := st.Network.Wifi; len(w) <= 32 && !strings.ContainsAny(w, "\r\n") {
+		n.Wifi = w
+	}
+	if n.MAC == "" || n.Router == "" {
+		return knownNetwork{}, fmt.Errorf("the service's status doesn't hold a usable router address")
+	}
 	nets := loadNetworks(cfg.LogDir)
 	if hasNetwork(nets, n.MAC) {
 		return n, nil

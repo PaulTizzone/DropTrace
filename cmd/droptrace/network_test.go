@@ -117,3 +117,24 @@ func TestWrongNetwork(t *testing.T) {
 		t.Fatal("--config has no profiles to check")
 	}
 }
+
+// Root writes networks.json in a folder the service's user owns: a link
+// planted as its temporary file must not be followed.
+func TestNetworksWriteRefusesLinks(t *testing.T) {
+	dir := t.TempDir()
+	victim := dir + "/victim"
+	os.WriteFile(victim, []byte("keep"), 0o600)
+	os.Mkdir(dir+"/logs", 0o750)
+	if err := os.Symlink(victim, dir+"/logs/"+networksFile+".tmp"); err != nil {
+		t.Skip("no symlinks here")
+	}
+	if err := saveNetworks(dir+"/logs", []knownNetwork{{MAC: "aa:aa:aa:aa:aa:01"}}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Fatal("the link was followed")
+	}
+	if n := loadNetworks(dir + "/logs"); len(n) != 1 {
+		t.Fatalf("networks.json not written: %v", n)
+	}
+}
