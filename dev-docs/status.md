@@ -7,12 +7,11 @@ Where things are now. Edit the lines that change; don't append history (that's g
 - **Released:** v0.3.0-alpha (latest, immutable; the first with signed SHA256SUMS). v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
 - **In main, not released:** Linux `uninstall --purge` leaves nothing behind (#27).
 - **Focus:** the programs (CLI, server, desktop app). The scripts and RMM scripts are on hold for a rewrite (#20).
-- **Testing:** v0.2.0-alpha upgrades passed on four machines; Server 2022 broke during the update (not pursued: pre-1.0 upgrades aren't supported, #13).
+- **Testing:** v0.3.0-alpha passed on the five machines (#14): installers, the MSI and tray updates from v0.2.0-alpha, Docker `latest`, the RHEL firewalld ports. The Full speed test retest is postponed (#10).
 
 ## Next
 
-1. #14: test v0.3.0-alpha on the VMs (the checklist in the issue).
-2. Then: #15 wrong-network warning, #28 and #29 (the web login at install and in the desktop Settings), #17 code signing, #10 (retest Full from a stable connection; postponed by Paul), v1.0.0, #20 the scripts' rewrite.
+1. #15 wrong-network warning, #28 and #29 (the web login at install and in the desktop Settings), #17 code signing, #10 (retest Full from a stable connection; postponed by Paul), v1.0.0, #20 the scripts' rewrite.
 
 All open work: `gh issue list`.
 
