@@ -1,0 +1,148 @@
+package logstore
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+)
+
+// Every line made in raw.go reads back as what it was made from.
+func TestRawLinesReadBack(t *testing.T) {
+	at := time.Date(2026, 12, 8, 21, 22, 41, 0, time.FixedZone("AEDT", 11*3600))
+	entry := func(text string) RawEntry {
+		t.Helper()
+		e, ok := ParseRawLine(strings.TrimSuffix(logLine(at, text), "\n"))
+		if !ok || !e.T.Equal(at) {
+			t.Fatalf("%q doesn't read back as a line", text)
+		}
+		return e
+	}
+
+	pings := []Reply{{IP: "8.8.8.8", RTT: 12.4}, {IP: "1.1.1.1", RTT: 9.8}, {IP: "9.9.9.9", Fail: NoReply}, {IP: "2606:4700:4700::1111", Fail: NotSent},
+		{Probe: "router", IP: "192.168.1.1", RTT: 0.5}, {Probe: "hop2", IP: "100.66.12.1", RTT: 108.2}, {Probe: "hop3", IP: "203.0.113.1", Fail: Unreachable}, {Probe: "hop4", IP: "203.0.113.9", Fail: Expired}}
+	line := PingLine(pings)
+	if line != "PING 8.8.8.8 12.4 | 1.1.1.1 9.8 | 9.9.9.9 * | 2606:4700:4700::1111 !notsent | router 192.168.1.1 0.5 | hop2 100.66.12.1 108.2 | hop3 203.0.113.1 !unreachable | hop4 203.0.113.9 !expired" {
+		t.Errorf("PING line: %s", line)
+	}
+	e := entry(line)
+	if got, err := ParsePing(e.Text); e.Kind != "PING" || err != nil || !reflect.DeepEqual(got, pings) {
+		t.Errorf("PING reads back as %s %+v (%v)", e.Kind, got, err)
+	}
+
+	checks := []Check{{Label: "google.com via system", OK: true, Ms: 14.2}, {Label: "google.com via 1.1.1.1", Err: "timed out"}, {Label: "cloudflare.com via 8.8.8.8", OK: true, Ms: 0}}
+	for _, kind := range []string{"DNS", "TCP"} {
+		e := entry(ChecksLine(kind, checks))
+		if got, err := ParseChecks(e.Text); e.Kind != kind || err != nil || !reflect.DeepEqual(got, checks) {
+			t.Errorf("%s reads back as %s %+v (%v)", kind, e.Kind, got, err)
+		}
+	}
+
+	hops := []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 0.4}, {TTL: 2}, {TTL: 3, IP: "100.64.0.1", RTTms: 8.2}, {TTL: 4, IP: "8.8.8.8", RTTms: 111.9, Reached: true}}
+	for _, hs := range [][]netprobe.Hop{hops, {{TTL: 1, IP: "192.168.1.1", RTTms: 0.5}, {TTL: 2, IP: "10.0.0.1", RTTms: 105.6, Unreach: true}}, {{TTL: 1}, {TTL: 2}}, nil} {
+		text, _ := TraceLine("public IP", "8.8.8.8", 20, hs)
+		var e RawEntry
+		ReadRaw(strings.NewReader(logLine(at, text)), func(r RawEntry) bool { e = r; return true })
+		tr, err := ParseTrace(e)
+		if e.Kind != "TRACEROUTE" || err != nil || tr.Reason != "public IP" || tr.Dst != "8.8.8.8" || tr.MaxHops != 20 || !reflect.DeepEqual(tr.Hops, hs) {
+			t.Errorf("TRACEROUTE reads back as %+v (%v):\n%s", tr, err, text)
+		}
+	}
+
+	h, err := ParseHeader(entry(HeaderLine(at)).Text)
+	if err != nil || h.Format != config.LogFormat || h.Version == "" || h.Edition == "" || !strings.Contains(h.Zone, "AEDT") {
+		t.Errorf("DROPTRACE reads back as %+v (%v)", h, err)
+	}
+	if v, ed, f, err := ParseStart(entry(StartLine()).Text); err != nil || v == "" || ed == "" || f != config.LogFormat {
+		t.Errorf("START reads back as %q %q %d (%v)", v, ed, f, err)
+	}
+
+	cfg := &config.Config{Targets: []config.Target{{IP: []byte{8, 8, 8, 8}, Label: "Google; the | big one"}, {IP: []byte{1, 1, 1, 1}, Label: "Cloud, flare"}},
+		PingEvery: 500 * time.Millisecond, PingTimeout: 2 * time.Second, Gateway: "auto", HopCount: 6, HopAuto: true, TraceEvery: 300 * time.Second, TraceMaxHops: 20, DropAfter: 1}
+	e = entry(SettingsLine(cfg, false))
+	s := ParseSettings(e.Text)
+	if e.Kind != "SETTINGS" || !reflect.DeepEqual(s.Targets, []string{"8.8.8.8 (Google, the / big one)", "1.1.1.1 (Cloud, flare)"}) || s.IPv6 != "off" ||
+		s.PingEvery != 0.5 || s.PingTimeout != 2 || s.TraceEvery != 300 || s.TraceMaxHops != 20 || s.DropAfter != 1 || s.Hops != "auto" || s.DNS != "off" || s.Interface != "any" {
+		t.Errorf("SETTINGS reads back as %+v:\n%s", s, e.Text)
+	}
+
+	for text, kind := range map[string]string{
+		DropoutLine(2, at, []string{"traceroute to 8.8.8.8", "TCP checks every 2s"}):                          "DROPOUT DETECTED",
+		RestoredLine([]string{"8.8.8.8"}, []string{"traceroute to 8.8.8.8"}, []string{"TCP checks every 2s"}): "CONNECTION RESTORED",
+		StopLine(90 * time.Second): "STOP", PublicIPLine("203.0.113.7", ""): "PUBLIC IP", RouterLine("192.168.1.1", ""): "ROUTER",
+		ClockLine(false, "no time server"): "CLOCK", SleepLine(): "SLEEP", ResumeLine(time.Hour): "RESUME", AdapterLine("Ethernet", false, "cable unplugged"): "ADAPTER",
+		WifiLine("Wi-Fi", true): "WIFI", WifiSignalLine("Wi-Fi", 78): "WIFI", SpeedTestLine(&SpeedResult{Mode: "quick", DownMbps: 95.2}): "SPEEDTEST",
+	} {
+		if e := entry(text); e.Kind != kind {
+			t.Errorf("%q reads back as kind %q", text, e.Kind)
+		}
+	}
+	if got := DropoutLine(2, at, []string{"traceroute to 8.8.8.8", "TCP checks every 2s"}); got != "*** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started" {
+		t.Errorf("dropout: %s", got)
+	}
+	if got := RestoredLine([]string{"8.8.8.8", "1.1.1.1", "9.9.9.9"}, []string{"traceroute to 8.8.8.8"}, nil); got != "*** CONNECTION RESTORED *** 8.8.8.8, 1.1.1.1 and 9.9.9.9 answered again; traceroute to 8.8.8.8 started" {
+		t.Errorf("restored: %s", got)
+	}
+}
+
+// What isn't a line of this format is told apart, never misread.
+func TestRawLinesRefused(t *testing.T) {
+	for _, l := range []string{"", "PING 8.8.8.8 1.0", "[2026-12-08 21:22:41 +1100]PING 8.8.8.8 1.0", "[2026-13-08 21:22:41 +1100] PING 8.8.8.8 1.0"} {
+		if _, ok := ParseRawLine(l); ok {
+			t.Errorf("%q read as a line", l)
+		}
+	}
+	if e, _ := ParseRawLine("[2026-12-08 21:22:41 +1100] MONITOR STARTED (DropTrace v0.3.0, app, log format 2)"); e.Kind != "" {
+		t.Errorf("a format 2 line read as %q", e.Kind)
+	}
+	for _, p := range []string{"", "8.8.8.8", "8.8.8.8 12", "8.8.8.8 12.45", "8.8.8.8 -1.0", "nothere 12.0", "hop0 1.2.3.4 1.0", "hop02 1.2.3.4 1.0", "gateway 1.2.3.4 1.0", "8.8.8.8 !lost", "8.8.8.8 1.0 |"} {
+		if rs, err := ParsePing(p); err == nil {
+			t.Errorf("PING %q read as %+v", p, rs)
+		}
+	}
+	if h, err := ParseHeader("log format 2; something else"); err != nil || h.Format != 2 {
+		t.Errorf("another format's header should still give its format: %+v %v", h, err)
+	}
+}
+
+// The raw log's lines never make the reader panic, and a PING line that
+// reads back is written again the same way.
+func FuzzRawLine(f *testing.F) {
+	for _, s := range []string{
+		"[2026-12-08 21:22:41 +1100] PING 8.8.8.8 12.4 | 1.1.1.1 9.8 | 9.9.9.9 * | router 192.168.1.1 0.5 | hop2 100.66.12.1 8.2 | hop3 203.0.113.1 !unreachable",
+		"[2026-12-08 21:22:41 +1100] *** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started",
+		"[2026-12-08 21:22:41 +1100] DNS google.com via system 14.2 | google.com via 1.1.1.1 failed (timed out)",
+		"[2026-12-08 21:22:41 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 3 (10.0.0.1)\n     1  192.168.1.1      0.4 ms\n     2  *\n     3  10.0.0.1         150.0 ms  !unreachable",
+		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloud, flare); IPv6 off; ping every 1s, timeout 2s; router auto; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",
+		"[2026-12-08 21:22:41 +1100] DROPTRACE log format 3; DropTrace v0.4.0-beta (cli); host pc; time zone Australia/Sydney (AEDT)",
+		"[2026-12-08 21:22:41 +1100] START DropTrace v0.4.0-beta (cli), log format 3",
+	} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		ReadRaw(strings.NewReader(s), func(e RawEntry) bool {
+			switch e.Kind {
+			case "PING":
+				if rs, err := ParsePing(e.Text); err == nil {
+					if again, err := ParsePing(strings.TrimPrefix(PingLine(rs), "PING ")); err != nil || !reflect.DeepEqual(again, rs) {
+						t.Errorf("PING %q is written again as %q", e.Text, PingLine(rs))
+					}
+				}
+			case "DNS", "TCP":
+				ParseChecks(e.Text)
+			case "TRACEROUTE":
+				ParseTrace(e)
+			case "SETTINGS":
+				ParseSettings(e.Text)
+			case "DROPTRACE":
+				ParseHeader(e.Text)
+			case "START":
+				ParseStart(e.Text)
+			}
+			return true
+		})
+	})
+}

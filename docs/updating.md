@@ -26,7 +26,7 @@ Updates are meant to need nothing from you. Whatever an older version left behin
 - **Config files** carry a `CONFIG_VERSION` line. An older file is rewritten in the current format, changing only what it must; the old copy is kept beside it as `<file>.v<N>.bak` (not `secrets.conf`, which may have held a password in the clear). Until then it's still read as it is. A file from a *newer* version is read but never written, so a downgrade can't lose settings: install the newer version again instead.
 - **State files** beside the logs (`baseline.json`, `speedtests.json`) carry a format number and are upgraded the same way.
 - **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`), upgraded by the installers.
-- **Logs are never rewritten**: they're the evidence. Each day's `MONITOR STARTED` line says which [log format](log-format.md#log-format-versions) it uses, and DropTrace reads every format it has written.
+- **Logs are never rewritten**: they're the evidence. Each log file says which [log format](log-format.md#log-format-versions) it uses; before v1.0 the format can change from one version to the next.
 
 ### From v0.3.0-alpha
 

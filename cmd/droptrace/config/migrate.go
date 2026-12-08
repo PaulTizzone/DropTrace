@@ -19,7 +19,7 @@ const (
 	StateFormat = 1
 	// LogFormat is the format of the log files (docs/log-format.md); days
 	// without "log format N" in their MONITOR STARTED line are format 1.
-	LogFormat = 2
+	LogFormat = 3
 	// LayoutVersion is how the install is laid out (service account, groups,
 	// permissions); see upgradeLayout.
 	LayoutVersion  = 1

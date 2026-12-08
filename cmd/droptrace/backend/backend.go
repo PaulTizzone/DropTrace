@@ -51,7 +51,7 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 	// monitor keeps recording: the evidence matters more than the page.
 	if stop, err := web.StartWebServer(cfg, r.Mon); err != nil {
 		platform.LogWarn("the web page didn't start: " + err.Error())
-		store.Detail(time.Now(), "WARNING the web page didn't start: "+err.Error())
+		store.System(time.Now(), "WARNING the web page didn't start: "+err.Error())
 	} else {
 		r.stopWeb = stop
 	}

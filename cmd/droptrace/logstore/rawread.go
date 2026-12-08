@@ -1,0 +1,313 @@
+package logstore
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+)
+
+// Reading the raw log back (docs/log-format.md). Each line parses into what
+// raw.go made it from.
+
+// RawEntry is one entry of the raw log: a line, and any indented lines under it.
+type RawEntry struct {
+	T    time.Time
+	Kind string   // one of RawKinds, or "" for a line this format doesn't have
+	Text string   // the rest of the line, after the kind
+	More []string // the indented lines under it (a traceroute's hops), indent removed
+}
+
+// RawKinds are the raw log's lines. The two triggers are written between
+// "***" marks: "*** DROPOUT DETECTED *** no internet target...".
+var RawKinds = []string{"DROPTRACE", "START", "SETTINGS", "STOP", "PING", "TRACEROUTE", "DNS", "TCP", "PUBLIC IP",
+	"ROUTER", "CLOCK", "SLEEP", "RESUME", "ADAPTER", "WIFI", "SPEEDTEST", "DROPOUT DETECTED", "CONNECTION RESTORED"}
+
+// ParseRawLine reads one "[time] KIND text" line.
+func ParseRawLine(line string) (RawEntry, bool) {
+	if len(line) < 28 || line[0] != '[' || line[26] != ']' || line[27] != ' ' {
+		return RawEntry{}, false
+	}
+	t, err := time.Parse(human.TsFormat, line[1:26])
+	if err != nil {
+		return RawEntry{}, false
+	}
+	e := RawEntry{T: t, Text: line[28:]}
+	body := e.Text
+	if rest, ok := strings.CutPrefix(body, "*** "); ok {
+		if kind, after, ok := strings.Cut(rest, " ***"); ok && (kind == "DROPOUT DETECTED" || kind == "CONNECTION RESTORED") {
+			e.Kind, e.Text = kind, strings.TrimPrefix(after, " ")
+		}
+		return e, true
+	}
+	for _, k := range RawKinds {
+		if body == k || strings.HasPrefix(body, k+" ") {
+			e.Kind, e.Text = k, strings.TrimPrefix(body[len(k):], " ")
+			break
+		}
+	}
+	return e, true
+}
+
+// ReadRaw calls fn for each entry of a raw log, in the order they were
+// written, until fn returns false. Lines that aren't entries are skipped.
+func ReadRaw(r io.Reader, fn func(RawEntry) bool) error {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	var cur *RawEntry
+	for sc.Scan() {
+		line := strings.TrimRight(sc.Text(), "\r")
+		if strings.HasPrefix(line, " ") {
+			if cur != nil {
+				cur.More = append(cur.More, strings.TrimLeft(line, " "))
+			}
+			continue
+		}
+		if cur != nil && !fn(*cur) {
+			return nil
+		}
+		cur = nil
+		if e, ok := ParseRawLine(line); ok {
+			cur = &e
+		}
+	}
+	if cur != nil {
+		fn(*cur)
+	}
+	return sc.Err()
+}
+
+// RawHeader is what a DROPTRACE line says.
+type RawHeader struct {
+	Format                       int
+	Version, Edition, Host, Zone string
+}
+
+var headerRe = regexp.MustCompile(`^log format (\d+); DropTrace (\S+) \(([^)]*)\); host (.*); time zone (.*)$`)
+
+// ParseHeader reads a DROPTRACE line's text. Only the format is needed: a
+// header from another format still gives it, so the reader can refuse it.
+func ParseHeader(text string) (RawHeader, error) {
+	m := headerRe.FindStringSubmatch(text)
+	if m == nil {
+		if f, ok := leadingFormat(text); ok {
+			return RawHeader{Format: f}, nil
+		}
+		return RawHeader{}, errors.New("not a DROPTRACE line")
+	}
+	f, _ := strconv.Atoi(m[1])
+	return RawHeader{Format: f, Version: m[2], Edition: m[3], Host: m[4], Zone: m[5]}, nil
+}
+
+func leadingFormat(text string) (int, bool) {
+	rest, ok := strings.CutPrefix(text, "log format ")
+	if !ok {
+		return 0, false
+	}
+	n, _, _ := strings.Cut(rest, ";")
+	f, err := strconv.Atoi(n)
+	return f, err == nil
+}
+
+var startRe = regexp.MustCompile(`^DropTrace (\S+) \(([^)]*)\), log format (\d+)$`)
+
+// ParseStart reads a START line's text: the version and edition that started,
+// and the format it writes.
+func ParseStart(text string) (version, edition string, format int, err error) {
+	m := startRe.FindStringSubmatch(text)
+	if m == nil {
+		return "", "", 0, errors.New("not a START line")
+	}
+	f, _ := strconv.Atoi(m[3])
+	return m[1], m[2], f, nil
+}
+
+// RawSettings is what a SETTINGS line records.
+type RawSettings struct {
+	Targets, Targets6        []string // "8.8.8.8 (Google)"
+	PingEvery, PingTimeout   float64  // seconds
+	TraceEvery               float64
+	TraceMaxHops             int
+	DropAfter                int // rounds
+	Router, Hops, Interface  string
+	DNS, TCP, PublicIP, IPv6 string // as written: "every 60s: ...", or "off"
+}
+
+var (
+	settingsPingRe  = regexp.MustCompile(`^ping every ([0-9.]+)s, timeout ([0-9.]+)s$`)
+	settingsTraceRe = regexp.MustCompile(`^traceroute every ([0-9.]+)s, ([0-9]+) hops max$`)
+	settingsDropRe  = regexp.MustCompile(`^dropout after ([0-9]+) rounds?$`)
+)
+
+// ParseSettings reads a SETTINGS line's text. Parts it doesn't know are left out.
+func ParseSettings(text string) RawSettings {
+	var s RawSettings
+	for _, part := range strings.Split(text, "; ") {
+		switch {
+		case strings.HasPrefix(part, "targets "):
+			s.Targets = SplitTargets(strings.TrimPrefix(part, "targets "))
+		case strings.HasPrefix(part, "IPv6 targets "):
+			s.Targets6 = SplitTargets(strings.TrimPrefix(part, "IPv6 targets "))
+			s.IPv6 = "on"
+		case part == "IPv6 off":
+			s.IPv6 = "off"
+		case settingsPingRe.MatchString(part):
+			m := settingsPingRe.FindStringSubmatch(part)
+			s.PingEvery, _ = strconv.ParseFloat(m[1], 64)
+			s.PingTimeout, _ = strconv.ParseFloat(m[2], 64)
+		case settingsTraceRe.MatchString(part):
+			m := settingsTraceRe.FindStringSubmatch(part)
+			s.TraceEvery, _ = strconv.ParseFloat(m[1], 64)
+			s.TraceMaxHops, _ = strconv.Atoi(m[2])
+		case settingsDropRe.MatchString(part):
+			s.DropAfter, _ = strconv.Atoi(settingsDropRe.FindStringSubmatch(part)[1])
+		case strings.HasPrefix(part, "router "):
+			s.Router = strings.TrimPrefix(part, "router ")
+		case strings.HasPrefix(part, "hops "):
+			s.Hops = strings.TrimPrefix(part, "hops ")
+		case strings.HasPrefix(part, "interface "):
+			s.Interface = strings.TrimPrefix(part, "interface ")
+		case strings.HasPrefix(part, "DNS "):
+			s.DNS = strings.TrimPrefix(part, "DNS ")
+		case strings.HasPrefix(part, "TCP "):
+			s.TCP = strings.TrimPrefix(part, "TCP ")
+		case strings.HasPrefix(part, "public IP "):
+			s.PublicIP = strings.TrimPrefix(part, "public IP ")
+		}
+	}
+	return s
+}
+
+// SplitTargets splits "8.8.8.8 (Google), 1.1.1.1 (Cloud, flare)" at the
+// commas outside brackets.
+func SplitTargets(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, c := range s {
+		switch c {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	return append(out, strings.TrimSpace(s[start:]))
+}
+
+// ParsePing reads a PING line's text.
+func ParsePing(text string) ([]Reply, error) {
+	var out []Reply
+	for _, seg := range strings.Split(text, " | ") {
+		f := strings.Split(seg, " ")
+		var r Reply
+		switch len(f) {
+		case 2:
+			r.IP = f[0]
+		case 3:
+			r.Probe, r.IP = f[0], f[1]
+			if r.Probe != "router" {
+				n, ok := strings.CutPrefix(r.Probe, "hop")
+				if v, err := strconv.Atoi(n); !ok || err != nil || v < 1 || n != strconv.Itoa(v) {
+					return nil, fmt.Errorf("unknown probe %q", r.Probe)
+				}
+			}
+		default:
+			return nil, fmt.Errorf("can't read %q", seg)
+		}
+		if net.ParseIP(r.IP) == nil {
+			return nil, fmt.Errorf("%q isn't an IP address", r.IP)
+		}
+		v := f[len(f)-1]
+		switch v {
+		case NoReply, Unreachable, Expired, NotSent:
+			r.Fail = v
+		default:
+			ms, err := parseMs(v)
+			if err != nil {
+				return nil, fmt.Errorf("%q isn't a reply time", v)
+			}
+			r.RTT = ms
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// parseMs reads a time in milliseconds with one decimal place: "12.4".
+func parseMs(v string) (float64, error) {
+	whole, frac, ok := strings.Cut(v, ".")
+	if !ok || len(frac) != 1 || whole == "" || strings.Trim(whole+frac, "0123456789") != "" {
+		return 0, errors.New("not a time")
+	}
+	return strconv.ParseFloat(v, 64)
+}
+
+// ParseChecks reads a DNS or TCP line's text.
+func ParseChecks(text string) ([]Check, error) {
+	var out []Check
+	for _, seg := range strings.Split(text, " | ") {
+		if label, why, ok := strings.Cut(seg, " failed ("); ok && strings.HasSuffix(why, ")") && label != "" {
+			out = append(out, Check{Label: label, Err: strings.TrimSuffix(why, ")")})
+			continue
+		}
+		i := strings.LastIndex(seg, " ")
+		if i <= 0 {
+			return nil, fmt.Errorf("can't read %q", seg)
+		}
+		ms, err := parseMs(seg[i+1:])
+		if err != nil {
+			return nil, fmt.Errorf("can't read %q", seg)
+		}
+		out = append(out, Check{Label: seg[:i], OK: true, Ms: ms})
+	}
+	return out, nil
+}
+
+// RawTrace is a TRACEROUTE entry.
+type RawTrace struct {
+	Reason, Dst string
+	MaxHops     int
+	Hops        []netprobe.Hop
+}
+
+var (
+	traceRe    = regexp.MustCompile(`^\(([^)]+)\) to (\S+), (\d+) hops max: (reached the target|stopped after hop \d+ \(\S+\)|no hop answered)$`)
+	traceHopRe = regexp.MustCompile(`^(\d+)  (?:\*|(\S+) +([0-9]+\.[0-9]) ms(  !unreachable)?)$`)
+)
+
+// ParseTrace reads a TRACEROUTE entry and its hops.
+func ParseTrace(e RawEntry) (RawTrace, error) {
+	m := traceRe.FindStringSubmatch(e.Text)
+	if m == nil {
+		return RawTrace{}, errors.New("not a TRACEROUTE line")
+	}
+	tr := RawTrace{Reason: m[1], Dst: m[2]}
+	tr.MaxHops, _ = strconv.Atoi(m[3])
+	for _, l := range e.More {
+		h := traceHopRe.FindStringSubmatch(l)
+		if h == nil {
+			return RawTrace{}, fmt.Errorf("can't read the hop %q", l)
+		}
+		hop := netprobe.Hop{IP: h[2], Unreach: h[4] != ""}
+		hop.TTL, _ = strconv.Atoi(h[1])
+		hop.RTTms, _ = strconv.ParseFloat(h[3], 64)
+		tr.Hops = append(tr.Hops, hop)
+	}
+	if m[4] == "reached the target" && len(tr.Hops) > 0 {
+		tr.Hops[len(tr.Hops)-1].Reached = true
+	}
+	return tr, nil
+}

@@ -192,7 +192,7 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Commands](docs/commands.md) | The `droptrace` command |
 | [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
 | [DropTrace Viewer](docs/viewer.md) | Viewing logs from another computer in the same dashboard, read-only: Viewer exports, evidence ZIPs, the scripts' logs |
-| [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the shared logs |
+| [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the raw log |
 | [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date, and what an update upgrades for you |
 | [Known limitations](docs/known-limitations.md) | What DropTrace doesn't do (yet), why, and what to do meanwhile |
 | [Building and releasing](docs/building.md) | Building from source, the release workflow, the repository layout |

@@ -5,7 +5,6 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
@@ -29,16 +27,6 @@ type IncStep struct {
 	Title   string `json:"title"`
 	Detail  string `json:"detail,omitempty"`
 	Repeats int    `json:"repeats,omitempty"` // repeats inside the rule's cooldown
-}
-
-// StartedLine is the shared log's MONITOR STARTED line (docs/log-format.md).
-func StartedLine(cfg *config.Config, edition string) string {
-	names := make([]string, 0, len(cfg.Targets))
-	for _, t := range cfg.Targets {
-		names = append(names, t.Name())
-	}
-	return fmt.Sprintf("MONITOR STARTED (DropTrace %s, %s, log format %d; targets %s; ping every %s, timeout %s; traceroute every %s, %d hops max; dropout after %d missed in a row)",
-		about.Version, edition, config.LogFormat, strings.Join(names, ", "), human.Secs(cfg.PingEvery), human.Secs(cfg.PingTimeout), human.Secs(cfg.TraceEvery), cfg.TraceMaxHops, cfg.DropAfter)
 }
 
 // RemoveLogDir deletes a log folder for uninstall --purge: the whole folder
@@ -76,13 +64,14 @@ func RemoveOwnLogFiles(dir string) {
 	os.Remove(dir) // only if it's now empty
 }
 
-// Each day gets these files in LOG_DIR (docs/log-format.md):
-//   droptrace-YYYY-MM-DD.log          the shared log: identical in format to the scripts'
-//   droptrace-YYYY-MM-DD.hits.log     the shared failures log (missed pings, dropout traceroutes)
-//   droptrace-YYYY-MM-DD.details.log  everything else the programs log, events included
-//   droptrace-YYYY-MM-DD.events.log   just the events (EVENT lines) and incidents
+// Each day gets these files in LOG_DIR (docs/log-format.md, docs/logs.md):
+//   droptrace-YYYY-MM-DD.log          the raw log: what was measured, the evidence
+//   droptrace-YYYY-MM-DD.events.log   what was concluded from it: events, incidents, verdicts
+//   droptrace-YYYY-MM-DD.system.log   DropTrace's own operations: starts, cleanup, warnings, sign-ins
 //   droptrace-YYYY-MM-DD.jsonl        one JSON record per minute and per event, for the web page
-// Finished days are gzipped (.log.gz, .jsonl.gz, ...).
+// Finished days are gzipped (.log.gz, .jsonl.gz, ...). Earlier versions also
+// wrote .hits.log and .details.log, and the scripts still write .hits.log:
+// cleanup and purge still remove them.
 
 const FilePrefix = "droptrace-"
 
@@ -154,14 +143,11 @@ type WifiStat struct {
 }
 
 type Store struct {
-	Dir   string `json:"-"`
-	mu    sync.Mutex
-	day   string
-	logF  *os.File
-	dataF *os.File
-	evF   *os.File // the events log, opened when there's an event
-	detF  *os.File // the details log, opened when there's a line for it
-	hitF  *os.File // the hits log, opened when there's a failure
+	Dir      string `json:"-"`
+	mu       sync.Mutex
+	day      string
+	files    map[string]*os.File // the day's open files, by extension
+	settings string              // the SETTINGS line while the monitor runs, for each new raw file
 
 	writeErr  error // the first write that failed since TakeWriteErr
 	writeErrN int   // how many failed
@@ -196,41 +182,43 @@ func NewStore(dir string) (*Store, error) {
 	return &Store{Dir: dir}, nil
 }
 
-func (s *Store) open(t time.Time) error {
+// file is the day of t's file with this extension, opened when it's first
+// written to (s.mu held). A new raw file starts with its DROPTRACE line, and
+// the SETTINGS line while the monitor runs, so each day's file stands alone.
+func (s *Store) file(t time.Time, ext string) (*os.File, error) {
 	day := t.Format(human.DayFormat)
-	if day == s.day && s.logF != nil {
-		return nil
+	if day != s.day {
+		s.closeFiles()
+		s.day = day
 	}
-	s.closeFiles()
-	var err error
-	s.logF, err = os.OpenFile(filepath.Join(s.Dir, FilePrefix+day+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	if f := s.files[ext]; f != nil {
+		return f, nil
+	}
+	f, err := os.OpenFile(filepath.Join(s.Dir, FilePrefix+day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	s.dataF, err = os.OpenFile(filepath.Join(s.Dir, FilePrefix+day+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
-	if err != nil {
-		s.logF.Close()
-		s.logF = nil
-		return err
+	if s.files == nil {
+		s.files = map[string]*os.File{}
 	}
-	s.day = day
-	return nil
+	s.files[ext] = f
+	if ext == RawExt {
+		if fi, err := f.Stat(); err == nil && fi.Size() == 0 {
+			head := logLine(t, HeaderLine(t))
+			if s.settings != "" {
+				head += logLine(t, s.settings)
+			}
+			_, err := f.WriteString(head)
+			s.failed(err)
+		}
+	}
+	return f, nil
 }
 
 func (s *Store) closeFiles() {
-	if s.logF != nil {
-		s.logF.Close()
-		s.logF = nil
-	}
-	if s.dataF != nil {
-		s.dataF.Close()
-		s.dataF = nil
-	}
-	for _, f := range []**os.File{&s.evF, &s.detF, &s.hitF} {
-		if *f != nil {
-			(*f).Close()
-			*f = nil
-		}
+	for ext, f := range s.files {
+		f.Close()
+		delete(s.files, ext)
 	}
 }
 
@@ -240,61 +228,59 @@ func (s *Store) Close() {
 	s.closeFiles()
 }
 
-// Log writes "[timestamp] text" (text may have extra indented lines) to the
-// day of t in the shared .log. Only the lines in docs/log-format.md go here:
-// the scripts write the same ones.
-func (s *Store) Log(t time.Time, text string) {
+// write appends one entry ("[timestamp] text", where text may have indented
+// lines under it) to the day of t's file with this extension.
+func (s *Store) write(t time.Time, ext, text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.open(t); err != nil {
+	s.writeLocked(t, ext, text)
+}
+
+func (s *Store) writeLocked(t time.Time, ext, text string) {
+	f, err := s.file(t, ext)
+	if err != nil {
 		s.failed(err)
 		return
 	}
-	_, err := s.logF.WriteString(logLine(t, text))
+	_, err = f.WriteString(logLine(t, text))
 	s.failed(err)
-}
-
-// Hit writes a line to the shared .hits.log (a failure, also in the .log).
-func (s *Store) Hit(t time.Time, text string) {
-	s.write(t, &s.hitF, ".hits.log", logLine(t, text))
-}
-
-// Detail writes a line to the programs' own .details.log.
-func (s *Store) Detail(t time.Time, text string) {
-	s.write(t, &s.detF, ".details.log", logLine(t, text))
-}
-
-// Event writes a line to the day's events log (and the details log).
-func (s *Store) Event(t time.Time, text string) {
-	line := logLine(t, text)
-	s.write(t, &s.detF, ".details.log", line)
-	s.write(t, &s.evF, ".events.log", line)
 }
 
 func logLine(t time.Time, text string) string {
 	return "[" + t.Format(human.TsFormat) + "] " + text + "\n"
 }
 
-// write appends to one of the day's extra files, opening it the first time.
-func (s *Store) write(t time.Time, f **os.File, ext, line string) {
+// Raw writes a line to the raw log: only the lines in docs/log-format.md
+// (raw.go makes them).
+func (s *Store) Raw(t time.Time, text string) { s.write(t, RawExt, text) }
+
+// StartRaw writes the monitor's START and SETTINGS lines, and keeps the
+// settings for the top of each new day's file until StopRaw.
+func (s *Store) StartRaw(t time.Time, settings string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.open(t); err != nil {
-		s.failed(err)
-		return
-	}
-	if *f == nil {
-		nf, err := os.OpenFile(filepath.Join(s.Dir, FilePrefix+s.day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
-		if err != nil {
-			s.failed(err)
-			return
-		}
-		*f = nf
-	}
-	_, err := (*f).WriteString(line)
-	s.failed(err)
+	s.settings = ""
+	s.writeLocked(t, RawExt, StartLine())
+	s.settings = settings
+	s.writeLocked(t, RawExt, settings)
 }
 
+// StopRaw writes the monitor's STOP line.
+func (s *Store) StopRaw(t time.Time, ran time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.writeLocked(t, RawExt, StopLine(ran))
+	s.settings = ""
+}
+
+// Events writes a line to the events log: what was concluded (events,
+// incidents, verdicts).
+func (s *Store) Events(t time.Time, text string) { s.write(t, EventsExt, text) }
+
+// System writes a line to the system log: DropTrace's own operations.
+func (s *Store) System(t time.Time, text string) { s.write(t, SystemExt, text) }
+
+// Data writes a record to the day's .jsonl.
 func (s *Store) Data(t time.Time, r Rec) {
 	b, err := json.Marshal(r)
 	if err != nil {
@@ -302,11 +288,12 @@ func (s *Store) Data(t time.Time, r Rec) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.open(t); err != nil {
+	f, err := s.file(t, DataExt)
+	if err != nil {
 		s.failed(err)
 		return
 	}
-	_, err = s.dataF.Write(append(b, '\n'))
+	_, err = f.Write(append(b, '\n'))
 	s.failed(err)
 }
 
@@ -345,7 +332,8 @@ func ListDays(dir string) []DayFile {
 		}
 		ext := rest[10:]
 		switch ext {
-		case ".log", ".log.gz", ".jsonl", ".jsonl.gz", ".events.log", ".events.log.gz", ".hits.log", ".hits.log.gz", ".details.log", ".details.log.gz":
+		case ".log", ".log.gz", ".jsonl", ".jsonl.gz", ".events.log", ".events.log.gz", ".system.log", ".system.log.gz",
+			".hits.log", ".hits.log.gz", ".details.log", ".details.log.gz": // the scripts' hits log, and earlier versions' details log
 		default:
 			continue
 		}
@@ -517,13 +505,14 @@ func EvStart(r Rec) int64 {
 type LogEntry struct {
 	T    time.Time
 	Text string
+	File string // which of the day's logs it's from: RawExt, EventsExt or SystemExt
 }
 
-// ReadLog returns log entries in [from, to) from the shared log and the
-// details log together, in time order. match filters on the entry text. A
+// ReadLog returns log entries in [from, to) from the raw, events and system
+// logs together, in time order. match filters on the entry text. A
 // limit above 0 keeps the first entries; below 0, the last ones (reading day
 // by day and trimming as it goes, so a long range never sits in memory).
-func (s *Store) ReadLog(from, to time.Time, match func(string) bool, limit int) (out []LogEntry, truncated bool) {
+func (s *Store) ReadLog(from, to time.Time, match func(LogEntry) bool, limit int) (out []LogEntry, truncated bool) {
 	for _, day := range DaysBetween(FirstDay(s.Dir, from), to) {
 		out = append(out, s.readLogDay(day, from, to, match)...)
 		switch {
@@ -538,7 +527,7 @@ func (s *Store) ReadLog(from, to time.Time, match func(string) bool, limit int) 
 
 // EachLogDay is ReadLog a day at a time, so a long export never holds more
 // than one day in memory.
-func (s *Store) EachLogDay(from, to time.Time, match func(string) bool, fn func([]LogEntry)) {
+func (s *Store) EachLogDay(from, to time.Time, match func(LogEntry) bool, fn func([]LogEntry)) {
 	for _, day := range DaysBetween(FirstDay(s.Dir, from), to) {
 		if entries := s.readLogDay(day, from, to, match); len(entries) > 0 {
 			fn(entries)
@@ -546,11 +535,11 @@ func (s *Store) EachLogDay(from, to time.Time, match func(string) bool, fn func(
 	}
 }
 
-// readLogDay is one day's .log and .details.log entries in [from, to), in order.
-func (s *Store) readLogDay(day string, from, to time.Time, match func(string) bool) []LogEntry {
+// readLogDay is one day's raw, events and system log entries in [from, to), in order.
+func (s *Store) readLogDay(day string, from, to time.Time, match func(LogEntry) bool) []LogEntry {
 	var dayOut []LogEntry
-	for _, name := range []string{FilePrefix + day + ".log", FilePrefix + day + ".details.log"} {
-		rc, err := OpenMaybeGz(filepath.Join(s.Dir, name))
+	for _, ext := range []string{RawExt, EventsExt, SystemExt} {
+		rc, err := OpenMaybeGz(filepath.Join(s.Dir, FilePrefix+day+ext))
 		if err != nil {
 			continue
 		}
@@ -558,7 +547,7 @@ func (s *Store) readLogDay(day string, from, to time.Time, match func(string) bo
 		sc.Buffer(make([]byte, 64*1024), 1024*1024)
 		var cur *LogEntry
 		flush := func() {
-			if cur != nil && !cur.T.Before(from) && cur.T.Before(to) && (match == nil || match(cur.Text)) {
+			if cur != nil && !cur.T.Before(from) && cur.T.Before(to) && (match == nil || match(*cur)) {
 				dayOut = append(dayOut, *cur)
 			}
 			cur = nil
@@ -571,7 +560,7 @@ func (s *Store) readLogDay(day string, from, to time.Time, match func(string) bo
 				if err != nil {
 					continue
 				}
-				cur = &LogEntry{T: t, Text: line}
+				cur = &LogEntry{T: t, Text: line, File: ext}
 			} else if cur != nil {
 				cur.Text += "\n" + line
 			}

@@ -100,6 +100,15 @@ func hostOf(hostport string) string {
 	return h
 }
 
+// checksLine is the raw log's DNS or TCP line for a set of checks.
+func checksLine(kind string, res []CheckResult) string {
+	cs := make([]logstore.Check, len(res))
+	for i, r := range res {
+		cs[i] = logstore.Check{Label: r.Label, OK: r.OK, Ms: r.Ms, Err: r.Err}
+	}
+	return logstore.ChecksLine(kind, cs)
+}
+
 func runDNSChecks(servers, names []string, iface string) []CheckResult {
 	var out []CheckResult
 	var mu sync.Mutex
@@ -140,7 +149,11 @@ func sortChecks(c []CheckResult) {
 
 func (m *Monitor) dnsLoop(ctx context.Context) {
 	every(ctx, 5*time.Second, m.Cfg.DNSEvery, func() {
+		t0 := time.Now()
 		res := runDNSChecks(m.Cfg.DNSServers, m.Cfg.DNSNames, m.Cfg.Interface)
+		if len(res) > 0 {
+			m.Store.Raw(t0, checksLine("DNS", res))
+		}
 		m.Mu.Lock()
 		m.processDNS(time.Now(), res)
 		m.Mu.Unlock()
@@ -170,13 +183,6 @@ func (m *Monitor) processDNS(t time.Time, res []CheckResult) {
 		}
 	}
 	inetUp := !m.Inet.Down && m.Inet.consec == 0
-	if inetUp && !allFail { // when everything fails, the outage line says it once
-		for _, r := range res {
-			if !r.OK {
-				m.Logf(t, "DNS FAIL %s (%s)", r.Label, r.Err)
-			}
-		}
-	}
 	var failed []string
 	for _, r := range res {
 		if !r.OK {
@@ -211,7 +217,7 @@ func (m *Monitor) trackOutage(t time.Time, o *outage, failing, inetUp bool, typ,
 		if reason != "" {
 			suffix = " (during an internet dropout)"
 		}
-		m.Logf(t, "*** %s *** %s%s", logName, startDetail, suffix)
+		m.eventf(t, "*** %s *** %s%s", logName, startDetail, suffix)
 		if w, c := outageRule(typ); w != "" {
 			m.Eng.Signal(t, w, c, true, false, startDetail+suffix)
 		}
@@ -231,7 +237,7 @@ func (m *Monitor) trackOutage(t time.Time, o *outage, failing, inetUp bool, typ,
 		} else {
 			layer = typ
 		}
-		m.Logf(t, "%s ENDED (lasted %s)", logName, human.Dur(d))
+		m.eventf(t, "%s ENDED (lasted %s)", logName, human.Dur(d))
 		if w, c := outageRule(typ); w != "" {
 			m.Eng.Signal(t, w, c, false, false, strings.ToLower(title)+" ended")
 		}
@@ -317,7 +323,11 @@ func RunTCPChecks(checks []string, iface string) []CheckResult {
 
 func (m *Monitor) tcpLoop(ctx context.Context) {
 	every(ctx, 7*time.Second, m.Cfg.TCPEvery, func() {
+		t0 := time.Now()
 		res := RunTCPChecks(m.Cfg.TCPChecks, m.Cfg.Interface)
+		if len(res) > 0 {
+			m.Store.Raw(t0, checksLine("TCP", res))
+		}
 		m.Mu.Lock()
 		m.processTCP(time.Now(), res)
 		m.Mu.Unlock()
@@ -340,13 +350,6 @@ func (m *Monitor) processTCP(t time.Time, res []CheckResult) {
 	}
 	m.tcpHist = append(m.tcpHist, tcpSample{t: t.Unix(), ok: !allFail})
 	inetUp := !m.Inet.Down && m.Inet.consec == 0
-	if inetUp && !allFail {
-		for _, r := range res {
-			if !r.OK {
-				m.Logf(t, "TCP FAIL %s (%s)", r.Label, r.Err)
-			}
-		}
-	}
 	var failed []string
 	for _, r := range res {
 		if !r.OK {
@@ -409,7 +412,13 @@ func FetchPublicIP(urls []string, iface string) (string, error) {
 
 func (m *Monitor) publicIPLoop(ctx context.Context) {
 	every(ctx, 10*time.Second, m.Cfg.PublicIPEvery, func() {
+		t0 := time.Now()
 		ip, err := FetchPublicIP(m.Cfg.PublicIPURLs, m.Cfg.Interface)
+		why := ""
+		if err != nil {
+			why = ShortErr(err)
+		}
+		m.Store.Raw(t0, logstore.PublicIPLine(ip, why))
 		m.Mu.Lock()
 		m.processPublicIP(time.Now(), ip, err)
 		m.Mu.Unlock()
@@ -422,20 +431,14 @@ func (m *Monitor) publicIPLoop(ctx context.Context) {
 func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {
 	m.Eng.Signal(t, config.WatchPublicIP, config.CondFails, err != nil && !m.Inet.Down, false, publicIPText(err))
 	if err != nil {
-		if !m.Inet.Down && t.Sub(m.pipFailAt) > time.Hour {
-			m.pipFailAt = t
-			m.Logf(t, "PUBLIC IP CHECK FAILED (%s)", ShortErr(err))
-		}
 		return
 	}
 	if m.PublicIP != "" && ip != m.PublicIP {
 		d := fmt.Sprintf("from %s to %s", m.PublicIP, ip)
-		m.Logf(t, "PUBLIC IP CHANGED %s", d)
+		m.eventf(t, "PUBLIC IP CHANGED %s", d)
 		m.Eng.Signal(t, config.WatchPublicIP, config.CondChanges, false, true, d)
 		m.event(t, logstore.Rec{Type: "public_ip", Title: "Public IP changed", Detail: d,
 			Verdict: "The public IP your connection uses changed. A public IP changes when the connection to the ISP is set up again."})
-	} else if m.PublicIP == "" {
-		m.Logf(t, "PUBLIC IP %s", ip)
 	}
 	m.PublicIP, m.publicAt = ip, t
 	m.saveState()

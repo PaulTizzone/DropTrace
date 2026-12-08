@@ -200,7 +200,7 @@ func cmdRun(cfgPath string) {
 	fmt.Printf("%s %s: logging to %s (Ctrl+C stops it)\n", about.Name, about.Version, cfg.LogDir)
 	if w := runWarning(); w != "" {
 		fmt.Println("WARNING: " + w)
-		r.Store.Detail(time.Now(), "WARNING "+w)
+		r.Store.System(time.Now(), "WARNING "+w)
 	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM) // SIGTERM: systemd, Docker
@@ -525,13 +525,9 @@ func cmdCleanup(cfgPath string) {
 	now := time.Now()
 	store.CompressOld(now.Format(human.DayFormat))
 	r := engine.RunCleanupPass(cfg, store, now)
-	for _, l := range r.Log {
+	for _, l := range append(append([]string(nil), r.Log...), r.Other...) {
 		fmt.Println(l)
-		store.Log(now, l)
-	}
-	for _, l := range r.Other {
-		fmt.Println(l)
-		store.Detail(now, l)
+		store.System(now, l)
 	}
 	if len(r.Deleted)+len(r.Other) == 0 {
 		fmt.Println("Nothing needed deleting.")

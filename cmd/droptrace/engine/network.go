@@ -187,7 +187,7 @@ func (m *Monitor) checkNetwork(t time.Time) {
 	defer m.Mu.Unlock()
 	what := NetworkText(gw.String(), mac, wifi)
 	if learned {
-		m.Logf(t, "NETWORK profile %s remembers this network: router %s", own, what)
+		m.Systemf(t, "NETWORK profile %s remembers this network: router %s", own, what)
 	}
 	switch {
 	case live.Wrong && (m.Network == nil || !m.Network.Wrong):
@@ -195,10 +195,10 @@ func (m *Monitor) checkNetwork(t time.Time) {
 		if match != "" {
 			seen = "profile " + match + " has seen it"
 		}
-		m.Logf(t, "NETWORK router %s isn't one of profile %s's networks; %s", what, own, seen)
+		m.Systemf(t, "NETWORK router %s isn't one of profile %s's networks; %s", what, own, seen)
 		m.Eng.Signal(t, config.WatchRouter, config.CondWrongNetwork, false, true, fmt.Sprintf("router %s isn't one of profile %s's networks; %s", what, own, seen))
 	case !live.Wrong && m.Network != nil && m.Network.Wrong:
-		m.Logf(t, "NETWORK router %s is one of profile %s's networks", what, own)
+		m.Systemf(t, "NETWORK router %s is one of profile %s's networks", what, own)
 	}
 	m.Network = &live
 }

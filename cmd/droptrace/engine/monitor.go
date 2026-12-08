@@ -238,7 +238,6 @@ type Monitor struct {
 	LastTCP     []CheckResult `json:"-"`
 	PublicIP    string        `json:"-"`
 	publicAt    time.Time
-	pipFailAt   time.Time
 	CGNAT       string `json:"-"` // "yes", "no", or "" when not known: see checkCGNAT
 	CGNATDetail string `json:"-"` // what the check found, in words
 	cgnatFor    string // the public IP the check last ran for
@@ -297,7 +296,7 @@ type WifiAcc struct {
 func NewMonitor(cfg *config.Config, store *logstore.Store, pinger *netprobe.Pinger, notify *analyser.Notifier) *Monitor {
 	m := &Monitor{Cfg: cfg, Store: store, Pinger: pinger, Notify: notify, ClockOK: -1, linkDown: map[string]*linkSpan{}}
 	m.Eng = analyser.NewRulesEngine(cfg, analyser.RulesOut{
-		Line:  store.Event,
+		Line:  store.Events,
 		Shown: m.shown,
 		Incident: func(t time.Time, r logstore.Rec) {
 			r.K, r.U = "e", t.Unix()
@@ -322,15 +321,22 @@ func NewMonitor(cfg *config.Config, store *logstore.Store, pinger *netprobe.Ping
 	return m
 }
 
-// Logf writes to the programs' own details log; shared writes the lines that
-// go in the .log every edition writes (docs/log-format.md).
-func (m *Monitor) Logf(t time.Time, format string, a ...any) {
-	m.Store.Detail(t, fmt.Sprintf(format, a...))
+// The engine writes what it measures to the raw log (m.Store.Raw, with the
+// lines logstore/raw.go makes). eventf writes to the events log (what was
+// concluded), Systemf to the system log (DropTrace's own operations).
+func (m *Monitor) eventf(t time.Time, format string, a ...any) {
+	m.Store.Events(t, fmt.Sprintf(format, a...))
 }
 
-func (m *Monitor) Shared(t time.Time, format string, a ...any) {
-	m.Store.Log(t, fmt.Sprintf(format, a...))
+func (m *Monitor) Systemf(t time.Time, format string, a ...any) {
+	m.Store.System(t, fmt.Sprintf(format, a...))
 }
+
+// canTrace says whether traceroutes can run (they need raw ICMP sockets).
+func (m *Monitor) canTrace() bool { return m.Pinger != nil && !m.Pinger.Unprivileged() }
+
+// burstTCP says whether a dropout starts TCP checks every 2 s.
+func (m *Monitor) burstTCP() bool { return m.Cfg.TCPEvery > 0 && len(m.Cfg.TCPChecks) > 0 }
 
 func (m *Monitor) newID(prefix string, t time.Time) string {
 	m.eventSeq++
@@ -402,13 +408,14 @@ func (m *Monitor) refreshGateway(t time.Time) {
 		return
 	}
 	if gp != nil {
-		m.Logf(t, "GATEWAY CHANGED from %s to %s", gp.IP, ip)
+		m.Store.Raw(t, logstore.RouterLine(ip.String(), gp.IP.String()))
 		gp.IP = ip
 		gp.Key = "g:" + ip.String()
 		gp.hist = [histLen]int8{}
 		gp.histT = [histLen]int64{}
 		gp.consec, gp.down = 0, false
 	} else {
+		m.Store.Raw(t, logstore.RouterLine(ip.String(), ""))
 		m.Probes = append(m.Probes, &Probe{Key: "g:" + ip.String(), Kind: "gateway", IP: ip, Label: "your router"})
 	}
 	m.GwIP = ip
@@ -544,9 +551,61 @@ func (m *Monitor) removeProbe(p *Probe) {
 // ---- the main loop ----
 
 type PingResult struct {
-	P   *Probe  `json:"-"`
-	OK  bool    `json:"-"`
-	RTT float64 `json:"-"`
+	P    *Probe  `json:"-"`
+	IP   net.IP  `json:"-"` // the address pinged (the probe's may have changed since)
+	OK   bool    `json:"-"`
+	RTT  float64 `json:"-"`
+	Fail string  `json:"-"` // how it failed, as the PING line says it (logstore.NoReply...)
+}
+
+// pingFail is how a ping failed, for the PING line: "" when it answered.
+func pingFail(ok bool, kind netprobe.ReplyKind, err error) string {
+	switch {
+	case err != nil:
+		return logstore.NotSent
+	case !ok:
+		return logstore.NoReply
+	case kind == netprobe.KindUnreachable:
+		return logstore.Unreachable
+	case kind != netprobe.KindEcho:
+		return logstore.Expired
+	}
+	return ""
+}
+
+// pingLine is a round's PING line: the targets, then the router and hops.
+func pingLine(res []PingResult) string {
+	order := map[string]int{"target": 0, "target6": 1, "gateway": 2, "hop": 3}
+	rs := append([]PingResult(nil), res...)
+	sort.SliceStable(rs, func(a, b int) bool {
+		pa, pb := rs[a].P, rs[b].P
+		if order[pa.Kind] != order[pb.Kind] {
+			return order[pa.Kind] < order[pb.Kind]
+		}
+		return pa.Kind == "hop" && pa.TTL < pb.TTL
+	})
+	out := make([]logstore.Reply, 0, len(rs))
+	for _, r := range rs {
+		ip := r.IP
+		if ip == nil {
+			ip = r.P.IP
+		}
+		rep := logstore.Reply{IP: ip.String(), RTT: human.Round1(r.RTT)}
+		switch r.P.Kind {
+		case "gateway":
+			rep.Probe = "router"
+		case "hop":
+			rep.Probe = fmt.Sprintf("hop%d", r.P.TTL)
+		}
+		if !r.OK {
+			rep.RTT, rep.Fail = 0, r.Fail
+			if rep.Fail == "" {
+				rep.Fail = logstore.NoReply
+			}
+		}
+		out = append(out, rep)
+	}
+	return logstore.PingLine(out)
 }
 
 func (m *Monitor) Run(ctx context.Context) {
@@ -554,19 +613,13 @@ func (m *Monitor) Run(ctx context.Context) {
 	m.Mu.Lock()
 	m.Started = now
 	m.day = now.Format(human.DayFormat)
+	m.Store.StartRaw(now, logstore.SettingsLine(m.Cfg, m.IPv6))
+	profile := ""
+	if m.Cfg.Profile != "" {
+		profile = "; profile " + m.Cfg.Profile
+	}
+	m.Systemf(now, "MONITOR STARTED (DropTrace %s, %s%s)", about.Version, about.Edition(), profile)
 	m.refreshGateway(now)
-	names := []string{}
-	for _, p := range m.Probes {
-		if p.Kind == "target" || p.Kind == "target6" {
-			names = append(names, p.name())
-		}
-	}
-	gw := "off"
-	if m.GwIP != nil {
-		gw = m.GwIP.String()
-	}
-	m.Shared(now, "%s", logstore.StartedLine(m.Cfg, "app"))
-	m.Logf(now, "MONITOR STARTED (version %s; targets %s; gateway %s; hops %s)", about.Version, strings.Join(names, ", "), gw, m.hopsText())
 	m.event(now, logstore.Rec{Type: "monitor", Title: "Monitor started", Detail: "version " + about.Version})
 	m.Eng.Signal(now, config.WatchSystem, config.CondMonitorStart, false, true, "monitor started (version "+about.Version+")")
 	m.Minute = now.Unix() / 60 * 60
@@ -577,7 +630,7 @@ func (m *Monitor) Run(ctx context.Context) {
 	m.loadBaselineFile(now)
 	if m.Base == nil && m.Cfg.DynamicSetup {
 		m.Coll = NewCollector(now, analyser.BaselineFor(m.Cfg))
-		m.Logf(now, "BASELINE measuring the connection for %s (DYNAMIC_SETUP)", human.Dur(m.Coll.dur))
+		m.Systemf(now, "BASELINE measuring the connection for %s (DYNAMIC_SETUP)", human.Dur(m.Coll.dur))
 	}
 	m.Mu.Unlock()
 	m.maintenance(now)
@@ -647,8 +700,8 @@ func (m *Monitor) Run(ctx context.Context) {
 				wg.Add(1)
 				go func(i int, p *Probe, ip net.IP) {
 					defer wg.Done()
-					r, ok, _ := m.Pinger.Probe(ip, 0, m.Cfg.PingTimeout)
-					res[i] = PingResult{P: p, OK: ok && r.Kind == netprobe.KindEcho, RTT: float64(r.RTT.Microseconds()) / 1000}
+					r, ok, err := m.Pinger.Probe(ip, 0, m.Cfg.PingTimeout)
+					res[i] = PingResult{P: p, IP: ip, OK: ok && r.Kind == netprobe.KindEcho, RTT: float64(r.RTT.Microseconds()) / 1000, Fail: pingFail(ok, r.Kind, err)}
 				}(i, p, ips[i])
 			}
 			done := make(chan round, 1)
@@ -682,7 +735,7 @@ func (m *Monitor) stop(t time.Time) {
 	defer m.Mu.Unlock()
 	for _, g := range []*group{&m.Inet, &m.Inet6} {
 		if g.Down {
-			m.endDropout(t, g, true)
+			m.endDropout(t, g, true, nil)
 		}
 		if g.Pending != nil && !g.Pending.Written {
 			g.Pending.traceDone = true
@@ -705,13 +758,16 @@ func (m *Monitor) stop(t time.Time) {
 	m.Eng.Tick(t, true)
 	m.flushMinute(t)
 	m.Eng.Signal(t, config.WatchSystem, config.CondMonitorStart, false, true, "monitor stopped (ran for "+human.Dur(t.Sub(m.Started))+")")
-	m.Shared(t, "MONITOR STOPPED (ran for %s)", human.Dur(t.Sub(m.Started)))
-	m.Logf(t, "MONITOR STOPPED (ran for %s)", human.Dur(t.Sub(m.Started)))
+	m.Store.StopRaw(t, t.Sub(m.Started))
+	m.Systemf(t, "MONITOR STOPPED (ran for %s)", human.Dur(t.Sub(m.Started)))
 	m.event(t, logstore.Rec{Type: "monitor", Title: "Monitor stopped", Detail: "ran for " + human.Dur(t.Sub(m.Started))})
 	m.saveState()
 }
 
 func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
+	if len(res) > 0 {
+		m.Store.Raw(t, pingLine(res))
+	}
 	minute := t.Unix() / 60 * 60
 	if minute != m.Minute {
 		m.flushMinute(time.Unix(minute, 0))
@@ -737,7 +793,7 @@ func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
 			return // still reconnecting after waking up: don't count these misses
 		}
 		if anyOK {
-			m.Logf(t, "Network back after waking up")
+			m.eventf(t, "Network back after waking up")
 		}
 		m.graceUntil = time.Time{}
 	}
@@ -746,11 +802,6 @@ func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
 	for _, r := range res {
 		// A probe may have been replaced while this round ran.
 		r.P.record(sec, r.OK, r.RTT)
-		if !r.OK && r.P.Kind == "target" {
-			line := fmt.Sprintf("MISSED %s: no reply within %s", r.P.name(), human.Secs(m.Cfg.PingTimeout))
-			m.Store.Log(t, line)
-			m.Store.Hit(t, line)
-		}
 		r.P.LastOK, r.P.lastAt = r.OK, t
 		if r.OK {
 			r.P.LastRTT = human.Round1(r.RTT)
@@ -835,9 +886,6 @@ func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*Probe
 			g.firstFail = t
 		}
 		g.consec++
-		if !g.Down {
-			m.Logf(t, "MISSED all %s targets (no reply within %s)", strings.ToLower(g.name), human.Secs(m.Cfg.PingTimeout))
-		}
 		if !g.Down && g.consec >= m.Cfg.DropAfter {
 			m.startDropout(t, g)
 		}
@@ -848,7 +896,13 @@ func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*Probe
 		ga.Add(r.OK, r.RTT)
 	}
 	if g.Down {
-		m.endDropout(t, g, false)
+		var back []string
+		for _, p := range m.Probes {
+			if r, ok := got[p]; ok && p.Kind == kind && r.OK {
+				back = append(back, p.IP.String())
+			}
+		}
+		m.endDropout(t, g, false, back)
 	}
 	g.consec = 0
 	for _, r := range members {
@@ -872,7 +926,7 @@ func (m *Monitor) handleSingle(t time.Time, p *Probe, ok bool, kind string) {
 			if kind == "gateway" {
 				title = "Router stopped answering"
 			}
-			m.Logf(t, "%s %s (down for %s)", what, p.name(), human.Dur(d))
+			m.eventf(t, "%s %s (down for %s)", what, p.name(), human.Dur(d))
 			m.event(t, logstore.Rec{Type: typ, ID: p.Key + "-" + fmt.Sprint(p.downSince.Unix()), Start: p.downSince.Unix(), End: t.Unix(), Dur: d.Seconds(),
 				Title: title, Target: p.name()})
 		}
@@ -886,16 +940,13 @@ func (m *Monitor) handleSingle(t time.Time, p *Probe, ok bool, kind string) {
 	if p.down {
 		return
 	}
-	if kind == "gateway" {
-		m.Logf(t, "MISSED %s (no reply within %s)", p.name(), human.Secs(m.Cfg.PingTimeout))
-	}
 	if p.consec >= m.Cfg.DropAfter {
 		p.down = true
 		if kind == "gateway" {
-			m.Logf(t, "*** GATEWAY DOWN *** %s stopped answering (%d missed in a row)", p.name(), p.consec)
+			m.eventf(t, "*** GATEWAY DOWN *** %s stopped answering (%d missed in a row)", p.name(), p.consec)
 			m.event(t, logstore.Rec{Type: "gateway_start", ID: p.Key + "-" + fmt.Sprint(p.downSince.Unix()), Start: p.downSince.Unix(), Title: "Router stopped answering", Target: p.name()})
 		} else {
-			m.Logf(t, "TARGET DOWN %s (%d missed in a row; other targets still answering)", p.name(), p.consec)
+			m.eventf(t, "TARGET DOWN %s (%d missed in a row; other targets still answering)", p.name(), p.consec)
 			m.event(t, logstore.Rec{Type: "target_start", ID: p.Key + "-" + fmt.Sprint(p.downSince.Unix()), Start: p.downSince.Unix(), Title: "Target unreachable: " + p.name(), Target: p.name()})
 		}
 	}
@@ -910,10 +961,18 @@ func (m *Monitor) startDropout(t time.Time, g *group) {
 		title = "IPv6 dropout"
 	}
 	if g.evType == "dropout" {
-		m.Shared(t, "*** DROPOUT DETECTED *** (first missed ping at %s)", g.start.Format("15:04:05"))
+		// The engine's trigger: what it saw, and what it starts measuring.
+		var started []string
+		if m.canTrace() {
+			started = append(started, "traceroute to "+m.Cfg.Targets[0].IP.String())
+		}
+		if m.burstTCP() {
+			started = append(started, "TCP checks every 2s")
+		}
+		m.Store.Raw(t, logstore.DropoutLine(g.consec, g.start, started))
+	} else {
+		m.eventf(t, "*** IPV6 DROPOUT DETECTED *** (first missed ping at %s; none of the IPv6 targets answered)", g.start.Format("15:04:05"))
 	}
-	m.Logf(t, "*** %s DETECTED *** (first missed ping at %s; none of the %s targets answered)",
-		map[string]string{"dropout": "DROPOUT", "ipv6": "IPV6 DROPOUT"}[g.evType], g.start.Format("15:04:05"), g.name)
 	m.event(t, logstore.Rec{Type: g.evType + "_start", ID: g.id, Start: g.start.Unix(), Title: title})
 	pd := &pendingDrop{id: g.id, start: g.start, evType: g.evType}
 	g.Pending = pd
@@ -926,7 +985,7 @@ func (m *Monitor) startDropout(t time.Time, g *group) {
 	}
 	if g.evType == "dropout" {
 		go m.runTrace("dropout", pd)
-		if m.Cfg.TCPEvery > 0 && len(m.Cfg.TCPChecks) > 0 {
+		if m.burstTCP() {
 			go m.tcpBurst(pd)
 		}
 	} else {
@@ -954,6 +1013,9 @@ func (m *Monitor) tcpBurst(pd *pendingDrop) {
 			for _, r := range res {
 				ok = ok || r.OK
 			}
+			if len(res) > 0 {
+				m.Store.Raw(t0, checksLine("TCP", res))
+			}
 			m.Mu.Lock()
 			m.tcpHist = append(m.tcpHist, tcpSample{t: t0.Unix(), ok: ok})
 			m.Mu.Unlock()
@@ -962,7 +1024,9 @@ func (m *Monitor) tcpBurst(pd *pendingDrop) {
 	}
 }
 
-func (m *Monitor) endDropout(t time.Time, g *group, stopping bool) {
+// endDropout ends a dropout: back are the targets that answered again (none
+// when the monitor is stopping).
+func (m *Monitor) endDropout(t time.Time, g *group, stopping bool, back []string) {
 	pd := g.Pending
 	g.Down = false
 	g.consec = 0
@@ -980,11 +1044,21 @@ func (m *Monitor) endDropout(t time.Time, g *group, stopping bool) {
 	if stopping {
 		note = " (the monitor stopped while it was down)"
 	}
-	if g.evType == "dropout" {
-		m.Shared(t, "*** CONNECTION RESTORED *** (down for %s)%s", human.Dur(d), note)
+	if g.evType == "dropout" && !stopping {
+		var started, stopped []string
+		if m.canTrace() {
+			started = append(started, "traceroute to "+m.Cfg.Targets[0].IP.String())
+		}
+		if m.burstTCP() {
+			stopped = append(stopped, "TCP checks every 2s")
+		}
+		m.Store.Raw(t, logstore.RestoredLine(back, started, stopped))
 	}
-	m.Logf(t, "*** %s *** (down for %s)%s", map[string]string{"dropout": "CONNECTION RESTORED", "ipv6": "IPV6 RESTORED"}[g.evType], human.Dur(d), note)
-	m.Logf(t, "VERDICT %s (evidence: %s)", pd.verdict.Text, pd.verdict.Evidence)
+	if g.evType == "ipv6" {
+		m.eventf(t, "*** IPV6 RESTORED *** (down for %s)%s", human.Dur(d), note)
+	}
+	m.eventf(t, "VERDICT %s dropout from %s, down for %s%s: %s (evidence: %s)", map[string]string{"dropout": "internet", "ipv6": "IPv6"}[g.evType],
+		g.start.Format("15:04:05"), human.Dur(d), note, pd.verdict.Text, pd.verdict.Evidence)
 	if g.evType == "dropout" && !stopping {
 		go m.runTrace("restored", nil)
 	}
@@ -1177,12 +1251,6 @@ func (m *Monitor) flushMinute(next time.Time) {
 	mt := time.Unix(m.Minute, 0)
 	hhmm := mt.Format("15:04")
 	rec := logstore.Rec{K: "m", U: m.Minute, P: map[string]logstore.Stat{}, Down: min(60, int(math.Round(m.minDown))), Down6: min(60, int(math.Round(m.minDown6)))}
-	logLine := func(name string, s logstore.Stat) {
-		if s.Sent == 0 {
-			return
-		}
-		m.Store.Detail(next, SummaryLine(hhmm, name, s))
-	}
 	// Internet: all IPv4 targets combined, leaving out seconds inside a dropout
 	// (those are counted as downtime instead).
 	var jits []float64
@@ -1195,11 +1263,6 @@ func (m *Monitor) flushMinute(next time.Time) {
 	is.Jit = human.Round1(human.Mean(jits))
 	if m.inetAcc.sent > 0 || m.minDown > 0 {
 		rec.I = &is
-		line := ""
-		if m.minDown > 0 {
-			line = fmt.Sprintf(" (+%ds with no target answering)", rec.Down)
-		}
-		logLine("internet"+line, is)
 	}
 	if m.IPv6 {
 		s6 := m.inet6Acc.Stat("")
@@ -1211,7 +1274,6 @@ func (m *Monitor) flushMinute(next time.Time) {
 		}
 		s6.Jit = human.Round1(human.Mean(j6))
 		rec.I6 = &s6
-		logLine("ipv6", s6)
 	}
 	for _, p := range m.Probes {
 		if p.IP == nil || p.acc.sent == 0 {
@@ -1226,11 +1288,6 @@ func (m *Monitor) flushMinute(next time.Time) {
 		}
 		s := p.acc.Stat(label)
 		rec.P[p.Key] = s
-		if p.Kind == "target" {
-			m.Store.Log(next, SummaryLine(hhmm, p.name(), s))
-		} else {
-			logLine(p.name(), s)
-		}
 		p.acc = Acc{}
 	}
 	if m.DNSAcc.N > 0 {
@@ -1275,14 +1332,14 @@ func (m *Monitor) flushMinute(next time.Time) {
 	if why != "" && !m.Degraded {
 		m.Degraded, m.degStart, m.degWhy = true, mt, why
 		m.degID = m.newID("degraded", mt)
-		m.Logf(next, "*** DEGRADED *** %s (%s)", hhmm, why)
+		m.eventf(next, "*** DEGRADED *** %s (%s)", hhmm, why)
 		m.event(next, logstore.Rec{Type: "degraded_start", ID: m.degID, Start: mt.Unix(), Title: "Degraded connection", Detail: why})
 	} else if why != "" {
 		m.degWhy = why
 	} else if why == "" && m.Degraded {
 		m.Degraded = false
 		d := mt.Sub(m.degStart)
-		m.Logf(next, "DEGRADED END (lasted %s)", human.Dur(d))
+		m.eventf(next, "DEGRADED END (lasted %s)", human.Dur(d))
 		m.event(next, logstore.Rec{Type: "degraded", ID: m.degID, Start: m.degStart.Unix(), End: mt.Unix(), Dur: d.Seconds(), Title: "Degraded connection", Detail: m.degWhy})
 	}
 	m.inetAcc, m.inet6Acc = Acc{}, Acc{}
@@ -1297,12 +1354,12 @@ func (m *Monitor) flushMinute(next time.Time) {
 func (m *Monitor) checkClock(t time.Time) {
 	ok, why := platform.ClockStatus()
 	m.clockWhy = why
+	if ok != -1 && ok != m.ClockOK {
+		m.Store.Raw(t, logstore.ClockLine(ok == 1, why))
+	}
 	if ok == 0 && m.ClockOK != 0 {
-		m.Logf(t, "WARNING the system clock isn't synchronised (%s), so timestamps may drift", why)
 		m.Eng.Signal(t, config.WatchSystem, config.CondClock, false, true, "the system clock isn't synchronised ("+why+")")
 		m.event(t, logstore.Rec{Type: "clock", Title: "Clock not synchronised", Detail: platform.ClockAdvice(why)})
-	} else if ok == 1 && m.ClockOK == 0 {
-		m.Logf(t, "Clock synchronised again")
 	}
 	m.ClockOK = ok
 }
@@ -1310,7 +1367,9 @@ func (m *Monitor) checkClock(t time.Time) {
 // maintenance runs every minute: gateway changes, compressing and cleanup.
 func (m *Monitor) maintenance(t time.Time) {
 	if n, err := m.Store.TakeWriteErr(); err != nil {
-		platform.LogWarn(fmt.Sprintf("%d writes to the logs in %s failed in the last minute, so some evidence is missing: %v", n, m.Cfg.LogDir, err))
+		msg := fmt.Sprintf("%d writes to the logs in %s failed in the last minute, so some evidence is missing: %v", n, m.Cfg.LogDir, err)
+		platform.LogWarn(msg)
+		m.Systemf(t, "WARNING %s", msg)
 	}
 	m.Mu.Lock()
 	m.refreshGateway(t)
@@ -1327,15 +1386,12 @@ func (m *Monitor) maintenance(t time.Time) {
 		r := RunCleanupPass(m.Cfg, m.Store, t)
 		m.Mu.Lock()
 		if r.Warn != "" && r.Warn != m.Cleanup.Warn {
-			m.Logf(t, "WARNING %s", r.Warn)
+			m.Systemf(t, "WARNING %s", r.Warn)
 		}
 		m.Eng.Signal(t, config.WatchSystem, config.CondDisk, r.LowSpace, false, "free disk space below DISK_MIN_FREE ("+m.Cfg.DiskMinFree.String()+")")
 		m.Cleanup = r
-		for _, line := range r.Log {
-			m.Shared(t, "%s", line)
-		}
-		for _, line := range r.Other {
-			m.Logf(t, "%s", line)
+		for _, line := range append(append([]string(nil), r.Log...), r.Other...) {
+			m.Systemf(t, "%s", line)
 		}
 		if len(r.Deleted) > 0 {
 			m.event(t, logstore.Rec{Type: "cleanup", Title: "Old logs cleaned up", Detail: strings.Join(r.Log, "; ")})
@@ -1347,7 +1403,7 @@ func (m *Monitor) maintenance(t time.Time) {
 	m.loadBaselineFile(t)
 	if m.Coll == nil && m.Base == nil && m.Cfg.DynamicSetup && !m.collRetry.IsZero() && !t.Before(m.collRetry) {
 		m.Coll = NewCollector(t, analyser.BaselineFor(m.Cfg))
-		m.Logf(t, "BASELINE measuring the connection for %s (trying again)", human.Dur(m.Coll.dur))
+		m.Systemf(t, "BASELINE measuring the connection for %s (trying again)", human.Dur(m.Coll.dur))
 	}
 	m.Mu.Unlock()
 	// Drop TCP samples older than the in-memory history.
@@ -1398,7 +1454,7 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 	if m.Pinger.Unprivileged() {
 		m.Mu.Lock()
 		if reason == "startup" {
-			m.Logf(started, "NOTE traceroutes and hop monitoring need raw ICMP sockets, which this app doesn't have (it pings without special rights); targets and your router are still pinged")
+			m.Systemf(started, "NOTE traceroutes and hop monitoring need raw ICMP sockets, which this app doesn't have (it pings without special rights); targets and your router are still pinged")
 		}
 		if pd != nil {
 			pd.traceDone = true
@@ -1413,11 +1469,8 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 	t := time.Now()
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
-	traceText, summary := TraceEntry(reason, dst.String(), m.Cfg.TraceMaxHops, hops)
-	m.Store.Log(started, traceText)
-	if reason == "dropout" || reason == "restored" {
-		m.Store.Hit(started, traceText)
-	}
+	traceText, summary := logstore.TraceLine(reason, dst.String(), m.Cfg.TraceMaxHops, hops)
+	m.Store.Raw(started, traceText)
 	rec := logstore.Rec{Type: "trace", ID: m.newID("trace", started), Reason: reason, Target: dst.String(), Hops: hops, Title: "Traceroute (" + reason + ")", Detail: summary}
 	m.Store.Data(t, logstore.Rec{K: "e", U: started.Unix(), Type: rec.Type, ID: rec.ID, Reason: reason, Target: rec.Target, Hops: hops, Title: rec.Title, Detail: summary})
 	rec.K, rec.U = "e", started.Unix()
@@ -1451,7 +1504,7 @@ func (m *Monitor) checkRoute(t time.Time, hops []netprobe.Hop) {
 		}
 		if len(changes) > 0 {
 			d := strings.Join(changes, ", ")
-			m.Logf(t, "ROUTE CHANGED: %s", d)
+			m.eventf(t, "ROUTE CHANGED: %s", d)
 			m.event(t, logstore.Rec{Type: "route", Title: "Route changed", Detail: d, Hops: hops})
 			m.Eng.Signal(t, config.WatchRoute, config.CondChanges, false, true, d)
 		}
@@ -1485,7 +1538,11 @@ func (m *Monitor) checkCGNAT(ip string) {
 	if !due {
 		return
 	}
-	hops := m.Pinger.Traceroute(pub, min(m.Cfg.TraceMaxHops, 8))
+	started := time.Now()
+	maxHops := min(m.Cfg.TraceMaxHops, 8)
+	hops := m.Pinger.Traceroute(pub, maxHops)
+	text, _ := logstore.TraceLine("public IP", pub.String(), maxHops, hops)
+	m.Store.Raw(started, text)
 	state, detail := classifyCGNAT(pub, gw, hops)
 	t := time.Now()
 	m.Mu.Lock()
@@ -1498,13 +1555,13 @@ func (m *Monitor) checkCGNAT(ip string) {
 	m.CGNAT, m.CGNATDetail = state, detail
 	switch state {
 	case "yes":
-		m.Logf(t, "CGNAT: %s", detail)
+		m.eventf(t, "CGNAT: %s", detail)
 		m.event(t, logstore.Rec{Type: "cgnat", Title: "Public IP not on your equipment (CGNAT)", Detail: detail})
 	case "no":
-		m.Logf(t, "NO CGNAT: %s", detail)
+		m.eventf(t, "NO CGNAT: %s", detail)
 	default:
 		if was != "" {
-			m.Logf(t, "CGNAT check: the trace to the public IP %s got no answer, so it can't tell", ip)
+			m.eventf(t, "CGNAT check: the trace to the public IP %s got no answer, so it can't tell", ip)
 		}
 	}
 }
@@ -1578,7 +1635,7 @@ func (m *Monitor) Suspend(t time.Time) {
 	m.flushMinute(t)
 	m.Minute = 0
 	m.sleepAt = t
-	m.Logf(t, "SYSTEM SLEEP (the computer is going to sleep, so monitoring pauses)")
+	m.Store.Raw(t, logstore.SleepLine())
 	m.saveState()
 }
 
@@ -1592,7 +1649,7 @@ func (m *Monitor) Resume(t time.Time) {
 	from := m.sleepAt
 	m.sleepAt = time.Time{}
 	d := t.Sub(from)
-	m.Logf(t, "SYSTEM RESUMED (asleep for %s; not counted as up or down)", human.Dur(d))
+	m.Store.Raw(t, logstore.ResumeLine(d))
 	m.event(t, logstore.Rec{Type: "sleep", ID: m.newID("sleep", from), Start: from.Unix(), End: t.Unix(), Dur: human.Round1(d.Seconds()),
 		Title: "Computer asleep", Detail: "Nothing was monitored while the computer slept, so this time isn't counted as up or down."})
 	m.Minute = t.Unix() / 60 * 60
@@ -1604,7 +1661,7 @@ func (m *Monitor) Resume(t time.Time) {
 // aren't counted until a target answers (Wi-Fi often needs a few seconds).
 func (m *Monitor) afterPause(t time.Time, why string) {
 	if why != "" {
-		m.Logf(t, "WARNING %s; waiting for the network before counting missed pings", why)
+		m.Systemf(t, "WARNING %s; waiting for the network before counting missed pings", why)
 	}
 	m.graceUntil = t.Add(60 * time.Second)
 	m.lastRound = t
@@ -1642,6 +1699,13 @@ func (m *Monitor) Link(t time.Time, ev LinkEvent) {
 	if ev.Kind == "wifi" {
 		title = "Wi-Fi disconnected: " + ev.Adapter
 	}
+	if ev.Up || ls == nil {
+		if ev.Kind == "wifi" {
+			m.Store.Raw(t, logstore.WifiLine(ev.Adapter, ev.Up))
+		} else {
+			m.Store.Raw(t, logstore.AdapterLine(ev.Adapter, ev.Up, ev.Detail))
+		}
+	}
 	if !ev.Up {
 		if ls != nil {
 			return
@@ -1654,32 +1718,23 @@ func (m *Monitor) Link(t time.Time, ev LinkEvent) {
 			m.links = m.links[len(m.links)-200:]
 		}
 		if ev.Kind == "wifi" {
-			m.Logf(t, "*** WIFI DISCONNECTED *** %s %s", ev.Adapter, paren(ev.Detail))
 			m.WifiAcc.lastOff = t
-		} else {
-			m.Logf(t, "*** ADAPTER DOWN *** %s %s", ev.Adapter, paren(ev.Detail))
 		}
 		m.event(t, logstore.Rec{Type: ev.Kind + "_start", ID: ls.id, Start: t.Unix(), Title: title, Target: ev.Adapter, Detail: ev.Detail})
 		m.Eng.Signal(t, config.WatchAdapter, config.CondGoesDown, true, false, strings.TrimSpace(ev.Adapter+" "+paren(ev.Detail)))
 		return
 	}
 	if ls == nil {
-		if ev.Kind == "wifi" && ev.Detail != "" {
-			m.Logf(t, "WIFI CONNECTED %s %s", ev.Adapter, paren(ev.Detail))
-		}
 		return
 	}
 	ls.end = t
 	delete(m.linkDown, key)
 	d := t.Sub(ls.start)
 	if ev.Kind == "wifi" {
-		m.Logf(t, "WIFI CONNECTED %s %s (disconnected for %s)", ev.Adapter, paren(ev.Detail), human.Dur(d))
 		if !m.WifiAcc.lastOff.IsZero() {
 			m.WifiAcc.offSecs += int(t.Sub(m.WifiAcc.lastOff).Seconds())
 			m.WifiAcc.lastOff = time.Time{}
 		}
-	} else {
-		m.Logf(t, "ADAPTER UP %s (down for %s)", ev.Adapter, human.Dur(d))
 	}
 	m.event(t, logstore.Rec{Type: ev.Kind, ID: ls.id, Start: ls.start.Unix(), End: t.Unix(), Dur: human.Round1(d.Seconds()), Title: title, Target: ev.Adapter, Detail: ls.detail})
 	if len(m.linkDown) == 0 {
@@ -1691,6 +1746,9 @@ func (m *Monitor) Link(t time.Time, ev LinkEvent) {
 func (m *Monitor) WifiSignal(w WifiLive) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
+	if w.Connected && w.Quality > 0 && (w.Quality != m.Wifi.Quality || !m.Wifi.Connected) {
+		m.Store.Raw(time.Now(), logstore.WifiSignalLine(w.Adapter, w.Quality))
+	}
 	m.Wifi = w
 	if w.Connected && w.Quality > 0 {
 		a := &m.WifiAcc
@@ -1726,58 +1784,22 @@ func paren(s string) string {
 	return "(" + s + ")"
 }
 
-// SummaryLine is a minute's SUMMARY line for one probe.
-func SummaryLine(hhmm, name string, s logstore.Stat) string {
-	line := fmt.Sprintf("SUMMARY %s %s - sent %d, replies %d, lost %d (%.1f%%)", hhmm, name, s.Sent, s.Recv, s.Sent-s.Recv, s.Loss())
-	if s.Recv > 0 {
-		line += fmt.Sprintf(", rtt min/avg/max %s/%s/%s ms, jitter %s ms", human.Ms(s.Min), human.Ms(s.Avg), human.Ms(s.Max), human.Ms(s.Jit))
-	}
-	return line
-}
-
-// TraceEntry is a traceroute's TRACEROUTE entry in the shared log, and how it
-// ended ("reached the target", "stopped after hop 3 (10.0.0.1)", "no hop answered").
-func TraceEntry(reason, dst string, maxHops int, hops []netprobe.Hop) (string, string) {
-	var b strings.Builder
-	last := ""
-	for _, h := range hops {
-		if h.IP == "" {
-			fmt.Fprintf(&b, "\n    %2d  *", h.TTL)
-			continue
-		}
-		last = fmt.Sprintf("hop %d (%s)", h.TTL, h.IP)
-		extra := ""
-		if h.Unreach {
-			extra = "  !unreachable"
-		}
-		fmt.Fprintf(&b, "\n    %2d  %-15s  %s ms%s", h.TTL, h.IP, human.Ms(human.Round1(h.RTTms)), extra)
-	}
-	summary := "reached the target"
-	if len(hops) == 0 || !hops[len(hops)-1].Reached {
-		summary = "no hop answered"
-		if last != "" {
-			summary = "stopped after " + last
-		}
-	}
-	return fmt.Sprintf("TRACEROUTE (%s) to %s, %d hops max: %s%s", reason, dst, maxHops, summary, b.String()), summary
-}
-
 // WebLockedOut logs a web page lockout and raises EVENT_WEB_LOCKOUT.
 func (m *Monitor) WebLockedOut(t time.Time, ip string, n int, d time.Duration) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
 	detail := fmt.Sprintf("%s got the web page's login wrong %d times, locked out for %s", ip, n, human.Dur(d))
-	m.Logf(t, "WEB LOGIN LOCKED OUT %s", detail)
+	m.Systemf(t, "WEB LOGIN LOCKED OUT %s", detail)
 	platform.LogSignIn(platform.SignInLocked, "Web page: "+detail+".")
 	m.Eng.Signal(t, config.WatchSystem, config.CondWebLockout, false, true, detail)
 }
 
 // WebSignIn logs a right login to the web page (once per address an hour:
-// see signInLog), in the details log and the system's log.
+// see signInLog), in the system log and the operating system's log.
 func (m *Monitor) WebSignIn(t time.Time, ip, user string) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
-	m.Logf(t, "WEB LOGIN %s signed in as %q", ip, user)
+	m.Systemf(t, "WEB LOGIN %s signed in as %q", ip, user)
 	platform.LogSignIn(platform.SignInOK, fmt.Sprintf("Web page: %s signed in as %q.", ip, user))
 }
 
@@ -1786,6 +1808,6 @@ func (m *Monitor) WebSignIn(t time.Time, ip, user string) {
 func (m *Monitor) WebSignInFailed(t time.Time, ip, why string) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
-	m.Logf(t, "WEB LOGIN FAILED %s: %s", ip, why)
+	m.Systemf(t, "WEB LOGIN FAILED %s: %s", ip, why)
 	platform.LogSignIn(platform.SignInFailed, fmt.Sprintf("Web page: a login from %s failed (%s).", ip, why))
 }

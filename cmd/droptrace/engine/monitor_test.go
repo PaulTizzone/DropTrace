@@ -99,7 +99,7 @@ func TestSleepIsNotADropout(t *testing.T) {
 	now := time.Now().Truncate(time.Minute).Add(-30 * time.Minute)
 	round := func(at time.Time, ok bool) {
 		m.Mu.Lock()
-		m.ProcessRound(at, []PingResult{{tgts[0], ok, 5}, {tgts[1], ok, 5}})
+		m.ProcessRound(at, []PingResult{{P: tgts[0], OK: ok, RTT: 5}, {P: tgts[1], OK: ok, RTT: 5}})
 		m.Mu.Unlock()
 	}
 	for i := 0; i < 70; i++ {
@@ -128,9 +128,9 @@ func TestSleepIsNotADropout(t *testing.T) {
 	defer m2.Store.Close()
 	m2.Notify = &analyser.Notifier{}
 	m2.Mu.Lock()
-	m2.ProcessRound(now, []PingResult{{t2[0], true, 5}, {t2[1], true, 5}})
+	m2.ProcessRound(now, []PingResult{{P: t2[0], OK: true, RTT: 5}, {P: t2[1], OK: true, RTT: 5}})
 	for i := 0; i < 5; i++ {
-		m2.ProcessRound(now.Add(time.Duration(300+i)*time.Second), []PingResult{{t2[0], false, 0}, {t2[1], false, 0}})
+		m2.ProcessRound(now.Add(time.Duration(300+i)*time.Second), []PingResult{{P: t2[0], OK: false, RTT: 0}, {P: t2[1], OK: false, RTT: 0}})
 	}
 	m2.Mu.Unlock()
 	if m2.Inet.Down {
@@ -278,7 +278,7 @@ func TestDropoutNeedsAllTargets(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	// One target failing for 10 seconds: no dropout, but that target goes down.
 	for i := 0; i < 10; i++ {
-		round(m, now.Add(time.Duration(i)*time.Second), []PingResult{{tgts[0], false, 0}, {tgts[1], true, 5}})
+		round(m, now.Add(time.Duration(i)*time.Second), []PingResult{{P: tgts[0], OK: false, RTT: 0}, {P: tgts[1], OK: true, RTT: 5}})
 	}
 	if m.Inet.Down || m.DropoutsTotal != 0 {
 		t.Fatal("a dropout was declared while one target still answered")
@@ -288,13 +288,13 @@ func TestDropoutNeedsAllTargets(t *testing.T) {
 	}
 	// Both failing: a dropout after DROP_AFTER seconds.
 	for i := 10; i < 13; i++ {
-		round(m, now.Add(time.Duration(i)*time.Second), []PingResult{{tgts[0], false, 0}, {tgts[1], false, 0}})
+		round(m, now.Add(time.Duration(i)*time.Second), []PingResult{{P: tgts[0], OK: false, RTT: 0}, {P: tgts[1], OK: false, RTT: 0}})
 	}
 	if !m.Inet.Down {
 		t.Fatal("no dropout after every target failed")
 	}
 	time.Sleep(50 * time.Millisecond) // let the (stubbed) dropout traceroute finish
-	round(m, now.Add(13*time.Second), []PingResult{{tgts[0], true, 5}, {tgts[1], true, 5}})
+	round(m, now.Add(13*time.Second), []PingResult{{P: tgts[0], OK: true, RTT: 5}, {P: tgts[1], OK: true, RTT: 5}})
 	if m.Inet.Down || m.DropoutsTotal != 1 {
 		t.Fatal("the dropout didn't end")
 	}

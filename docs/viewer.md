@@ -50,7 +50,7 @@ The Viewer opens:
 |---|---|
 | **A Viewer export** | Everything: the same dashboard as the app, with the export's own settings. The Viewer checks every file against the manifest's SHA-256 and says if anything was changed, added or is missing since the export was made. |
 | **An evidence ZIP** (Export → Evidence pack) | Everything the logs hold. The settings aren't in an evidence ZIP, so only what the logs record (targets, ping timing, traceroutes, when a dropout counts) is shown, and the rest of the report's "How it was tested" says "not recorded"; the computer's name and your service details come from its summary. |
-| **A ZIP, `.tar.gz` or folder of logs** | Whatever is in it. Days written by the [scripts](scripts.md) have only the shared logs, so they show dropouts, missed pings, the minute summaries and traceroutes, but no verdicts (they're listed as "not placed"), events, router or hop numbers. |
+| **A ZIP, `.tar.gz` or folder of logs** | Whatever is in it. Days written by the [scripts](scripts.md) have only their `.log` and `.hits.log` (the earlier log format), so they show dropouts, missed pings, the minute summaries and traceroutes, but no verdicts (they're listed as "not placed"), events, router or hop numbers. |
 
 Without a file, it asks for one. **Open another file…** in the Overview's banner opens one in a new Viewer.
 

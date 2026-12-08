@@ -468,7 +468,8 @@ func SaveSpeedTest(logDir string, r *logstore.SpeedResult) error {
 	}
 	defer st.Close()
 	t := time.Unix(r.At, 0)
-	st.Event(t, "EVENT info Speed test: "+r.Summary())
+	st.Raw(t, logstore.SpeedTestLine(r))
+	st.Events(t, "EVENT info Speed test: "+r.Summary())
 	st.Data(t, logstore.Rec{K: "e", U: r.At, ID: fmt.Sprintf("speed-%d", r.At), Type: "speedtest", Start: r.At,
 		Title: "Speed test", Detail: r.Summary(), Speed: r})
 	return analyser.AppendSpeedTest(logDir, r)

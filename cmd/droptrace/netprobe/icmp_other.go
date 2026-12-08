@@ -266,14 +266,14 @@ func (p *Pinger) readLoop(conn net.PacketConn, v6 bool) {
 		}
 		typ := b[0]
 		var inner, quotedDst []byte
-		var kind replyKind
+		var kind ReplyKind
 		switch {
 		case !v6 && typ == 0, v6 && typ == 129:
 			inner, kind = b, KindEcho
 		case !v6 && typ == 11, v6 && typ == 3:
-			kind = kindTimeExceed
+			kind = KindTimeExceeded
 		case !v6 && typ == 3, v6 && typ == 1:
-			kind = kindUnreachable
+			kind = KindUnreachable
 		default:
 			continue
 		}

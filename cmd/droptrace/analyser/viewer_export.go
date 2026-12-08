@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -53,30 +52,6 @@ func viewerExportExcluded(k string) bool {
 	return config.IsSecretKey(k) || k == "LOG_DIR" || strings.HasPrefix(k, "WEB_")
 }
 
-// zoneIANA is this system's time zone as an IANA name, or "" when it can't
-// be told (Windows, or a zone without a name).
-func zoneIANA(cfg *config.Config) string {
-	if cfg != nil && cfg.Timezone != "" {
-		return cfg.Timezone
-	}
-	if tz := os.Getenv("TZ"); tz != "" && !strings.HasPrefix(tz, ":") {
-		if _, err := time.LoadLocation(tz); err == nil {
-			return tz
-		}
-	}
-	if runtime.GOOS == "windows" {
-		return ""
-	}
-	if p, err := os.Readlink("/etc/localtime"); err == nil {
-		if _, name, ok := strings.Cut(p, "zoneinfo/"); ok {
-			if _, err := time.LoadLocation(name); err == nil {
-				return name
-			}
-		}
-	}
-	return ""
-}
-
 // WriteViewerExport writes the Viewer export for the days from..to.
 // hideService leaves report.conf's details out (the web page with no login).
 func WriteViewerExport(w io.Writer, cfg *config.Config, store *logstore.Store, from, to time.Time, hideService bool) error {
@@ -84,7 +59,7 @@ func WriteViewerExport(w io.Writer, cfg *config.Config, store *logstore.Store, f
 	host, _ := os.Hostname()
 	zone, off := now.Zone()
 	man := ViewerManifest{Kind: viewerExportKind, Format: viewerExportFormat, Version: about.Version, Edition: "app", Made: now.Unix(),
-		From: from.Unix(), To: to.Unix(), Host: host, Profile: cfg.Profile, TimeZone: zoneIANA(cfg), ZoneName: zone, UTCOffset: off}
+		From: from.Unix(), To: to.Unix(), Host: host, Profile: cfg.Profile, TimeZone: logstore.ZoneIANA(cfg), ZoneName: zone, UTCOffset: off}
 	o := cfg.Origin
 	if o != nil {
 		// Exported again from the Viewer: it's still the other computer's
@@ -143,10 +118,10 @@ func WriteViewerExport(w io.Writer, cfg *config.Config, store *logstore.Store, f
 		}
 	}
 
-	// Every file for each day, exactly as stored.
+	// Each day's files, exactly as stored (not the system log: ExportExts).
 	for _, day := range logstore.DaysBetween(logstore.FirstDay(store.Dir, from), to.Add(-time.Second)) {
-		for _, ext := range []string{".log", ".hits.log", ".details.log", ".events.log", ".jsonl"} {
-			if ext == ".jsonl" && o != nil && o.Rebuilt[day] {
+		for _, ext := range logstore.ExportExts {
+			if ext == logstore.DataExt && o != nil && o.Rebuilt[day] {
 				continue // made by the Viewer from the .log, which is what was recorded
 			}
 			for _, name := range []string{logstore.FilePrefix + day + ext, logstore.FilePrefix + day + ext + ".gz"} {

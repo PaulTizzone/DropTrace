@@ -171,7 +171,7 @@ func (m *Monitor) loadBaselineFile(t time.Time) {
 	m.baseMod = info.ModTime()
 	bl, err := analyser.LoadBaseline(m.Cfg.LogDir)
 	if err != nil {
-		m.Logf(t, "WARNING %v", err)
+		m.Systemf(t, "WARNING %v", err)
 		return
 	}
 	first := m.Base == nil
@@ -180,7 +180,7 @@ func (m *Monitor) loadBaselineFile(t time.Time) {
 		m.Eng.Base = bl
 	}
 	if !first {
-		m.Logf(t, "BASELINE loaded the new measurement from %s", time.Unix(bl.Measured, 0).Format("2006-01-02 15:04"))
+		m.Systemf(t, "BASELINE loaded the new measurement from %s", time.Unix(bl.Measured, 0).Format("2006-01-02 15:04"))
 	}
 }
 
@@ -192,7 +192,7 @@ func (m *Monitor) finishBaseline(t time.Time) {
 	bl, err := c.Result(t, m.Cfg)
 	if err != nil {
 		m.collRetry = t.Add(analyser.RetryAfter)
-		m.Logf(t, "BASELINE postponed: %v. Trying again at %s; the standard limits apply until then.", err, m.collRetry.Format("15:04"))
+		m.Systemf(t, "BASELINE postponed: %v. Trying again at %s; the standard limits apply until then.", err, m.collRetry.Format("15:04"))
 		return
 	}
 	bl.CGNATCheck = m.CGNAT
@@ -206,12 +206,12 @@ func (m *Monitor) finishBaseline(t time.Time) {
 	sort.Slice(hops, func(a, b int) bool { return hops[a].TTL < hops[b].TTL })
 	bl.FromHops(hops, func(h netprobe.Hop) string { return fmt.Sprintf("h%d:%s", h.TTL, h.IP) })
 	if err := analyser.SaveBaseline(m.Cfg.LogDir, bl); err != nil {
-		m.Logf(t, "WARNING couldn't save the baseline: %v", err)
+		m.Systemf(t, "WARNING couldn't save the baseline: %v", err)
 	} else if info, err := os.Stat(analyser.BaselinePath(m.Cfg.LogDir)); err == nil {
 		m.baseMod = info.ModTime()
 	}
 	m.Base, m.Eng.Base = bl, bl
-	m.Logf(t, "BASELINE measured (locked in; \"droptrace setup\" measures again):\n%s", human.Indent(strings.TrimRight(bl.Describe(), "\n")))
+	m.Systemf(t, "BASELINE measured (locked in; \"droptrace setup\" measures again):\n%s", human.Indent(strings.TrimRight(bl.Describe(), "\n")))
 	m.event(t, logstore.Rec{Type: "baseline", Title: "Connection measured", Detail: analyser.BaselineSummary(bl)})
 }
 

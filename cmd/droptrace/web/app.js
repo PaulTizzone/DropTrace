@@ -817,7 +817,7 @@ function renderMonitor(s) {
     if (v.version) add("Recorded by", "DropTrace " + v.version + (v.edition === "scripts" ? " (scripts)" : ""));
     if (v.made) add("Exported", fmtDay(v.made) + " " + new Date(v.made * 1000).getFullYear() + " " + fmtClock(v.made));
     add("Days", String(v.days));
-    add("Detail", v.depth === "full" ? "full" : v.depth === "basic" ? "basic (shared logs only)" : "full for some days, basic for others");
+    add("Detail", v.depth === "full" ? "full" : v.depth === "basic" ? "basic (the scripts' logs only)" : "full for some days, basic for others");
     add("Checksums", v.checked ? (v.problems && v.problems.length ? v.problems.length + " problem(s)" : "all " + v.checked + " match") : "none in this file");
     $("#ov-notes").replaceChildren(...(v.problems || []).map(p => el("div", { class: "note warn", text: p })));
     return;
@@ -1085,11 +1085,12 @@ async function loadLogs() {
 }
 function colorLine(t) {
   const s = esc(t);
-  if (/CONNECTION RESTORED|IPV6 RESTORED| ENDED \(|GATEWAY UP|TARGET UP|DEGRADED END|ADAPTER UP|WIFI CONNECTED/.test(t)) return '<span class="l-good">' + s + "</span>";
-  if (/DROPOUT DETECTED|GATEWAY DOWN|DNS OUTAGE|TCP FAILING|SYSTEM DNS FAILING|\*\*\* DEGRADED|TARGET DOWN|ADAPTER DOWN|WIFI DISCONNECTED/.test(t)) return '<span class="l-bad">' + s + "</span>";
-  if (/VERDICT|PUBLIC IP CHANGED|ROUTE CHANGED|CGNAT|WARNING|CLEANUP/.test(t)) return '<span class="l-warn">' + s + "</span>";
-  if (/MONITOR (STARTED|STOPPED)|SYSTEM (SLEEP|RESUMED)/.test(t)) return '<span class="l-info">' + s + "</span>";
-  if (/SUMMARY/.test(t)) return '<span class="l-dim">' + s + "</span>";
+  // The raw log's lines (docs/log-format.md), and the events and system logs'.
+  if (/DROPOUT DETECTED|GATEWAY DOWN|DNS OUTAGE|TCP FAILING|SYSTEM DNS FAILING|\*\*\* DEGRADED|TARGET DOWN|\] ADAPTER .* down|\] WIFI .* disconnected$/.test(t)) return '<span class="l-bad">' + s + "</span>";
+  if (/CONNECTION RESTORED|IPV6 RESTORED| ENDED \(|GATEWAY UP|TARGET UP|DEGRADED END|\] ADAPTER .* up$|\] WIFI .* connected$/.test(t)) return '<span class="l-good">' + s + "</span>";
+  if (/VERDICT|PUBLIC IP CHANGED|ROUTE CHANGED|CGNAT|WARNING|CLEANUP|\] PING .*( \*( \||$)| !)|\] (DNS|TCP|PUBLIC IP) .*failed \(|\] CLOCK not/.test(t)) return '<span class="l-warn">' + s + "</span>";
+  if (/\] (START|STOP|DROPTRACE|SETTINGS|SLEEP|RESUME|ROUTER) |MONITOR (STARTED|STOPPED)/.test(t)) return '<span class="l-info">' + s + "</span>";
+  if (/\] PING /.test(t)) return '<span class="l-dim">' + s + "</span>";
   return s;
 }
 

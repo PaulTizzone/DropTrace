@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,7 +47,7 @@ type ViewerInfo struct {
 	Host     string   `json:"host,omitempty"`
 	Version  string   `json:"version,omitempty"`
 	Edition  string   `json:"edition,omitempty"`
-	Depth    string   `json:"depth"` // full, or basic (the shared logs only)
+	Depth    string   `json:"depth"` // full, or basic (the scripts' logs only)
 	Days     int      `json:"days"`
 	Checked  int      `json:"checked,omitempty"`  // files whose SHA-256 matched the manifest
 	Problems []string `json:"problems,omitempty"` // checksums that didn't match, files missing
@@ -69,7 +70,7 @@ func (v *ViewerSource) Close() {
 	}
 }
 
-var dayFileRe = regexp.MustCompile(`^droptrace-\d{4}-\d{2}-\d{2}\.(log|hits\.log|details\.log|events\.log|jsonl)(\.gz)?$`)
+var dayFileRe = regexp.MustCompile(`^droptrace-\d{4}-\d{2}-\d{2}\.(log|hits\.log|events\.log|system\.log|jsonl)(\.gz)?$`)
 
 // viewerKeep says where a file in the source goes in the temporary folder
 // ("" to skip it), from its name alone. Only these names are ever written,
@@ -289,7 +290,7 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 		}
 	}
 
-	// Days with only the shared logs (the scripts) get their minute data rebuilt.
+	// Days with only the scripts' logs get their minute data rebuilt.
 	var bare []string
 	for _, d := range days {
 		if !hasDayFile(d, ".jsonl") {
@@ -478,7 +479,7 @@ func logOffset(logDir string, days []logstore.DayFile) (int, string, bool) {
 func latestStamp(logDir string, days []logstore.DayFile) time.Time {
 	var last time.Time
 	day := days[len(days)-1].Day
-	for _, ext := range []string{".log", ".details.log"} {
+	for _, ext := range []string{logstore.RawExt, logstore.EventsExt} {
 		eachLine(logDir, day, ext, func(l string) bool {
 			if t, ok := lineTime(l); ok && t.After(last) {
 				last = t
@@ -510,7 +511,7 @@ func latestStamp(logDir string, days []logstore.DayFile) time.Time {
 	return last
 }
 
-// startedInfo is what a MONITOR STARTED line in the shared log says.
+// startedInfo is what the raw log says about the monitor that wrote it.
 type startedInfo struct {
 	version, edition string
 	vals             map[string]string
@@ -523,23 +524,91 @@ func (s startedInfo) settings() map[string]string {
 	return s.vals
 }
 
-// lastStartedLine reads the newest MONITOR STARTED line (docs/log-format.md):
+// lastStartedLine reads who wrote the newest day's raw log, and with which
+// settings (docs/log-format.md): its last DROPTRACE or START line and the
+// SETTINGS line after it. The scripts write the earlier format until #20:
 //
-//	MONITOR STARTED (DropTrace v1.0.0, app, log format 2; targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare); ping every 1s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)
+//	MONITOR STARTED (DropTrace v1.0.0, scripts, log format 2; targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare); ping every 1s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)
 func lastStartedLine(logDir string, days []logstore.DayFile) startedInfo {
 	for i := len(days) - 1; i >= 0; i-- {
-		var line string
-		eachLine(logDir, days[i].Day, ".log", func(l string) bool {
+		var s startedInfo
+		found := false
+		eachLine(logDir, days[i].Day, logstore.RawExt, func(l string) bool {
 			if strings.Contains(l, "] MONITOR STARTED (DropTrace ") {
-				line = l
+				s, found = parseStartedLine(l), true
+				return true
+			}
+			if !strings.Contains(l, "] START ") && !strings.Contains(l, "] SETTINGS ") && !strings.Contains(l, "] DROPTRACE ") {
+				return true
+			}
+			e, ok := logstore.ParseRawLine(l)
+			if !ok {
+				return true
+			}
+			switch e.Kind {
+			case "DROPTRACE":
+				if h, err := logstore.ParseHeader(e.Text); err == nil && h.Version != "" {
+					s, found = startedInfo{version: h.Version, edition: h.Edition}, true
+				}
+			case "START":
+				if v, ed, _, err := logstore.ParseStart(e.Text); err == nil {
+					s, found = startedInfo{version: v, edition: ed}, true
+				}
+			case "SETTINGS":
+				if found {
+					s.vals = settingsValues(logstore.ParseSettings(e.Text))
+				}
 			}
 			return true
 		})
-		if line != "" {
-			return parseStartedLine(line)
+		if found {
+			return s
 		}
 	}
 	return startedInfo{}
+}
+
+// settingsValues turns a SETTINGS line into the settings it records.
+func settingsValues(rs logstore.RawSettings) map[string]string {
+	vals := map[string]string{}
+	v4, _ := targetsValues(rs.Targets)
+	_, v6 := targetsValues(rs.Targets6)
+	if v4 != "" {
+		vals["TARGETS"] = v4
+	}
+	if v6 != "" {
+		vals["TARGETS6"] = v6
+	}
+	num := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+	if rs.PingEvery > 0 {
+		vals["PING_EVERY"], vals["PING_TIMEOUT"] = num(rs.PingEvery), num(rs.PingTimeout)
+	}
+	if rs.TraceEvery > 0 {
+		vals["TRACE_EVERY"], vals["TRACE_MAX_HOPS"] = num(rs.TraceEvery), strconv.Itoa(rs.TraceMaxHops)
+	}
+	if rs.DropAfter > 0 {
+		vals["EVENT_DROPOUT"] = "high | all targets | " + strconv.Itoa(rs.DropAfter) + " lost in a row"
+	}
+	return vals
+}
+
+// targetsValues turns "8.8.8.8 (Google)" entries into TARGETS and TARGETS6
+// values, leaving out any a config file can't hold.
+func targetsValues(items []string) (v4, v6 string) {
+	var four, six []string
+	for _, t := range items {
+		m := startedTargetRe.FindStringSubmatch(t)
+		if m == nil || strings.ContainsAny(m[1]+m[2], `",`) {
+			continue
+		}
+		entry := strings.TrimSpace(m[1] + " " + m[2])
+		if strings.Contains(m[1], ":") {
+			six = append(six, entry)
+		} else {
+			four = append(four, entry)
+		}
+	}
+	return strings.Join(four, ", "), strings.Join(six, ", ")
 }
 
 var (
@@ -569,24 +638,12 @@ func parseStartedLine(line string) startedInfo {
 		}
 		switch {
 		case strings.HasPrefix(part, "targets "):
-			var v4, v6 []string
-			for _, t := range splitTargets(strings.TrimPrefix(part, "targets ")) {
-				m := startedTargetRe.FindStringSubmatch(t)
-				if m == nil || strings.ContainsAny(m[1]+m[2], `",`) {
-					continue
-				}
-				entry := strings.TrimSpace(m[1] + " " + m[2])
-				if strings.Contains(m[1], ":") {
-					v6 = append(v6, entry)
-				} else {
-					v4 = append(v4, entry)
-				}
+			v4, v6 := targetsValues(logstore.SplitTargets(strings.TrimPrefix(part, "targets ")))
+			if v4 != "" {
+				s.vals["TARGETS"] = v4
 			}
-			if len(v4) > 0 {
-				s.vals["TARGETS"] = strings.Join(v4, ", ")
-			}
-			if len(v6) > 0 {
-				s.vals["TARGETS6"] = strings.Join(v6, ", ")
+			if v6 != "" {
+				s.vals["TARGETS6"] = v6
 			}
 		case startedPingRe.MatchString(part):
 			m := startedPingRe.FindStringSubmatch(part)
@@ -600,27 +657,6 @@ func parseStartedLine(line string) startedInfo {
 		}
 	}
 	return s
-}
-
-// splitTargets splits "8.8.8.8 (Google), 1.1.1.1 (Cloud, flare)" on the
-// commas outside brackets.
-func splitTargets(s string) []string {
-	var out []string
-	depth, start := 0, 0
-	for i, c := range s {
-		switch c {
-		case '(':
-			depth++
-		case ')':
-			depth--
-		case ',':
-			if depth == 0 {
-				out = append(out, strings.TrimSpace(s[start:i]))
-				start = i + 1
-			}
-		}
-	}
-	return append(out, strings.TrimSpace(s[start:]))
 }
 
 // readSummaryText reads the host and service details from an evidence ZIP's

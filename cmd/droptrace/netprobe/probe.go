@@ -39,18 +39,19 @@ func NormalMAC(s string) string {
 // ping sockets in user mode).
 // Everything here is shared.
 
-type replyKind int
+// ReplyKind is what answered a probe.
+type ReplyKind int
 
 const (
-	KindEcho        replyKind = iota // the target answered
-	kindTimeExceed                   // a router on the way answered (traceroute)
-	kindUnreachable                  // a router said the target is unreachable
+	KindEcho         ReplyKind = iota // the target answered
+	KindTimeExceeded                  // a router on the way answered (traceroute)
+	KindUnreachable                   // a router said the target is unreachable
 )
 
 type icmpReply struct {
 	From net.IP
 	RTT  time.Duration
-	Kind replyKind
+	Kind ReplyKind
 }
 
 type Hop struct {
@@ -92,7 +93,7 @@ func (p *Pinger) Traceroute(dst net.IP, maxHops int) []Hop {
 				hops[i].IP = r.From.String()
 				hops[i].RTTms = human.Round1(float64(r.RTT.Microseconds()) / 1000)
 				hops[i].Reached = r.Kind == KindEcho
-				hops[i].Unreach = r.Kind == kindUnreachable
+				hops[i].Unreach = r.Kind == KindUnreachable
 				mu.Unlock()
 			}(i)
 			time.Sleep(15 * time.Millisecond)

@@ -38,56 +38,82 @@ func ExportName(what string, from, to time.Time) string {
 	return "droptrace-" + what + "-" + f + "-to-" + t
 }
 
-// LogMatcher filters log entries by kind and free text.
-func LogMatcher(kind, q string) func(string) bool {
+// LogMatcher filters log entries (raw, events and system) by kind and free text.
+func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 	q = strings.ToLower(strings.TrimSpace(q))
-	var kinds []string
+	prefix := func(body string, ps ...string) bool {
+		for _, p := range ps {
+			if strings.HasPrefix(body, p) {
+				return true
+			}
+		}
+		return false
+	}
+	contains := func(body string, ps ...string) bool {
+		for _, p := range ps {
+			if strings.Contains(body, p) {
+				return true
+			}
+		}
+		return false
+	}
+	missed := func(body string) bool { // a PING line with a ping that failed
+		return strings.HasPrefix(body, "PING ") && (strings.Contains(body+" |", " * |") || strings.Contains(body, " !"))
+	}
+	var keep func(file, body string) bool
 	switch kind {
 	case "", "all":
 	case "events":
-		kinds = []string{"***", "VERDICT", "TARGET ", "GATEWAY", "DEGRADED", "RESTORED", "ENDED", "PUBLIC IP", "ROUTE", "CGNAT", "MONITOR", "CLEANUP", "WARNING", "DNS FAIL", "TCP FAIL", "FAILING", "ADAPTER", "WIFI", "SYSTEM SLEEP", "SYSTEM RESUMED"}
+		// What happened, without the measurements themselves.
+		keep = func(file, body string) bool {
+			switch file {
+			case logstore.EventsExt:
+				return true
+			case logstore.SystemExt:
+				return prefix(body, "WARNING", "CLEANUP")
+			}
+			return !prefix(body, "PING ", "DNS ", "TCP ", "PUBLIC IP ", "TRACEROUTE ", "SETTINGS ", "DROPTRACE ") && !(prefix(body, "WIFI ") && strings.Contains(body, " signal "))
+		}
 	case "dropouts":
-		kinds = []string{"DROPOUT", "CONNECTION RESTORED", "IPV6 RESTORED", "VERDICT"}
+		keep = func(_, body string) bool {
+			return contains(body, "DROPOUT", "CONNECTION RESTORED", "IPV6 RESTORED") || prefix(body, "VERDICT")
+		}
 	case "missed":
-		kinds = []string{"MISSED", "TARGET DOWN", "TARGET UP"}
-	case "summary":
-		kinds = []string{"SUMMARY"}
+		keep = func(_, body string) bool { return missed(body) || prefix(body, "TARGET DOWN", "TARGET UP") }
+	case "pings":
+		keep = func(_, body string) bool { return prefix(body, "PING ") }
 	case "traceroute":
-		kinds = []string{"TRACEROUTE"}
+		keep = func(_, body string) bool { return prefix(body, "TRACEROUTE") }
 	case "dns":
-		kinds = []string{"DNS"}
+		keep = func(_, body string) bool { return contains(body, "DNS") }
 	case "tcp":
-		kinds = []string{"TCP"}
+		keep = func(_, body string) bool { return contains(body, "TCP") }
 	case "adapter":
-		kinds = []string{"ADAPTER", "WIFI", "SYSTEM SLEEP", "SYSTEM RESUMED"}
+		keep = func(_, body string) bool { return prefix(body, "ADAPTER", "WIFI", "SLEEP", "RESUME") }
+	case "system":
+		keep = func(file, _ string) bool { return file == logstore.SystemExt }
 	default:
-		kinds = []string{strings.ToUpper(kind)}
+		k := strings.ToUpper(kind)
+		keep = func(_, body string) bool { return strings.Contains(body, k) }
 	}
-	return func(text string) bool {
-		if len(kinds) > 0 {
-			body := text
+	return func(e logstore.LogEntry) bool {
+		if keep != nil {
+			body := e.Text
 			if len(body) > 28 {
 				body = body[28:]
 			}
-			hit := false
-			for _, k := range kinds {
-				if strings.Contains(body, k) {
-					hit = true
-					break
-				}
-			}
-			if !hit {
+			if !keep(e.File, body) {
 				return false
 			}
 		}
-		return q == "" || strings.Contains(strings.ToLower(text), q)
+		return q == "" || strings.Contains(strings.ToLower(e.Text), q)
 	}
 }
 
 // Exports: a plain-text log, a plain-text summary, the PDF report, and a ZIP
 // with all of them plus the raw daily files.
 
-func WriteLogText(w io.Writer, store *logstore.Store, from, to time.Time, match func(string) bool) {
+func WriteLogText(w io.Writer, store *logstore.Store, from, to time.Time, match func(logstore.LogEntry) bool) {
 	fmt.Fprintf(w, "# droptrace log, %s to %s\n", from.Format("2006-01-02 15:04"), to.Format("2006-01-02 15:04"))
 	wrote := false
 	store.EachLogDay(from, to, match, func(entries []logstore.LogEntry) {
@@ -333,9 +359,10 @@ report.pdf     The ISP fault report: service details, how it was tested, normal
 summary.txt    The same summary as plain text
 tables/        The same evidence as spreadsheets (CSV): incidents, events,
                per-minute numbers and speed tests
-logs/          The full log for each day (human-readable), and each day's
-               events log (just the EVENT and INCIDENT lines); days logged by
-               the scripts edition also have a hits log (each lost ping)
+logs/          The raw log for each day: every ping, check and traceroute,
+               as measured (docs/log-format.md). Each day's events log has
+               what was concluded from it (events, incidents, verdicts).
+               Days logged by the scripts edition also have a hits log
 data/          The per-minute data behind the charts (JSON lines)
 
 Timestamps include the UTC offset, e.g. +1100.
@@ -343,12 +370,16 @@ Timestamps include the UTC offset, e.g. +1100.
 	add("README.txt", []byte(readme))
 	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
 	for _, day := range logstore.DaysBetween(logstore.FirstDay(store.Dir, from), to.Add(-time.Second)) {
-		for _, kind := range []struct{ ext, dir string }{{".log", "logs/"}, {".hits.log", "logs/"}, {".details.log", "logs/"}, {".events.log", "logs/"}, {".jsonl", "data/"}} {
-			rc, err := logstore.OpenMaybeGz(filepath.Join(store.Dir, logstore.FilePrefix+day+kind.ext))
+		for _, ext := range logstore.ExportExts {
+			dir := "logs/"
+			if ext == logstore.DataExt {
+				dir = "data/"
+			}
+			rc, err := logstore.OpenMaybeGz(filepath.Join(store.Dir, logstore.FilePrefix+day+ext))
 			if err != nil {
 				continue
 			}
-			f, err := zw.CreateHeader(&zip.FileHeader{Name: kind.dir + logstore.FilePrefix + day + kind.ext, Method: zip.Deflate, Modified: time.Now()})
+			f, err := zw.CreateHeader(&zip.FileHeader{Name: dir + logstore.FilePrefix + day + ext, Method: zip.Deflate, Modified: time.Now()})
 			if err == nil {
 				_, err = io.Copy(f, rc)
 			}

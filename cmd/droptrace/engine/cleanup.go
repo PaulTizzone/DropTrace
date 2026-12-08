@@ -23,14 +23,13 @@ import (
 // With profiles, the other profiles' logs count too: each keeps to its own
 // KEEP_DAYS, and the active profile's MAX_LOG_SIZE and DISK_MIN_FREE cover
 // all of them together, oldest day first whichever profile it's from. Those
-// deletions are noted in the details log (Other), not the shared log, whose
-// CLEANUP lines are about its own days.
+// deletions are listed apart (Other), and the system log names the profile.
 
 type CleanupResult struct {
 	At       time.Time `json:"at"`
 	Deleted  []string  `json:"deleted,omitempty"`
-	Log      []string  `json:"-"`
-	Other    []string  `json:"-"` // other profiles' days deleted, for the details log
+	Log      []string  `json:"-"` // this profile's days deleted
+	Other    []string  `json:"-"` // other profiles' days deleted
 	Warn     string    `json:"warn,omitempty"`
 	LowSpace bool      `json:"low_space,omitempty"` // free space was below DISK_MIN_FREE
 	LogBytes int64     `json:"log_bytes"`

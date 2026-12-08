@@ -119,14 +119,14 @@ func icmpOptions(ttl int) ipOptionInformation {
 	return ipOptionInformation{TTL: uint8(ttl)}
 }
 
-func kindFor(status uint32) (replyKind, bool) {
+func kindFor(status uint32) (ReplyKind, bool) {
 	switch status {
 	case ipSuccess:
 		return KindEcho, true
 	case ipTTLExpiredTransit, ipTTLExpiredReassem, ipTimeExceeded:
-		return kindTimeExceed, true
+		return KindTimeExceeded, true
 	case ipDestNetUnreachable, ipDestHostUnreachable, ipDestProtUnreachable, ipDestPortUnreachable, ipDestUnreachable:
-		return kindUnreachable, true
+		return KindUnreachable, true
 	}
 	return 0, false
 }

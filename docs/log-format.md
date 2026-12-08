@@ -1,69 +1,79 @@
 # Log files
 
-Every edition of DropTrace (the scripts, the CLI, the server, Docker and the desktop apps) writes the same two log files in the same format. Logs from any edition can be read the same way, compared line by line, and fed to the same tools. The programs also write files of their own beside them for the extra things they check.
+DropTrace writes three logs a day in `LOG_DIR`, and data for the dashboard beside them. Past days are compressed (`.gz`).
 
-All files sit in `LOG_DIR`, one set per day. Past days are compressed (`.gz`).
-
-| File | Written by | What's in it |
+| File | What's in it | Share it? |
 |---|---|---|
-| `droptrace-YYYY-MM-DD.log` | every edition | The log: start and stop, every missed ping to a target, a summary per target each minute, dropouts, every traceroute, cleanup |
-| `droptrace-YYYY-MM-DD.hits.log` | every edition | Just the failures: every missed ping to a target, and the traceroutes taken at dropouts and recoveries |
-| `droptrace-YYYY-MM-DD.details.log` | the programs | Everything else the programs log: the router and hops, the internet as a whole, IPv6, DNS, TCP, public IP, routes, verdicts, network adapters and Wi-Fi, sleep, the clock, the baseline, warnings, and the events |
-| `droptrace-YYYY-MM-DD.events.log` | the programs | Just the events and incidents (also in `.details.log`) |
-| `droptrace-YYYY-MM-DD.jsonl` | the programs | The same data as JSON, one record per line, for the dashboard and reports |
+| `droptrace-YYYY-MM-DD.log` | **The raw log**: everything DropTrace measured, line by line. This is the evidence. | Yes |
+| `droptrace-YYYY-MM-DD.events.log` | What was concluded from the measurements: events, incidents and verdicts | If you like |
+| `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, cleanup, warnings, web page sign-ins, and the networks a profile recognises (with the router's MAC address) | No |
+| `droptrace-YYYY-MM-DD.jsonl` | The same data as JSON, for the dashboard and reports | |
 
-The `.log` and `.hits.log` lines below are the whole list: neither file ever holds anything else. A line that changes format here changes in every edition at once.
+This page describes the raw log, which is log format 3. Every line in it states what was measured, never a guess at why. The exports (the evidence ZIP and the Viewer export) carry the raw and events logs but never the system log. [Logs and evidence](logs.md) describes the events and system logs.
+
+The [scripts](scripts.md) still write format 2 (a `.log` and a `.hits.log`) until they're rewritten to write this one (#20).
 
 ## Lines
 
-Every entry starts with the time in brackets. A traceroute's hops follow on lines indented by four spaces:
+Every line starts with the time in brackets, with its UTC offset, then what kind of line it is. A traceroute's hops follow on lines indented by four spaces.
 
 ```
-[2026-12-04 10:15:02 +1100] TEXT
+[2026-12-08 21:22:41 +1100] KIND details
 ```
 
-A target is written as its IP, with its label in brackets when it has one: `8.8.8.8 (Google)`. Times in seconds are plain numbers (`2s`, `0.5s`). Durations are `42s`, `3m 12s`, `2h 5m` or `1d 4h`. Milliseconds have one decimal place below 100 (`12.4`) and none from 100 up (`143`).
+Reply times are milliseconds with one decimal place (`12.4`). Durations are `42s`, `3m 12s`, `2h 5m` or `1d 4h`. Lines are written in the order things finish, so a line can carry an earlier time than the one before it: a `PING` line has the time its round was sent (up to `PING_TIMEOUT` earlier), and a `TRACEROUTE`, `DNS` or `TCP` line the time it started.
 
-### `.log`
+A short dropout, with the default settings:
 
 ```
-[ts] MONITOR STARTED (DropTrace v1.0.0, app, log format 2; targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare); ping every 1s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)
-[ts] MONITOR STOPPED (ran for 2h 5m)
-[ts] MISSED 8.8.8.8 (Google): no reply within 2s
-[ts] SUMMARY 10:15 8.8.8.8 (Google) - sent 60, replies 59, lost 1 (1.7%), rtt min/avg/max 10.1/12.4/20.0 ms, jitter 1.2 ms
-[ts] *** DROPOUT DETECTED *** (first missed ping at 10:15:02)
-[ts] *** CONNECTION RESTORED *** (down for 42s)
-[ts] TRACEROUTE (scheduled) to 8.8.8.8, 20 hops max: reached the target
-     1  192.168.1.1      0.4 ms
+[2026-12-08 21:00:00 +1100] DROPTRACE log format 3; DropTrace v0.4.0-beta (cli); host office-pc; time zone Australia/Sydney (AEDT)
+[2026-12-08 21:00:00 +1100] START DropTrace v0.4.0-beta (cli), log format 3
+[2026-12-08 21:00:00 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare), 9.9.9.9 (Quad9); IPv6 off; ping every 1s, timeout 2s; router auto; hops auto; traceroute every 300s, 20 hops max; DNS every 30s: google.com via system, google.com via 1.1.1.1; TCP every 30s: 1.1.1.1:443, 8.8.8.8:443; public IP every 300s; interface any; dropout after 2 rounds
+[2026-12-08 21:00:00 +1100] ROUTER 192.168.1.1
+[2026-12-08 21:00:00 +1100] CLOCK synchronised
+[2026-12-08 21:22:40 +1100] PING 8.8.8.8 12.1 | 1.1.1.1 9.9 | 9.9.9.9 10.8 | router 192.168.1.1 0.4 | hop2 100.66.12.1 8.2 | hop3 203.0.113.1 9.0
+[2026-12-08 21:22:41 +1100] PING 8.8.8.8 * | 1.1.1.1 * | 9.9.9.9 * | router 192.168.1.1 0.5 | hop2 100.66.12.1 * | hop3 203.0.113.1 *
+[2026-12-08 21:22:42 +1100] PING 8.8.8.8 * | 1.1.1.1 * | 9.9.9.9 * | router 192.168.1.1 0.4 | hop2 100.66.12.1 * | hop3 203.0.113.1 *
+[2026-12-08 21:22:42 +1100] *** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started
+[2026-12-08 21:22:42 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
+     1  192.168.1.1      0.5 ms
      2  *
-     3  100.64.0.1       8.2 ms
-     4  8.8.8.8          11.9 ms
-[ts] CLEANUP deleted 2026-09-01 (1.2 MB): older than KEEP_DAYS (90 days)
+[2026-12-08 21:22:42 +1100] TCP 1.1.1.1:443 failed (timed out) | 8.8.8.8:443 failed (timed out)
+[2026-12-08 21:22:49 +1100] PING 8.8.8.8 13.0 | 1.1.1.1 10.2 | 9.9.9.9 * | router 192.168.1.1 0.4 | hop2 100.66.12.1 8.4 | hop3 203.0.113.1 9.1
+[2026-12-08 21:22:49 +1100] *** CONNECTION RESTORED *** 8.8.8.8 and 1.1.1.1 answered again; traceroute to 8.8.8.8 started, TCP checks every 2s stopped
 ```
 
-- **MONITOR STARTED**: the edition is `app` (the CLI, the server, Docker and the desktop apps) or `scripts`, then the log format (see [Log format versions](#log-format-versions)). The scripts have one target. A dropout is when every target misses that many pings in a row (`EVENT_DROPOUT` in the programs; 3 in the scripts).
-- **MISSED**: one line for every lost ping to every target, including during a dropout. After the colon comes `no reply within <PING_TIMEOUT>s`, or the error the ping gave (e.g. `network is unreachable`).
-- **SUMMARY**: one line per target for each minute that had pings, written just after it ends. The `rtt` and `jitter` part is left out when nothing replied. Jitter is the average change in reply time between consecutive replies in the minute (a lost ping breaks the chain), or 0.0 with fewer than two in a row.
-- **DROPOUT DETECTED / CONNECTION RESTORED**: the time is when the first missed ping was sent. If the monitor stops during a dropout, the restored line ends with ` (the monitor stopped while it was down)`.
-- **TRACEROUTE**: why it ran (`startup`, `scheduled`, `dropout` or `restored`), then how it ended: `reached the target`, `stopped after hop N (IP)` or `no hop answered`. Each hop is its number, IP and reply time, `*` when it didn't answer, and `  !unreachable` when it said the target can't be reached.
-- **CLEANUP**: a day deleted, why, and how much space it used. Reasons: `older than KEEP_DAYS (N days)`, `logs over MAX_LOG_SIZE (size)` and `disk free space below DISK_MIN_FREE (limit)`.
+(The `PING` lines for the seconds between are left out here.)
 
-### `.hits.log`
+## Every line
 
-Copies of the `.log` lines for every **MISSED** ping and for the **TRACEROUTE**s taken at a `dropout` or `restored`, in the same format. The file only appears on a day with failures.
+| Line | When | What it says |
+|---|---|---|
+| `DROPTRACE` | The first line of each file | The log format, the DropTrace version and edition that started the file, the computer's name and its time zone |
+| `START` | The monitor started | The version and edition, and the log format of the lines after it (after an update, one day's file can hold lines from two versions) |
+| `SETTINGS` | After `START`, and after the `DROPTRACE` line of each new day, so each day's file stands alone | The settings that shape the measuring: the targets with their labels; the IPv6 targets, or `IPv6 off` when they aren't pinged; `PING_EVERY` and `PING_TIMEOUT`; `GATEWAY` (`router`); `HOP_COUNT` (`hops`); `TRACE_EVERY` and `TRACE_MAX_HOPS`; each DNS lookup and TCP check and how often they run; the public IP check; `INTERFACE` (`any` when it's empty); and how many rounds in a row with no target answering make a dropout (`EVENT_DROPOUT`) |
+| `STOP` | The monitor stopped | How long it ran. A `START` with no `STOP` before it means the monitor was killed or the computer lost power |
+| `PING` | Every round (`PING_EVERY`) | Each probe's reply: the targets first, then your router (`router`) and the hops being watched. `hop2` is the address that was hop 2 in the last traceroute, pinged directly. Each reply is a time, or `*` (no reply within `PING_TIMEOUT`), `!unreachable` (a router said the target can't be reached), `!expired` (a router said the ping's hop limit ran out) or `!notsent` (the operating system didn't send it, for example with no network connection) |
+| `TRACEROUTE` | At startup, every `TRACE_EVERY`, when a dropout is detected and when it ends, and to your public IP when it's first seen or changes | Why it ran (`startup`, `scheduled`, `dropout`, `restored` or `public IP`), where to, and how it ended (`reached the target`, `stopped after hop N (IP)` or `no hop answered`), then each hop: its number, IP and reply time, `*` when it didn't answer, and `!unreachable` when it said the target can't be reached |
+| `DNS` | Every `DNS_EVERY` | Each lookup (`name via server`; `system` is this computer's own DNS server, asked directly): its time, or `failed (why)` |
+| `TCP` | Every `TCP_EVERY`, and every 2 seconds during a dropout | Each connection (`host:port`): its time, or `failed (why)` |
+| `PUBLIC IP` | Every `PUBLIC_IP_EVERY` | The public IPv4 address the connection uses, or `failed (why)` |
+| `ROUTER` | When the router (the default gateway) is first found, and when its address changes | Its address, and the one before it |
+| `CLOCK` | At the start, and when it changes | Whether the system clock is synchronised, and why not when it isn't |
+| `SLEEP` / `RESUME` | Windows: the computer went to sleep and woke up | How long it slept. A round written between the two ran as the computer went to sleep |
+| `ADAPTER` / `WIFI` | Windows: the adapter carrying the internet went down or came back, its Wi-Fi connected or disconnected, or the Wi-Fi signal changed | The adapter's name, and the signal quality as a percentage. The Wi-Fi network's name isn't in the raw log |
+| `SPEEDTEST` | A speed test finished | Download and upload speeds (`capped` when the test stopped before the speed settled), latency idle and under load, the data it used, the connection and the Cloudflare server |
+| `*** DROPOUT DETECTED ***` | No internet target answered for `EVENT_DROPOUT` rounds in a row. After the computer wakes, or after no rounds ran for 30 seconds or more, rounds aren't counted until a target answers, for up to a minute | When the first of those rounds was, and what DropTrace started measuring because of it |
+| `*** CONNECTION RESTORED ***` | A target answered again after a dropout | Which targets answered, and what DropTrace started and stopped measuring |
 
-### The programs' own files
-
-`.details.log` uses the same `[ts] TEXT` form with its own lines (router and hop misses, `SUMMARY` lines for the internet as a whole, the router and hops, `VERDICT`, `DNS FAIL`, `PUBLIC IP CHANGED`, `NETWORK`, `EVENT` and more). Those can change between versions. `.jsonl` and `.events.log` are described in [Logs and evidence](logs.md#the-log-files).
+The raw log never holds the router's MAC address, the Wi-Fi network's name, web page sign-ins, or anything else about DropTrace itself: those go in the system log.
 
 ## Log format versions
 
-Logs are never rewritten, even by an upgrade: they're the evidence. Instead, each `MONITOR STARTED` line says which format the lines after it use, and everything that reads logs (the dashboard, reports, `export`, and later the Viewer) reads every format below.
+Logs are never rewritten: they're the evidence. Each file's `DROPTRACE` line, and each `START` line, says which format the lines after it use. Before v1.0 the format can change from one version to the next.
 
-| Format | Written by | Difference |
-|---|---|---|
-| 1 | v0.1.0-alpha (first published as ALPHA-v0.1.0) | No `log format` in `MONITOR STARTED`: `(DropTrace v0.1.0-alpha, app; targets ...)` |
-| 2 | every release after v0.1.0-alpha | `, log format 2` after the edition. Otherwise the same as format 1. |
-
-A change to any line in this page gets a new format number, and the readers keep reading the old one.
-
+| Format | Written by |
+|---|---|
+| 1 | v0.1.0-alpha |
+| 2 | v0.2.0-alpha and v0.3.0-alpha, and the scripts: `MONITOR STARTED`, `MISSED`, `SUMMARY` and others, with a `.hits.log` beside it ([described here](https://github.com/PaulTizzone/droptrace/blob/v0.3.0-alpha/docs/log-format.md)) |
+| 3 | v0.4.0-beta and later |

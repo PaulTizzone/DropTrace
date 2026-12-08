@@ -63,7 +63,7 @@ The service, plus a **tray icon** that shows the connection's state and sends no
 
 Bash for Linux and macOS, PowerShell (Windows PowerShell 5.1) for Windows, with their own small config, `droptrace-scripts.conf`. They use the system's own `ping` and `traceroute`.
 
-- **Does:** pings **one** target, runs traceroutes on a schedule and at every dropout and recovery, writes the shared logs (every missed ping, a summary each minute, dropouts at 3 missed pings in a row) and cleans up old ones. `collect --viewer` makes a Viewer export.
+- **Does:** pings **one** target, runs traceroutes on a schedule and at every dropout and recovery, writes its logs in the earlier log format until its rewrite (every missed ping, a summary each minute, dropouts at 3 missed pings in a row) and cleans up old ones. `collect --viewer` makes a Viewer export.
 - **Doesn't:** several targets, router or hop pings, DNS, TCP or public IP checks, events, verdicts, alerts, a dashboard or reports. The [Viewer](#viewer) shows their logs in the dashboard, and a program installed later carries on their history.
 - **Modes:** on demand (`droptrace run`, no admin needed), from sign-in as you (Windows), or as a service from boot (systemd, launchd, or a SYSTEM scheduled task; needs root or an administrator).
 - **More:** [Scripts](scripts.md).

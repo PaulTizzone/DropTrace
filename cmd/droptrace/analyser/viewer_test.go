@@ -50,7 +50,7 @@ func viewerTestData(t *testing.T) (*config.Config, *logstore.Store, time.Time) {
 	}
 	store.Data(now, logstore.Rec{K: "e", U: now.Unix(), Type: "dropout", ID: "d1", Start: now.Unix() - 600, End: now.Unix() - 558, Dur: 42,
 		Layer: "line", Verdict: "the pings stopped between your router and the ISP", Evidence: "hop 2 answered 0 of 8 pings"})
-	store.Log(now.Add(-time.Hour), logstore.StartedLine(cfg, "app"))
+	store.StartRaw(now.Add(-time.Hour), logstore.SettingsLine(cfg, false))
 	store.Close()
 	SaveBaseline(cfg.LogDir, &Baseline{Measured: now.Unix() - 86400, Connection: "wired"})
 	return cfg, store, now

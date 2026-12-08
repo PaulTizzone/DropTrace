@@ -12,11 +12,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
@@ -101,7 +99,7 @@ func cmdPreview(_ string, opts []string) int {
 		os.MkdirAll(wdir, 0o755)
 		ws, _ := logstore.NewStore(wdir)
 		at := time.Now().Add(-50 * time.Hour)
-		ws.Log(at, "MONITOR STARTED (DropTrace "+about.Version+", app, log format "+strconv.Itoa(config.LogFormat)+"; preview)")
+		ws.Raw(at, logstore.StartLine())
 		ws.Close()
 		config.SaveConfigSet(config.ProfileConfigPath("Work"), map[string]string{"ISP_NAME": "Office ISP"}, true)
 	}

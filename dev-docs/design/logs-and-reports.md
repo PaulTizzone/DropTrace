@@ -4,18 +4,16 @@ Full user-facing spec: docs/log-format.md.
 
 ## Log files
 
-The shared files are identical in format whichever edition wrote them (programs or scripts). The programs put everything else in extra files of their own. Timestamps `[YYYY-MM-DD HH:MM:SS +ZZZZ]`.
+Per profile, per day (architecture.md has the plan; step 2 of #31 built the files). Timestamps `[YYYY-MM-DD HH:MM:SS +ZZZZ]`.
 
-- **Shared:**
-  - `droptrace-YYYY-MM-DD.log`: MONITOR STARTED (`(DropTrace <ver>, app|scripts, log format 2; targets …)`) / STOPPED, every missed ping to a target, per-target minute SUMMARY lines (sent, replies, lost, %, rtt min/avg/max, jitter; one jitter formula), DROPOUT DETECTED / CONNECTION RESTORED, every traceroute in the hop-table format, CLEANUP lines.
-  - `droptrace-YYYY-MM-DD.hits.log`: raw failures only: copies of the MISSED lines plus the traceroutes at dropouts and recoveries.
-- **Programs only:**
-  - `.details.log`: router and hop pings, combined internet and IPv6 summaries, DNS, TCP, public IP, CGNAT, routes, verdicts with evidence, adapters, Wi-Fi, sleep/resume, clock, baseline, degraded periods, warnings, gateway changes, other profiles' cleanup, web sign-ins, EVENT lines.
-  - `.events.log` (EVENT lines and incidents) and `.jsonl` (machine data for the dashboard).
-- "Dropout" in the shared files: the programs use EVENT_DROPOUT; the scripts, their one target missing 3 in a row. Same line format.
-- Cleanup, exports, the evidence ZIP and `export log` cover every file. Log views show .log and .details.log together (`ReadLog`); the text export streams a day at a time (`EachLogDay`). Purge deletes a standard log folder whole, and only DropTrace's own files from a custom LOG_DIR. Compression writes a temp file then renames.
-- A failed log write is never silent: the Store counts failures and the monitor reports them each minute (journal; Windows Application log).
-- Logs are never rewritten; every reader keeps reading every log format (releases.md). Any change to the shared lines must keep `viewer_scripts.go` reading them. While the scripts are on hold, the programs define the shared format.
+- `droptrace-YYYY-MM-DD.log`, **the raw log** (format 3, docs/log-format.md): a DROPTRACE header line per file (format, version, edition, host, zone); START, SETTINGS and STOP; one PING line per round (targets, then `router` and `hopN`, each a time or `*`, `!unreachable`, `!expired`, `!notsent`); TRACEROUTE with hops; DNS and TCP (every check, the 2 s TCP checks during a dropout too); PUBLIC IP; ROUTER; CLOCK; SLEEP/RESUME; ADAPTER/WIFI; SPEEDTEST; the engine's two triggers, `*** DROPOUT DETECTED ***` and `*** CONNECTION RESTORED ***`, saying what they saw and what they started or stopped. No summaries, no conclusions, no router MAC, Wi-Fi name or sign-ins. Lines are made in `logstore/raw.go` and read back in `logstore/rawread.go` (round-trip tests, FuzzRawLine). A new day's file repeats SETTINGS after its header, so it stands alone.
+- `.events.log`: conclusions: EVENT/EVENT END/INCIDENT from the rules engine, VERDICT, target and gateway down/up, IPv6 dropouts, degraded periods, DNS/TCP outages, public IP and route changes, CGNAT.
+- `.system.log`: DropTrace's operations: MONITOR STARTED/STOPPED, BASELINE, CLEANUP (other profiles' days too), WARNING, NOTE, NETWORK (with the router's MAC), WEB LOGIN.
+- `.jsonl`: machine data for the dashboard and reports, until step 3's analyser cache.
+- The scripts still write format 2 (`.log` with MONITOR STARTED, MISSED, SUMMARY…, and `.hits.log`) until #20; the Viewer reads it with `viewer_scripts.go`.
+- Cleanup and purge cover every day file (the earlier `.hits.log` and `.details.log` too). Exports (evidence ZIP, Viewer export) carry `logstore.ExportExts`: never the system log. Log views read the three logs together (`ReadLog`, `LogMatcher`); the text export streams a day at a time (`EachLogDay`). Purge deletes a standard log folder whole, and only DropTrace's own files from a custom LOG_DIR. Compression writes a temp file then renames.
+- A failed log write is never silent: the Store counts failures and the monitor reports them each minute (system log; journal; Windows Application log).
+- Logs are never rewritten. Before v1.0 the format changes freely (releases.md).
 
 ## ISP report (PDF) and evidence ZIP
 

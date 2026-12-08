@@ -98,7 +98,7 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 	}
 	if note != "" && mon != nil {
 		mon.Mu.Lock()
-		mon.Logf(time.Now(), "WARNING web page: %s", note)
+		mon.Systemf(time.Now(), "WARNING web page: %s", note)
 		mon.Mu.Unlock()
 	}
 	fmt.Printf("%s %s: report page on %s\n", about.Name, about.Version, WebPageURL(cfg))
