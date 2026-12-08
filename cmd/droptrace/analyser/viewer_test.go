@@ -127,12 +127,13 @@ func TestViewerExportRoundTrip(t *testing.T) {
 	defer zf.Close()
 	files := map[string]string{}
 	zr2, _ := zip.NewReader(zf, int64(len(b)))
+	changed := false // one file: just after midnight the data covers two days
 	for _, f := range zr2.File {
 		rc, _ := f.Open()
 		body, _ := io.ReadAll(rc)
 		rc.Close()
-		if strings.HasSuffix(f.Name, ".jsonl") {
-			body = append(body, []byte("{}\n")...)
+		if strings.HasSuffix(f.Name, ".jsonl") && !changed {
+			body, changed = append(body, []byte("{}\n")...), true
 		}
 		files[f.Name] = string(body)
 	}
