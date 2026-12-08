@@ -12,7 +12,8 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Next
 
 1. v0.4.0-alpha: Paul's test pass (the new items in docs/testing.md), then the release.
-2. Then: #30 (root writes in the log folder following links), #17 code signing, v1.0.0, #20 the scripts' rewrite. #10 is on hold (label `on hold`): wait for Paul.
+2. #30 (root writes in the log folder follow planted links): its own session, before or with the release; the handover is in the issue's comment.
+3. Then: #17 code signing, v1.0.0, #20 the scripts' rewrite. #10 is on hold (label `on hold`): wait for Paul.
 
 All open work: `gh issue list`.
 
