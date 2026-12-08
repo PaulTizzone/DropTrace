@@ -11,14 +11,9 @@ import (
 
 var procSetConsoleMode = modKernel32.NewProc("SetConsoleMode")
 
-// withoutEcho runs read with the console's echo off (for typing a password),
-// or just runs it when standard input isn't a console.
-func withoutEcho(read func() (string, error)) (string, error) {
-	return withoutEchoOn(os.Stdin, os.Stdout, read)
-}
-
-// withoutEchoOn is withoutEcho for the console input in, writing the Enter
-// that wasn't echoed to out.
+// withoutEchoOn runs read with the console input in's echo off (for typing a
+// password), writing the Enter that wasn't echoed to out, or just runs it
+// when in isn't a console.
 func withoutEchoOn(in *os.File, out io.Writer, read func() (string, error)) (string, error) {
 	h := syscall.Handle(in.Fd())
 	var mode uint32

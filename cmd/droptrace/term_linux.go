@@ -9,14 +9,9 @@ import (
 	"unsafe"
 )
 
-// withoutEcho runs read with the terminal's echo off (for typing a password),
-// or just runs it when standard input isn't a terminal.
-func withoutEcho(read func() (string, error)) (string, error) {
-	return withoutEchoOn(os.Stdin, os.Stdout, read)
-}
-
-// withoutEchoOn is withoutEcho for the terminal in (out isn't needed here:
-// ECHONL still shows the Enter).
+// withoutEchoOn runs read with the terminal in's echo off (for typing a
+// password), or just runs it when in isn't a terminal. out isn't needed here:
+// ECHONL still shows the Enter.
 func withoutEchoOn(in *os.File, _ io.Writer, read func() (string, error)) (string, error) {
 	fd := in.Fd()
 	var t syscall.Termios

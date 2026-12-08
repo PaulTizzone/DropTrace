@@ -7,10 +7,8 @@ import (
 	"os"
 )
 
-// withoutEcho: the programs don't run here (only the scripts do), so the
+// withoutEchoOn: the programs don't run here (only the scripts do), so the
 // typed password is read as it is.
-func withoutEcho(read func() (string, error)) (string, error) { return read() }
-
 func withoutEchoOn(_ *os.File, _ io.Writer, read func() (string, error)) (string, error) {
 	return read()
 }
