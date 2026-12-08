@@ -379,7 +379,7 @@ func removeConfigs(cfgPath string) {
 	if !cfgExplicit {
 		os.Remove(filepath.Join(configRoot(), activeProfileFile))
 		os.Remove(filepath.Join(configRoot(), layoutFileName)) // the service account it describes is gone too
-		os.Remove(filepath.Join(configRoot(), certFileName)) // the web page's self-signed certificate
+		os.Remove(filepath.Join(configRoot(), certFileName))   // the web page's self-signed certificate
 		os.Remove(filepath.Join(configRoot(), keyFileName))
 		os.Remove(profilesRoot(configRoot()))
 		os.Remove(configRoot())
