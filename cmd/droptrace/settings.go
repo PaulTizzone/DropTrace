@@ -56,6 +56,12 @@ type settingsPayload struct {
 	// "unknown" when this user can't read the file and the service hasn't said.
 	Secrets map[string]string `json:"secrets"`
 	Active  string            `json:"active_profile,omitempty"` // the one being monitored
+	// The web page as saved (the desktop apps' Web page section, #29): off,
+	// on (WebURL is its address) or login (on, but off for want of a login).
+	// UserMode (the Flatpak) has no service, so no web page.
+	WebState string `json:"web_state"`
+	WebURL   string `json:"web_url,omitempty"`
+	UserMode bool   `json:"user_mode,omitempty"`
 }
 
 // fileValues reads the config files' settings (not the environment): all
@@ -149,8 +155,18 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, check := pendingSettings(path, nil)
-	if _, err := buildConfig(check, false); err != nil {
+	saved, err := buildConfig(check, false)
+	if err != nil {
 		p.Errors = errorsByKey(err)
+	}
+	p.UserMode, p.WebState = userMode() && !previewWebPage, "off"
+	if saved != nil && saved.WebPort != 0 {
+		p.WebState = "on"
+		if webNeedsLogin(saved) {
+			p.WebState = "login"
+		} else if !p.UserMode {
+			p.WebURL = webPageURL(saved)
+		}
 	}
 	p.Adapters = platformAdapters()
 	if gw := defaultGateway(""); gw != nil {
@@ -163,6 +179,10 @@ func (a *app) settingsGet(rw http.ResponseWriter, r *http.Request) {
 	p.DiskFree, p.DiskTotal, _ = diskSpace(cfg.LogDir)
 	writeJSON(rw, p)
 }
+
+// previewWebPage lets `preview` (which runs in user mode for its profiles)
+// show the desktop Web page section.
+var previewWebPage bool
 
 // settingsCheck validates a full set of values without saving anything.
 // ruleCheck is POST /app/settings/rule {key, value}: one rule as the edit

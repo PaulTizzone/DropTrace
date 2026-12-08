@@ -231,6 +231,7 @@ func cmdPreview(_ string, opts []string) int {
 		IdleMs: 12, DownLoadMs: 48, UpLoadMs: 66, Connection: "wired", Server: "SYD"})
 	a := newApp(cfgPath)
 	a.fixed = false
+	previewWebPage = true
 	a.native = previewNative(a)
 	addr := "127.0.0.1:8765"
 	for _, o := range opts {

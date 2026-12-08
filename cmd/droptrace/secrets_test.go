@@ -135,3 +135,53 @@ func TestWebLoginInSteps(t *testing.T) {
 		}
 	}
 }
+
+// #29: the desktop Settings' Web page section. It sends WEB_PASSWORD with the
+// other values (the elevated save hashes it); the page learns whether the
+// saved page is off, on (with its address) or waiting for a login, and never
+// the password.
+func TestSettingsWebPage(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, fileCore)
+	t.Setenv("DT_LOG_DIR", dir)
+	os.WriteFile(path, []byte(defaultConfigText(fileCore, nil)), 0o644)
+	a := newApp(path)
+	state := func() settingsPayload {
+		rw := httptest.NewRecorder()
+		a.settingsGet(rw, httptest.NewRequest("GET", "/app/settings", nil))
+		if strings.Contains(rw.Body.String(), "s3cret-pw") {
+			t.Fatal("the Settings page was sent the password")
+		}
+		var p settingsPayload
+		json.Unmarshal(rw.Body.Bytes(), &p)
+		return p
+	}
+	if p := state(); p.WebState != "off" || p.WebURL != "" {
+		t.Fatalf("off: %q %q", p.WebState, p.WebURL)
+	}
+	if err := applySettings(path, map[string]string{"WEB_PORT": "443", "WEB_USER": "paul"}); err != nil {
+		t.Fatal(err)
+	}
+	if p := state(); p.WebState != "login" || p.WebURL != "" {
+		t.Fatalf("no password: %q %q", p.WebState, p.WebURL)
+	}
+	// What the section sends when the password is typed twice.
+	changes, check := pendingSettings(path, map[string]string{"WEB_PORT": "443", "WEB_USER": "paul", plainPasswordKey: "s3cret-pw"})
+	if changes[plainPasswordKey] != "s3cret-pw" {
+		t.Fatalf("the typed password should be a change: %v", changes)
+	}
+	if _, err := buildConfig(check, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := applySettings(path, changes); err != nil {
+		t.Fatal(err)
+	}
+	p := state()
+	if p.WebState != "on" || !strings.HasPrefix(p.WebURL, "https://") || p.Secrets["WEB_PASSWORD_HASH"] != "set" {
+		t.Fatalf("on: %q %q %v", p.WebState, p.WebURL, p.Secrets)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, fileSecrets))
+	if strings.Contains(string(b), "s3cret-pw") || !strings.Contains(string(b), hashScheme) {
+		t.Fatal("the password should be saved only as its hash")
+	}
+}

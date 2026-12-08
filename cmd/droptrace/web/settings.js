@@ -138,16 +138,48 @@
       fields: [{ key: "INTERFACE", label: "Network adapter", type: "adapter" }] },
   ];
 
+  // The desktop apps' Web page section (#29): on or off and the login on top,
+  // the rest under More. The password is a secret: typed twice, sent once to
+  // the administrator prompt (which saves only its hash), never shown.
+  const webOn = v => String(v.WEB_PORT || "0").trim() !== "0";
+  const webLogin = v => webOn(v) && v.WEB_NO_LOGIN !== "yes";
+  const webMore = v => webOn(v);
+  const DESKTOP_WEB_SECTION = { id: "web", title: "Web page", intro: "The same read-only dashboard in a browser, from other computers on your network. Anyone with the login can see your public IP, router and route, and download the reports. Off by default: nothing listens until it's turned on. Saving it opens its ports in the firewall (Windows: private and domain networks only).",
+    fields: [
+      { key: "_WEB_ON", label: "Web page", type: "webon", note: "Turns the page on, on the port under More (443 for HTTPS unless changed)." },
+      { key: "WEB_USER", label: "User name", type: "text", placeholder: "droptrace", showIf: webLogin, note: "For the browser's login box. No colons." },
+      { key: "WEB_PASSWORD", label: "Password", type: "webpass", note: "What the browser's login box asks for, with the user name.", showIf: webLogin },
+      { key: "_WEB_URL", label: "Address", type: "weburl", note: "Open it from another computer on your network.", showIf: webOn },
+      { key: "WEB_PORT", label: "Port", type: "number", min: 1, max: 65535, more: true, showIf: webMore },
+      { key: "WEB_TLS", label: "HTTPS", type: "toggle", more: true, showIf: webMore, note: "Encrypts the page and its login, with a self-signed certificate your browser warns about once. Off: plain HTTP, readable on the way." },
+      { key: "WEB_REDIRECT_PORT", label: "Redirect port", type: "number", min: 0, max: 65535, more: true, showIf: v => webMore(v) && v.WEB_TLS !== "off" },
+      { key: "WEB_FIREWALL", label: "Open the firewall", type: "toggle", more: true, showIf: webMore },
+      { key: "WEB_BIND", label: "Listen on", type: "text", placeholder: "0.0.0.0", more: true, showIf: webMore },
+      { key: "WEB_NO_LOGIN", label: "Login", type: "seg", options: [["no", "Required"], ["yes", "None (anyone who can reach it)"]], more: true, showIf: webMore,
+        note: "With no login, anyone on your network sees the page (your public IP, router and route), and its reports leave your service details out." },
+      { key: "WEB_LOGIN_ATTEMPTS", label: "Wrong logins before lockout", type: "number", min: 0, max: 1000, more: true, showIf: webLogin },
+      { key: "WEB_LOGIN_LOCKOUT", label: "Lockout", type: "text", placeholder: "1h", more: true, showIf: webLogin },
+      { key: "WEB_TRUSTED_PROXY", label: "Trusted reverse proxies", type: "list", placeholder: "192.168.1.2", more: true, showIf: webMore },
+      { key: "WEB_CERT", label: "Your own certificate", type: "text", placeholder: "Full path to a .pem file (empty: the self-signed one)", more: true, showIf: v => webMore(v) && v.WEB_TLS !== "off" },
+      { key: "WEB_KEY", label: "Its key", type: "text", placeholder: "Full path to its key", more: true, showIf: v => webMore(v) && v.WEB_TLS !== "off" },
+    ] };
+
   // The sections this page shows.
   function sections() {
-    if (!CONF) return SECTIONS;
+    if (!CONF) {
+      if (!S.data || S.data.user_mode || !S.data.can_save) return SECTIONS; // the Flatpak has no service, so no web page
+      const out = SECTIONS.slice();
+      out.splice(out.findIndex(s => s.id === "storage"), 0, DESKTOP_WEB_SECTION);
+      return out;
+    }
     if (CONF.mode() === "scripts") return SCRIPT_SECTIONS;
     const out = SECTIONS.map(s => s.id === "alerts" ? Object.assign({}, s, { intro: "Every event is logged. These decide which ones tell you. The webhook's URL is a secret, so it's set on the machine, never here.", fields: s.fields.filter(f => f.key !== "WEBHOOK_URL") }) : s);
     out.splice(out.findIndex(s => s.id === "storage"), 0, WEB_SECTION);
     return out;
   }
 
-  const S = { data: null, values: {}, errors: {}, checkTimer: null, checking: 0, changes: {}, format: "", outside: false, saving: false, rows: {} };
+  const S = { data: null, values: {}, errors: {}, checkTimer: null, checking: 0, changes: {}, format: "", outside: false, saving: false, rows: {},
+    webPw: { a: "", b: "" }, webMoreOpen: false };
 
   // List editors keep their rows (blank ones included) between redraws, for
   // as long as the setting's value is what they last wrote.
@@ -208,6 +240,7 @@
     S.changes = {};
     S.outside = false;
     S.rows = {};
+    S.webPw = { a: "", b: "" };
     S.ruleInfo = Object.assign({}, S.data.rules || {});
     render();
     if (!quiet && Object.keys(S.errors).length) toast("The config file has problems: they're marked below.", "bad");
@@ -224,6 +257,19 @@
 
   function dirty() { return Object.keys(S.changes).length > 0; }
 
+  // The desktop Web page section's own checks: it can't be turned on without
+  // a login unless "None" is chosen on purpose.
+  function webErrors() {
+    const e = {};
+    if (CONF || !sections().includes(DESKTOP_WEB_SECTION) || !webLogin(S.values)) return e;
+    if (!String(S.values.WEB_USER || "").trim()) e.WEB_USER = "The web page needs a user name (or choose no login under More).";
+    const pw = S.webPw;
+    if (pw.a !== pw.b) e.WEB_PASSWORD = "The two passwords don't match.";
+    else if (!pw.a && secretState("WEB_PASSWORD_HASH") === "not set") e.WEB_PASSWORD = "Type a password for the web page.";
+    else if (pw.a && !pw.a.trim()) e.WEB_PASSWORD = "The password can't be only spaces.";
+    return e;
+  }
+
   function scheduleCheck() {
     clearTimeout(S.checkTimer);
     S.checkTimer = setTimeout(check, 300);
@@ -234,7 +280,7 @@
     try {
       const r = await NT.post("/app/settings/check", { values: S.values });
       if (n !== S.checking) return;
-      S.errors = r.errors || {};
+      S.errors = Object.assign(r.errors || {}, webErrors());
       S.changes = r.changes || {};
       S.format = r.webhook_format || "";
       showErrors();
@@ -314,10 +360,17 @@
 
   function renderSection(sec) {
     const fields = sec.fields.filter(f => !f.showIf || f.showIf(S.values));
+    const main = fields.filter(f => !f.more), more = fields.filter(f => f.more);
+    let moreBox = null;
+    if (more.length) {
+      moreBox = h("details", { class: "set-more", open: S.webMoreOpen || more.some(f => S.errors[f.key]) },
+        h("summary", { text: "More" }), more.map(renderField));
+      moreBox.addEventListener("toggle", () => { S.webMoreOpen = moreBox.open; });
+    }
     return h("section", { class: "card set-sec", id: "sec-" + sec.id },
       h("div", { class: "card-head" }, h("h2", { text: sec.title })),
       sec.intro ? h("p", { class: "muted small set-sec-intro", text: sec.intro }) : null,
-      fields.map(renderField));
+      main.map(renderField), moreBox);
   }
 
   function renderField(f) {
@@ -325,7 +378,7 @@
     const def = S.data.defaults[f.key];
     const control = (CONTROLS[f.type] || CONTROLS.text)(f, v);
     if (f.type === "rules") return control;
-    const reset = v !== def && f.type !== "webhook" ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
+    const reset = def !== undefined && v !== def && f.type !== "webhook" ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
     const env = S.data.env && S.data.env[f.key] !== undefined ? h("div", { class: "note warn small", text: "Overridden by DT_" + f.key + "=" + S.data.env[f.key] }) : null;
     return h("div", { class: "set-field", "data-key": f.key },
       h("div", { class: "set-label" },
@@ -616,6 +669,46 @@
   }
 
   const CONTROLS = {
+    // The web page on or off: WEB_PORT 0, or back to its last port (443, or
+    // 80 with HTTPS off).
+    webon() {
+      const on = webOn(S.values);
+      return h("div", { class: "row" }, toggle(on, val => {
+        if (!val) { S.lastWebPort = S.values.WEB_PORT; set("WEB_PORT", "0", true); return; }
+        const back = S.lastWebPort && S.lastWebPort !== "0" ? S.lastWebPort : S.values.WEB_TLS === "off" ? "80" : "443";
+        set("WEB_PORT", back, true);
+      }), h("span", { class: "muted", text: on ? "On" : "Off" }));
+    },
+
+    // The password: never shown, typed twice. Only a matching new one is
+    // sent (as WEB_PASSWORD, saved as its hash).
+    webpass() {
+      const saved = secretState("WEB_PASSWORD_HASH");
+      const pw = S.webPw;
+      const a = h("input", { type: "password", value: pw.a, autocomplete: "new-password", "aria-label": "New password",
+        placeholder: saved === "set" ? "Type a new one to change it" : "New password" });
+      const b = h("input", { type: "password", value: pw.b, autocomplete: "new-password", "aria-label": "The new password again", placeholder: "Again" });
+      const upd = () => {
+        pw.a = a.value; pw.b = b.value;
+        if (pw.a && pw.a === pw.b) S.values.WEB_PASSWORD = pw.a; else delete S.values.WEB_PASSWORD;
+        scheduleCheck();
+      };
+      a.addEventListener("input", upd);
+      b.addEventListener("input", upd);
+      const state = { set: "A password is set.", "not set": "No password is set yet.", unknown: "Only an administrator can see whether one is set." }[saved] || "";
+      return h("div", null, h("div", { class: "row" }, a, b),
+        h("div", { class: "small muted", text: state + " It's kept only as a hash, in secrets.conf, and never shown here." }));
+    },
+
+    weburl() {
+      const d = S.data;
+      if (!webOn(d.values)) return h("span", { class: "muted small", text: "The page starts when you save." });
+      if (d.web_state === "login") return h("span", { class: "small bad", text: "Off until it has a login: set the user name and password, then save." });
+      if (!d.web_url) return h("span", { class: "muted small", text: "Shown here once it's saved." });
+      return h("div", { class: "row" }, h("span", { class: "mono", text: d.web_url }),
+        h("button", { class: "btn small-btn", onclick: () => NT.native("open-url", { url: d.web_url }).then(r => r && r.error && toast(r.error, "bad")) }, "Open"));
+    },
+
     text(f, v) {
       const i = h("input", { type: "text", value: v, placeholder: f.placeholder || "", class: "wide" });
       i.addEventListener("input", () => set(f.key, i.value));

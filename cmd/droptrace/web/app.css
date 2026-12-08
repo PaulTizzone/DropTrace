@@ -406,6 +406,8 @@ a.busy { opacity: 0.6; pointer-events: none; cursor: progress; }
 .set-intro-row h2 { font-size: 16px; margin-bottom: 2px; }
 .set-sec { scroll-margin-top: 76px; }
 .set-sec-intro { margin: -4px 0 12px; }
+.set-more { margin-top: 6px; }
+.set-more > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .set-field { display: grid; grid-template-columns: minmax(180px, 280px) minmax(0, 1fr); gap: 8px 24px; padding: 14px 0; border-top: 1px solid var(--border); }
 .set-sec .set-field:first-of-type { border-top: 0; }
 .set-label label { font-weight: 600; display: block; }
@@ -553,6 +555,7 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 .dlg-btns .link-btn { margin-right: 4px; }
 @media (max-width: 520px) { .wz-name:not(.now) { display: none; } }
 .set-control > input { align-self: start; }
+.set-control > input.wide { flex: none; } /* not taller beside a long help text */
 
 /* ---------- profiles ---------- */
 .profile-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 600;
