@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 )
 
 // fakeTerminal is a pipe holding what the person types (not a terminal, so
@@ -54,9 +56,9 @@ func TestAskWebLogin(t *testing.T) {
 
 func TestAskWebLoginAtInstall(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, fileCore)
+	path := filepath.Join(dir, config.FileCore)
 	t.Setenv("DT_LOG_DIR", dir)
-	os.WriteFile(path, []byte(defaultConfigText(fileCore, nil)), 0o644)
+	os.WriteFile(path, []byte(config.DefaultConfigText(config.FileCore, nil)), 0o644)
 	asked := 0
 	typed := ""
 	old := installTerminal
@@ -91,15 +93,15 @@ func TestAskWebLoginAtInstall(t *testing.T) {
 	typed = "paul\npw\npw\n"
 	o = map[string]string{"WEB_PORT": "443"}
 	askWebLoginAtInstall(path, o)
-	if o["WEB_USER"] != "paul" || o[plainPasswordKey] != "pw" {
+	if o["WEB_USER"] != "paul" || o[config.PlainPasswordKey] != "pw" {
 		t.Fatalf("at a terminal: settings %v", o)
 	}
-	if err := saveConfigSet(path, o, true); err != nil {
+	if err := config.SaveConfigSet(path, o, true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	s, _ := os.ReadFile(filepath.Join(dir, fileSecrets))
-	if strings.Contains(string(b)+string(s), "=pw") || !strings.Contains(string(s), hashScheme) {
+	s, _ := os.ReadFile(filepath.Join(dir, config.FileSecrets))
+	if strings.Contains(string(b)+string(s), "=pw") || !strings.Contains(string(s), config.HashScheme) {
 		t.Fatal("the password should be saved only as its hash in secrets.conf")
 	}
 	// A reinstall or update with the login set: not asked again.

@@ -8,6 +8,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 )
 
 // The scripts' config is written from the programs' settings: same keys,
@@ -18,24 +25,24 @@ func TestScriptsConfigMatchesPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.ReplaceAll(string(b), "\r\n", "\n") != strings.ReplaceAll(defaultConfigText(fileScripts, nil), "\r\n", "\n") {
+	if strings.ReplaceAll(string(b), "\r\n", "\n") != strings.ReplaceAll(config.DefaultConfigText(config.FileScripts, nil), "\r\n", "\n") {
 		t.Error("scripts/droptrace-scripts.conf is out of date: run  go run ./cmd/droptrace default-config scripts --out scripts/droptrace-scripts.conf  then scripts/tools/build-scripts.sh")
 	}
-	for _, d := range scriptsSettingDefs() {
+	for _, d := range config.ScriptsSettingDefs() {
 		if d.Key == "TRACE_PROTOCOL" {
 			continue
 		}
-		if !hasDefault(d.Key) {
+		if !config.HasDefault(d.Key) {
 			t.Errorf("%s isn't a setting of the programs", d.Key)
 			continue
 		}
-		for _, main := range settingDefs {
+		for _, main := range config.SettingDefs {
 			if main.Key == d.Key && main.Default != d.Default && d.Key != "TARGETS" && d.Key != "PING_TIMEOUT" {
 				t.Errorf("%s: the scripts' default %q differs from the programs' %q", d.Key, d.Default, main.Default)
 			}
 		}
 		if d.Key == "TARGETS" {
-			if _, err := parseTargets(d.Default, false); err != nil {
+			if _, err := config.ParseTargets(d.Default, false); err != nil {
 				t.Errorf("the scripts' TARGETS default isn't valid in droptrace.conf: %v", err)
 			}
 		}
@@ -91,10 +98,10 @@ func TestScriptsWriteTheSameLines(t *testing.T) {
 	got := strings.Split(strings.TrimSpace(runBash(t, script.String())), "\n")
 	var want []string
 	for _, s := range secs {
-		want = append(want, fmtDur(secDur(s)))
+		want = append(want, human.Dur(secDur(s)))
 	}
 	for _, s := range sizes {
-		want = append(want, humanBytes(s))
+		want = append(want, human.Bytes(s))
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("durations and sizes differ:\n bash %q\n   go %q", got, want)
@@ -109,17 +116,17 @@ func TestScriptsWriteTheSameLines(t *testing.T) {
 		{140.2, 151.7, -1, 99.94, 100.1},
 	}
 	for _, mins := range minutes {
-		var a acc
+		var a engine.Acc
 		var in []string
 		for _, v := range mins {
-			a.add(v >= 0, v)
+			a.Add(v >= 0, v)
 			if v < 0 {
 				in = append(in, "x")
 			} else {
 				in = append(in, fmtG(v))
 			}
 		}
-		want := summaryLine("10:15", "8.8.8.8 (Google)", a.stat(""))
+		want := engine.SummaryLine("10:15", "8.8.8.8 (Google)", a.Stat(""))
 		got := strings.TrimSpace(runBash(t, funcs+"\nTARGET_NAME='8.8.8.8 (Google)'\nprintf '%s\\n' "+strings.Join(in, " ")+" | summary_line 10:15\n"))
 		if got != want {
 			t.Errorf("summary for %v:\n bash %s\n   go %s", mins, got, want)
@@ -127,7 +134,7 @@ func TestScriptsWriteTheSameLines(t *testing.T) {
 	}
 
 	// Traceroutes, from traceroute -n -q 1 output
-	traces := [][]Hop{
+	traces := [][]netprobe.Hop{
 		{{TTL: 1, IP: "192.168.1.1", RTTms: 0.412}, {TTL: 2}, {TTL: 3, IP: "100.64.0.1", RTTms: 8.153}, {TTL: 4, IP: "8.8.8.8", RTTms: 11.873, Reached: true}},
 		{{TTL: 1, IP: "192.168.1.1", RTTms: 0.5}, {TTL: 2, IP: "10.0.0.1", RTTms: 105.55, Unreach: true}},
 		{{TTL: 1}, {TTL: 2}},
@@ -146,7 +153,7 @@ func TestScriptsWriteTheSameLines(t *testing.T) {
 				fmt.Fprintf(&in, "%2d  %s  %.3f ms\n", h.TTL, h.IP, h.RTTms)
 			}
 		}
-		want, _ := traceEntry("dropout", "8.8.8.8", 20, hops)
+		want, _ := engine.TraceEntry("dropout", "8.8.8.8", 20, hops)
 		got := runBash(t, funcs+"\nTARGET=8.8.8.8 TRACE_MAX_HOPS=20\nprintf '%s' '"+in.String()+"' | hop_table dropout\n")
 		if got != want {
 			t.Errorf("traceroute differs:\n--- bash\n%s\n--- go\n%s", got, want)
@@ -161,46 +168,46 @@ func secDur(s int) time.Duration { return time.Duration(s) * time.Second }
 // The programs' .log and .hits.log hold only the lines in docs/log-format.md;
 // everything else goes to .details.log.
 func TestSharedLogHoldsOnlySharedLines(t *testing.T) {
-	m, _, _, tgts := fakeMonitor(t)
-	m.store, _ = NewStore(m.cfg.LogDir)
-	m.notify = &Notifier{}
-	m.pinger = nil
+	m, _, _, tgts := engine.FakeMonitor(t)
+	m.Store, _ = logstore.NewStore(m.Cfg.LogDir)
+	m.Notify = &analyser.Notifier{}
+	m.Pinger = nil
 	now := time.Date(2026, 12, 4, 10, 14, 50, 0, time.Local)
-	m.mu.Lock()
-	m.shared(now, "%s", startedLine(m.cfg, "app"))
-	m.minute = now.Unix() / 60 * 60
-	m.mu.Unlock()
+	m.Mu.Lock()
+	m.Shared(now, "%s", logstore.StartedLine(m.Cfg, "app"))
+	m.Minute = now.Unix() / 60 * 60
+	m.Mu.Unlock()
 	for i := 0; i < 40; i++ {
-		a, b := pingResult{tgts[0], true, 10 + float64(i%3)}, pingResult{tgts[1], true, 20}
+		a, b := engine.PingResult{P: tgts[0], OK: true, RTT: 10 + float64(i%3)}, engine.PingResult{P: tgts[1], OK: true, RTT: 20}
 		if i == 3 {
-			a.ok = false
+			a.OK = false
 		}
 		if i >= 10 && i < 14 {
-			a.ok, b.ok = false, false
+			a.OK, b.OK = false, false
 		}
-		m.mu.Lock()
-		m.processRound(now.Add(time.Duration(i*2)*time.Second), []pingResult{a, b})
-		m.mu.Unlock()
+		m.Mu.Lock()
+		m.ProcessRound(now.Add(time.Duration(i*2)*time.Second), []engine.PingResult{a, b})
+		m.Mu.Unlock()
 	}
-	text, _ := traceEntry("dropout", "8.8.8.8", 20, []Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 0.4}, {TTL: 2}})
-	m.store.Log(now, text)
-	m.store.Hit(now, text)
+	text, _ := engine.TraceEntry("dropout", "8.8.8.8", 20, []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 0.4}, {TTL: 2}})
+	m.Store.Log(now, text)
+	m.Store.Hit(now, text)
 	// The dropout's traceroute runs in its own goroutine and writes the
 	// dropout when it finishes: wait for it, or it reopens the store after
 	// Close and Windows can't delete the temp folder.
 	for i := 0; i < 200; i++ {
-		m.mu.RLock()
-		pd := m.inet.pending
-		done := pd == nil || pd.written
-		m.mu.RUnlock()
+		m.Mu.RLock()
+		pd := m.Inet.Pending
+		done := pd == nil || pd.Written
+		m.Mu.RUnlock()
 		if done {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	m.mu.Lock()
-	m.store.Close()
-	m.mu.Unlock()
+	m.Mu.Lock()
+	m.Store.Close()
+	m.Mu.Unlock()
 
 	ts := `\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4}\] `
 	name := `[0-9a-fA-F.:]+( \([^)]*\))?`
@@ -218,7 +225,7 @@ func TestSharedLogHoldsOnlySharedLines(t *testing.T) {
 	hop := regexp.MustCompile(`^    [ \d]\d  (\*|\S+ +` + ms + ` ms(  !unreachable)?)$`)
 	counts := map[string]int{}
 	for _, ext := range []string{".log", ".hits.log"} {
-		b, err := os.ReadFile(m.cfg.LogDir + "/droptrace-2026-12-04" + ext)
+		b, err := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04" + ext)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +241,7 @@ func TestSharedLogHoldsOnlySharedLines(t *testing.T) {
 		counts[".log ***"] != 2 || counts[".hits.log TRACEROUTE"] != 1 {
 		t.Errorf("unexpected line counts: %v", counts)
 	}
-	if b, _ := os.ReadFile(m.cfg.LogDir + "/droptrace-2026-12-04.details.log"); !strings.Contains(string(b), "VERDICT") || !strings.Contains(string(b), "SUMMARY 10:14 internet") {
+	if b, _ := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04.details.log"); !strings.Contains(string(b), "VERDICT") || !strings.Contains(string(b), "SUMMARY 10:14 internet") {
 		t.Errorf("the details log should have the verdict and the internet summaries:\n%s", b)
 	}
 }

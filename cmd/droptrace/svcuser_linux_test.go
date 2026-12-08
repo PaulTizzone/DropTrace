@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
 // The systemd unit runs the service as the droptrace user with only the two
@@ -22,8 +24,8 @@ func TestSystemdUnitIsLockedDown(t *testing.T) {
 	if root := systemdUnitText("", false); strings.Contains(root, "User=") {
 		t.Error("the root unit names a user")
 	}
-	s := sysvScriptText(svcBinPath, "", true)
-	if !strings.Contains(s, svcBinPath) || !(strings.Contains(s, "--reuid=droptrace") || strings.Contains(s, "su -s /bin/sh")) {
+	s := sysvScriptText(platform.SvcBinPath, "", true)
+	if !strings.Contains(s, platform.SvcBinPath) || !(strings.Contains(s, "--reuid=droptrace") || strings.Contains(s, "su -s /bin/sh")) {
 		t.Errorf("SysV script doesn't run as droptrace:\n%s", s)
 	}
 }

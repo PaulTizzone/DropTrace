@@ -7,6 +7,10 @@ import (
 	"runtime"
 	"syscall"
 	"unsafe"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/window"
 )
 
 // Shortcuts (.lnk) for installs without the MSI, made through the Windows
@@ -15,8 +19,8 @@ import (
 // New-Object -ComObject fails, and it used to fail without a word.
 
 var (
-	procCoCreateInstance = modOle32.NewProc("CoCreateInstance")
-	procCoUninitialize   = modOle32.NewProc("CoUninitialize")
+	procCoCreateInstance = platform.ModOle32.NewProc("CoCreateInstance")
+	procCoUninitialize   = platform.ModOle32.NewProc("CoUninitialize")
 )
 
 type comGUID struct {
@@ -47,7 +51,7 @@ func makeShortcut(lnk, target, args string) error {
 	// COM objects belong to the thread that made them.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	switch hr, _, _ := procCoInitializeEx.Call(0, 0x2); hr { // COINIT_APARTMENTTHREADED
+	switch hr, _, _ := platform.ProcCoInitializeEx.Call(0, 0x2); hr { // COINIT_APARTMENTTHREADED
 	case 0, 1: // S_OK, S_FALSE (already initialised on this thread): each needs its CoUninitialize
 		defer procCoUninitialize.Call()
 	case 0x80010106: // RPC_E_CHANGED_MODE: initialised another way, which works too
@@ -60,7 +64,7 @@ func makeShortcut(lnk, target, args string) error {
 		uintptr(unsafe.Pointer(&iidIShellLinkW)), uintptr(unsafe.Pointer(&link))); hr != 0 {
 		return fmt.Errorf("the shell's shortcut object: %s", hresultText(hr))
 	}
-	defer comRelease(link)
+	defer window.ComRelease(link)
 
 	for _, set := range []struct {
 		method int
@@ -89,7 +93,7 @@ func makeShortcut(lnk, target, args string) error {
 	if hr, _, _ := syscall.SyscallN(comMethod(link, 0), link, uintptr(unsafe.Pointer(&iidIPersistFile)), uintptr(unsafe.Pointer(&file))); hr != 0 { // QueryInterface
 		return fmt.Errorf("the shortcut's file interface: %s", hresultText(hr))
 	}
-	defer comRelease(file)
+	defer window.ComRelease(file)
 	path, err := syscall.UTF16PtrFromString(lnk)
 	if err != nil {
 		return err
@@ -102,7 +106,7 @@ func makeShortcut(lnk, target, args string) error {
 
 // comMethod is method idx of a COM object's vtable.
 func comMethod(obj uintptr, idx int) uintptr {
-	vtbl := *(*unsafe.Pointer)(winPtr(obj))
+	vtbl := *(*unsafe.Pointer)(platform.WinPtr(obj))
 	return *(*uintptr)(unsafe.Add(vtbl, uintptr(idx)*unsafe.Sizeof(uintptr(0))))
 }
 
@@ -121,11 +125,11 @@ func shortcutProblem() string {
 	if installedByMSI() {
 		return ""
 	}
-	if _, err := os.Stat(filepath.Join(programDir(), trayExeName)); err != nil {
+	if _, err := os.Stat(filepath.Join(platform.ProgramDir(), platform.TrayExeName)); err != nil {
 		return ""
 	}
-	if _, err := os.Stat(startMenuShortcut()); err == nil {
+	if _, err := os.Stat(system.StartMenuShortcut()); err == nil {
 		return ""
 	}
-	return "The Start menu shortcut for the desktop app is missing: run `droptrace install` again as an administrator, or open " + filepath.Join(programDir(), trayExeName) + " directly"
+	return "The Start menu shortcut for the desktop app is missing: run `droptrace install` again as an administrator, or open " + filepath.Join(platform.ProgramDir(), platform.TrayExeName) + " directly"
 }

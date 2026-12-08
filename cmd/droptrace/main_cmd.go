@@ -7,11 +7,17 @@ import (
 	"os"
 	"runtime"
 	"strings"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
 func main() {
 	args := os.Args[1:]
-	cfgPath := defaultConfigPath()
+	cfgPath := config.DefaultConfigPath()
 	profile := ""
 	var rest []string
 	for i := 0; i < len(args); i++ {
@@ -32,24 +38,24 @@ func main() {
 		}
 	}
 	if profile != "" {
-		p := findProfile(configRoot(), profile)
+		p := config.FindProfile(config.ConfigRoot(), profile)
 		if p == "" {
-			die("there's no profile called %s (see: %s profile list)", profile, progName)
+			platform.Die("there's no profile called %s (see: %s profile list)", profile, about.Name)
 		}
-		cfgPath = profileConfigPath(p)
+		cfgPath = config.ProfileConfigPath(p)
 	}
 	if os.Getenv("PKEXEC_UID") != "" {
 		if err := pkexecAllowed(cfgPath, rest); err != nil {
-			die("%v", err)
+			platform.Die("%v", err)
 		}
 	}
 	// A config outside the profiles folder (--config, DT_CONFIG) means no profiles.
-	cfgExplicit = profileOf(cfgPath) == ""
-	if defaultCommand == "viewer" {
+	config.CfgExplicit = config.ProfileOf(cfgPath) == ""
+	if about.DefaultCommand == "viewer" {
 		// droptrace-viewer is the Viewer and nothing else: no service,
 		// settings or admin commands, whatever it's given.
 		if len(rest) > 0 && (rest[0] == "version" || rest[0] == "--version") {
-			fmt.Printf("DropTrace Viewer %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
+			fmt.Printf("DropTrace Viewer %s (%s/%s)\n", about.Version, runtime.GOOS, runtime.GOARCH)
 			os.Exit(0)
 		}
 		if len(rest) == 0 || rest[0] != "viewer" {
@@ -58,8 +64,8 @@ func main() {
 		exitAfter(cmdViewer(rest[1:]))
 	}
 	if len(rest) == 0 {
-		if defaultCommand != "" {
-			rest = []string{defaultCommand} // the tray build opens the tray app
+		if about.DefaultCommand != "" {
+			rest = []string{about.DefaultCommand} // the tray build opens the tray app
 		} else {
 			usage()
 			os.Exit(0)
@@ -82,7 +88,7 @@ func main() {
 	case "setup", "calibrate":
 		exitAfter(cmdSetup(cfgPath, opts))
 	case "save-baseline", "save-speedtest": // the desktop app's admin prompt
-		exitAfter(cmdSaveRecord(cfgPath, cmd, opts))
+		exitAfter(web.CmdSaveRecord(cfgPath, cmd, opts))
 	case "speedtest", "speed-test":
 		exitAfter(cmdSpeedtest(cfgPath, opts))
 	case "profile", "profiles":
@@ -108,13 +114,13 @@ func main() {
 	case "default-config":
 		exitAfter(cmdDefaultConfig(opts))
 	case "version", "--version", "-v":
-		fmt.Println(progName, version, edition(), runtime.GOOS+"/"+runtime.GOARCH)
+		fmt.Println(about.Name, about.Version, about.Edition(), runtime.GOOS+"/"+runtime.GOARCH)
 	case "help", "--help", "-h", "/?":
 		usage()
 	default:
-		fmt.Fprintf(os.Stderr, "%s: unknown command %q\n\n", progName, cmd)
+		fmt.Fprintf(os.Stderr, "%s: unknown command %q\n\n", about.Name, cmd)
 		usage()
 		os.Exit(1)
 	}
-	fixServiceOwnership()
+	system.FixServiceOwnership()
 }

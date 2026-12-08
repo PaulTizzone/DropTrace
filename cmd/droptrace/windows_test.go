@@ -8,17 +8,22 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/window"
 )
 
 // These run on Windows only (GitHub Actions' windows-latest runner).
 
 func TestPingLoopback(t *testing.T) {
-	p, err := NewPinger("", false)
+	p, err := netprobe.NewPinger("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r, ok, err := p.Probe(net.ParseIP("127.0.0.1"), 0, 2*time.Second)
-	if err != nil || !ok || r.Kind != kindEcho || !r.From.Equal(net.ParseIP("127.0.0.1").To4()) {
+	if err != nil || !ok || r.Kind != netprobe.KindEcho || !r.From.Equal(net.ParseIP("127.0.0.1").To4()) {
 		t.Fatalf("ping 127.0.0.1: %+v ok=%v err=%v", r, ok, err)
 	}
 	// Many at once, as the monitor and traceroute do.
@@ -45,7 +50,7 @@ func TestPingLoopback(t *testing.T) {
 }
 
 func TestPingIPv6Loopback(t *testing.T) {
-	p, err := NewPinger("", true)
+	p, err := netprobe.NewPinger("", true)
 	if err != nil || !p.Has6() {
 		t.Skip("no IPv6 ICMP on this machine")
 	}
@@ -55,7 +60,7 @@ func TestPingIPv6Loopback(t *testing.T) {
 }
 
 func TestDefaultGateway(t *testing.T) {
-	gw := defaultGateway("")
+	gw := netprobe.DefaultGateway("")
 	t.Logf("gateway: %v", gw)
 	if gw == nil {
 		t.Skip("no default route on this runner")
@@ -66,14 +71,14 @@ func TestDefaultGateway(t *testing.T) {
 }
 
 func TestAdaptersAndDisk(t *testing.T) {
-	ads := listAdaptersPlatform()
+	ads := engine.ListAdaptersPlatform()
 	if len(ads) == 0 {
 		t.Error("no network adapters found")
 	}
 	for _, a := range ads {
 		t.Logf("%+v", a)
 	}
-	free, total, err := diskSpace(os.TempDir())
+	free, total, err := platform.DiskSpace(os.TempDir())
 	if err != nil || total == 0 || free > total {
 		t.Errorf("diskSpace: %d of %d, %v", free, total, err)
 	}
@@ -88,28 +93,28 @@ func TestW32TimeParsing(t *testing.T) {
 		"Source: VM IC Time Synchronization Provider\r\nLeap Indicator: 0(no warning)":     1,
 	}
 	for out, want := range cases {
-		if got, _ := parseW32TimeStatus(out, nil); got != want {
+		if got, _ := platform.ParseW32TimeStatus(out, nil); got != want {
 			t.Errorf("%q: got %d, want %d", out, got, want)
 		}
 	}
 }
 
 func TestEventLogDoesNotPanic(t *testing.T) {
-	logInfo("droptrace test run: you can ignore this entry.")
+	platform.LogInfo("droptrace test run: you can ignore this entry.")
 }
 
 func TestServiceStateWhenNotInstalled(t *testing.T) {
-	if s := serviceStateText(); s == "" {
+	if s := platform.ServiceStateText(); s == "" {
 		t.Error("empty service state")
 	}
 }
 
 func TestIconsLoad(t *testing.T) {
-	for _, s := range []iconState{iconApp, iconUp, iconDegraded, iconDown, iconStopped} {
-		if h := makeIcon(s, 16); h == 0 {
+	for _, s := range []window.IconState{window.IconApp, window.IconUp, window.IconDegraded, window.IconDown, window.IconStopped} {
+		if h := window.MakeIcon(s, 16); h == 0 {
 			t.Errorf("icon %d didn't load", s)
 		} else {
-			procDestroyIcon.Call(h)
+			platform.ProcDestroyIcon.Call(h)
 		}
 	}
 	ico := filepath.Join(t.TempDir(), "app.ico")

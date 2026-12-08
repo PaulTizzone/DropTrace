@@ -5,16 +5,13 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 )
-
-// Builds without the desktop app: the CLI and server editions, and macOS for
-// now. The Linux desktop app is built with -tags gui (see gui_linux.go).
-
-const hasGUI = false
 
 func init() {
 	platformCommands["tray"] = func(string, []string) int {
-		fmt.Fprintf(os.Stderr, "%s: this is the %s edition, which has no desktop app. Install the GUI edition (droptrace-gui) for that.\n", progName, edition())
+		fmt.Fprintf(os.Stderr, "%s: this is the %s edition, which has no desktop app. Install the GUI edition (droptrace-gui) for that.\n", about.Name, about.Edition())
 		return 1
 	}
 }

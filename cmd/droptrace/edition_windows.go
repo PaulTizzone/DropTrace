@@ -1,13 +1,5 @@
 package main
 
-// On Windows the desktop app (tray icon, dashboard window, Settings page) is
-// plain Go calling Windows directly, so it's part of every build: the MSI
-// ships droptrace.exe (CLI and service) and droptrace-gui.exe (the same
-// program built as a windowed app that opens the tray). The CLI release is
-// droptrace.exe on its own.
-
-const hasGUI = true
-
 const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--no-firewall] [--no-tray]
                       Install as a Windows service that starts at boot, without
                       the MSI (run as administrator). Settings given here are

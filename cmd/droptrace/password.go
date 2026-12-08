@@ -1,151 +1,18 @@
 package main
 
-// The web page's password is stored as a salted PBKDF2-SHA256 hash
-// (WEB_PASSWORD_HASH in secrets.conf), so someone who gets hold of the file
-// doesn't learn the password. PBKDF2 is written out here on crypto/hmac:
-// Go's own crypto/pbkdf2 needs Go 1.24, and DropTrace builds with 1.22.
-//
-// A hash is pbkdf2-sha256$<iterations>$<salt>$<key>, the salt and key in
-// unpadded standard base64. `droptrace web-password` (or `set WEB_PASSWORD=`)
-// writes it; a person can also paste one in by hand.
-
 import (
 	"bufio"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base64"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
-	"sync"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
-
-const (
-	hashScheme     = "pbkdf2-sha256"
-	hashIterations = 600000 // OWASP's figure for PBKDF2-SHA256 (2023)
-	hashMinIter    = 10000
-	hashMaxIter    = 10000000
-)
-
-// pbkdf2SHA256 is RFC 8018's PBKDF2 with HMAC-SHA256.
-func pbkdf2SHA256(password, salt []byte, iter, keyLen int) []byte {
-	prf := hmac.New(sha256.New, password)
-	out := make([]byte, 0, keyLen)
-	buf := make([]byte, 4)
-	for block := uint32(1); len(out) < keyLen; block++ {
-		prf.Reset()
-		prf.Write(salt)
-		binary.BigEndian.PutUint32(buf, block)
-		prf.Write(buf)
-		u := prf.Sum(nil)
-		t := append([]byte(nil), u...)
-		for i := 1; i < iter; i++ {
-			prf.Reset()
-			prf.Write(u)
-			u = prf.Sum(u[:0])
-			for j := range t {
-				t[j] ^= u[j]
-			}
-		}
-		out = append(out, t...)
-	}
-	return out[:keyLen]
-}
-
-// hashPassword makes a WEB_PASSWORD_HASH value for a password.
-func hashPassword(password string) (string, error) {
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return "", err
-	}
-	key := pbkdf2SHA256([]byte(password), salt, hashIterations, 32)
-	enc := base64.RawStdEncoding
-	return hashScheme + "$" + strconv.Itoa(hashIterations) + "$" + enc.EncodeToString(salt) + "$" + enc.EncodeToString(key), nil
-}
-
-// passwordHash is a parsed WEB_PASSWORD_HASH.
-type passwordHash struct {
-	iter      int
-	salt, key []byte
-}
-
-// parsePasswordHash reads a WEB_PASSWORD_HASH value.
-func parsePasswordHash(s string) (*passwordHash, error) {
-	f := strings.Split(strings.TrimSpace(s), "$")
-	if len(f) != 4 || f[0] != hashScheme {
-		return nil, fmt.Errorf("isn't a password hash (%s$iterations$salt$key): set the password with `droptrace web-password`", hashScheme)
-	}
-	iter, err := strconv.Atoi(f[1])
-	if err != nil || iter < hashMinIter || iter > hashMaxIter {
-		return nil, fmt.Errorf("the hash's iterations must be %d to %d", hashMinIter, hashMaxIter)
-	}
-	enc := base64.RawStdEncoding
-	salt, err1 := enc.DecodeString(f[2])
-	key, err2 := enc.DecodeString(f[3])
-	if err1 != nil || err2 != nil || len(salt) < 8 || len(key) < 16 {
-		return nil, fmt.Errorf("the hash's salt or key isn't valid base64 of the right length")
-	}
-	return &passwordHash{iter: iter, salt: salt, key: key}, nil
-}
-
-func (h *passwordHash) matches(password string) bool {
-	got := pbkdf2SHA256([]byte(password), h.salt, h.iter, len(h.key))
-	return subtle.ConstantTimeCompare(got, h.key) == 1
-}
-
-// webCredentials checks the web page's login. The hash is slow on purpose,
-// and a browser sends the login with every request (the dashboard refreshes
-// each second), so a login that matched is remembered, as a SHA-256 of the
-// user and password, while this process runs. Wrong logins always take the
-// slow path, and count towards the lockout.
-type webCredentials struct {
-	user  [32]byte
-	hash  *passwordHash
-	plain [32]byte // a password given in the clear (DT_WEB_PASSWORD, or an old config)
-	mu    sync.Mutex
-	good  map[[32]byte]bool
-}
-
-func newWebCredentials(user, hash, plain string) *webCredentials {
-	w := &webCredentials{user: sha256.Sum256([]byte(user)), good: map[[32]byte]bool{}}
-	if h, err := parsePasswordHash(hash); err == nil && hash != "" {
-		w.hash = h
-	} else {
-		w.plain = sha256.Sum256([]byte(plain))
-	}
-	return w
-}
-
-func (w *webCredentials) check(user, password string) bool {
-	u := sha256.Sum256([]byte(user))
-	uOK := subtle.ConstantTimeCompare(u[:], w.user[:]) == 1
-	if w.hash == nil {
-		p := sha256.Sum256([]byte(password))
-		return uOK && subtle.ConstantTimeCompare(p[:], w.plain[:]) == 1
-	}
-	key := sha256.Sum256([]byte(user + "\x00" + password))
-	w.mu.Lock()
-	known := w.good[key]
-	w.mu.Unlock()
-	if known {
-		return true
-	}
-	if !uOK || !w.hash.matches(password) {
-		return false
-	}
-	w.mu.Lock()
-	if len(w.good) < 16 { // one or two people's browsers
-		w.good[key] = true
-	}
-	w.mu.Unlock()
-	return true
-}
 
 // cmdWebPassword is `droptrace web-password [--user NAME] [--stdin] [--print]`:
 // it asks for the web page's password twice without showing it (or reads one
@@ -169,12 +36,12 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 		case strings.HasPrefix(o, "--user="):
 			user, userGiven = strings.TrimPrefix(o, "--user="), true
 		default:
-			fmt.Fprintf(os.Stderr, "%s: %s\n", progName, usage)
+			fmt.Fprintf(os.Stderr, "%s: %s\n", about.Name, usage)
 			return 2
 		}
 	}
 	if userGiven && printOnly {
-		fmt.Fprintf(os.Stderr, "%s: --print only prints the password's hash: leave out --user\n", progName)
+		fmt.Fprintf(os.Stderr, "%s: --print only prints the password's hash: leave out --user\n", about.Name)
 		return 2
 	}
 	in := bufio.NewReader(os.Stdin)
@@ -186,17 +53,17 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 		return strings.TrimRight(s, "\r\n"), nil
 	}
 	if !printOnly && !userGiven {
-		cur, _, _ := fileValues(cfgPath)
+		cur, _, _ := config.FileValues(cfgPath)
 		user = cur["WEB_USER"]
 		if strings.TrimSpace(user) == "" {
 			if fromStdin {
-				fmt.Fprintf(os.Stderr, "%s: WEB_USER isn't set: add --user NAME\n", progName)
+				fmt.Fprintf(os.Stderr, "%s: WEB_USER isn't set: add --user NAME\n", about.Name)
 				return 2
 			}
 			fmt.Print("User name for the web page: ")
 			s, err := line()
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+				fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
 				return 2
 			}
 			user = s
@@ -204,8 +71,8 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 	}
 	user = strings.TrimSpace(user)
 	if !printOnly {
-		if msg := webUserProblem(user); msg != "" {
-			fmt.Fprintf(os.Stderr, "%s: %s\n", progName, msg)
+		if msg := web.WebUserProblem(user); msg != "" {
+			fmt.Fprintf(os.Stderr, "%s: %s\n", about.Name, msg)
 			return 2
 		}
 	}
@@ -213,7 +80,7 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 	if fromStdin {
 		s, err := line()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: reading the password: %v\n", progName, err)
+			fmt.Fprintf(os.Stderr, "%s: reading the password: %v\n", about.Name, err)
 			return 2
 		}
 		pw = s
@@ -224,7 +91,7 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 			return 2
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+			fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
 			return 2
 		}
 		pw = a
@@ -234,9 +101,9 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 		return 2
 	}
 	if printOnly {
-		h, err := hashPassword(pw)
+		h, err := config.HashPassword(pw)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+			fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
 			return 1
 		}
 		fmt.Println(h)
@@ -245,11 +112,11 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 	// Hand it to `set` on its standard input, never a command line.
 	r, w, err := os.Pipe()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
+		fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
 		return 1
 	}
 	go func() {
-		fmt.Fprintf(w, "WEB_USER=%s\n%s=%s\n", user, plainPasswordKey, pw)
+		fmt.Fprintf(w, "WEB_USER=%s\n%s=%s\n", user, config.PlainPasswordKey, pw)
 		w.Close()
 	}()
 	old := os.Stdin
@@ -264,12 +131,12 @@ var errPasswordsDiffer = errors.New("the two passwords don't match")
 // showing it.
 func typeNewPassword(in *os.File, out io.Writer, line func() (string, error)) (string, error) {
 	fmt.Fprint(out, "New password for the web page: ")
-	a, err := withoutEchoOn(in, out, line)
+	a, err := platform.WithoutEchoOn(in, out, line)
 	if err != nil {
 		return "", err
 	}
 	fmt.Fprint(out, "Type it again: ")
-	b, err := withoutEchoOn(in, out, line)
+	b, err := platform.WithoutEchoOn(in, out, line)
 	if err != nil {
 		return "", err
 	}
@@ -286,9 +153,9 @@ func typeNewPassword(in *os.File, out io.Writer, line func() (string, error)) (s
 // login already set, it asks nothing and the install's last lines say how to
 // set it. An empty user name skips it.
 func askWebLoginAtInstall(cfgPath string, overrides map[string]string) {
-	cur, _, _ := fileValues(cfgPath)
-	cfg, err := buildConfig(mergeValues(cur, overrides), false)
-	if err != nil || !webNeedsLogin(cfg) {
+	cur, _, _ := config.FileValues(cfgPath)
+	cfg, err := config.BuildConfig(config.MergeValues(cur, overrides), false)
+	if err != nil || !web.WebNeedsLogin(cfg) {
 		return
 	}
 	in, out, closeIt, ok := installTerminal()
@@ -299,13 +166,13 @@ func askWebLoginAtInstall(cfgPath string, overrides map[string]string) {
 	user, pw, ok := askWebLogin(in, out, cfg.WebUser)
 	if ok {
 		overrides["WEB_USER"] = user
-		overrides[plainPasswordKey] = pw
+		overrides[config.PlainPasswordKey] = pw
 	}
 }
 
 // installTerminal is openTerminal; tests swap it so they never wait on a
 // real one.
-var installTerminal = openTerminal
+var installTerminal = platform.OpenTerminal
 
 // askWebLogin asks on a terminal for the web page's user name (suggesting
 // the current one) and a password, up to three tries. ok is false when the
@@ -345,7 +212,7 @@ func askWebLogin(in *os.File, out io.Writer, current string) (user, pw string, o
 		if u == "" {
 			u = current
 		}
-		if msg := webUserProblem(u); msg != "" {
+		if msg := web.WebUserProblem(u); msg != "" {
 			fmt.Fprintf(out, "That user name won't do: %s.\n", msg)
 			continue
 		}
@@ -367,17 +234,4 @@ func askWebLogin(in *os.File, out io.Writer, current string) (user, pw string, o
 		return user, p, true
 	}
 	return skip()
-}
-
-// webUserProblem says what's wrong with a user name for the web page's login,
-// or "". HTTP basic auth can't carry a colon, and a line break would end the
-// setting's line.
-func webUserProblem(u string) string {
-	switch {
-	case u == "":
-		return "the user name can't be empty"
-	case strings.ContainsAny(u, ":\r\n"):
-		return "the user name can't contain a colon or a line break"
-	}
-	return ""
 }

@@ -13,6 +13,10 @@ One binary and one process: separate Go packages under `cmd/droptrace`, standard
   - Its version is stamped in every report and in `.events.log`.
 - **Front ends:** the CLI, the web page and the window (with tray and notifications). They show what the analyser works out.
 
+## Packages
+
+Built in step 1. Each package is a folder of `cmd/droptrace` and uses only the ones before it: `about`, `human`, `platform`, `netprobe`, `config`, `logstore`, `system`, `update`, `analyser`, `engine`, `web`, `backend`, `window`, then `main` (the commands, services and installs). docs/building.md says what each holds. Until steps 3 and 4, the engine still feeds the analyser's rules engine directly, and the front ends read the monitor's state.
+
 ## Editions
 
 Each edition builds on the one before it.

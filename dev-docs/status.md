@@ -11,7 +11,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Next
 
-1. #31, v0.4.0-beta: the steps in the issue, in order (package split first). The new build and its cleanup land together.
+1. #31, v0.4.0-beta: the steps in the issue, in order. Step 1 (the package split) is done; next is step 2, the raw log format, then step 3 straight after it (no release between them). The new build and its cleanup land together.
 2. #30 (root writes in the log folder follow planted links): later, before a production release; the handover is in the issue's comment.
 3. Before the beta's release: Paul's test pass on real hardware, including "Untested on real hardware" below.
 4. Then: #17 code signing, #20 the scripts' rewrite (writing the new raw log), v1.0.0. #10 is on hold (label `on hold`): wait for Paul.

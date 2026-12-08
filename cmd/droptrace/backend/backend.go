@@ -1,0 +1,75 @@
+package backend
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
+)
+
+// Runner is one running monitor: what `run` and the service both start,
+// with the web page when WEB_PORT is set.
+type Runner struct {
+	cfg     *config.Config
+	Store   *logstore.Store `json:"-"`
+	pinger  *netprobe.Pinger
+	Mon     *engine.Monitor `json:"-"`
+	notify  *analyser.Notifier
+	cancel  context.CancelFunc
+	done    chan struct{}
+	stopWeb func()
+}
+
+func StartMonitor(cfg *config.Config) (*Runner, error) {
+	system.RestrictLogUmask(cfg)
+	store, err := logstore.NewStore(cfg.LogDir)
+	if err != nil {
+		return nil, fmt.Errorf("can't use LOG_DIR %s: %v", cfg.LogDir, err)
+	}
+	want6 := cfg.IPv6 == "on" || (cfg.IPv6 == "auto" && netprobe.HasGlobalIPv6())
+	pinger, err := netprobe.NewPinger(cfg.Interface, want6)
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
+	notify := analyser.NewNotifier(cfg)
+	mon := engine.NewMonitor(cfg, store, pinger, notify)
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &Runner{cfg: cfg, Store: store, pinger: pinger, Mon: mon, notify: notify, cancel: cancel, done: make(chan struct{})}
+	go func() { mon.Run(ctx); close(r.done) }()
+	go mon.StatusLoop(ctx)
+	engine.StartPlatformWatchers(ctx, mon, cfg)
+	// A web page that can't start (say, the port is taken) is logged, but the
+	// monitor keeps recording: the evidence matters more than the page.
+	if stop, err := web.StartWebServer(cfg, r.Mon); err != nil {
+		platform.LogWarn("the web page didn't start: " + err.Error())
+		store.Detail(time.Now(), "WARNING the web page didn't start: "+err.Error())
+	} else {
+		r.stopWeb = stop
+	}
+	return r, nil
+}
+
+// Stop ends the monitor cleanly: open events are closed and logged.
+func (r *Runner) Stop() {
+	if r.stopWeb != nil {
+		r.stopWeb()
+	}
+	r.cancel()
+	select {
+	case <-r.done:
+	case <-time.After(5 * time.Second):
+	}
+	r.Mon.WriteFinalStatus()
+	r.notify.Close()
+	r.pinger.Close()
+	r.Store.Close()
+}

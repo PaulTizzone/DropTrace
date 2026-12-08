@@ -116,30 +116,30 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | `Dockerfile`, `docker-compose.yml` | The Docker image (the CLI packaged), and a ready-to-use Compose file (written by the program) |
 | `configurator/` | The [Configurator](configurator.md)'s page, its build script and its Node smoke test |
 | `cmd/droptrace/` | The program (all editions) |
-| `cmd/droptrace/web/` | The dashboard page, shared by the web page and both desktop apps |
+| `cmd/droptrace/web/` | The dashboard page and its Go package, shared by the web page, both desktop apps and the Viewer |
 | `cmd/droptrace/desktop/` | The Linux desktop files (menu entry and icon named after the app ID `io.github.paultizzone.DropTrace`, autostart, polkit policy), embedded in the program |
 | `scripts/` | The scripts edition: `droptrace-scripts.conf`, `engine/` (bash and PowerShell), installers, `rmm/` scripts, `tools/build-scripts.sh` |
 | `packaging/windows/` | The MSI (WiX), its build script (which also builds the Viewer's `.exe`), `install.ps1`, and the RMM script for the desktop app |
 | `packaging/linux/` | `build-appimage.sh`: the Viewer as an AppImage |
 | `.github/workflows/` | CI, the release, the Docker image, the Configurator's GitHub Pages site, and the scheduled checks |
 
-Inside `cmd/droptrace/`:
+Inside `cmd/droptrace/`, one Go package per folder. Each one uses only the packages above it in this table:
 
-| Files | What they do |
+| Package | What it does |
 |---|---|
-| `main.go`, `main_cmd.go` | Commands |
-| `configurator.go`, `configurator_js.go`, `platform_js.go` | The [Configurator](configurator.md): config text in and out, the Compose file, and its WebAssembly side |
-| `config.go`, `rules.go`, `settings.go` | The config: defaults, the four files, `DT_` variables, the event rule parser, the careful config writer, and the Settings page's checks |
-| `monitor.go`, `probe.go`, `checks.go` | The monitor: pings, traceroutes, dropouts, verdicts, degraded minutes, DNS / TCP / public IP checks |
-| `icmp_other.go`, `icmp_windows.go`, `disk_unix.go` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows |
-| `usermode.go` | User mode (the Flatpak): the person's own folders, the monitor in the app |
-| `profile.go`, `profile_cmd.go` | Profiles: where each one's config and logs live, the active one, and `droptrace profile` (which the desktop apps run too) |
-| `engine.go`, `baseline.go`, `setup.go` | The rules engine and incidents; the measured baseline and `droptrace setup` |
-| `store.go`, `report.go`, `status.go`, `cleanup.go` | The daily files, the numbers for a period, the live status file, log cleanup |
-| `pdf.go`, `exports.go`, `notify.go` | The PDF report, the text summary and ZIP, webhook alerts |
-| `app.go`, `traystate.go`, `icon.go` | The dashboard's API (used by every front end, including which profile it shows), the tray icon's state, the icons |
-| `viewer*.go` | The [Viewer](viewer.md): opening files safely, the minutes rebuilt from the scripts' logs, the Viewer export, the window or browser page |
-| `web_server.go`, `firewall_windows.go`, `firewall_linux.go` | The read-only web page and Prometheus metrics (on when `WEB_PORT` is set), and its ports in Windows Firewall, firewalld or ufw (`WEB_FIREWALL`) |
-| `platform_linux.go`, `linux_desktop.go`, `gui_linux.go`, `gui_linux.c` | Linux: services (systemd, OpenRC, runit, SysV), the desktop app's logic, and its GTK side (`-tags gui`) |
-| `*_windows.go` | Windows: the service, install, permissions, event log, adapters and Wi-Fi, the tray app and WebView2 window |
-| `platform_other.go`, `gui_none.go` | Everything else (macOS for now): the shared code runs, the platform parts say they're not available |
+| `about/` | The program's name, version and edition |
+| `human/` | Numbers, durations and sizes for people, and small shared helpers |
+| `platform/` | The operating system's side, without the settings: the system log, secret files and permissions, user mode (the Flatpak), the service's state, terminals, Windows calls |
+| `netprobe/` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows; the router and its MAC address |
+| `config/` | The settings: defaults, the four files, `DT_` variables, the event rule parser, the careful config writer, profiles and their folders, format versions, and the [Configurator](configurator.md)'s side |
+| `logstore/` | The daily log files: writing, reading, compressing |
+| `system/` | The installed service's side that needs the settings: the service account and folder permissions, profiles' admin actions, the web page's certificate and firewall ports (`WEB_FIREWALL`), the install layout |
+| `update/` | Checking for, downloading and verifying releases |
+| `analyser/` | What was measured: the rules engine and incidents, the baseline's limits, reports, the PDF, CSV, text and ZIP exports, webhook alerts, and the [Viewer](viewer.md)'s reading of other computers' logs |
+| `engine/` | The measuring: pings, traceroutes, dropouts, verdicts, degraded minutes, DNS / TCP / public IP checks, adapters and Wi-Fi, speed tests, the baseline's measuring, the live status file, log cleanup |
+| `web/` | The dashboard: the page (HTML, CSS, JavaScript) and its API, shared by the web page, both desktop apps and the Viewer; the web page's server, login, HTTPS and Prometheus metrics |
+| `backend/` | A running monitor: the engine, alerts and the web page together |
+| `window/` | The desktop app and the Viewer's window: tray, dashboard window and icons (Win32 and WebView2 on Windows; GTK, WebKitGTK and AppIndicator on Linux with `-tags gui`, in `gui_linux.go` and `gui_linux.c`) |
+| `.` (`main`) | The commands, the services and installs (systemd, OpenRC, runit, SysV; the Windows service and MSI's helpers), and the Configurator's WebAssembly entry (`configurator_js.go`) |
+
+Each system's code is in files named for it (`*_linux.go`, `*_windows.go`, `*_other.go` for macOS and the rest, where the platform parts say they're not available). `release-key.pem` and `testdata/` stay in `cmd/droptrace/`, where the docs and the release workflow find them.

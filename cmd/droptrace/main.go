@@ -1,7 +1,11 @@
+// Droptrace logs internet dropouts as evidence an ISP will accept. This
+// package is the command line: it reads the command and runs it with the
+// packages beside it, lowest first: about, human, platform, netprobe,
+// config, logstore, system, update, analyser, engine, web, backend and
+// window (docs/building.md).
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -16,22 +20,34 @@ import (
 	"syscall"
 	"time"
 	_ "time/tzdata" // so TIMEZONE works with IANA names on every Windows version
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/backend"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
-var version = "dev" // set at build time
+// version and defaultCommand are set by the build (-ldflags "-X
+// main.version=... -X main.defaultCommand=tray") and handed to the about
+// package before anything runs.
+var (
+	version        = "dev"
+	defaultCommand = ""
+)
+
+func init() {
+	about.Version, about.DefaultCommand = version, defaultCommand
+}
 
 // previewCommand exists only in test builds (-tags preview): see preview.go.
 var previewCommand func(cfgPath string, opts []string) int
-
-// defaultCommand is what runs with no command given. The desktop app
-// (droptrace-gui) sets it to "tray" at build time.
-var defaultCommand = ""
-
-// cfgExplicit is set when the settings come from a file outside the profiles
-// folder (--config or DT_CONFIG): then there are no profiles to switch.
-var cfgExplicit bool
-
-const progName = "droptrace"
 
 func usage() {
 	fmt.Printf(`%s %s (%s) - logs internet dropouts as evidence for your ISP
@@ -90,24 +106,7 @@ Options for every command:
 
 Every setting can also come from an environment variable named DT_<KEY>.
 More: https://github.com/PaulTizzone/droptrace
-`, progName, version, edition(), progName, platformUsage, progName, activeProfile())
-}
-
-// edition names this build, as shown by `version` and on the dashboard.
-func edition() string {
-	if defaultCommand == "viewer" {
-		return "viewer"
-	}
-	if hasGUI && defaultCommand == "tray" {
-		return "gui"
-	}
-	return "cli"
-}
-
-func die(format string, a ...any) {
-	fmt.Fprintf(os.Stderr, progName+": "+format+"\n", a...)
-	logError(fmt.Sprintf(format, a...))
-	os.Exit(1)
+`, about.Name, about.Version, about.Edition(), about.Name, platformUsage, about.Name, config.ActiveProfile())
 }
 
 // pkexecCommands are what the desktop app runs as root through pkexec. The
@@ -125,8 +124,8 @@ func pkexecAllowed(cfgPath string, rest []string) error {
 		!(len(rest) >= 3 && rest[1] == "network" && rest[2] == "add") {
 		return errors.New("through pkexec, only profile new, use, rename, delete and network add can be run")
 	}
-	if profileOf(cfgPath) == "" || filepath.Base(cfgPath) != "droptrace.conf" {
-		return fmt.Errorf("through pkexec, the config must be a profile's droptrace.conf in %s", profilesRoot(configRoot()))
+	if config.ProfileOf(cfgPath) == "" || filepath.Base(cfgPath) != "droptrace.conf" {
+		return fmt.Errorf("through pkexec, the config must be a profile's droptrace.conf in %s", config.ProfilesRoot(config.ConfigRoot()))
 	}
 	return nil
 }
@@ -134,167 +133,95 @@ func pkexecAllowed(cfgPath string, rest []string) error {
 // exitAfter ends a command, first giving the service back any log files it
 // made as root (Linux; see fixServiceOwnership).
 func exitAfter(code int) {
-	fixServiceOwnership()
+	system.FixServiceOwnership()
 	os.Exit(code)
 }
 
 // cmdDefaultConfig prints or saves one of the default config files. --out
 // writes the file directly: PowerShell's > would save it as UTF-16.
 func cmdDefaultConfig(opts []string) int {
-	file, out := fileCore, ""
+	file, out := config.FileCore, ""
 	for i := 0; i < len(opts); i++ {
 		switch o := opts[i]; {
 		case o == "--out" && i+1 < len(opts):
 			out = opts[i+1]
 			i++
-		case o == "core" || o == "droptrace" || o == fileCore:
-			file = fileCore
-		case o == "events" || o == fileEvents:
-			file = fileEvents
-		case o == "report" || o == fileReport:
-			file = fileReport
-		case o == "secrets" || o == fileSecrets:
-			file = fileSecrets
-		case o == "scripts" || o == fileScripts:
-			file = fileScripts
+		case o == "core" || o == "droptrace" || o == config.FileCore:
+			file = config.FileCore
+		case o == "events" || o == config.FileEvents:
+			file = config.FileEvents
+		case o == "report" || o == config.FileReport:
+			file = config.FileReport
+		case o == "secrets" || o == config.FileSecrets:
+			file = config.FileSecrets
+		case o == "scripts" || o == config.FileScripts:
+			file = config.FileScripts
 		case o == "compose" || o == "docker-compose.yml":
 			file = "docker-compose.yml"
 		default:
-			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report, secrets, scripts, compose and --out FILE (got %q)\n", progName, o)
+			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report, secrets, scripts, compose and --out FILE (got %q)\n", about.Name, o)
 			return 1
 		}
 	}
-	text := defaultConfigText(file, nil)
+	text := config.DefaultConfigText(file, nil)
 	if file == "docker-compose.yml" {
-		text = composeText(nil) // the server's Docker Compose file (configurator.go)
+		text = config.ComposeText(nil) // the server's Docker Compose file (config/configurator.go)
 	}
 	if out == "" {
 		fmt.Print(text)
 		return 0
 	}
 	if err := os.WriteFile(out, []byte(text), 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, progName+":", err)
+		fmt.Fprintln(os.Stderr, about.Name+":", err)
 		return 1
 	}
 	return 0
 }
 
-func mustConfig(path string) *Config {
-	cfg, warnings, err := LoadConfig(path)
+func mustConfig(path string) *config.Config {
+	cfg, warnings, err := config.LoadConfig(path)
 	for _, w := range warnings {
 		fmt.Fprintln(os.Stderr, "warning: "+w)
 	}
 	if err != nil {
-		die("the settings have problems:\n%s", indent(err.Error()))
+		platform.Die("the settings have problems:\n%s", human.Indent(err.Error()))
 	}
-	applyTimezone(cfg)
+	config.ApplyTimezone(cfg)
 	return cfg
 }
 
-func applyTimezone(cfg *Config) {
-	if cfg.Timezone == "" {
-		return
-	}
-	if loc, err := time.LoadLocation(cfg.Timezone); err == nil {
-		time.Local = loc
-	}
-}
-
-func indent(s string) string {
-	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
-}
-
-// runner is one running monitor: what `run` and the service both start,
-// with the web page when WEB_PORT is set.
-type runner struct {
-	cfg     *Config
-	store   *Store
-	pinger  *Pinger
-	mon     *Monitor
-	notify  *Notifier
-	cancel  context.CancelFunc
-	done    chan struct{}
-	stopWeb func()
-}
-
-func startMonitor(cfg *Config) (*runner, error) {
-	restrictLogUmask(cfg)
-	store, err := NewStore(cfg.LogDir)
-	if err != nil {
-		return nil, fmt.Errorf("can't use LOG_DIR %s: %v", cfg.LogDir, err)
-	}
-	want6 := cfg.IPv6 == "on" || (cfg.IPv6 == "auto" && hasGlobalIPv6())
-	pinger, err := NewPinger(cfg.Interface, want6)
-	if err != nil {
-		store.Close()
-		return nil, err
-	}
-	notify := NewNotifier(cfg)
-	mon := NewMonitor(cfg, store, pinger, notify)
-	ctx, cancel := context.WithCancel(context.Background())
-	r := &runner{cfg: cfg, store: store, pinger: pinger, mon: mon, notify: notify, cancel: cancel, done: make(chan struct{})}
-	go func() { mon.Run(ctx); close(r.done) }()
-	go mon.statusLoop(ctx)
-	startPlatformWatchers(ctx, mon, cfg)
-	// A web page that can't start (say, the port is taken) is logged, but the
-	// monitor keeps recording: the evidence matters more than the page.
-	if stop, err := startWebServer(cfg, r); err != nil {
-		logWarn("the web page didn't start: " + err.Error())
-		store.Detail(time.Now(), "WARNING the web page didn't start: "+err.Error())
-	} else {
-		r.stopWeb = stop
-	}
-	return r, nil
-}
-
-// stop ends the monitor cleanly: open events are closed and logged.
-func (r *runner) stop() {
-	if r.stopWeb != nil {
-		r.stopWeb()
-	}
-	r.cancel()
-	select {
-	case <-r.done:
-	case <-time.After(5 * time.Second):
-	}
-	r.mon.writeFinalStatus()
-	r.notify.Close()
-	r.pinger.Close()
-	r.store.Close()
-}
-
 func cmdRun(cfgPath string) {
-	upgradeAtStart(cfgPath)
+	system.UpgradeAtStart(cfgPath)
 	cfg := mustConfig(cfgPath)
-	r, err := startMonitor(cfg)
+	r, err := backend.StartMonitor(cfg)
 	if err != nil {
-		die("%v", err)
+		platform.Die("%v", err)
 	}
-	fmt.Printf("%s %s: logging to %s (Ctrl+C stops it)\n", progName, version, cfg.LogDir)
+	fmt.Printf("%s %s: logging to %s (Ctrl+C stops it)\n", about.Name, about.Version, cfg.LogDir)
 	if w := runWarning(); w != "" {
 		fmt.Println("WARNING: " + w)
-		r.store.Detail(time.Now(), "WARNING "+w)
+		r.Store.Detail(time.Now(), "WARNING "+w)
 	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM) // SIGTERM: systemd, Docker
 	<-sig
 	fmt.Println("\nstopping...")
-	r.stop()
+	r.Stop()
 }
 
 func cmdStatus(cfgPath string) int {
 	cfg := mustConfig(cfgPath)
-	state := serviceStateText()
+	state := platform.ServiceStateText()
 	fmt.Printf("Service:   %s\n", state)
-	st, fresh := readStatus(cfg.LogDir)
+	st, fresh := engine.ReadStatus(cfg.LogDir)
 	if st == nil || !fresh {
 		if st != nil && st.Asleep {
 			fmt.Println("Monitor:   paused while the computer was asleep")
-		} else if _, err := os.Stat(statusPath(cfg.LogDir)); os.IsPermission(err) || (err == nil && !readable(statusPath(cfg.LogDir))) {
+		} else if _, err := os.Stat(engine.StatusPath(cfg.LogDir)); os.IsPermission(err) || (err == nil && !platform.Readable(engine.StatusPath(cfg.LogDir))) {
 			if runtime.GOOS == "windows" {
 				fmt.Println("Monitor:   can't read its status: only administrators can (LOGS_READABLE_BY is admins); run this as administrator")
 			} else {
-				fmt.Printf("Monitor:   can't read its status: only root and the %s group can (sudo %s status)\n", logGroupName, progName)
+				fmt.Printf("Monitor:   can't read its status: only root and the %s group can (sudo %s status)\n", platform.LogGroupName, about.Name)
 			}
 		} else {
 			fmt.Println("Monitor:   not recording right now (no recent status from the service)")
@@ -304,7 +231,7 @@ func cmdStatus(cfgPath string) int {
 		}
 		return 1
 	}
-	fmt.Printf("Monitor:   running for %s (version %s)\n", fmtDur(time.Duration(st.UptimeSec)*time.Second), st.Version)
+	fmt.Printf("Monitor:   running for %s (version %s)\n", human.Dur(time.Duration(st.UptimeSec)*time.Second), st.Version)
 	conn := "UP"
 	if st.Internet.Down {
 		conn = "DOWN since " + time.Unix(st.Internet.Since, 0).Format("15:04:05")
@@ -319,7 +246,7 @@ func cmdStatus(cfgPath string) int {
 		}
 		rtt := ""
 		if p.OK {
-			rtt = fmtMs(p.RTT) + " ms"
+			rtt = human.Ms(p.RTT) + " ms"
 		}
 		fmt.Printf("  %-34s %-9s %s\n", p.Name, state, rtt)
 	}
@@ -330,10 +257,10 @@ func cmdStatus(cfgPath string) int {
 		}
 		fmt.Printf("Wi-Fi:     %s (%s)\n", w, st.Wifi.Adapter)
 	}
-	store := &Store{dir: cfg.LogDir}
+	store := &logstore.Store{Dir: cfg.LogDir}
 	now := time.Now()
-	rep := buildReport(cfg, store, startOfDay(now), now, statusLive{st})
-	fmt.Printf("Today:     %s, %s down\n", plural("dropout", rep.Totals.Dropouts), fmtDur(time.Duration(rep.Totals.DownSec)*time.Second))
+	rep := analyser.BuildReport(cfg, store, human.StartOfDay(now), now, engine.StatusLive{Snap: st})
+	fmt.Printf("Today:     %s, %s down\n", human.Plural("dropout", rep.Totals.Dropouts), human.Dur(time.Duration(rep.Totals.DownSec)*time.Second))
 	if st.PublicIP != "" {
 		fmt.Printf("Public IP: %s\n", st.PublicIP)
 	}
@@ -344,7 +271,7 @@ func cmdStatus(cfgPath string) int {
 }
 
 func cmdCheck(cfgPath string) int {
-	cfg, warnings, err := LoadConfig(cfgPath)
+	cfg, warnings, err := config.LoadConfig(cfgPath)
 	if cfg != nil {
 		if len(cfg.Files) == 0 {
 			fmt.Printf("Config: no config files in %s (defaults and environment only)\n\n", filepath.Dir(cfgPath))
@@ -353,13 +280,13 @@ func cmdCheck(cfgPath string) int {
 		}
 		if cfg.Profile != "" {
 			note := ""
-			if a := activeProfile(); a != cfg.Profile {
+			if a := config.ActiveProfile(); a != cfg.Profile {
 				note = " (not monitored: the active profile is " + a + ")"
 			}
 			fmt.Printf("Profile: %s%s\n", cfg.Profile, note)
 		}
 		fmt.Printf("Logs: %s\n\n", cfg.LogDir)
-		fmt.Print(cfg.describe())
+		fmt.Print(cfg.Describe())
 		fmt.Println()
 		on := 0
 		for _, r := range cfg.Rules {
@@ -369,15 +296,15 @@ func cmdCheck(cfgPath string) int {
 		}
 		d, _ := cfg.Rule("EVENT_DROPOUT")
 		fmt.Printf("Pinging every %s (timeout %s). %d of %d event rules on; the internet counts as down after %s.\n",
-			fmtSecs(cfg.PingEvery), fmtSecs(cfg.PingTimeout), on, len(cfg.Rules), d.Cond.String())
+			human.Secs(cfg.PingEvery), human.Secs(cfg.PingTimeout), on, len(cfg.Rules), d.Cond.String())
 		fmt.Printf("Latency: high %s, severe %s. Jitter: high %s. Alerts: notifications %s and up, webhooks %s and up.\n\n",
-			latencyText(cfg.LatencyHigh, fallbackLatencyHigh), latencyText(cfg.LatencySevere, fallbackLatencySevere),
-			latencyText(cfg.JitterHigh, fallbackJitterHigh),
+			config.LatencyText(cfg.LatencyHigh, config.FallbackLatencyHigh), config.LatencyText(cfg.LatencySevere, config.FallbackLatencySevere),
+			config.LatencyText(cfg.JitterHigh, config.FallbackJitterHigh),
 			cfg.NotifySeverity, cfg.WebhookSeverity)
-		switch bl, err := loadBaseline(cfg.LogDir); {
+		switch bl, err := analyser.LoadBaseline(cfg.LogDir); {
 		case bl != nil:
 			fmt.Println("Baseline (\"auto\" latency and jitter limits come from it; \"droptrace setup\" measures again):")
-			fmt.Println(bl.describe())
+			fmt.Println(bl.Describe())
 		case err != nil && !os.IsNotExist(err):
 			fmt.Printf("Baseline: %v\n\n", err)
 		case cfg.DynamicSetup:
@@ -392,25 +319,25 @@ func cmdCheck(cfgPath string) int {
 		fmt.Println("warning: " + w)
 	}
 	if err != nil {
-		fmt.Printf("Problems:\n%s\n", indent(err.Error()))
+		fmt.Printf("Problems:\n%s\n", human.Indent(err.Error()))
 		return 1
 	}
 	ok := true
-	p, perr := NewPinger(cfg.Interface, false)
+	p, perr := netprobe.NewPinger(cfg.Interface, false)
 	if perr != nil {
 		fmt.Println("✗ Ping:", perr)
 		ok = false
 	} else {
 		r, got, _ := p.Probe(cfg.Targets[0].IP, 0, 2*time.Second)
 		p.Close()
-		if got && r.Kind == kindEcho {
-			fmt.Printf("✓ Ping works (%s answered in %s ms)\n", cfg.Targets[0].Name(), fmtMs(float64(r.RTT.Microseconds())/1000))
+		if got && r.Kind == netprobe.KindEcho {
+			fmt.Printf("✓ Ping works (%s answered in %s ms)\n", cfg.Targets[0].Name(), human.Ms(float64(r.RTT.Microseconds())/1000))
 		} else {
 			fmt.Printf("! Ping is available, but %s didn't answer just now\n", cfg.Targets[0].Name())
 		}
 	}
 	if cfg.Gateway == "auto" {
-		if gw := defaultGateway(cfg.Interface); gw != nil {
+		if gw := netprobe.DefaultGateway(cfg.Interface); gw != nil {
 			fmt.Println("✓ Router found:", gw)
 		} else {
 			fmt.Println("! No default gateway found, so router monitoring will wait until there is one")
@@ -419,7 +346,7 @@ func cmdCheck(cfgPath string) int {
 	switch {
 	case cfg.IPv6 == "off":
 		fmt.Println("- IPv6 testing is off")
-	case hasGlobalIPv6():
+	case netprobe.HasGlobalIPv6():
 		fmt.Println("✓ This machine has a public IPv6 address, so IPv6 will be tested")
 	case cfg.IPv6 == "on":
 		fmt.Println("! IPV6 is on but this machine has no public IPv6 address; IPv6 will show as down")
@@ -427,9 +354,9 @@ func cmdCheck(cfgPath string) int {
 		fmt.Println("- No public IPv6 address, so IPv6 won't be tested (IPV6=auto)")
 	}
 	if fi, err := os.Stat(cfg.LogDir); err == nil && fi.IsDir() {
-		free, total, _ := diskSpace(cfg.LogDir)
-		fmt.Printf("✓ Log folder %s (%s free of %s)\n", cfg.LogDir, humanBytes(free), humanBytes(total))
-		if p := logDirProblem(cfg); p != "" {
+		free, total, _ := platform.DiskSpace(cfg.LogDir)
+		fmt.Printf("✓ Log folder %s (%s free of %s)\n", cfg.LogDir, human.Bytes(free), human.Bytes(total))
+		if p := system.LogDirProblem(cfg); p != "" {
 			fmt.Println("! " + p)
 		}
 	} else {
@@ -438,48 +365,48 @@ func cmdCheck(cfgPath string) int {
 	if p := shortcutProblem(); p != "" {
 		fmt.Println("! " + p)
 	}
-	if cfg.LogsAdminOnly && trayAutostarts() {
+	if cfg.LogsAdminOnly && system.TrayAutostarts() {
 		fmt.Println("! LOGS_READABLE_BY is admins, but the tray app starts at sign-in: it can't show anything to users who aren't administrators (on Windows, install with TRAY=0)")
 	}
-	if webNeedsLogin(cfg) {
+	if web.WebNeedsLogin(cfg) {
 		what := "no login"
 		if cfg.WebUser != "" {
 			what = "WEB_USER but no password"
 		}
-		fmt.Printf("! WEB_PORT is %d but the web page has %s, so it won't start. Set the login with `%s web-password --user NAME`, or WEB_NO_LOGIN=yes\n", cfg.WebPort, what, progName)
+		fmt.Printf("! WEB_PORT is %d but the web page has %s, so it won't start. Set the login with `%s web-password --user NAME`, or WEB_NO_LOGIN=yes\n", cfg.WebPort, what, about.Name)
 	} else if cfg.WebPort != 0 {
 		login := "no login (WEB_NO_LOGIN=yes: anyone on the network can see it)"
-		if cfg.webHasLogin() {
+		if cfg.WebHasLogin() {
 			login = "a login"
 			if cfg.LoginAttempts > 0 && cfg.LoginLockout > 0 {
-				login += fmt.Sprintf(", locked out for %s after %d wrong tries", fmtDur(cfg.LoginLockout), cfg.LoginAttempts)
+				login += fmt.Sprintf(", locked out for %s after %d wrong tries", human.Dur(cfg.LoginLockout), cfg.LoginAttempts)
 			}
 		}
-		fmt.Printf("✓ Web page on %s, with %s\n", webPageURL(cfg), login)
+		fmt.Printf("✓ Web page on %s, with %s\n", web.WebPageURL(cfg), login)
 		if !cfg.WebTLS {
 			fmt.Println("! The web page is plain HTTP (WEB_TLS off): logins and pages cross the network readable")
-		} else if s, err := certSummary(cfg); err == nil {
+		} else if s, err := system.CertSummary(cfg); err == nil {
 			fmt.Println("  " + strings.ReplaceAll(s, "\n", "\n  "))
 		} else {
-			fmt.Printf("- No certificate yet: the service makes a self-signed one when it starts (or run \"%s cert renew\")\n", progName)
+			fmt.Printf("- No certificate yet: the service makes a self-signed one when it starts (or run \"%s cert renew\")\n", about.Name)
 		}
 	}
 	if cfg.WebhookURL != "" {
-		fmt.Printf("✓ Alerts go to %s (%s format)\n", redactURL(cfg.WebhookURL), webhookFormatOf(cfg))
+		fmt.Printf("✓ Alerts go to %s (%s format)\n", config.RedactURL(cfg.WebhookURL), analyser.WebhookFormatOf(cfg))
 		if plainHTTPOffLAN(cfg.WebhookURL) {
 			fmt.Println("! WEBHOOK_URL is plain http:// to a server outside your network: alerts (and the URL's secret) cross the internet unencrypted. Use https://")
 		}
 	}
 	// The config is shared by every edition: say which settings this one skips.
-	unused := unusedKeys()
+	unused := config.UnusedKeys()
 	var keys []string
-	for _, d := range settingDefs {
+	for _, d := range config.SettingDefs {
 		if _, skip := unused[d.Key]; skip {
 			keys = append(keys, d.Key)
 		}
 	}
 	if len(keys) > 0 {
-		fmt.Printf("- Not used by this edition (%s), kept for the others:\n", edition())
+		fmt.Printf("- Not used by this edition (%s), kept for the others:\n", about.Edition())
 		for _, k := range keys {
 			fmt.Printf("    %-15s %s\n", k, unused[k])
 		}
@@ -526,7 +453,7 @@ func installFlags(cfgPath string, opts []string, overrides map[string]string) []
 		return false
 	}
 	if server {
-		cur, _, _ := fileValues(cfgPath)
+		cur, _, _ := config.FileValues(cfgPath)
 		if plain && !given("WEB_TLS") {
 			overrides["WEB_TLS"] = "off"
 		}
@@ -540,15 +467,6 @@ func installFlags(cfgPath string, opts []string, overrides map[string]string) []
 	return rest
 }
 
-func fmtSecs(d time.Duration) string { return fmtNum(d.Seconds()) + "s" }
-
-func latencyText(v, fallback float64) string {
-	if v > 0 {
-		return fmtNum(v) + " ms"
-	}
-	return "auto (" + fmtNum(fallback) + " ms until there's a baseline)"
-}
-
 func parseDaysOut(opts []string, defDays int) (int, string) {
 	days, out := defDays, ""
 	for i := 0; i < len(opts); i++ {
@@ -556,7 +474,7 @@ func parseDaysOut(opts []string, defDays int) (int, string) {
 		case opts[i] == "--days" && i+1 < len(opts):
 			d, err := strconv.Atoi(opts[i+1])
 			if err != nil || d < 1 {
-				die("--days needs a number of 1 or more")
+				platform.Die("--days needs a number of 1 or more")
 			}
 			days = d
 			i++
@@ -564,7 +482,7 @@ func parseDaysOut(opts []string, defDays int) (int, string) {
 			out = opts[i+1]
 			i++
 		default:
-			die("unknown option %q", opts[i])
+			platform.Die("unknown option %q", opts[i])
 		}
 	}
 	return days, out
@@ -573,44 +491,40 @@ func parseDaysOut(opts []string, defDays int) (int, string) {
 func cmdCollect(cfgPath string, opts []string) {
 	cfg := mustConfig(cfgPath)
 	days, out := parseDaysOut(opts, 7)
-	store := &Store{dir: cfg.LogDir} // reading only, so no admin rights needed
+	store := &logstore.Store{Dir: cfg.LogDir} // reading only, so no admin rights needed
 	to := time.Now()
-	from := startOfDay(to).AddDate(0, 0, -(days - 1))
+	from := human.StartOfDay(to).AddDate(0, 0, -(days - 1))
 	if out == "" {
-		out = fmt.Sprintf("droptrace-report-%s-to-%s.zip", from.Format(dayFormat), to.Format(dayFormat))
+		out = fmt.Sprintf("droptrace-report-%s-to-%s.zip", from.Format(human.DayFormat), to.Format(human.DayFormat))
 	}
-	var live LiveView
-	if st, fresh := readStatus(cfg.LogDir); fresh {
-		live = statusLive{st}
+	var live analyser.LiveView
+	if st, fresh := engine.ReadStatus(cfg.LogDir); fresh {
+		live = engine.StatusLive{Snap: st}
 	}
-	rep := buildReport(cfg, store, from, to, live)
-	if err := writeOutput(out, func(w io.Writer) error { return writeZip(w, cfg, store, rep) }); err != nil {
-		die("writing %s failed: %v", out, err)
+	rep := analyser.BuildReport(cfg, store, from, to, live)
+	if err := human.WriteOutput(out, func(w io.Writer) error { return analyser.WriteZip(w, cfg, store, rep) }); err != nil {
+		platform.Die("writing %s failed: %v", out, err)
 	}
-	fmt.Printf("Last %s: %s, %s down, uptime %.3f%%\n", plural("day", days), plural("dropout", rep.Totals.Dropouts),
-		fmtDur(time.Duration(rep.Totals.DownSec)*time.Second), rep.Totals.UptimePct)
+	fmt.Printf("Last %s: %s, %s down, uptime %.3f%%\n", human.Plural("day", days), human.Plural("dropout", rep.Totals.Dropouts),
+		human.Dur(time.Duration(rep.Totals.DownSec)*time.Second), rep.Totals.UptimePct)
 	for _, e := range rep.Events {
 		if e.Type == "dropout" {
-			fmt.Printf("  %s  %-8s  %s\n", time.Unix(e.Start, 0).Format("2006-01-02 15:04:05"), fmtDur(time.Duration(e.Dur*float64(time.Second))), layerNames[e.Layer])
+			fmt.Printf("  %s  %-8s  %s\n", time.Unix(e.Start, 0).Format("2006-01-02 15:04:05"), human.Dur(time.Duration(e.Dur*float64(time.Second))), analyser.LayerNames[e.Layer])
 		}
 	}
 	fmt.Println("Saved", out)
 }
 
-func startOfDay(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
-}
-
 func cmdCleanup(cfgPath string) {
 	cfg := mustConfig(cfgPath)
-	store, err := NewStore(cfg.LogDir)
+	store, err := logstore.NewStore(cfg.LogDir)
 	if err != nil {
-		die("can't open LOG_DIR (run as administrator): %v", err)
+		platform.Die("can't open LOG_DIR (run as administrator): %v", err)
 	}
 	defer store.Close()
 	now := time.Now()
-	store.CompressOld(now.Format(dayFormat))
-	r := runCleanupPass(cfg, store, now)
+	store.CompressOld(now.Format(human.DayFormat))
+	r := engine.RunCleanupPass(cfg, store, now)
 	for _, l := range r.Log {
 		fmt.Println(l)
 		store.Log(now, l)
@@ -622,7 +536,7 @@ func cmdCleanup(cfgPath string) {
 	if len(r.Deleted)+len(r.Other) == 0 {
 		fmt.Println("Nothing needed deleting.")
 	}
-	fmt.Printf("Logs use %s. Disk: %s free of %s.\n", humanBytes(r.LogBytes), humanBytes(r.Free), humanBytes(r.Total))
+	fmt.Printf("Logs use %s. Disk: %s free of %s.\n", human.Bytes(r.LogBytes), human.Bytes(r.Free), human.Bytes(r.Total))
 	if r.Warn != "" {
 		fmt.Println("Warning:", r.Warn)
 	}
@@ -631,35 +545,25 @@ func cmdCleanup(cfgPath string) {
 func cmdTestWebhook(cfgPath string) {
 	cfg := mustConfig(cfgPath)
 	if cfg.WebhookURL == "" && cfg.SecretsHidden {
-		die("only an administrator can read %s, where WEBHOOK_URL is: run this as root / administrator", fileSecrets)
+		platform.Die("only an administrator can read %s, where WEBHOOK_URL is: run this as root / administrator", config.FileSecrets)
 	}
 	if cfg.WebhookURL == "" {
-		die("WEBHOOK_URL isn't set")
+		platform.Die("WEBHOOK_URL isn't set")
 	}
-	fmt.Printf("Sending a test alert to %s...\n", redactURL(cfg.WebhookURL))
-	if err := sendTestAlert(cfg.WebhookURL, cfg.WebhookFormat); err != nil {
-		die("it failed: %v", err)
+	fmt.Printf("Sending a test alert to %s...\n", config.RedactURL(cfg.WebhookURL))
+	if err := analyser.SendTestAlert(cfg.WebhookURL, cfg.WebhookFormat); err != nil {
+		platform.Die("it failed: %v", err)
 	}
 	fmt.Println("Sent.")
 }
 
-// sendTestAlert sends one test alert; the Settings page uses it too.
-func sendTestAlert(url, format string) error {
-	n := &Notifier{url: url, format: format}
-	n.host, _ = os.Hostname()
-	if n.format == "" || n.format == "auto" {
-		n.format = detectWebhookFormat(n.url)
-	}
-	return n.SendTest()
-}
-
 func cmdHealthcheck(cfgPath string) int {
-	cfg, _, err := LoadConfig(cfgPath)
+	cfg, _, err := config.LoadConfig(cfgPath)
 	if err != nil {
 		fmt.Println("config has problems")
 		return 1
 	}
-	if _, fresh := readStatus(cfg.LogDir); !fresh {
+	if _, fresh := engine.ReadStatus(cfg.LogDir); !fresh {
 		fmt.Println("the service isn't recording (no recent status)")
 		return 1
 	}
@@ -676,7 +580,7 @@ func plainHTTPOffLAN(raw string) bool {
 	}
 	h := strings.ToLower(u.Hostname())
 	if ip := net.ParseIP(h); ip != nil {
-		return !homeAddr(ip)
+		return !netprobe.HomeAddr(ip)
 	}
 	if !strings.Contains(h, ".") {
 		return false
@@ -686,15 +590,5 @@ func plainHTTPOffLAN(raw string) bool {
 			return false
 		}
 	}
-	return true
-}
-
-// readable says whether this user can open a file for reading.
-func readable(p string) bool {
-	f, err := os.Open(p)
-	if err != nil {
-		return false
-	}
-	f.Close()
 	return true
 }

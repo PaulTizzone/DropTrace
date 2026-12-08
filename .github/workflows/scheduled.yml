@@ -57,17 +57,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [FuzzConfigText, FuzzUpdateConfigText, FuzzSettingValues, FuzzPasswordHash, FuzzScriptsLog]
+        include:
+          - { target: FuzzConfigText, pkg: config }
+          - { target: FuzzUpdateConfigText, pkg: config }
+          - { target: FuzzSettingValues, pkg: config }
+          - { target: FuzzPasswordHash, pkg: config }
+          - { target: FuzzScriptsLog, pkg: analyser }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
       - name: Fuzz ${{ matrix.target }} for 5 minutes
-        run: go test ./cmd/droptrace -run '^$' -fuzz '^${{ matrix.target }}$' -fuzztime 5m
+        run: go test ./cmd/droptrace/${{ matrix.pkg }} -run '^$' -fuzz '^${{ matrix.target }}$' -fuzztime 5m
       - name: Keep the input that failed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-${{ matrix.target }}
-          path: cmd/droptrace/testdata/fuzz
+          path: cmd/droptrace/${{ matrix.pkg }}/testdata/fuzz
