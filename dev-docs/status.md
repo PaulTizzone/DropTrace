@@ -5,15 +5,16 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Where we are
 
 - **Released:** v0.3.0-alpha (latest, immutable; the first with signed SHA256SUMS). v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
-- **In main, not released (v0.4.0-alpha):** Linux `uninstall --purge` leaves nothing behind (#27); the install asks for the web login at a terminal (#28); the wrong-network warning and the tray's Profiles menu (#15); the desktop Settings' Web page section with its login (#29).
-- **Focus:** the programs (CLI, server, desktop app). The scripts and RMM scripts are on hold for a rewrite (#20).
+- **In main, not released (v0.4.0-alpha is skipped; these ship in v0.4.0-beta):** Linux `uninstall --purge` leaves nothing behind (#27); the install asks for the web login at a terminal (#28); the wrong-network warning and the tray's Profiles menu (#15); the desktop Settings' Web page section with its login (#29).
+- **Focus:** v0.4.0-beta (#31): the code rebuilt as engine, analyser and front ends, with a new log format (dev-docs/design/architecture.md). Before v1.0 formats change freely (releases.md). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.3.0-alpha passed on the five machines (#14): installers, the MSI and tray updates from v0.2.0-alpha, Docker `latest`, the RHEL firewalld ports. The Full speed test retest (#10) is on hold until Paul says his connection is stable: don't check it or bring it up.
 
 ## Next
 
-1. v0.4.0-alpha: Paul's test pass (the new items in docs/testing.md), then the release.
-2. #30 (root writes in the log folder follow planted links): its own session, before or with the release; the handover is in the issue's comment.
-3. Then: #17 code signing, v1.0.0, #20 the scripts' rewrite. #10 is on hold (label `on hold`): wait for Paul.
+1. #31, v0.4.0-beta: the steps in the issue, in order (package split first). The new build and its cleanup land together.
+2. #30 (root writes in the log folder follow planted links): later, before a production release; the handover is in the issue's comment.
+3. Before the beta's release: Paul's test pass on real hardware, including "Untested on real hardware" below.
+4. Then: #17 code signing, #20 the scripts' rewrite (writing the new raw log), v1.0.0. #10 is on hold (label `on hold`): wait for Paul.
 
 All open work: `gh issue list`.
 

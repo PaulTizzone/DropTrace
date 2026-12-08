@@ -12,7 +12,7 @@
 
 ## Versions and upgrades
 
-Updates must install seamlessly; any manual step goes in docs/updating.md.
+**Before v1.0** formats change freely: no upgrade steps, no readers for old formats, no docs/updating.md rows. Every file keeps its format version, and a DropTrace that meets another version refuses it with a clear message. #31 removes the upgrade code below and keeps the version numbers. **From v1.0** updates must install seamlessly (any manual step goes in docs/updating.md), every format change needs a bump, an upgrade step, a testdata sample and a test, and every reader keeps reading every earlier format.
 - **Config files:** a `CONFIG_VERSION` line (`configVersion`, now 1; none = 0, the v0.1.0-alpha format) after each file's opening comments. Old files are always readable. Rewritten in the current format (only what must change) by install, the MSI (msi-configure), `set` / apply-config, the Settings page, profile commands, the monitor's start where it may write (Docker, a foreground root run) and the Configurator. Each old file kept as `<file>.v<N>.bak` (not secrets.conf: a backup never keeps a plain password). A newer file is read but never written. Steps: `configSteps` per file plus cross-file moves in `upgradeConfigSet` (migrate.go). An added setting with a default needs no bump.
   - 0 → 1: CONFIG_VERSION added; a plain WEB_PASSWORD becomes WEB_PASSWORD_HASH in secrets.conf (a v0 secrets.conf is rewritten from the defaults, keeping WEBHOOK_URL).
 - **State files** (baseline.json, speedtests.json, .state.json): a `"format"` field (`stateFormat`, 1). A newer baseline.json isn't used; a newer speedtests.json isn't overwritten. Added optional fields need no bump.

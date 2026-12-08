@@ -6,6 +6,7 @@ How DropTrace is designed and where its development is up to. User documentation
 |---|---|
 | [status.md](status.md) | Where things are, what's next, open questions |
 | [design/overview.md](design/overview.md) | Purpose, principles, licence, testing scope, the editions at a glance |
+| [design/architecture.md](design/architecture.md) | The v0.4.0-beta design: engine, analyser, front ends, editions, log files (#31) |
 | [design/editions.md](design/editions.md) | CLI, desktop app, Docker, Linux and Windows services, Flatpak, the scripts (on hold) |
 | [design/web-page.md](design/web-page.md) | The web page: HTTPS, login and password hash, firewall |
 | [design/config.md](design/config.md) | Config files, secrets, profiles, timing and thresholds, dynamic setup |

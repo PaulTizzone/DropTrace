@@ -17,12 +17,13 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 
 ## Hard rules
 
-- One Go codebase in `cmd/droptrace`, standard library only (no outside Go packages). One web page (`cmd/droptrace/web`) for every front end.
+- One Go codebase in `cmd/droptrace`, standard library only (no outside Go packages), built as one binary. One web page (`cmd/droptrace/web`) for every front end.
+- From v0.4.0-beta (#31) the code is split into packages: the engine (measures, writes the raw log), the analyser (reads only log records, live or from files) and the front ends (CLI, web page, window). Editions build on each other: CLI, then Server, then GUI; the Viewer is the analyser and window without the engine (dev-docs/design/architecture.md).
 - Platform code stays behind seams (service, ping, tray/window, paths, firewall). OS-bound code goes behind `!js` too, or the Configurator's WebAssembly build breaks.
 - Secrets (WEBHOOK_URL, WEB_PASSWORD_HASH) live only in secrets.conf: never on a command line, in an export, a log, an error message or the Configurator.
 - Nothing listens unless asked. The service runs with least privilege. Every locked-down option is documented (docs/hardening.md).
 - Logs are never rewritten (they're evidence). A change to the shared log lines must keep `viewer_scripts.go` reading them (add the line to its test and fuzz seeds).
-- Any change to a config, state, log, Viewer export or install-layout format needs a version bump, an upgrade step, a sample in testdata, a test and a row in docs/updating.md (dev-docs/design/releases.md, "Versions and upgrades").
+- Formats (config, state, log, Viewer export, install layout): **before v1.0** they change freely, with no upgrade steps, no readers for old formats and no docs/updating.md rows; each file keeps its format version so another version is refused with a clear message. **From v1.0** every change needs a version bump, an upgrade step, a sample in testdata, a test and a row in docs/updating.md, and every reader keeps reading every earlier format (dev-docs/design/releases.md, "Versions and upgrades").
 - Everything the program says about the connection states what was measured, never a guessed cause ("most likely", "usually the NBN").
 - Generated files: don't hand-edit. `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf`: `go run ./cmd/droptrace default-config [events|report|secrets|scripts] --out FILE`. `docker-compose.yml`: `default-config compose`. Scripts and RMM copies: `scripts/tools/build-scripts.sh`. Tests check they match.
 - The scripts and RMM scripts are on hold for a rewrite (#20): don't change them. If a program change breaks their tests, ask Paul.
