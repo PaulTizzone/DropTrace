@@ -185,8 +185,20 @@ func NewStore(dir string) (*Store, error) {
 // file is the day of t's file with this extension, opened when it's first
 // written to (s.mu held). A new raw file starts with its DROPTRACE line, and
 // the SETTINGS line while the monitor runs, so each day's file stands alone.
+// A day whose file is compressed is finished: a late line for it (a
+// traceroute that started before midnight, or what the analyser concludes
+// about a run that ended without a STOP line) goes in today's file, with its
+// own time. Logs are never rewritten.
 func (s *Store) file(t time.Time, ext string) (*os.File, error) {
 	day := t.Format(human.DayFormat)
+	if f := s.files[ext]; f != nil && day == s.day {
+		return f, nil
+	}
+	if today := time.Now().Format(human.DayFormat); day < today {
+		if _, err := os.Stat(filepath.Join(s.Dir, FilePrefix+day+ext+".gz")); err == nil {
+			day = today
+		}
+	}
 	if day != s.day {
 		s.closeFiles()
 		s.day = day
@@ -572,7 +584,9 @@ func (s *Store) readLogDay(day string, from, to time.Time, match func(LogEntry) 
 	return dayOut
 }
 
-// CompressOld gzips finished days' files.
+// CompressOld gzips finished days' files. It holds the store's lock while
+// it does, so nothing is written to a file being compressed, and closes that
+// day's files first (Windows can't delete a file that's open).
 func (s *Store) CompressOld(today string) {
 	for _, d := range s.Days() {
 		if d.Day >= today {
@@ -582,11 +596,17 @@ func (s *Store) CompressOld(today string) {
 			if strings.HasSuffix(f, ".gz") {
 				continue
 			}
+			s.mu.Lock()
+			if s.day == d.Day {
+				s.closeFiles()
+				s.day = ""
+			}
 			if _, err := os.Stat(f + ".gz"); err == nil {
 				os.Remove(f) // a previous run was interrupted after compressing
-				continue
+			} else {
+				GzipFile(f)
 			}
-			GzipFile(f)
+			s.mu.Unlock()
 		}
 	}
 }

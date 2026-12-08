@@ -21,7 +21,7 @@ Every line starts with the time in brackets, with its UTC offset, then what kind
 [2026-12-08 21:22:41 +1100] KIND details
 ```
 
-Reply times are milliseconds with one decimal place (`12.4`). Durations are `42s`, `3m 12s`, `2h 5m` or `1d 4h`. Lines are written in the order things finish, so a line can carry an earlier time than the one before it: a `PING` line has the time its round was sent (up to `PING_TIMEOUT` earlier), and a `TRACEROUTE`, `DNS` or `TCP` line the time it started.
+Reply times are milliseconds with one decimal place (`12.4`). Durations are `42s`, `3m 12s`, `2h 5m` or `1d 4h`. Lines are written in the order things finish, so a line can carry an earlier time than the one before it: a `PING` line has the time its round was sent (up to `PING_TIMEOUT` earlier), and a `TRACEROUTE`, `DNS` or `TCP` line the time it started. A line goes in its own day's file; once that day's files are compressed (5 minutes after midnight), a late line for it goes in today's file, with its own time.
 
 A short dropout, with the default settings:
 
