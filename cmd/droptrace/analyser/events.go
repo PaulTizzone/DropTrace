@@ -107,7 +107,6 @@ type RulesEngine struct {
 	st       map[string]*ruleState
 	inc      map[string]*incident
 	held     map[string][]logstore.IncStep // recent low and info steps per scope, waiting to see if an incident follows
-	seq      int
 	prevRTT  map[string]float64
 	dropouts map[string][]time.Time // internet, ipv6: when each dropout started
 	quality  map[string]bool        // quality rules (loss, latency, jitter) on the internet active this minute
@@ -573,8 +572,9 @@ func (e *RulesEngine) incidentFor(t time.Time, r config.Rule) *incident {
 	if r.Severity < config.SevMedium {
 		return nil
 	}
-	e.seq++
-	in := &incident{id: fmt.Sprintf("inc-%d-%d", t.Unix(), e.seq), scope: scope, start: t, last: t, sev: r.Severity, active: map[string]bool{}}
+	// The ID comes from what's in the log alone (one incident per scope can
+	// open each second), so the analyser gives the same one live and later.
+	in := &incident{id: fmt.Sprintf("inc-%d-%s", t.Unix(), scope), scope: scope, start: t, last: t, sev: r.Severity, active: map[string]bool{}}
 	for _, h := range e.held[scope] {
 		if t.Unix()-h.T <= int64(heldFor/time.Second) {
 			in.add(h)

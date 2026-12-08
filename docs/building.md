@@ -136,7 +136,7 @@ Inside `cmd/droptrace/`, one Go package per folder. Each one uses only the packa
 | `trigger/` | The dropout rule the engine and the analyser share: which ping rounds count (not while asleep, not while waiting for the network after a pause) and when rounds in a row with no answer make a dropout |
 | `system/` | The installed service's side that needs the settings: the service account and folder permissions, profiles' admin actions, the web page's certificate and firewall ports (`WEB_FIREWALL`), the install layout |
 | `update/` | Checking for, downloading and verifying releases |
-| `analyser/` | What was measured: the rules engine and incidents, the baseline's limits, reports, the PDF, CSV, text and ZIP exports, webhook alerts, and the [Viewer](viewer.md)'s reading of other computers' logs |
+| `analyser/` | What was measured, from the raw log alone: the analyser (dropouts and verdicts, outages, changes, the per-minute figures), the rules engine and incidents, the baseline's limits, reports, the PDF, CSV, text and ZIP exports, webhook alerts, and the [Viewer](viewer.md)'s reading of other computers' logs |
 | `engine/` | The measuring: pings, traceroutes, dropouts, verdicts, degraded minutes, DNS / TCP / public IP checks, adapters and Wi-Fi, speed tests, the baseline's measuring, the live status file, log cleanup |
 | `web/` | The dashboard: the page (HTML, CSS, JavaScript) and its API, shared by the web page, both desktop apps and the Viewer; the web page's server, login, HTTPS and Prometheus metrics |
 | `backend/` | A running monitor: the engine, alerts and the web page together |

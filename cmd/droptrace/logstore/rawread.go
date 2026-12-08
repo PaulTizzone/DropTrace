@@ -286,6 +286,7 @@ func ParseChecks(text string) ([]Check, error) {
 type RawTrace struct {
 	Reason, Dst string
 	MaxHops     int
+	Summary     string // how it ended: "reached the target", "stopped after hop 3 (10.0.0.1)", "no hop answered"
 	Hops        []netprobe.Hop
 }
 
@@ -300,7 +301,7 @@ func ParseTrace(e RawEntry) (RawTrace, error) {
 	if m == nil {
 		return RawTrace{}, errors.New("not a TRACEROUTE line")
 	}
-	tr := RawTrace{Reason: m[1], Dst: m[2]}
+	tr := RawTrace{Reason: m[1], Dst: m[2], Summary: m[4]}
 	tr.MaxHops, _ = strconv.Atoi(m[3])
 	for _, l := range e.More {
 		h := traceHopRe.FindStringSubmatch(l)
@@ -316,4 +317,104 @@ func ParseTrace(e RawEntry) (RawTrace, error) {
 		tr.Hops[len(tr.Hops)-1].Reached = true
 	}
 	return tr, nil
+}
+
+// ParsePublicIP reads a PUBLIC IP line's text: the address, or why the check
+// failed.
+func ParsePublicIP(text string) (ip, why string, err error) {
+	if w, ok := strings.CutPrefix(text, "failed ("); ok && strings.HasSuffix(w, ")") {
+		return "", strings.TrimSuffix(w, ")"), nil
+	}
+	if net.ParseIP(text) == nil {
+		return "", "", fmt.Errorf("%q isn't an IP address", text)
+	}
+	return text, "", nil
+}
+
+// ParseRouter reads a ROUTER line's text: the router's address, and the one
+// before it ("" when it was first found).
+func ParseRouter(text string) (ip, was string, err error) {
+	ip, rest, _ := strings.Cut(text, " ")
+	if rest != "" {
+		w, ok := strings.CutPrefix(rest, "(was ")
+		if !ok || !strings.HasSuffix(w, ")") {
+			return "", "", fmt.Errorf("can't read %q", text)
+		}
+		was = strings.TrimSuffix(w, ")")
+	}
+	if net.ParseIP(ip) == nil || (was != "" && net.ParseIP(was) == nil) {
+		return "", "", fmt.Errorf("can't read %q", text)
+	}
+	return ip, was, nil
+}
+
+// ParseClock reads a CLOCK line's text: whether the clock is synchronised,
+// and why not.
+func ParseClock(text string) (synced bool, why string, err error) {
+	if text == "synchronised" {
+		return true, "", nil
+	}
+	if w, ok := strings.CutPrefix(text, "not synchronised ("); ok && strings.HasSuffix(w, ")") {
+		return false, strings.TrimSuffix(w, ")"), nil
+	}
+	return false, "", fmt.Errorf("can't read %q", text)
+}
+
+var adapterRe = regexp.MustCompile(`^(.+) (up|down)(?: \((.*)\))?$`)
+
+// ParseAdapter reads an ADAPTER line's text: the adapter, whether it came
+// up, and what the system said about it going down.
+func ParseAdapter(text string) (name string, up bool, detail string, err error) {
+	m := adapterRe.FindStringSubmatch(text)
+	if m == nil || (m[2] == "up" && m[3] != "") {
+		return "", false, "", fmt.Errorf("can't read %q", text)
+	}
+	return m[1], m[2] == "up", m[3], nil
+}
+
+var wifiRe = regexp.MustCompile(`^(.+) (connected|disconnected|signal (\d{1,3})%)$`)
+
+// ParseWifi reads a WIFI line's text: the adapter, and whether it connected
+// or disconnected, or its signal quality (a percentage; 0 for the others).
+func ParseWifi(text string) (name string, connected bool, quality int, err error) {
+	m := wifiRe.FindStringSubmatch(text)
+	if m == nil {
+		return "", false, 0, fmt.Errorf("can't read %q", text)
+	}
+	if m[3] != "" {
+		q, _ := strconv.Atoi(m[3])
+		return m[1], true, q, nil
+	}
+	return m[1], m[2] == "connected", 0, nil
+}
+
+var speedRe = regexp.MustCompile(`^(\S+) test: ([0-9.]+) Mbps down( \(capped\))?, ([0-9.]+) Mbps up( \(capped\))?; latency ([0-9.]+) ms idle, ([0-9.]+) ms downloading, ([0-9.]+) ms uploading; used ([0-9.]+) MB down, ([0-9.]+) MB up(?:; connection ([^;]+))?(?:; server Cloudflare ([^;]+))?$`)
+
+// ParseSpeedTest reads a SPEEDTEST line's text. At is left for the caller
+// (the line's time).
+func ParseSpeedTest(text string) (*SpeedResult, error) {
+	m := speedRe.FindStringSubmatch(text)
+	if m == nil {
+		return nil, fmt.Errorf("can't read %q", text)
+	}
+	f := func(s string) float64 { v, _ := strconv.ParseFloat(s, 64); return v }
+	return &SpeedResult{Mode: m[1], DownMbps: f(m[2]), DownCapped: m[3] != "", UpMbps: f(m[4]), UpCapped: m[5] != "",
+		IdleMs: f(m[6]), DownLoadMs: f(m[7]), UpLoadMs: f(m[8]), DownMB: f(m[9]), UpMB: f(m[10]), Connection: m[11], Server: m[12]}, nil
+}
+
+// ParseStop reads a STOP line's text: how long the monitor ran, as written
+// ("3m 12s").
+func ParseStop(text string) (string, error) {
+	ran, ok := strings.CutPrefix(text, "(ran for ")
+	if !ok || !strings.HasSuffix(ran, ")") {
+		return "", fmt.Errorf("can't read %q", text)
+	}
+	return strings.TrimSuffix(ran, ")"), nil
+}
+
+// DropoutStarted reads what a DROPOUT DETECTED line says was started:
+// whether a traceroute was.
+func DropoutStarted(text string) (traceroute bool) {
+	_, then, _ := strings.Cut(text, "; ")
+	return strings.Contains(then, "traceroute to ")
 }

@@ -81,6 +81,56 @@ func TestRawLinesReadBack(t *testing.T) {
 			t.Errorf("%q reads back as kind %q", text, e.Kind)
 		}
 	}
+	if ip, why, err := ParsePublicIP(entry(PublicIPLine("203.0.113.7", "")).Text); ip != "203.0.113.7" || why != "" || err != nil {
+		t.Errorf("PUBLIC IP reads back as %q %q %v", ip, why, err)
+	}
+	if ip, why, err := ParsePublicIP(entry(PublicIPLine("", "timed out (no answer)")).Text); ip != "" || why != "timed out (no answer)" || err != nil {
+		t.Errorf("PUBLIC IP failed reads back as %q %q %v", ip, why, err)
+	}
+	for _, was := range []string{"", "10.0.0.138"} {
+		if ip, w, err := ParseRouter(entry(RouterLine("192.168.1.1", was)).Text); ip != "192.168.1.1" || w != was || err != nil {
+			t.Errorf("ROUTER reads back as %q %q %v", ip, w, err)
+		}
+	}
+	for _, c := range []struct {
+		ok  bool
+		why string
+	}{{true, ""}, {false, "no time server (NTP off)"}} {
+		if ok, why, err := ParseClock(entry(ClockLine(c.ok, c.why)).Text); ok != c.ok || why != c.why || err != nil {
+			t.Errorf("CLOCK reads back as %v %q %v", ok, why, err)
+		}
+	}
+	for _, c := range []struct {
+		name   string
+		up     bool
+		detail string
+	}{{"Ethernet 2", false, "cable unplugged"}, {"Ethernet 2", false, ""}, {"Ethernet 2", true, ""}} {
+		if name, up, detail, err := ParseAdapter(entry(AdapterLine(c.name, c.up, c.detail)).Text); name != c.name || up != c.up || detail != c.detail || err != nil {
+			t.Errorf("ADAPTER reads back as %q %v %q %v", name, up, detail, err)
+		}
+	}
+	for text, want := range map[string]struct {
+		conn bool
+		q    int
+	}{WifiLine("Wi-Fi 2", true): {true, 0}, WifiLine("Wi-Fi 2", false): {false, 0}, WifiSignalLine("Wi-Fi 2", 78): {true, 78}} {
+		if name, conn, q, err := ParseWifi(entry(text).Text); name != "Wi-Fi 2" || conn != want.conn || q != want.q || err != nil {
+			t.Errorf("%s reads back as %q %v %d %v", text, name, conn, q, err)
+		}
+	}
+	for _, r := range []*SpeedResult{
+		{Mode: "full", DownMbps: 95.2, UpMbps: 38.1, DownCapped: true, IdleMs: 9.5, DownLoadMs: 30.1, UpLoadMs: 51.0, DownMB: 120.4, UpMB: 40.2, Connection: "Wi-Fi (Wi-Fi 2)", Server: "SYD"},
+		{Mode: "quick", DownMbps: 12, UpMbps: 1.5, UpCapped: true},
+	} {
+		if got, err := ParseSpeedTest(entry(SpeedTestLine(r)).Text); err != nil || !reflect.DeepEqual(got, r) {
+			t.Errorf("SPEEDTEST reads back as %+v (%v)", got, err)
+		}
+	}
+	if ran, err := ParseStop(entry(StopLine(3*time.Hour + 5*time.Minute)).Text); ran != "3h 5m" || err != nil {
+		t.Errorf("STOP reads back as %q %v", ran, err)
+	}
+	if !DropoutStarted(entry(DropoutLine(2, at, []string{"traceroute to 8.8.8.8", "TCP checks every 2s"})).Text) || DropoutStarted(entry(DropoutLine(2, at, []string{"TCP checks every 2s"})).Text) {
+		t.Error("DropoutStarted misreads what was started")
+	}
 	if got := DropoutLine(2, at, []string{"traceroute to 8.8.8.8", "TCP checks every 2s"}); got != "*** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started" {
 		t.Errorf("dropout: %s", got)
 	}
@@ -121,6 +171,10 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloud, flare); IPv6 off; ping every 1s, timeout 2s; router auto; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",
 		"[2026-12-08 21:22:41 +1100] DROPTRACE log format 3; DropTrace v0.4.0-beta (cli); host pc; time zone Australia/Sydney (AEDT)",
 		"[2026-12-08 21:22:41 +1100] START DropTrace v0.4.0-beta (cli), log format 3",
+		"[2026-12-08 21:22:41 +1100] SPEEDTEST full test: 95.2 Mbps down (capped), 38.1 Mbps up; latency 9.5 ms idle, 30.1 ms downloading, 51.0 ms uploading; used 120.4 MB down, 40.2 MB up; connection wired; server Cloudflare SYD",
+		"[2026-12-08 21:22:41 +1100] ADAPTER Ethernet 2 down (cable unplugged)",
+		"[2026-12-08 21:22:41 +1100] WIFI Wi-Fi signal 78%",
+		"[2026-12-08 21:22:41 +1100] ROUTER 192.168.1.1 (was 10.0.0.138)",
 	} {
 		f.Add(s)
 	}
@@ -144,6 +198,22 @@ func FuzzRawLine(f *testing.F) {
 				ParseHeader(e.Text)
 			case "START":
 				ParseStart(e.Text)
+			case "STOP":
+				ParseStop(e.Text)
+			case "PUBLIC IP":
+				ParsePublicIP(e.Text)
+			case "ROUTER":
+				ParseRouter(e.Text)
+			case "CLOCK":
+				ParseClock(e.Text)
+			case "ADAPTER":
+				ParseAdapter(e.Text)
+			case "WIFI":
+				ParseWifi(e.Text)
+			case "SPEEDTEST":
+				ParseSpeedTest(e.Text)
+			case "DROPOUT DETECTED":
+				DropoutStarted(e.Text)
 			}
 			return true
 		})

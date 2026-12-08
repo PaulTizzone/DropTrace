@@ -1,0 +1,206 @@
+package analyser
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+)
+
+// verdict is where a dropout's pings stopped.
+type verdict struct {
+	Layer    string // lan, line, isp, beyond, icmp, unknown (LayerNames)
+	Text     string
+	Evidence string // the numbers behind it: replies per probe, TCP checks
+}
+
+// verdict places a dropout by where the pings stopped: which probes kept
+// answering during it. Its text states what was measured (replies per probe),
+// not guesses at causes, and it carries the numbers it's based on.
+func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
+	from, to := start.Unix(), end.Unix()
+	if to <= from {
+		to = from + 1
+	}
+	base := from - 600
+	reliable := func(p *probe) bool {
+		r, n := p.rate(base, from)
+		return n >= 30 && r >= 0.8
+	}
+	answered := func(p *probe) bool {
+		r, n := p.rate(from, to)
+		return n > 0 && r >= 0.5
+	}
+
+	// The evidence: replies from the router and each hop during the dropout,
+	// and the TCP checks that ran in it.
+	var ev []string
+	var gp *probe
+	for _, p := range a.order {
+		if p.kind == "gateway" {
+			gp = p
+		}
+	}
+	tallyOf := func(name string, p *probe) {
+		ok, n := p.tally(from, to)
+		s := fmt.Sprintf("%s %d/%d", name, ok, n)
+		if !reliable(p) {
+			s += " (not answering reliably before)"
+		}
+		ev = append(ev, s)
+	}
+	if gp != nil {
+		tallyOf(fmt.Sprintf("router %s", gp.ip), gp)
+	}
+	isRouter := func(p *probe) bool { return a.gwIP != nil && p.ip.Equal(a.gwIP) }
+	// Private hops count as your side only before the first public or CGNAT
+	// hop: many ISPs number routers inside their own network privately too.
+	ispFrom := 0
+	for _, p := range a.order {
+		if p.kind == "hop" && !isRouter(p) && !netprobe.HomeAddr(p.ip) && (ispFrom == 0 || p.ttl < ispFrom) {
+			ispFrom = p.ttl
+		}
+	}
+	var home, isp []*probe
+	for _, p := range a.order {
+		if p.kind != "hop" || isRouter(p) {
+			continue
+		}
+		tallyOf(fmt.Sprintf("hop %d %s", p.ttl, p.ip), p)
+		if !reliable(p) {
+			continue
+		}
+		if netprobe.HomeAddr(p.ip) && (ispFrom == 0 || p.ttl < ispFrom) {
+			home = append(home, p)
+		} else {
+			isp = append(isp, p)
+		}
+	}
+	tcpOK, tcpN := 0, 0
+	for _, s := range a.tcpHist {
+		if s.t >= from && s.t < to {
+			tcpN++
+			if s.ok {
+				tcpOK++
+			}
+		}
+	}
+	if tcpN > 0 {
+		ev = append(ev, fmt.Sprintf("TCP %d/%d worked", tcpOK, tcpN))
+	}
+	ev = append(ev, fmt.Sprintf("replies counted over %ds", to-from))
+	v := func(layer, text string) verdict {
+		return verdict{layer, text, strings.Join(ev, ", ")}
+	}
+	got := func(p *probe) string {
+		ok, n := p.tally(from, to)
+		return fmt.Sprintf("%d of %d", ok, n)
+	}
+
+	if lk := a.linkDuring(start, end); lk != nil {
+		what := "network adapter " + lk.name + " went down"
+		if lk.kind == "wifi" {
+			what = "Wi-Fi (" + lk.name + ") disconnected"
+		}
+		ev = append([]string{what}, ev...)
+		return v("lan", fmt.Sprintf("This computer's %s during the dropout.", what))
+	}
+	// Most of the TCP checks during the dropout (the engine runs them every 2 s
+	// while it lasts) working means real traffic flowed and only pings were lost.
+	if evType == "dropout" && tcpN >= 2 && tcpOK*2 > tcpN {
+		return v("icmp", fmt.Sprintf("Pings to every target failed, but %d of the %d TCP connection checks during this time worked: traffic other than pings was getting through.", tcpOK, tcpN))
+	}
+	if gp != nil && reliable(gp) && !answered(gp) {
+		return v("lan", fmt.Sprintf("Your router (%s) answered %s pings during the dropout, after answering reliably for the 10 minutes before. The pings stopped at or before your router.", gp.ip, got(gp)))
+	}
+	gwOK := gp != nil && reliable(gp) && answered(gp)
+	// Hops with private addresses past your router, before the first ISP
+	// address, are still on your side of the line: usually the ISP's modem, or
+	// a second router (double NAT).
+	side := ""
+	if gwOK {
+		side = fmt.Sprintf("your router (%s)", gp.ip)
+	}
+	for _, h := range home {
+		if !answered(h) {
+			return v("lan", fmt.Sprintf("Your router kept answering, but hop %d (%s), a private address before the ISP's first public address, answered %s pings. The pings stopped at that device on your side of the line (for example a modem or second router) or the cable to it.", h.ttl, h.ip, got(h)))
+		}
+		side = fmt.Sprintf("hop %d (%s, the last device on your side)", h.ttl, h.ip)
+	}
+	if len(isp) == 0 {
+		if side != "" {
+			return v("beyond", fmt.Sprintf("%s kept answering, but none of the internet targets did, so the pings stopped past your network. No ISP hop had answered pings reliably beforehand, so it can't be placed more precisely (between your premises and the ISP, or inside the ISP).", human.CapFirst(side)))
+		}
+		if gp == nil {
+			return v("unknown", "Router monitoring is off, so there's no reading to place the dropout.")
+		}
+		return v("unknown", "Your router wasn't answering pings reliably before the dropout, so there's no reading to place it.")
+	}
+	if side == "" {
+		side = "your router"
+	}
+	var lastOK *probe
+	for _, h := range isp {
+		if answered(h) {
+			lastOK = h
+			continue
+		}
+		if lastOK == nil {
+			return v("line", fmt.Sprintf("%s kept answering, but the ISP's first hop (hop %d, %s) answered %s pings. The pings stopped between your premises and that hop.", human.CapFirst(side), h.ttl, h.ip, got(h)))
+		}
+		return v("isp", fmt.Sprintf("ISP hops answered up to hop %d (%s), but hop %d (%s) answered %s pings. The pings stopped inside the ISP's network, after hop %d.", lastOK.ttl, lastOK.ip, h.ttl, h.ip, got(h), lastOK.ttl))
+	}
+	return v("isp", fmt.Sprintf("Your router and the ISP's hops up to hop %d (%s) kept answering, but none of the internet targets did. The pings stopped after hop %d. (A hop answering pings shows it's up, not that traffic was passing through it.)", lastOK.ttl, lastOK.ip, lastOK.ttl))
+}
+
+// linkDuring finds an adapter or Wi-Fi outage that overlapped a dropout
+// (a few seconds' slack either side, since the two are noticed separately).
+func (a *Analyser) linkDuring(start, end time.Time) *linkSpan {
+	for i := len(a.links) - 1; i >= 0; i-- {
+		l := a.links[i]
+		e := l.end
+		if e.IsZero() {
+			e = end
+		}
+		if l.start.Before(end.Add(5*time.Second)) && e.After(start.Add(-5*time.Second)) {
+			return l
+		}
+	}
+	return nil
+}
+
+// targetRate is the share of seconds in [from, to) when at least one internet
+// target answered.
+func (a *Analyser) targetRate(from, to int64) (float64, int) {
+	if to <= from {
+		to = from + 1
+	}
+	n, up := 0, 0
+	for t := from; t < to && t-from < histLen; t++ {
+		seen, ok := false, false
+		for _, p := range a.order {
+			if p.kind != "target" {
+				continue
+			}
+			i := t % histLen
+			if p.histT[i] == t {
+				seen = true
+				if p.hist[i] == 1 {
+					ok = true
+				}
+			}
+		}
+		if seen {
+			n++
+			if ok {
+				up++
+			}
+		}
+	}
+	if n == 0 {
+		return 1, 0
+	}
+	return float64(up) / float64(n), n
+}

@@ -437,18 +437,7 @@ func (m *Monitor) hopLimit(hops []netprobe.Hop) int {
 }
 
 func hopLimit(cfg *config.Config, gw net.IP, hops []netprobe.Hop) int {
-	if !cfg.HopAuto {
-		return cfg.HopCount
-	}
-	n := min(config.MaxAutoHops, cfg.TraceMaxHops)
-	for _, h := range hops {
-		ip := net.ParseIP(h.IP)
-		if ip == nil || netprobe.HomeAddr(ip) || (gw != nil && ip.Equal(gw)) {
-			continue
-		}
-		return min(n, h.TTL+1)
-	}
-	return n
+	return trigger.HopLimit(cfg.HopAuto, cfg.HopCount, cfg.TraceMaxHops, gw, hops)
 }
 
 // hopsText describes the hops being watched, for the log and the status.
@@ -1446,6 +1435,11 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 	t := time.Now()
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
+	m.traceDone(reason, dst, started, t, hops, pd)
+}
+
+// traceDone takes a finished traceroute (m.Mu held).
+func (m *Monitor) traceDone(reason string, dst net.IP, started, t time.Time, hops []netprobe.Hop, pd *pendingDrop) {
 	traceText, summary := logstore.TraceLine(reason, dst.String(), m.Cfg.TraceMaxHops, hops)
 	m.Store.Raw(started, traceText)
 	rec := logstore.Rec{Type: "trace", ID: m.newID("trace", started), Reason: reason, Target: dst.String(), Hops: hops, Title: "Traceroute (" + reason + ")", Detail: summary}
@@ -1520,10 +1514,15 @@ func (m *Monitor) checkCGNAT(ip string) {
 	hops := m.Pinger.Traceroute(pub, maxHops)
 	text, _ := logstore.TraceLine("public IP", pub.String(), maxHops, hops)
 	m.Store.Raw(started, text)
-	state, detail := classifyCGNAT(pub, gw, hops)
+	state, detail := trigger.ClassifyCGNAT(pub, gw, hops)
 	t := time.Now()
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
+	m.cgnatDone(t, ip, state, detail)
+}
+
+// cgnatDone takes what the trace to the public IP found (m.Mu held).
+func (m *Monitor) cgnatDone(t time.Time, ip, state, detail string) {
 	m.cgnatFor, m.cgnatAt = ip, t
 	if state == m.CGNAT && detail == m.CGNATDetail {
 		return
@@ -1541,34 +1540,6 @@ func (m *Monitor) checkCGNAT(ip string) {
 			m.eventf(t, "CGNAT check: the trace to the public IP %s got no answer, so it can't tell", ip)
 		}
 	}
-}
-
-// classifyCGNAT reads a traceroute to the public IP: "no" when the public IP
-// answered before any ISP (public or CGNAT) address, "yes" when an ISP address
-// answered before it (or it never answered), "" when nothing past your own
-// network answered.
-func classifyCGNAT(pub, gw net.IP, hops []netprobe.Hop) (string, string) {
-	var isp *netprobe.Hop
-	for i := range hops {
-		h := &hops[i]
-		ip := net.ParseIP(h.IP)
-		if ip == nil {
-			continue
-		}
-		if h.Reached || ip.Equal(pub) {
-			if isp == nil {
-				return "no", fmt.Sprintf("your public IP (%s) answered at hop %d, before any ISP address, so it's on your own equipment: no carrier-grade NAT", pub, h.TTL)
-			}
-			break
-		}
-		if isp == nil && !netprobe.HomeAddr(ip) && !(gw != nil && ip.Equal(gw)) {
-			isp = h
-		}
-	}
-	if isp != nil {
-		return "yes", fmt.Sprintf("the route to your public IP (%s) went through hop %d (%s), an ISP address, so the public IP isn't on your own equipment. Carrier-grade NAT looks like this (so does a VPN on this computer)", pub, isp.TTL, isp.IP)
-	}
-	return "", ""
 }
 
 // ---- saved state (survives restarts) ----

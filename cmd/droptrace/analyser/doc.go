@@ -3,7 +3,7 @@
 // ZIP), alerts, and the Viewer's reading of another computer's logs.
 // Everything it says states what was measured, never a guessed cause.
 //
-// In v0.4.0-beta it comes to read only log records, live and from files
-// (dev-docs/design/architecture.md); for now the engine still feeds its rules
-// engine directly.
+// The Analyser (analyse.go) reads only the raw log, entry by entry, and
+// gives the same results live and from files (dev-docs/design/architecture.md).
+// Until step 3 of #31 is done, the engine still concludes for itself as well.
 package analyser
