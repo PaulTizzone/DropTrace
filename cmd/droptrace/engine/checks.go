@@ -182,7 +182,7 @@ func (m *Monitor) processDNS(t time.Time, res []CheckResult) {
 			otherOK = true
 		}
 	}
-	inetUp := !m.Inet.Down && m.Inet.consec == 0
+	inetUp := !m.Inet.Down() && m.Inet.Missed() == 0
 	var failed []string
 	for _, r := range res {
 		if !r.OK {
@@ -349,7 +349,7 @@ func (m *Monitor) processTCP(t time.Time, res []CheckResult) {
 		}
 	}
 	m.tcpHist = append(m.tcpHist, tcpSample{t: t.Unix(), ok: !allFail})
-	inetUp := !m.Inet.Down && m.Inet.consec == 0
+	inetUp := !m.Inet.Down() && m.Inet.Missed() == 0
 	var failed []string
 	for _, r := range res {
 		if !r.OK {
@@ -429,7 +429,7 @@ func (m *Monitor) publicIPLoop(ctx context.Context) {
 }
 
 func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {
-	m.Eng.Signal(t, config.WatchPublicIP, config.CondFails, err != nil && !m.Inet.Down, false, publicIPText(err))
+	m.Eng.Signal(t, config.WatchPublicIP, config.CondFails, err != nil && !m.Inet.Down(), false, publicIPText(err))
 	if err != nil {
 		return
 	}

@@ -24,12 +24,12 @@ import (
 func (m *Monitor) openEvents(now time.Time) []logstore.Rec {
 	var out []logstore.Rec
 	for _, g := range []*group{&m.Inet, &m.Inet6} {
-		if g.Down {
+		if g.Down() {
 			title := "Internet dropout"
 			if g.evType == "ipv6" {
 				title = "IPv6 dropout"
 			}
-			out = append(out, logstore.Rec{K: "e", Type: g.evType, ID: g.id, Start: g.start.Unix(), Title: title, Dur: human.Round1(now.Sub(g.start).Seconds()), Detail: "still going"})
+			out = append(out, logstore.Rec{K: "e", Type: g.evType, ID: g.id, Start: g.Since().Unix(), Title: title, Dur: human.Round1(now.Sub(g.Since()).Seconds()), Detail: "still going"})
 		}
 	}
 	if m.Degraded {
@@ -52,12 +52,12 @@ func (m *Monitor) openEvents(now time.Time) []logstore.Rec {
 		out = append(out, logstore.Rec{K: "e", Type: l.kind, ID: l.id, Start: l.start.Unix(), Title: title, Target: l.name, Dur: human.Round1(now.Sub(l.start).Seconds()), Detail: "still going"})
 	}
 	for _, p := range m.Probes {
-		if p.down {
+		if p.st.Down() {
 			typ, title := "target", "Target unreachable: "+p.name()
 			if p.Kind == "gateway" {
 				typ, title = "gateway", "Router stopped answering"
 			}
-			out = append(out, logstore.Rec{K: "e", Type: typ, ID: p.Key + "-" + human.Itoa64(p.downSince.Unix()), Start: p.downSince.Unix(), Title: title, Target: p.name(), Dur: human.Round1(now.Sub(p.downSince).Seconds()), Detail: "still going"})
+			out = append(out, logstore.Rec{K: "e", Type: typ, ID: p.Key + "-" + human.Itoa64(p.st.Since().Unix()), Start: p.st.Since().Unix(), Title: title, Target: p.name(), Dur: human.Round1(now.Sub(p.st.Since()).Seconds()), Detail: "still going"})
 		}
 	}
 	return out
@@ -163,7 +163,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	host, _ := os.Hostname()
 	s := StatusSnapshot{Version: about.Version, Host: host, Now: now.Unix(), Started: m.Started.Unix(), UptimeSec: int64(now.Sub(m.Started).Seconds()),
 		IPv6On: m.IPv6, PublicIP: m.PublicIP, CGNAT: m.CGNAT, CGNATDetail: m.CGNATDetail, Clock: m.ClockOK, ClockWhy: m.clockWhy, Cleanup: m.Cleanup, Alerts: m.Notify.Status(),
-		Asleep: !m.sleepAt.IsZero(), Waking: !m.graceUntil.IsZero(), Edition: about.Edition(), OS: runtime.GOOS, Metrics: m.Cfg.Metrics && m.Cfg.WebPort > 0, Profile: m.Cfg.Profile}
+		Asleep: m.pause.Asleep(), Waking: m.pause.Waiting(), Edition: about.Edition(), OS: runtime.GOOS, Metrics: m.Cfg.Metrics && m.Cfg.WebPort > 0, Profile: m.Cfg.Profile}
 	zone, _ := now.Zone()
 	s.TZ = zone
 	s.Secrets = map[string]bool{"WEBHOOK_URL": m.Cfg.WebhookURL != "", "WEB_PASSWORD_HASH": m.Cfg.WebPassHash != "" || m.Cfg.WebPassPlain != ""}
@@ -178,16 +178,16 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		n := *m.Network
 		s.Network = &n
 	}
-	s.Internet = GroupLive{Down: m.Inet.Down}
-	if m.Inet.Down {
-		s.Internet.Since = m.Inet.start.Unix()
+	s.Internet = GroupLive{Down: m.Inet.Down()}
+	if m.Inet.Down() {
+		s.Internet.Since = m.Inet.Since().Unix()
 	}
-	s.IPv6 = GroupLive{Down: m.Inet6.Down}
-	if m.Inet6.Down {
-		s.IPv6.Since = m.Inet6.start.Unix()
+	s.IPv6 = GroupLive{Down: m.Inet6.Down()}
+	if m.Inet6.Down() {
+		s.IPv6.Since = m.Inet6.Since().Unix()
 	}
 	for _, p := range m.Probes {
-		pl := ProbeLive{Key: p.Key, Kind: p.Kind, Label: p.Label, TTL: p.TTL, OK: p.LastOK, RTT: p.LastRTT, Down: p.down}
+		pl := ProbeLive{Key: p.Key, Kind: p.Kind, Label: p.Label, TTL: p.TTL, OK: p.LastOK, RTT: p.LastRTT, Down: p.st.Down()}
 		switch p.Kind {
 		case "hop":
 			pl.Name = fmt.Sprintf("Hop %d", p.TTL)

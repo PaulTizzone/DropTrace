@@ -196,10 +196,10 @@ func writeMetrics(rw http.ResponseWriter, m *engine.Monitor) {
 		return 0
 	}
 	help("droptrace_up", "gauge", "1 if the internet is up (at least one target answering), 0 during a dropout.")
-	fmt.Fprintf(&b, "droptrace_up %d\n", b01(!m.Inet.Down))
+	fmt.Fprintf(&b, "droptrace_up %d\n", b01(!m.Inet.Down()))
 	if m.IPv6 {
 		help("droptrace_ipv6_up", "gauge", "1 if IPv6 is up.")
-		fmt.Fprintf(&b, "droptrace_ipv6_up %d\n", b01(!m.Inet6.Down))
+		fmt.Fprintf(&b, "droptrace_ipv6_up %d\n", b01(!m.Inet6.Down()))
 	}
 	help("droptrace_probe_up", "gauge", "1 if the probe answered its last ping.")
 	for _, p := range m.Probes {

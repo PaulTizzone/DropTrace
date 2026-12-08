@@ -4,6 +4,7 @@ import (
 	"net"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/trigger"
 )
 
 // TB is the part of a test (testing.TB) that FakeMonitor uses.
@@ -25,8 +26,9 @@ func FakeMonitor(t TB) (*Monitor, *Probe, []*Probe, []*Probe) {
 		t.Fatal(err)
 	}
 	m := &Monitor{Cfg: cfg, ClockOK: -1, linkDown: map[string]*linkSpan{}}
-	m.Inet = group{name: "internet", evType: "dropout"}
-	m.Inet6 = group{name: "IPv6", evType: "ipv6"}
+	m.Inet = group{Streak: trigger.Streak{After: cfg.DropAfter}, name: "internet", evType: "dropout"}
+	m.Inet6 = group{Streak: trigger.Streak{After: cfg.DropAfter}, name: "IPv6", evType: "ipv6"}
+	m.pause.Every = cfg.PingEvery
 	gw := &Probe{Key: "g:192.168.1.1", Kind: "gateway", IP: net.ParseIP("192.168.1.1")}
 	h2 := &Probe{Key: "h2:100.64.1.1", Kind: "hop", TTL: 2, IP: net.ParseIP("100.64.1.1")}
 	h3 := &Probe{Key: "h3:203.0.113.1", Kind: "hop", TTL: 3, IP: net.ParseIP("203.0.113.1")}

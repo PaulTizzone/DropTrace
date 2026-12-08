@@ -20,6 +20,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/trigger"
 )
 
 const histLen = 7200 // seconds of per-probe history kept in memory (for verdicts)
@@ -77,12 +78,10 @@ type Probe struct {
 	Label string `json:"-"`
 	TTL   int    `json:"-"` // hops only
 
-	LastOK    bool    `json:"-"`
-	LastRTT   float64 `json:"-"`
-	lastAt    time.Time
-	consec    int
-	down      bool
-	downSince time.Time
+	LastOK  bool    `json:"-"`
+	LastRTT float64 `json:"-"`
+	lastAt  time.Time
+	st      trigger.Streak // stopped answering while the rest of the connection works
 
 	hist  [histLen]int8 // 1 replied, 0 missed
 	histT [histLen]int64
@@ -168,14 +167,11 @@ func (p *Probe) tally(from, to int64) (ok, n int) {
 // ---- dropout groups (all IPv4 targets, all IPv6 targets) ----
 
 type group struct {
-	name      string // "internet" or "IPv6"
-	evType    string // "dropout" or "ipv6"
-	consec    int
-	firstFail time.Time
-	Down      bool `json:"-"`
-	start     time.Time
-	id        string
-	Pending   *pendingDrop `json:"-"`
+	trigger.Streak
+	name    string // "internet" or "IPv6"
+	evType  string // "dropout" or "ipv6"
+	id      string
+	Pending *pendingDrop `json:"-"`
 }
 
 // pendingDrop holds a dropout whose end is waiting for its traceroute to finish.
@@ -256,19 +252,18 @@ type Monitor struct {
 	DropoutSecsTotal float64 `json:"-"`
 	eventSeq         int
 
+	pause trigger.Pause // which rounds count: none asleep, and none missed while waiting for the network after a pause
+
 	// Windows extras
-	clockWhy   string      // why the clock counts as unsynchronised
-	sleepAt    time.Time   // when the computer went to sleep (zero while awake)
-	graceUntil time.Time   // after waking up, wait for the network before counting misses
-	lastRound  time.Time   // when the last ping round ran
-	links      []*linkSpan // recent adapter / Wi-Fi outages, for verdicts
-	linkDown   map[string]*linkSpan
-	Wifi       WifiLive           `json:"-"` // latest Wi-Fi state
-	Base       *analyser.Baseline `json:"-"`
-	baseMod    time.Time          // baseline.json's time, to notice `droptrace setup` changing it
-	Coll       *collector         `json:"-"` // measuring the baseline
-	collRetry  time.Time          // when to try measuring again
-	WifiAcc    WifiAcc            `json:"-"` // this minute's Wi-Fi signal
+	clockWhy  string      // why the clock counts as unsynchronised
+	links     []*linkSpan // recent adapter / Wi-Fi outages, for verdicts
+	linkDown  map[string]*linkSpan
+	Wifi      WifiLive           `json:"-"` // latest Wi-Fi state
+	Base      *analyser.Baseline `json:"-"`
+	baseMod   time.Time          // baseline.json's time, to notice `droptrace setup` changing it
+	Coll      *collector         `json:"-"` // measuring the baseline
+	collRetry time.Time          // when to try measuring again
+	WifiAcc   WifiAcc            `json:"-"` // this minute's Wi-Fi signal
 }
 
 // linkSpan is a time an adapter (or its Wi-Fi) was disconnected.
@@ -304,8 +299,9 @@ func NewMonitor(cfg *config.Config, store *logstore.Store, pinger *netprobe.Ping
 			m.recent = append(m.recent, r)
 		},
 	})
-	m.Inet = group{name: "internet", evType: "dropout"}
-	m.Inet6 = group{name: "IPv6", evType: "ipv6"}
+	m.Inet = group{Streak: trigger.Streak{After: cfg.DropAfter}, name: "internet", evType: "dropout"}
+	m.Inet6 = group{Streak: trigger.Streak{After: cfg.DropAfter}, name: "IPv6", evType: "ipv6"}
+	m.pause.Every = cfg.PingEvery
 	for _, t := range cfg.Targets {
 		m.Probes = append(m.Probes, &Probe{Key: "t:" + t.IP.String(), Kind: "target", IP: t.IP, Label: t.Label})
 	}
@@ -360,7 +356,7 @@ func (m *Monitor) event(t time.Time, r logstore.Rec) {
 // desktop apps (in the status) and sent as a webhook. DNS, TCP and public IP
 // problems during a dropout are side effects of it, so they never alert.
 func (m *Monitor) shown(t time.Time, r config.Rule, s analyser.Subject, key string, step logstore.IncStep) {
-	side := m.Inet.Down && (r.Watch.Kind == config.WatchDNS || r.Watch.Kind == config.WatchTCP || r.Watch.Kind == config.WatchPublicIP)
+	side := m.Inet.Down() && (r.Watch.Kind == config.WatchDNS || r.Watch.Kind == config.WatchTCP || r.Watch.Kind == config.WatchPublicIP)
 	if m.noteSeq == 0 {
 		m.noteSeq = t.UnixMilli() // a restart can't reuse numbers the desktop app has seen
 	}
@@ -413,7 +409,7 @@ func (m *Monitor) refreshGateway(t time.Time) {
 		gp.Key = "g:" + ip.String()
 		gp.hist = [histLen]int8{}
 		gp.histT = [histLen]int64{}
-		gp.consec, gp.down = 0, false
+		gp.st.Clear()
 	} else {
 		m.Store.Raw(t, logstore.RouterLine(ip.String(), ""))
 		m.Probes = append(m.Probes, &Probe{Key: "g:" + ip.String(), Kind: "gateway", IP: ip, Label: "your router"})
@@ -525,7 +521,8 @@ func (m *Monitor) updateHops(t time.Time, hops []netprobe.Hop) {
 		}
 		hp.IP = ip
 		hp.Key = fmt.Sprintf("h%d:%s", ttl, ip)
-		hp.consec, hp.spark, hp.acc = 0, nil, Acc{}
+		hp.st.Forget()
+		hp.spark, hp.acc = nil, Acc{}
 		if m.GwIP != nil && ip != nil && ip.Equal(m.GwIP) {
 			hp.Label = "your router"
 		} else if ip != nil && netprobe.IsCGNAT(ip.String()) {
@@ -734,7 +731,7 @@ func (m *Monitor) stop(t time.Time) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
 	for _, g := range []*group{&m.Inet, &m.Inet6} {
-		if g.Down {
+		if g.Down() {
 			m.endDropout(t, g, true, nil)
 		}
 		if g.Pending != nil && !g.Pending.Written {
@@ -742,7 +739,7 @@ func (m *Monitor) stop(t time.Time) {
 			m.writeDropout(t, g.Pending)
 		}
 	}
-	inetUp := !m.Inet.Down
+	inetUp := !m.Inet.Down()
 	m.trackOutage(t, &m.dnsOut, false, inetUp, "dns", "DNS OUTAGE", "DNS outage", "every DNS lookup failed on every server", "Ended because the monitor stopped.")
 	m.trackOutage(t, &m.dnsSysOut, false, inetUp, "dns_system", "SYSTEM DNS FAILING", "Your usual DNS server failing", "lookups through this machine's normal DNS server failed", "Ended because the monitor stopped.")
 	m.trackOutage(t, &m.tcpOut, false, inetUp, "tcp", "TCP FAILING", "TCP connections failing", "every TCP connection check failed", "Ended because the monitor stopped.")
@@ -751,7 +748,7 @@ func (m *Monitor) stop(t time.Time) {
 		m.event(t, logstore.Rec{Type: "degraded", ID: m.degID, Start: m.degStart.Unix(), End: t.Unix(), Dur: t.Sub(m.degStart).Seconds(), Title: "Degraded connection", Detail: m.degWhy})
 	}
 	for _, p := range m.Probes {
-		if p.down {
+		if p.st.Down() {
 			m.handleSingle(t, p, true, map[bool]string{true: "gateway", false: "target"}[p.Kind == "gateway"])
 		}
 	}
@@ -773,29 +770,23 @@ func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
 		m.flushMinute(time.Unix(minute, 0))
 		m.Minute = minute
 	}
-	if !m.sleepAt.IsZero() {
-		return // asleep: rounds that slip through while suspending don't count
+	anyOK := false
+	for _, r := range res {
+		if r.OK && (r.P.Kind == "target" || r.P.Kind == "target6") {
+			anyOK = true
+		}
 	}
-	// A long pause between rounds means the computer slept (or the process was
-	// frozen) without telling us. Treat it like waking up.
-	if !m.lastRound.IsZero() && t.Sub(m.lastRound) > max(30*time.Second, 5*m.Cfg.PingEvery) {
-		m.afterPause(t, fmt.Sprintf("no pings ran for %s (the computer was asleep or the monitor was held up)", human.Dur(t.Sub(m.lastRound))))
+	o := m.pause.Round(t, anyOK)
+	if o.Gap > 0 {
+		// A long pause between rounds means the computer slept (or the process
+		// was frozen) without telling us. Treat it like waking up.
+		m.afterPause(t, fmt.Sprintf("no pings ran for %s (the computer was asleep or the monitor was held up)", human.Dur(o.Gap)))
 	}
-	m.lastRound = t
-	if !m.graceUntil.IsZero() {
-		anyOK := false
-		for _, r := range res {
-			if r.OK && (r.P.Kind == "target" || r.P.Kind == "target6") {
-				anyOK = true
-			}
-		}
-		if !anyOK && t.Before(m.graceUntil) {
-			return // still reconnecting after waking up: don't count these misses
-		}
-		if anyOK {
-			m.eventf(t, "Network back after waking up")
-		}
-		m.graceUntil = time.Time{}
+	if o.Back {
+		m.eventf(t, "Network back after waking up")
+	}
+	if !o.Counts {
+		return // asleep, or still reconnecting after waking up: these misses don't count
 	}
 	sec := t.Unix()
 	got := map[*Probe]PingResult{}
@@ -849,7 +840,7 @@ func (m *Monitor) feedEngine(t time.Time, res []PingResult) {
 		}
 	}
 	allFail = allFail && len(v4) > 0
-	down := m.Inet.Down
+	down := m.Inet.Down()
 	if len(v4) > 0 {
 		m.Eng.Ping(t, analyser.Subject{Key: "internet", Name: "internet", Kind: "internet"}, analyser.GroupSample(v4), down, allFail)
 	}
@@ -880,13 +871,11 @@ func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*Probe
 			allFail = false
 		}
 	}
+	g.After = m.Cfg.DropAfter
+	started, ended := g.Round(t, !allFail)
 	if allFail {
 		*minDown += m.Cfg.PingEvery.Seconds()
-		if g.consec == 0 {
-			g.firstFail = t
-		}
-		g.consec++
-		if !g.Down && g.consec >= m.Cfg.DropAfter {
+		if started {
 			m.startDropout(t, g)
 		}
 		return
@@ -895,7 +884,7 @@ func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*Probe
 	for _, r := range members {
 		ga.Add(r.OK, r.RTT)
 	}
-	if g.Down {
+	if ended {
 		var back []string
 		for _, p := range m.Probes {
 			if r, ok := got[p]; ok && p.Kind == kind && r.OK {
@@ -904,7 +893,6 @@ func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*Probe
 		}
 		m.endDropout(t, g, false, back)
 	}
-	g.consec = 0
 	for _, r := range members {
 		m.handleSingle(t, r.P, r.OK, kind)
 	}
@@ -913,49 +901,38 @@ func (m *Monitor) handleGroup(t time.Time, g *group, kind string, got map[*Probe
 // handleSingle logs a single target (or the gateway) going down and up while
 // the rest of the connection works.
 func (m *Monitor) handleSingle(t time.Time, p *Probe, ok bool, kind string) {
-	if ok {
-		if p.down {
-			d := t.Sub(p.downSince)
-			p.down = false
-			what := "TARGET UP"
-			typ := "target"
-			if kind == "gateway" {
-				what, typ = "GATEWAY UP", "gateway"
-			}
-			title := "Target unreachable: " + p.name()
-			if kind == "gateway" {
-				title = "Router stopped answering"
-			}
-			m.eventf(t, "%s %s (down for %s)", what, p.name(), human.Dur(d))
-			m.event(t, logstore.Rec{Type: typ, ID: p.Key + "-" + fmt.Sprint(p.downSince.Unix()), Start: p.downSince.Unix(), End: t.Unix(), Dur: d.Seconds(),
-				Title: title, Target: p.name()})
-		}
-		p.consec = 0
-		return
-	}
-	if p.consec == 0 {
-		p.downSince = t
-	}
-	p.consec++
-	if p.down {
-		return
-	}
-	if p.consec >= m.Cfg.DropAfter {
-		p.down = true
+	p.st.After = m.Cfg.DropAfter
+	since := p.st.Since()
+	started, ended := p.st.Round(t, ok)
+	switch {
+	case ended:
+		d := t.Sub(since)
+		what := "TARGET UP"
+		typ := "target"
 		if kind == "gateway" {
-			m.eventf(t, "*** GATEWAY DOWN *** %s stopped answering (%d missed in a row)", p.name(), p.consec)
-			m.event(t, logstore.Rec{Type: "gateway_start", ID: p.Key + "-" + fmt.Sprint(p.downSince.Unix()), Start: p.downSince.Unix(), Title: "Router stopped answering", Target: p.name()})
+			what, typ = "GATEWAY UP", "gateway"
+		}
+		title := "Target unreachable: " + p.name()
+		if kind == "gateway" {
+			title = "Router stopped answering"
+		}
+		m.eventf(t, "%s %s (down for %s)", what, p.name(), human.Dur(d))
+		m.event(t, logstore.Rec{Type: typ, ID: p.Key + "-" + fmt.Sprint(since.Unix()), Start: since.Unix(), End: t.Unix(), Dur: d.Seconds(),
+			Title: title, Target: p.name()})
+	case started:
+		since = p.st.Since()
+		if kind == "gateway" {
+			m.eventf(t, "*** GATEWAY DOWN *** %s stopped answering (%d missed in a row)", p.name(), p.st.Missed())
+			m.event(t, logstore.Rec{Type: "gateway_start", ID: p.Key + "-" + fmt.Sprint(since.Unix()), Start: since.Unix(), Title: "Router stopped answering", Target: p.name()})
 		} else {
-			m.eventf(t, "TARGET DOWN %s (%d missed in a row; other targets still answering)", p.name(), p.consec)
-			m.event(t, logstore.Rec{Type: "target_start", ID: p.Key + "-" + fmt.Sprint(p.downSince.Unix()), Start: p.downSince.Unix(), Title: "Target unreachable: " + p.name(), Target: p.name()})
+			m.eventf(t, "TARGET DOWN %s (%d missed in a row; other targets still answering)", p.name(), p.st.Missed())
+			m.event(t, logstore.Rec{Type: "target_start", ID: p.Key + "-" + fmt.Sprint(since.Unix()), Start: since.Unix(), Title: "Target unreachable: " + p.name(), Target: p.name()})
 		}
 	}
 }
 
 func (m *Monitor) startDropout(t time.Time, g *group) {
-	g.Down = true
-	g.start = g.firstFail
-	g.id = m.newID(g.evType, g.start)
+	g.id = m.newID(g.evType, g.Since())
 	title := "Internet dropout"
 	if g.evType == "ipv6" {
 		title = "IPv6 dropout"
@@ -969,18 +946,18 @@ func (m *Monitor) startDropout(t time.Time, g *group) {
 		if m.burstTCP() {
 			started = append(started, "TCP checks every 2s")
 		}
-		m.Store.Raw(t, logstore.DropoutLine(g.consec, g.start, started))
+		m.Store.Raw(t, logstore.DropoutLine(g.Missed(), g.Since(), started))
 	} else {
-		m.eventf(t, "*** IPV6 DROPOUT DETECTED *** (first missed ping at %s; none of the IPv6 targets answered)", g.start.Format("15:04:05"))
+		m.eventf(t, "*** IPV6 DROPOUT DETECTED *** (first missed ping at %s; none of the IPv6 targets answered)", g.Since().Format("15:04:05"))
 	}
-	m.event(t, logstore.Rec{Type: g.evType + "_start", ID: g.id, Start: g.start.Unix(), Title: title})
-	pd := &pendingDrop{id: g.id, start: g.start, evType: g.evType}
+	m.event(t, logstore.Rec{Type: g.evType + "_start", ID: g.id, Start: g.Since().Unix(), Title: title})
+	pd := &pendingDrop{id: g.id, start: g.Since(), evType: g.evType}
 	g.Pending = pd
-	m.Eng.Dropout(t, map[string]string{"dropout": "internet", "ipv6": "ipv6"}[g.evType], g.start)
+	m.Eng.Dropout(t, map[string]string{"dropout": "internet", "ipv6": "ipv6"}[g.evType], g.Since())
 	// Clear single-target states: they're all down together now.
 	for _, p := range m.Probes {
 		if (g.evType == "dropout" && p.Kind == "target") || (g.evType == "ipv6" && p.Kind == "target6") {
-			p.down, p.consec = false, 0
+			p.st.Clear()
 		}
 	}
 	if g.evType == "dropout" {
@@ -1028,14 +1005,14 @@ func (m *Monitor) tcpBurst(pd *pendingDrop) {
 // when the monitor is stopping).
 func (m *Monitor) endDropout(t time.Time, g *group, stopping bool, back []string) {
 	pd := g.Pending
-	g.Down = false
-	g.consec = 0
-	d := t.Sub(g.start)
+	start := g.Since()
+	g.Clear()
+	d := t.Sub(start)
 	if pd == nil {
 		return
 	}
 	pd.end, pd.ended = t, true
-	pd.verdict = m.verdict(g, g.start, t)
+	pd.verdict = m.verdict(g, start, t)
 	if g.evType == "dropout" {
 		m.DropoutsTotal++
 		m.DropoutSecsTotal += d.Seconds()
@@ -1058,7 +1035,7 @@ func (m *Monitor) endDropout(t time.Time, g *group, stopping bool, back []string
 		m.eventf(t, "*** IPV6 RESTORED *** (down for %s)%s", human.Dur(d), note)
 	}
 	m.eventf(t, "VERDICT %s dropout from %s, down for %s%s: %s (evidence: %s)", map[string]string{"dropout": "internet", "ipv6": "IPv6"}[g.evType],
-		g.start.Format("15:04:05"), human.Dur(d), note, pd.verdict.Text, pd.verdict.Evidence)
+		start.Format("15:04:05"), human.Dur(d), note, pd.verdict.Text, pd.verdict.Evidence)
 	if g.evType == "dropout" && !stopping {
 		go m.runTrace("restored", nil)
 	}
@@ -1428,7 +1405,7 @@ func (m *Monitor) traceLoop(ctx context.Context) {
 			return
 		case <-tk.C:
 			m.Mu.RLock()
-			down := m.Inet.Down
+			down := m.Inet.Down()
 			m.Mu.RUnlock()
 			if !down {
 				m.runTrace("scheduled", nil)
@@ -1481,7 +1458,7 @@ func (m *Monitor) runTrace(reason string, pd *pendingDrop) {
 			m.writeDropout(t, pd)
 		}
 	}
-	if (reason == "scheduled" || reason == "startup") && !m.Inet.Down {
+	if (reason == "scheduled" || reason == "startup") && !m.Inet.Down() {
 		m.updateHops(t, hops)
 		if len(hops) > 0 && hops[len(hops)-1].Reached {
 			m.checkRoute(t, hops)
@@ -1532,7 +1509,7 @@ func (m *Monitor) checkCGNAT(ip string) {
 		return
 	}
 	m.Mu.RLock()
-	due := !m.Inet.Down && (ip != m.cgnatFor || (m.CGNAT == "" && time.Since(m.cgnatAt) > time.Hour))
+	due := !m.Inet.Down() && (ip != m.cgnatFor || (m.CGNAT == "" && time.Since(m.cgnatAt) > time.Hour))
 	gw := m.GwIP
 	m.Mu.RUnlock()
 	if !due {
@@ -1629,12 +1606,12 @@ func (m *Monitor) saveState() {
 func (m *Monitor) Suspend(t time.Time) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
-	if !m.sleepAt.IsZero() {
+	if m.pause.Asleep() {
 		return
 	}
 	m.flushMinute(t)
 	m.Minute = 0
-	m.sleepAt = t
+	m.pause.Sleep(t)
 	m.Store.Raw(t, logstore.SleepLine())
 	m.saveState()
 }
@@ -1643,12 +1620,11 @@ func (m *Monitor) Suspend(t time.Time) {
 func (m *Monitor) Resume(t time.Time) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
-	if m.sleepAt.IsZero() {
+	d, ok := m.pause.Resume(t)
+	if !ok {
 		return
 	}
-	from := m.sleepAt
-	m.sleepAt = time.Time{}
-	d := t.Sub(from)
+	from := t.Add(-d)
 	m.Store.Raw(t, logstore.ResumeLine(d))
 	m.event(t, logstore.Rec{Type: "sleep", ID: m.newID("sleep", from), Start: from.Unix(), End: t.Unix(), Dur: human.Round1(d.Seconds()),
 		Title: "Computer asleep", Detail: "Nothing was monitored while the computer slept, so this time isn't counted as up or down."})
@@ -1658,26 +1634,20 @@ func (m *Monitor) Resume(t time.Time) {
 
 // afterPause gets ready for the network to come back after a sleep or a
 // freeze: half-counted misses are forgotten, and for up to a minute misses
-// aren't counted until a target answers (Wi-Fi often needs a few seconds).
+// aren't counted until a target answers (m.pause sees to that).
 func (m *Monitor) afterPause(t time.Time, why string) {
 	if why != "" {
 		m.Systemf(t, "WARNING %s; waiting for the network before counting missed pings", why)
 	}
-	m.graceUntil = t.Add(60 * time.Second)
-	m.lastRound = t
 	m.Eng.Reset()
 	if m.Coll != nil {
 		m.Coll = NewCollector(t.Add(60*time.Second), analyser.BaselineFor(m.Cfg)) // start again once the network is back
 	}
 	for _, g := range []*group{&m.Inet, &m.Inet6} {
-		if !g.Down {
-			g.consec = 0
-		}
+		g.Forget()
 	}
 	for _, p := range m.Probes {
-		if !p.down {
-			p.consec = 0
-		}
+		p.st.Forget()
 	}
 }
 

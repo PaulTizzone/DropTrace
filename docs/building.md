@@ -133,6 +133,7 @@ Inside `cmd/droptrace/`, one Go package per folder. Each one uses only the packa
 | `netprobe/` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows; the router and its MAC address |
 | `config/` | The settings: defaults, the four files, `DT_` variables, the event rule parser, the careful config writer, profiles and their folders, format versions, and the [Configurator](configurator.md)'s side |
 | `logstore/` | The daily log files: writing, reading, compressing; the raw log's lines, made and read back in one place ([format](log-format.md)) |
+| `trigger/` | The dropout rule the engine and the analyser share: which ping rounds count (not while asleep, not while waiting for the network after a pause) and when rounds in a row with no answer make a dropout |
 | `system/` | The installed service's side that needs the settings: the service account and folder permissions, profiles' admin actions, the web page's certificate and firewall ports (`WEB_FIREWALL`), the install layout |
 | `update/` | Checking for, downloading and verifying releases |
 | `analyser/` | What was measured: the rules engine and incidents, the baseline's limits, reports, the PDF, CSV, text and ZIP exports, webhook alerts, and the [Viewer](viewer.md)'s reading of other computers' logs |

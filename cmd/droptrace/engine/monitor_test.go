@@ -114,7 +114,7 @@ func TestSleepIsNotADropout(t *testing.T) {
 	for i := 20; i < 200; i++ {
 		round(wake.Add(time.Duration(i)*time.Second), true)
 	}
-	if m.DropoutsTotal != 0 || m.Inet.Down {
+	if m.DropoutsTotal != 0 || m.Inet.Down() {
 		t.Fatal("waking up was counted as a dropout")
 	}
 	m.Store.Close()
@@ -133,7 +133,7 @@ func TestSleepIsNotADropout(t *testing.T) {
 		m2.ProcessRound(now.Add(time.Duration(300+i)*time.Second), []PingResult{{P: t2[0], OK: false, RTT: 0}, {P: t2[1], OK: false, RTT: 0}})
 	}
 	m2.Mu.Unlock()
-	if m2.Inet.Down {
+	if m2.Inet.Down() {
 		t.Error("a pause between rounds was counted as a dropout")
 	}
 }
@@ -280,22 +280,22 @@ func TestDropoutNeedsAllTargets(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		round(m, now.Add(time.Duration(i)*time.Second), []PingResult{{P: tgts[0], OK: false, RTT: 0}, {P: tgts[1], OK: true, RTT: 5}})
 	}
-	if m.Inet.Down || m.DropoutsTotal != 0 {
+	if m.Inet.Down() || m.DropoutsTotal != 0 {
 		t.Fatal("a dropout was declared while one target still answered")
 	}
-	if !tgts[0].down {
+	if !tgts[0].st.Down() {
 		t.Error("the failing target should be marked down")
 	}
 	// Both failing: a dropout after DROP_AFTER seconds.
 	for i := 10; i < 13; i++ {
 		round(m, now.Add(time.Duration(i)*time.Second), []PingResult{{P: tgts[0], OK: false, RTT: 0}, {P: tgts[1], OK: false, RTT: 0}})
 	}
-	if !m.Inet.Down {
+	if !m.Inet.Down() {
 		t.Fatal("no dropout after every target failed")
 	}
 	time.Sleep(50 * time.Millisecond) // let the (stubbed) dropout traceroute finish
 	round(m, now.Add(13*time.Second), []PingResult{{P: tgts[0], OK: true, RTT: 5}, {P: tgts[1], OK: true, RTT: 5}})
-	if m.Inet.Down || m.DropoutsTotal != 1 {
+	if m.Inet.Down() || m.DropoutsTotal != 1 {
 		t.Fatal("the dropout didn't end")
 	}
 	m.Store.Close()

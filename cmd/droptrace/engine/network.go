@@ -159,7 +159,7 @@ func (m *Monitor) checkNetwork(t time.Time) {
 	if m.Wifi.Connected {
 		wifi = m.Wifi.SSID
 	}
-	paused := !m.sleepAt.IsZero() || !m.graceUntil.IsZero()
+	paused := m.pause.Asleep() || m.pause.Waiting()
 	m.Mu.RUnlock()
 	if gw == nil || paused {
 		return // the router isn't answering: its entry may be stale
