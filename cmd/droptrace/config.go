@@ -183,7 +183,7 @@ var coreDefs = withFile(fileCore, []settingDef{
 
 	// Updates
 	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",
-		Help: "Desktop app only: on or off. When on, the app checks GitHub once a day for a\nnew release and offers to install it. The service never goes online for this."},
+		Help: "Desktop app only: on or off. When on, the app checks GitHub every six hours\nfor a new release and offers to install it (Check for updates now in its menu\nasks straight away, on or off). The service never goes online for this."},
 })
 
 var eventDefs = withFile(fileEvents, append([]settingDef{

@@ -278,6 +278,9 @@ func nativeHandler() http.Handler {
 				fail(err)
 				break
 			}
+			if _, ok := changes["UPDATE_CHECK"]; ok && (code == applyOK || code == applyNoRestart) {
+				go checkForUpdate(false) // turned on: check now, not tomorrow (#11)
+			}
 			switch code {
 			case applyOK:
 				out["ok"] = true
@@ -364,6 +367,20 @@ func nativeHandler() http.Handler {
 				shellOpen(u)
 				out["ok"] = true
 			}
+		case "check-update":
+			a := checkUpdateNow()
+			if a.Newer && a.Info.MSI == "" {
+				a.Text = "DropTrace " + a.Info.Version + " is out, but its release has no installer for this computer."
+				a.Newer = false
+			}
+			if a.Newer {
+				offerUpdate(a.Info)
+				out["install"] = true
+			}
+			out["ok"], out["text"] = !a.Failed, a.Text
+		case "install-update":
+			go installUpdate()
+			out["ok"] = true
 		case "test-ping":
 			ip := net.ParseIP(strings.Trim(str("ip"), "[] "))
 			if ip == nil {
@@ -472,6 +489,12 @@ func checkForUpdate(force bool) {
 	if err != nil || !newerVersion(info.Version, version) || info.MSI == "" {
 		return
 	}
+	offerUpdate(info)
+}
+
+// offerUpdate puts "Install update" in the tray menu and says so once per
+// version.
+func offerUpdate(info *releaseInfo) {
 	runOnUI(func() {
 		tray.update = info
 		if tray.updateSeen != info.Version {
@@ -479,6 +502,23 @@ func checkForUpdate(force bool) {
 			notify("DropTrace "+info.Version+" is available", "Right-click the tray icon and choose Install update.")
 		}
 	})
+}
+
+// checkUpdateMenu is the tray's "Check for updates now": it answers either
+// way, and a newer version goes straight to the install question.
+func checkUpdateMenu() {
+	a := checkUpdateNow()
+	switch {
+	case a.Newer && a.Info.MSI != "":
+		offerUpdate(a.Info)
+		installUpdate() // asks "Install DropTrace X?" first
+	case a.Newer:
+		messageBox(0, "DropTrace "+a.Info.Version+" is out, but its release has no installer for this computer.", mbIconInfo)
+	case a.Failed:
+		messageBox(0, a.Text, mbIconWarning)
+	default:
+		messageBox(0, a.Text, mbIconInfo)
+	}
 }
 
 func installUpdate() {

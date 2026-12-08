@@ -64,7 +64,7 @@ The icon by the clock is a pulse line that changes **shape** as well as colour:
 
 Hover for the details (latency, Wi-Fi signal, how long it's been down). Events at `NOTIFY_SEVERITY` or worse (medium unless changed) show as Windows notifications: see [Alerts](dashboard.md#alerts).
 
-**Click** the icon to open the dashboard. **Right-click** for: **Open dashboard**, **Settings**, **Quick export** (a PDF of the last 24 hours, or an evidence ZIP of the last 7 days), **Open logs folder**, the **service** state with **Start / Stop / Restart** (these ask for an administrator), **Install update** (when [update checks](updating.md) are on), **About** and **Exit** (closes only the tray app; the service keeps monitoring).
+**Click** the icon to open the dashboard. **Right-click** for: **Open dashboard**, **Settings**, **Quick export** (a PDF of the last 24 hours, or an evidence ZIP of the last 7 days), **Open logs folder**, the **service** state with **Start / Stop / Restart** (these ask for an administrator), **Check for updates now**, or **Install update** once there's one ([updating](updating.md)), **About** and **Exit** (closes only the tray app; the service keeps monitoring).
 
 What's on the dashboard: [Dashboard, exports and alerts](dashboard.md). Light and dark follow Windows. Only one tray app runs per person: starting it again just brings up the dashboard.
 
@@ -171,7 +171,7 @@ Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 - **System tools and DLLs by full path**: the few Windows tools it runs (`w32tm`, `netsh`, `icacls`) are run from System32, never looked up on `PATH`, and the Windows libraries that aren't on Windows' own protected list (`wintrust`, `crypt32`, `iphlpapi`, `wlanapi`) are loaded from System32 by full path, never from beside the program.
 - **Only administrators can change settings.** Anything that changes the system (saving settings, the service, cleanup, installing an update) goes through UAC to a short-lived helper.
 - **Anyone who can sign in can see the connection history** in the dashboard, unless `LOGS_READABLE_BY=admins`. On a server, `TRAY=0` leaves the tray icon off.
-- **Outgoing connections**: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, and GitHub only if update checks are on.
+- **Outgoing connections**: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, and GitHub only if update checks are on or you choose **Check for updates now**.
 
 ## Code signing and SmartScreen
 

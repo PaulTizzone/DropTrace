@@ -65,7 +65,7 @@ The window works everywhere GTK does, on X11 and Wayland. The **tray icon** uses
 - **Save PDF report, last 24 hours** and **Save evidence ZIP, last 7 days**, saved wherever you choose
 - **Open logs folder**
 - The **service** state, with **Start**, **Stop** or **Restart** (these ask for an administrator)
-- **Update available** (when [update checks](updating.md) are on and there's a new release)
+- **Check for updates now**, or **Update available** once there's a new release ([updating](updating.md))
 - **Quit**: closes only the app; the service keeps monitoring
 
 The icon's shape and colour show the state: green pulse for connected, amber jagged pulse for degraded, red flat line for down, grey dots for stopped or no data. The top line of the menu says it in words. Events at `NOTIFY_SEVERITY` or worse (medium unless changed) show as desktop notifications, if `notify-send` is installed: see [Alerts](dashboard.md#alerts).

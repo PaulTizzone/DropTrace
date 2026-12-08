@@ -122,6 +122,7 @@ void dt_tray(const char *icon) {
 	dt_item(m, 9, "Restart service (admin)");
 	dt_item(m, 10, "Stop service (admin)");
 	dt_item(m, -1, NULL);
+	dt_item(m, 13, "Check for updates now");
 	dt_item(m, 11, "Update available");
 	dt_item(m, 12, "Quit (the service keeps running)");
 	gtk_widget_show_all(m);

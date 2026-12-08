@@ -89,7 +89,7 @@
       ] },
     { id: "updates", title: "Updates",
       fields: [
-        { key: "UPDATE_CHECK", label: "Check for updates", type: "toggle", note: "Once a day the desktop app asks GitHub for the latest release and offers to install it (with an administrator's OK). Off by default." },
+        { key: "UPDATE_CHECK", label: "Check for updates", type: "toggle", action: "update", note: "Every few hours the desktop app asks GitHub for the latest release and offers to install it (with an administrator's OK). Off by default. Check now asks straight away, whether this is on or off." },
       ] },
   ];
 
@@ -332,7 +332,30 @@
         h("label", { text: f.label }),
         h("div", { class: "set-help small muted", text: f.note || helpFor(f.key) }),
         reset),
-      h("div", { class: "set-control" }, control, env, h("div", { class: "set-error small", "data-err": f.key })));
+      h("div", { class: "set-control" }, control, f.action === "update" ? updateButton() : null, env, h("div", { class: "set-error small", "data-err": f.key })));
+  }
+
+  /* "Check now" beside UPDATE_CHECK: asks GitHub straight away and always
+     answers. Only in the desktop apps (they do the installing). */
+  function updateButton() {
+    if (CONF || !NT.inApp) return null;
+    const out = h("span", { class: "test-out small" });
+    const more = h("span", {});
+    const btn = h("button", { class: "btn small-btn", onclick: async () => {
+      btn.disabled = true;
+      out.className = "test-out small";
+      out.textContent = "Checking…";
+      more.replaceChildren();
+      try {
+        const r = await NT.native("check-update");
+        out.className = "test-out small " + (r.ok ? "" : "bad");
+        out.textContent = r.text || r.error || "No answer";
+        if (r.install) more.append(h("button", { class: "btn small-btn primary", onclick: () => NT.native("install-update") }, "Install update"));
+        else if (r.url) more.append(h("button", { class: "btn small-btn", onclick: () => NT.native("open-url", { url: r.url }) }, "Release page"));
+      } catch (e) { out.className = "test-out small bad"; out.textContent = e.message; }
+      btn.disabled = false;
+    } }, "Check now");
+    return h("span", { class: "test" }, btn, out, more);
   }
 
   function showErrors() {

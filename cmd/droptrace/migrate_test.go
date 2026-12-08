@@ -272,3 +272,15 @@ func TestStateFormats(t *testing.T) {
 		t.Errorf("the alpha's baseline.json: %v", err)
 	}
 }
+
+// "Check for updates now" always answers; a development build doesn't ask
+// GitHub at all (#11).
+func TestCheckUpdateNowDev(t *testing.T) {
+	old := version
+	version = "dev"
+	defer func() { version = old }()
+	a := checkUpdateNow()
+	if a.Newer || a.Failed || a.Info != nil || !strings.Contains(a.Text, "development build") {
+		t.Errorf("dev build: %+v", a)
+	}
+}

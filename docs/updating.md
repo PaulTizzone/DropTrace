@@ -8,14 +8,14 @@ Every edition is released together, from one tag, with one version number. Updat
 |---|---|
 | **Linux CLI, server, desktop app** | Run the installer again with the same option: `curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh \| sudo sh -s -- --server` (or `--gui`, or nothing for the CLI). It downloads the latest release, checks it, replaces the program and restarts the service. |
 | **Docker** | `docker compose pull && docker compose up -d`. To update automatically, run [Watchtower](https://containrrr.dev/watchtower/) or similar, or pin a minor version tag (`:1.0`) to take only bug fixes. |
-| **Windows desktop app** | Run the newer MSI, or turn on **update checks** (Settings → Updates): once a day the tray app asks GitHub for the latest release and, when there's one, offers **Install update** in its menu. That downloads the MSI and checks it against `SHA256SUMS`; then, through UAC, the MSI is copied into a folder only administrators can change, checked again there, and run. |
-| **Linux desktop app** | Re-run `install.sh --gui`. With update checks on, the tray menu shows **Update available** and links to the release. |
+| **Windows desktop app** | Run the newer MSI, or turn on **update checks** (Settings → Updates): the tray app asks GitHub for the latest release when it starts and every six hours, and when there's one, offers **Install update** in its menu. To ask straight away, choose **Check for updates now** in the tray menu or **Check now** in Settings → Updates (turning update checks on also checks straight away). That downloads the MSI and checks it against `SHA256SUMS`; then, through UAC, the MSI is copied into a folder only administrators can change, checked again there, and run. |
+| **Linux desktop app** | Re-run `install.sh --gui`. With update checks on, the tray menu shows **Update available** and links to the release. **Check for updates now** (tray menu) or **Check now** (Settings → Updates) asks straight away. |
 | **Windows CLI** | Download the new `droptrace-windows-*.exe` and run its `install` again as administrator. |
 | **Scripts** | Nothing to update for now: they're [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite) and v0.2.0-alpha is the last release with them. Running the setup again reinstalls that version and keeps the config. |
 | **[Viewer](viewer.md)** (portable) | Download the new `droptrace-viewer-windows-*.exe` or AppImage in place of the old one. A newer Viewer opens every older export. |
 | **Many Windows machines** | Deploy the new MSI with your RMM's software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). It upgrades in place and keeps the settings. (The RMM script is [suspended](known-limitations.md#the-rmm-scripts-are-suspended) for now.) |
 
-Update checks are **off by default** (`UPDATE_CHECK`), and only the desktop apps ever check. The service never goes online for updates.
+Update checks are **off by default** (`UPDATE_CHECK`), and only the desktop apps ever check: by themselves only when it's on, or when someone chooses **Check for updates now** or **Check now** (which asks GitHub and installs nothing). The service never goes online for updates.
 
 To check what's installed: `droptrace version` shows the version, edition and platform.
 

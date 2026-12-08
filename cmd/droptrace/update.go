@@ -68,6 +68,9 @@ func fetchLatestRelease() (*releaseInfo, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		if (resp.StatusCode == 403 || resp.StatusCode == 429) && resp.Header.Get("X-RateLimit-Remaining") == "0" {
+			return nil, errors.New("GitHub's limit on checks from this address was reached: try again in an hour")
+		}
 		return nil, fmt.Errorf("GitHub answered %s", resp.Status)
 	}
 	var r ghRelease
@@ -101,6 +104,31 @@ func fetchLatestRelease() (*releaseInfo, error) {
 		}
 	}
 	return info, nil
+}
+
+// updateAnswer is what "Check for updates now" says: always something, even
+// when nothing is newer or the check failed (#11).
+type updateAnswer struct {
+	Info   *releaseInfo // the latest release, when the check worked
+	Newer  bool         // Info is newer than this version
+	Failed bool
+	Text   string
+}
+
+// checkUpdateNow asks GitHub for the latest release whatever UPDATE_CHECK
+// says. It installs nothing.
+func checkUpdateNow() updateAnswer {
+	if version == "dev" || version == "" {
+		return updateAnswer{Text: "This is a development build: it doesn't check for updates."}
+	}
+	info, err := fetchLatestRelease()
+	if err != nil {
+		return updateAnswer{Failed: true, Text: "The check for updates didn't work: " + err.Error() + "."}
+	}
+	if !newerVersion(info.Version, version) {
+		return updateAnswer{Info: info, Text: "You have the newest version (" + version + ")."}
+	}
+	return updateAnswer{Info: info, Newer: true, Text: "DropTrace " + info.Version + " is available (you have " + version + ")."}
 }
 
 func msiArch() string {

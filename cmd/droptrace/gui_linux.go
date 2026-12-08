@@ -53,6 +53,7 @@ const (
 	menuStop
 	menuUpdate
 	menuQuit
+	menuCheckUpdate
 )
 
 var gui struct {
@@ -206,6 +207,7 @@ func refreshTray() {
 		C.dt_set_visible(menuStop, cbool(running))
 		up := gui.d.update.Load()
 		C.dt_set_visible(menuUpdate, cbool(up != nil))
+		C.dt_set_visible(menuCheckUpdate, cbool(up == nil))
 		if up != nil {
 			l := C.CString("Update available: " + up.Version + "...")
 			C.dt_set_label(menuUpdate, l)
@@ -259,6 +261,8 @@ func goMenu(id C.int) {
 			u = up.URL
 		}
 		openPath(u)
+	case menuCheckUpdate:
+		go checkUpdateMenu()
 	case menuQuit:
 		C.gtk_main_quit()
 	}
@@ -399,7 +403,7 @@ func cmdTray(cfgPath string, opts []string) int {
 			case <-t.C:
 				refreshTray()
 			case <-upd.C:
-				checkForUpdateLinux()
+				gui.d.backgroundUpdateCheck()
 				upd.Reset(6 * time.Hour)
 			}
 		}
@@ -412,19 +416,15 @@ func cmdTray(cfgPath string, opts []string) int {
 	return 0
 }
 
-// checkForUpdateLinux asks GitHub for the latest release when UPDATE_CHECK is
-// on, and mentions a new version once; the tray menu then links to it.
-func checkForUpdateLinux() {
-	cfg, _ := gui.d.app.config()
-	if !cfg.UpdateCheck {
+// checkUpdateMenu is the tray's "Check for updates now": it answers either
+// way, and a newer version's release page opens (#11).
+func checkUpdateMenu() {
+	a := gui.d.checkUpdateNow()
+	refreshTray()
+	if a.Newer && a.Info.URL != "" {
+		message(a.Text + " Its release page opens in your browser.")
+		openPath(a.Info.URL)
 		return
 	}
-	info, err := fetchLatestRelease()
-	if err != nil || !newerVersion(info.Version, version) {
-		return
-	}
-	first := gui.d.update.Swap(info) == nil
-	if first {
-		notifyDesktop("DropTrace "+info.Version+" is available", "Choose \"Update available\" in the tray menu for the release page.")
-	}
+	message(a.Text)
 }

@@ -23,7 +23,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 | `WEB_FIREWALL` | `off`, if your firewall is centrally managed | With the web page on, DropTrace otherwise adds its own rule (`DropTrace-web-page` in Windows Firewall) or opens the ports in firewalld or ufw, at install and when the ports change. `off` (`install --no-firewall`, MSI `WEB_FIREWALL=off`) leaves the firewall entirely to you. |
 | `PUBLIC_IP_CHECK` | `off`, if outbound HTTPS to the IP services isn't allowed | Otherwise it asks `api.ipify.org` and `icanhazip.com` every 5 minutes (a change of public IP is evidence of a line drop), and traces to the public IP it gets (the CGNAT check). |
 | `TCP_CHECKS` | addresses your firewall allows | The defaults connect to 1.1.1.1 and 8.8.8.8 on port 443. |
-| `UPDATE_CHECK` | `off` (the default) | The desktop app never checks GitHub for updates unless this is on. Deploy upgrades with your RMM instead. |
+| `UPDATE_CHECK` | `off` (the default) | The desktop app never checks GitHub for updates by itself unless this is on. Someone at the machine can still ask once with **Check for updates now** (it only asks GitHub; installing needs an administrator). Deploy upgrades with your RMM instead. |
 
 **Secrets** (`WEBHOOK_URL`, the web page's password) never go on a command line, which EDR tools and process auditing (event 4688) record. They aren't MSI properties. Pipe them in after installing:
 
@@ -71,7 +71,7 @@ A custom `LOG_DIR` gets the same locked-down permissions as the standard one (on
 | HTTPS | `PUBLIC_IP_URLS` (default `api.ipify.org`, `icanhazip.com`) | Every 5 minutes | `PUBLIC_IP_CHECK=off` |
 | HTTPS | Your `WEBHOOK_URL` | When an alert is sent | Leave it empty |
 | HTTPS | `speed.cloudflare.com` | Only when someone runs a speed test | Don't run one |
-| HTTPS | `api.github.com`, `github.com` releases | Desktop app, once a day, only with `UPDATE_CHECK=on` | Off by default |
+| HTTPS | `api.github.com`, `github.com` releases | Desktop app, every six hours with `UPDATE_CHECK=on`, or once when someone chooses **Check for updates now** | Off by default |
 
 Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT` 80); the MSI's firewall rule `DropTrace-web-page` then allows those ports on private and domain networks only, and on Linux they're opened in firewalld or ufw (unless `WEB_FIREWALL=off`).
 

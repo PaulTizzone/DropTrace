@@ -291,6 +291,32 @@ func notifyDesktop(title, body string) {
 	}
 }
 
+// backgroundUpdateCheck asks GitHub for the latest release when UPDATE_CHECK
+// is on, and mentions a new version once; the tray menu then links to it.
+func (d *linuxDesktop) backgroundUpdateCheck() {
+	cfg, _ := d.app.config()
+	if !cfg.UpdateCheck {
+		return
+	}
+	info, err := fetchLatestRelease()
+	if err != nil || !newerVersion(info.Version, version) {
+		return
+	}
+	if d.update.Swap(info) == nil {
+		notifyDesktop("DropTrace "+info.Version+" is available", "Choose \"Update available\" in the tray menu for the release page.")
+	}
+}
+
+// checkUpdateNow is "Check for updates now" (tray menu and Settings): it
+// asks whatever UPDATE_CHECK says, and a newer version goes in the tray menu.
+func (d *linuxDesktop) checkUpdateNow() updateAnswer {
+	a := checkUpdateNow()
+	if a.Newer {
+		d.update.Store(a.Info)
+	}
+	return a
+}
+
 // nativeHandler is POST /app/native/<what>: the same requests the Windows
 // app answers, so the page and the Settings page work unchanged.
 func (d *linuxDesktop) nativeHandler() http.Handler {
@@ -307,6 +333,7 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["error"] = err.Error()
 			}
 		}
+		updateCheckSaved := false
 		switch what {
 		case "save-settings":
 			values := map[string]string{}
@@ -318,6 +345,7 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				}
 			}
 			changes, check := pendingSettings(d.app.path(), values)
+			_, updateCheckSaved = changes["UPDATE_CHECK"]
 			if len(changes) == 0 {
 				out["ok"], out["nothing"] = true, true
 				break
@@ -434,6 +462,12 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				fail(openPath(u))
 				out["ok"] = true
 			}
+		case "check-update":
+			a := d.checkUpdateNow()
+			out["ok"], out["text"] = !a.Failed, a.Text
+			if a.Newer && a.Info.URL != "" {
+				out["url"] = a.Info.URL
+			}
 		case "test-ping":
 			ip := net.ParseIP(strings.Trim(str("ip"), "[] "))
 			if ip == nil {
@@ -531,6 +565,9 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 		default:
 			http.NotFound(rw, r)
 			return
+		}
+		if updateCheckSaved && out["ok"] == true {
+			go d.backgroundUpdateCheck() // turned on: check now, not tomorrow (#11)
 		}
 		writeJSON(rw, out)
 	})

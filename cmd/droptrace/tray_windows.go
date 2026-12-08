@@ -314,6 +314,7 @@ const (
 	cmdServiceStop
 	cmdServiceRestart
 	cmdUpdate
+	cmdCheckUpdate
 	cmdAbout
 	cmdExit
 )
@@ -344,6 +345,8 @@ func showMenu() {
 	add(sep, 0, "")
 	if tray.update != nil {
 		add(0, cmdUpdate, "Install update "+tray.update.Version+" (admin)")
+	} else {
+		add(0, cmdCheckUpdate, "Check for updates now")
 	}
 	add(0, cmdAbout, "About DropTrace")
 	add(0, cmdExit, "Exit (the service keeps running)")
@@ -387,6 +390,8 @@ func onMenu(id int) {
 		}()
 	case cmdUpdate:
 		go installUpdate()
+	case cmdCheckUpdate:
+		go checkUpdateMenu()
 	case cmdAbout:
 		msg := fmt.Sprintf("DropTrace %s\n\nLogs internet dropouts as evidence for your ISP.\n\nService: %s\nConfig: %s\n\nhttps://github.com/PaulTizzone/droptrace\n\nCopyright (c) 2026 Paul Tizzone. MIT License. No warranty.",
 			version, serviceStateText(), tray.app.path())
