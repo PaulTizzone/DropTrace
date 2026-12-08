@@ -22,7 +22,7 @@ The requirements below came from external reviews (2026-12-05 and 2026-12-06) an
 
 ## Still needed (money, other people, or Paul)
 
-- Code signing with a stable publisher and timestamps: #17. Unblocks the scripts under WDAC / Constrained Language Mode (now part of #20), `releasePublisher` and install-update (#16).
+- Code signing with a stable publisher and timestamps: #17. Unblocks the scripts under WDAC / Constrained Language Mode (now part of #20), `releasePublisher` (the updater's publisher check).
 - A person (not an AI) reviews the elevated code: #19.
 - Wider real-system testing (Windows 10 22H2, Server 2019, ARM64, alongside Defender for Endpoint and Huntress, 30 days' disk use at defaults) is for an organisation's own lab, ideally with a signed pre-release.
 - The RMM scripts' requirements (Paul) and their rewrite: #20. Known problems from the reviews, for that rewrite: setting keys and ServiceAccount passed to msiexec unchecked (MSI property injection); -MsiSource unverified and used in place; the MSI log at a fixed C:\Windows\Temp name, never deleted; HealthCheck aborting under 5.1 when the exe writes stderr with ErrorActionPreference Stop; a WebView2 download failure aborting the install; "service is " when missing; every pinned install calling the GitHub API (rate limit behind NAT); generic variable names (Action, Purge); Set-NinjaField not checking for failure; non-ASCII symbols garbled in RMM output; collect-logs.sh's /var/tmp/droptrace default; check's exit code mapped to "settings have problems" for runtime failures; defaults not RMM-friendly (NoTray, LOGS_READABLE_BY=admins). Pinning: up to v0.2.0-alpha each release's copy was pinned (scripts/tools/pin-rmm.sh, kept with its test); unpinned needs -AllowUnpinned.

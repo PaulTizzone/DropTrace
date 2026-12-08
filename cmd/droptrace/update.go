@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -360,4 +361,65 @@ func checkSignedSHA256(path, name string, sums, sig []byte) (string, error) {
 		return "", err
 	}
 	return checkSHA256(path, name, string(sums))
+}
+
+// stageUpdate is install-update's check, run elevated. The tray app has
+// already checked the MSI, but in the person's temp folder, where their own
+// programs could swap any of the files afterwards. So this reads SHA256SUMS
+// and its signature into memory, checks the signature with keys, copies the
+// MSI into dir (a folder only administrators can change) and checks the copy
+// against SHA256SUMS's line for its name. Only an MSI from a release signed
+// with the release key gets through, whatever the caller passes. It returns
+// the copy's path; a copy that fails is removed.
+func stageUpdate(dir, msi, sumsPath, sigPath string, keys []*ecdsa.PublicKey) (string, error) {
+	name := filepath.Base(msi)
+	if !strings.EqualFold(filepath.Ext(name), ".msi") {
+		return "", fmt.Errorf("%s isn't an MSI", name)
+	}
+	readMax := func(p string, max int64) ([]byte, error) {
+		f, err := os.Open(p)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		b, err := io.ReadAll(io.LimitReader(f, max+1))
+		if err == nil && int64(len(b)) > max {
+			err = fmt.Errorf("%s is larger than a release's", filepath.Base(p))
+		}
+		return b, err
+	}
+	sums, err := readMax(sumsPath, 1<<20)
+	if err != nil {
+		return "", err
+	}
+	sig, err := readMax(sigPath, 4<<10)
+	if err != nil {
+		return "", err
+	}
+	if err := verifySums(keys, sums, sig); err != nil {
+		return "", err
+	}
+	dst := filepath.Join(dir, name)
+	in, err := os.Open(msi)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	os.Remove(dst)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(out, io.LimitReader(in, 200<<20))
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		_, err = checkSHA256(dst, name, string(sums))
+	}
+	if err != nil {
+		os.Remove(dst)
+		return "", err
+	}
+	return dst, nil
 }

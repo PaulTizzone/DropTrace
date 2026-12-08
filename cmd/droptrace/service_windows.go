@@ -1,9 +1,7 @@
 package main
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1162,16 +1160,24 @@ func protectSecretFile(path string) error {
 // sddlAdminOnly is the updates folder: SYSTEM and Administrators only.
 const sddlAdminOnly = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
 
-// cmdInstallUpdate is `install-update MSI SHA256`, which the tray app runs
-// through UAC after downloading and checking a release's MSI. The MSI sits
-// in the person's temp folder, where their own programs could swap it after
-// that check, so this copies it into a folder only administrators can change,
-// checks the copy against the hash, and runs that copy. msiexec is started
-// and left to run, so this program (which the MSI replaces) isn't in use.
+// cmdInstallUpdate is `install-update FILE.msi SHA256SUMS SHA256SUMS.sig`,
+// which the tray app runs through UAC after downloading a release's MSI and
+// checking it. The files sit in the person's temp folder, where their own
+// programs could swap them after that check, so this checks them again
+// itself (stageUpdate): the signature with the release key built into this
+// program, then a copy of the MSI in a folder only administrators can change,
+// and runs that copy. msiexec is started and left to run, so this program
+// (which the MSI replaces) isn't in use. Windows Installer refuses an older
+// version (the MSI's MajorUpgrade).
 func cmdInstallUpdate(_ string, opts []string) int {
-	if len(opts) != 2 || len(opts[1]) != 64 || !strings.EqualFold(filepath.Ext(opts[0]), ".msi") {
-		fmt.Fprintln(os.Stderr, progName+": usage: install-update FILE.msi SHA256")
+	if len(opts) != 3 || !strings.EqualFold(filepath.Ext(opts[0]), ".msi") {
+		fmt.Fprintln(os.Stderr, progName+": usage: install-update FILE.msi SHA256SUMS SHA256SUMS.sig")
 		return 2
+	}
+	keys, err := parseReleaseKeys(releaseKeyPEM)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, progName+":", err)
+		return 1
 	}
 	dir := filepath.Join(dataDir(), "updates")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -1186,35 +1192,15 @@ func cmdInstallUpdate(_ string, opts []string) int {
 	for _, f := range old {
 		os.Remove(f)
 	}
-	dst := filepath.Join(dir, filepath.Base(opts[0]))
-	in, err := os.Open(opts[0])
-	if err != nil {
-		fmt.Fprintln(os.Stderr, progName+":", err)
-		return 1
-	}
-	out, err := os.Create(dst)
-	if err != nil {
-		in.Close()
-		fmt.Fprintln(os.Stderr, progName+":", err)
-		return 1
-	}
-	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(out, h), io.LimitReader(in, 200<<20))
-	in.Close()
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), opts[1]) {
-		err = errors.New("the update's checksum changed after it was checked, so it wasn't installed")
-	}
+	dst, err := stageUpdate(dir, opts[0], opts[1], opts[2], keys)
 	if err == nil && releasePublisher != "" {
 		if e := verifySignedBy(dst, releasePublisher); e != nil {
-			err = fmt.Errorf("the update isn't signed by %s, so it wasn't installed: %v", releasePublisher, e)
+			os.Remove(dst)
+			err = fmt.Errorf("the update isn't signed by %s: %v", releasePublisher, e)
 		}
 	}
 	if err != nil {
-		os.Remove(dst)
-		fmt.Fprintln(os.Stderr, progName+":", err)
+		fmt.Fprintln(os.Stderr, progName+": the update wasn't installed:", err)
 		return 1
 	}
 	msiexec := sysTool("msiexec.exe")

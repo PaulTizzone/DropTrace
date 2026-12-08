@@ -556,18 +556,18 @@ func installUpdate() {
 	if err == nil {
 		sig, err = os.ReadFile(sigPath)
 	}
-	var sum string
 	if err == nil {
-		sum, err = checkSignedSHA256(msi, info.MSIName, sums, sig)
+		_, err = checkSignedSHA256(msi, info.MSIName, sums, sig)
 	}
 	if err != nil {
 		os.RemoveAll(dir)
 		messageBox(0, "The update wasn't installed: "+err.Error(), mbIconWarning)
 		return
 	}
-	// The elevated step copies the MSI somewhere only administrators can
-	// change and checks it again there before running it.
-	code, err := runElevated(trayExePath(), []string{"install-update", msi, sum}, false)
+	// The elevated step checks the signature again itself, copies the MSI
+	// somewhere only administrators can change and checks the copy before
+	// running it.
+	code, err := runElevated(trayExePath(), []string{"install-update", msi, sumsPath, sigPath}, false)
 	switch {
 	case errors.Is(err, errCancelled):
 	case err != nil:

@@ -117,3 +117,55 @@ func TestInstallersHoldReleaseKey(t *testing.T) {
 		}
 	}
 }
+
+// install-update's own check (stageUpdate): only an MSI listed in a
+// SHA256SUMS signed with a trusted key is copied in and kept.
+func TestStageUpdate(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(src, name)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	sums := write("SHA256SUMS", readSigTestdata(t, "SHA256SUMS"))
+	sig := write("SHA256SUMS.sig", readSigTestdata(t, "SHA256SUMS.sig"))
+	test, _ := parseReleaseKeys(readSigTestdata(t, "test-key.pem"))
+	other, _ := parseReleaseKeys(readSigTestdata(t, "other-key.pem"))
+	msi := write("droptrace-v0.0.0-x64.msi", []byte("DropTrace test file\n"))
+
+	got, err := stageUpdate(dst, msi, sums, sig, test)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(got); filepath.Dir(got) != dst || string(b) != "DropTrace test file\n" {
+		t.Errorf("staged %s with %q", got, b)
+	}
+
+	os.MkdirAll(filepath.Join(src, "changed"), 0o700)
+	changed := write("changed/droptrace-v0.0.0-x64.msi", []byte("DropTrace test file, changed\n"))
+	big := write("SHA256SUMS.big", make([]byte, 5<<10))
+	for name, c := range map[string]struct {
+		msi, sums, sig string
+		keys           []*ecdsa.PublicKey
+	}{
+		"changed MSI":      {changed, sums, sig, test},
+		"other key":        {msi, sums, sig, other},
+		"not listed":       {write("droptrace-v9.9.9-x64.msi", []byte("DropTrace test file\n")), sums, sig, test},
+		"not an MSI":       {write("droptrace-linux-amd64", []byte("x")), sums, sig, test},
+		"sums, not sig":    {msi, sums, sums, test},
+		"oversized sig":    {msi, sums, big, test},
+		"missing sig":      {msi, sums, filepath.Join(src, "nope"), test},
+		"sig over changed": {msi, write("SHA256SUMS.changed", []byte(strings.Replace(string(readSigTestdata(t, "SHA256SUMS")), "eda6", "eda7", 1))), sig, test},
+	} {
+		os.RemoveAll(dst)
+		os.MkdirAll(dst, 0o700)
+		if _, err := stageUpdate(dst, c.msi, c.sums, c.sig, c.keys); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		if left, _ := os.ReadDir(dst); len(left) != 0 {
+			t.Errorf("%s: left %s behind", name, left[0].Name())
+		}
+	}
+}

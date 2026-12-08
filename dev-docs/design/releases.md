@@ -26,7 +26,7 @@ Updates must install seamlessly; any manual step goes in docs/updating.md.
 
 - Go version pinned in release.yml, pages.yml, the Dockerfile (also by digest), ci.yml's and scheduled.yml's govulncheck, and install.sh's warning: bump all together. WebView2 SDK pinned. staticcheck (blocking) and gosec (reported, not blocking); PSScriptAnalyzer (any warning fails). Actions pinned to SHAs (Dependabot; Paul merges).
 - release.yml: contents read; only the publish job gets contents/id-token/attestations/actions write. pages.yml: the deploy job gets pages/id-token write. scheduled.yml: daily govulncheck on main and the latest release's binaries, weekly fuzzing. CodeQL default setup.
-- Still to do: code signing (#17), then `releasePublisher` and the install-update decision (#16). SLSA Build L3 is in #25.
+- Still to do: code signing (#17), then `releasePublisher`. SLSA Build L3 is in #25.
 
 ## GitHub repository settings
 
