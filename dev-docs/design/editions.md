@@ -1,0 +1,63 @@
+# Editions
+
+## CLI
+
+Full functionality, everything command driven, including every export: `droptrace export pdf|zip|csv|txt|log|viewer [--days N | --from D [--to D]] [--table T] [--out FILE|-]`, plus `setup`, `speedtest`, `set`, `web-password`, `profile`, `cert`, `viewer`, `default-config [events|report|secrets|scripts|compose]`.
+
+## Desktop app (GUI)
+
+- Windows (Win32 + WebView2) and Linux (GTK3, WebKitGTK 4.1, Ayatana AppIndicator, `-tags gui`). The two should look as close to identical as possible (shared page).
+- Admin prompts (UAC, pkexec) for system changes. pkexec is run by full path with policy `auth_admin` (a password every time); under it the program does only `pkexecCommands`, and only on a profile's droptrace.conf.
+- Admin payloads never go on a command line: Linux sends them on stdin; Windows as `@<name>`, a file in `ProgramData\DropTrace\pending\` (5-minute expiry).
+- The windows only ever show the app's own page; links open in the browser; Windows ignores bridge messages from other pages. `open-folder` opens only DropTrace's own folders (`openableFolder`), never a UNC path. The Linux single-instance socket accepts the same UID only.
+- WebView2 COM handlers answer QueryInterface only for IUnknown and their own IID (`handlerIIDs`). Windows strings go through `utf16z`, COM calls through SyscallN (`comMethod`).
+- Update checks: the tray checks 20 s after starting and then daily. It downloads and checks SHA256SUMS, then runs `install-update MSI SHA256` elevated (copied into the admin-only updates folder, hashed again, msiexec by full path). The publisher is checked only once `releasePublisher` is set (#16, #17). "Check for updates now" is #11.
+- Dashboard features: an Events section in Settings (rules by severity, on/off switches, an edit dialog with dropdowns, Add rule); an Overview incident banner and baseline strip; Details insights and incidents list; the Welcome Wizard on first launch (welcome, service details, measure or standard settings, alerts; reopenable from Settings and offered for a new profile); Settings "Your service" (report.conf); Re-measure (old vs new, one admin prompt on Save); a speed test card and a Speed tests table; a profile button and dialog in the header; the Export tab with a Viewer export card.
+- The route view shows private hops before the first ISP address as "Your side", the rest as "ISP router".
+
+## Docker
+
+- The CLI packaged. Compose turns the web page on: HTTPS 443, redirect 80, a login whose password must be given.
+- **Runs as root in the container** (Paul's choice): a non-root user would need file capabilities (disabled by no-new-privileges) or ping sockets (no traceroute, so no verdicts). Compose drops every capability except NET_RAW and NET_BIND_SERVICE, sets no-new-privileges and a read-only filesystem, and limits memory 256m, cpus 1, pids 200. In Known limitations.
+- The web password is typed with `read -rsp` into a 0600 `.env` (Compose) or the environment (`docker run -e DT_WEB_PASSWORD`), never on a command line.
+- The build image is pinned by digest (Dependabot refreshes it). Images carry an SBOM, signed provenance and /LICENSE.
+- No profiles (DT_CONFIG / DT_LOG_DIR). Config files in a writable /config are upgraded at start. The firewall is the host's business.
+- **docker-compose.yml is written by the program** (`default-config compose`, the Configurator's `composeText` with the defaults): change the code, not the file.
+- Image tags: the exact version, `X.Y` (not for pre-releases) and `latest` for every `v*` release.
+
+## Linux service
+
+- Runs as its own `droptrace` system user with only CAP_NET_RAW and CAP_NET_BIND_SERVICE. systemd: ambient capabilities plus sandboxing (NoNewPrivileges, ProtectSystem=full, PrivateTmp, PrivateDevices, kernel and namespace protections, RestrictAddressFamilies incl. AF_NETLINK, MemoryDenyWriteExecute, UMask 0027; no ProtectClock or ProtectHome). OpenRC, runit and SysV run `/usr/local/lib/droptrace/droptrace-service` (root:droptrace 0750, file capabilities). Falls back to root if the user can't be made.
+- Groups: only the service's user is in `droptrace`; people who read the logs are in `droptrace-logs` (desktop-install adds SUDO_USER).
+- Permissions: logs 0750/0640 owned droptrace:droptrace-logs; secrets.conf and the web key owned by droptrace, 0600; other config root's, world-readable. With `LOGS_READABLE_BY="admins"` (default `users`): logs 0700/0600, profile configs root:droptrace 0640, and the desktop user isn't added.
+- Root commands that write logs hand them back through O_NOFOLLOW handles (`setOwnerMode`; links left alone), and do it before restarting the service.
+- Under `admins` a standard user's tray and window say "Only administrators can read DropTrace's logs on this machine" (status `no_access`, grey icon, no notifications); pair it with TRAY=0. `check` warns when the tray still starts at sign-in.
+- In an LXC container the unit's sandboxing needs nesting=1 (`status=226/NAMESPACE` otherwise), and the clock's sync state is the host's.
+- No adapter or Wi-Fi watching on Linux yet (#21).
+
+## Windows service
+
+- Runs as its own virtual account `NT SERVICE\droptrace` (MSI `SERVICE_ACCOUNT` = `Service`, the default; `LocalService` and `LocalSystem` remain choices). SID type unrestricted, so the service SID (`serviceSID`) is in its token whatever the account; every SDDL grants that SID. `droptrace install` changes an existing service's account and path.
+- Users read the logs unless `LOGS_READABLE_BY=admins`. A custom LOG_DIR gets the same protected ACL and must hold only DropTrace's files.
+- Secret files are created with their SDDL already applied (CreateFile with SECURITY_ATTRIBUTES; elsewhere O_EXCL 0600).
+- A non-MSI uninstall removes in-use files at the next restart (MoveFileEx). System32 tools and the non-KnownDLLs (wintrust, crypt32, iphlpapi, wlanapi) by full path.
+
+## Flatpak (user mode built; packaging is #23)
+
+The desktop app standalone: the monitor runs inside the app as the user. Config `~/.config/droptrace/profiles/<profile>`, logs `~/.local/state/droptrace/<profile>`. Autostart via the portal. Unprivileged ICMP (SOCK_DGRAM; needs net.ipv4.ping_group_range). No pkexec or service control. Acts as a viewer if a system service is found. No traceroute, hop features or CGNAT check (ping sockets can't see time-exceeded replies). App ID io.github.paultizzone.DropTrace. User mode: FLATPAK_ID or DT_USER_MODE=1.
+
+## Scripts and RMM scripts (on hold, #20)
+
+Not changed until the rewrite; not in releases after v0.2.0-alpha (their one-line installers fetch v0.2.0-alpha's engine via `SCRIPTS_RELEASE` / `$ScriptsRelease`). They stay in the repo and CI checks them. Notices in README, scripts.md, editions.md and Known limitations #1. At the rewrite: match the programs, put them back in release.yml and the installers back on "latest".
+
+What v0.2.0-alpha's scripts do (for reference until the rewrite):
+- bash and PowerShell, logging only, own config `droptrace-scripts.conf` (written by `default-config scripts`) with the programs' keys, syntax and defaults: TARGETS (they use the last entry; IPv4 or IPv6), PING_EVERY, PING_TIMEOUT (≤ PING_EVERY), TRACE_EVERY, TRACE_MAX_HOPS, INTERFACE, LOG_DIR, KEEP_DAYS, MAX_LOG_SIZE, DISK_MIN_FREE, LOGS_READABLE_BY, TRACE_PROTOCOL (scripts only), CONFIG_VERSION.
+- Write only the shared logs, by default into the programs' `default` profile's log folder. Dropout = 3 missed in a row. No events, verdicts, alerts or profiles.
+- One DropTrace per machine: the scripts refuse to install while a program is installed; a program installs over them.
+- Windows: engine in Program Files, config and logs in ProgramData with the programs' ACLs (never following links; no `icacls /T`). Linux systemd unit: root but sandboxed (ProtectSystem=strict with only the log folder writable).
+- `collect --viewer` / `-Viewer` makes a Viewer export.
+- RMM scripts: suspended since 2026-12-06 (a "SUSPENDED" header in each). Known problems for the rewrite are listed in managed-deployment.md.
+
+## macOS
+
+Out of scope for the programs; keep the seams.

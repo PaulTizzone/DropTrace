@@ -1,0 +1,47 @@
+# Monitoring: verdicts, CGNAT, events, alerts, speed test
+
+## Verdicts (where the pings stopped during a dropout)
+
+From what kept answering; hops must have answered reliably in the 10 minutes before.
+- Private hops past the router and **before** the first public or CGNAT-range (100.64.0.0/10) hop (ISP modem, a second router) are the customer's side: one going quiet = **Local network**.
+- The first public or CGNAT-range hop is the ISP, and so is every hop after it, private addresses included (ISPs often number core routers privately).
+- Router side up but the first ISP hop down = **Router to ISP**; a later ISP hop down, or all up = **Inside the ISP or beyond**; your side up but no ISP hop answering reliably beforehand = **Past your network** (layer `beyond`: could be the line or the ISP).
+- Layer keys: lan, line, isp, beyond, icmp, unknown (plus ongoing in reports); names in `layerNames` and the dashboard's LAYERS.
+- TCP checks run every 2 s during a dropout; "Pings only" needs ≥2 checks and a majority working.
+- Every verdict carries its evidence (replies per probe during the dropout, TCP x/y, window) in the details log, dashboard, PDF, text summary and CSVs. Texts state replies per probe and where the pings stopped, nothing more.
+- A hop whose address changes keeps its reply history. Verdicts already in the logs keep their old wording.
+- Wi-Fi and adapter events exist on Windows only; on Linux a Wi-Fi drop shows as Local network with the router unreachable (#21).
+- Ping replies count only from the address pinged; ICMP errors must quote a packet sent to it; random echo ID.
+
+## CGNAT check
+
+- A hop in 100.64.0.0/10 proves nothing (ISPs use it internally for public-IP customers too): labelled "shared range", never called CGNAT.
+- When the public IP is first seen or changes (and hourly while unknown), trace the route to that public IP (≤8 hops, raw ICMP; not in user mode; off with PUBLIC_IP_CHECK=off). The public IP answering before any ISP address = "no" (on your own equipment). An ISP address first = "yes" (CGNAT, or a VPN on the machine). Nothing past your network answering = unknown.
+- Status `cgnat` + `cgnat_detail`; Overview "CGNAT: Yes/No"; logs `CGNAT:` / `NO CGNAT:`; event "Public IP not on your equipment (CGNAT)" only on yes. No claim about incoming connections.
+
+## Event rules (events.conf)
+
+`EVENT_<NAME>="severity | watch | condition [| options]"`. The name becomes the title (CONSECUTIVE_LOSS → "Consecutive loss"). Users add their own with any name; severity `off` disables; custom rules are removed with `set EVENT_NAME=`. Rule sentences and checks come from Go.
+- severity: info, low, medium, high, critical
+- watch: any target, all targets, target <ip>, router, hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route, adapter (Windows), system
+- condition: `N lost [in a row | within Ts]`; `N replies over Xms|LATENCY_HIGH|LATENCY_SEVERE [in a row | within Ts]`; `loss over X% for T`; `latency over Xms|LATENCY_HIGH|LATENCY_SEVERE for T`; `jitter over Xms|JITTER_HIGH for T`; `down for T`; `N dropouts within T`; `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`
+- options: `alert=always|never`, `cooldown=5m`
+- EVENT_DROPOUT defines when the internet counts as down (uptime, reports, verdicts); it can't be off and must be `all targets | N lost in a row`.
+
+The 22 defaults are written by `default-config events` (events.conf in the repo shows them).
+
+Behaviour: incidents escalate (packet lost → consecutive loss → dropout → extended outage) and show as one incident at its highest severity with the steps listed. Low and info events don't open an incident: they join an open one, or are held 2 minutes and become its opening steps if something medium or worse follows. Incidents close 60 s after the last event. Target losses during a dropout aren't separate events. Every event is logged; the dashboard and alerts are throttled by cooldown (default 5 m). Event lines: `[2026-12-04 10:15:02 +1100] EVENT medium Consecutive loss: 8.8.8.8, 4 lost in a row (4s)` and `EVENT END high Dropout: down for 42s, verdict: router to isp`.
+
+## Alerts
+
+- Desktop notifications from the tray app: NOTIFY_SEVERITY="medium". More than 3 at once become one summary.
+- Webhooks: WEBHOOK_SEVERITY="high" (Discord, Slack, ntfy, Gotify, JSON); queued during dropouts; HTTPS→HTTP redirects refused; the URL kept out of errors. "Test the saved one" in Settings goes through the admin prompt. `check` warns about an http:// webhook off the LAN. DNS, TCP and public IP events during a dropout never alert.
+- Dashboard banner (open incidents of medium or worse) and incidents list. Notes kept in the status (last 50).
+
+## Speed test
+
+- Cloudflare's speed.cloudflare.com endpoints, no account. Off by default, on demand only (`droptrace speedtest [--quick] [--json] [--no-save]`, desktop buttons; not the web page).
+- Quick (cap 50 MB) and Full (cap 250 MB); the cap covers the whole run, 60% download. Adaptive: request sizes from 256 KB doubling to 25 MB (download) / 8 MB (upload), 6 parallel connections, 1-second slices; stops when two slices agree within ~5%, at 8 s, or at the cap. Capped runs are flagged "capped: real speed may be higher". Latency under load and wired/Wi-Fi shown with each result.
+- Uses the default route (ignores INTERFACE; agreed for v1).
+- Results stored as info events and in speedtests.json; in the report. From the app, saving takes one admin prompt on system installs; a declined prompt leaves it unsaved on screen.
+- **#10:** Full fails partway with 403 from Cloudflare.

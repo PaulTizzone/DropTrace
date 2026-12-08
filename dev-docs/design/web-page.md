@@ -1,0 +1,27 @@
+# Web page
+
+- In every build, **off by default** (`WEB_PORT="0"`). "Server" is an install option: `install.sh --server` / MSI `WEB_PORT=443` write the port into the config; `--http` gives plain HTTP on 80.
+- Read-only: GET/HEAD only, at most two downloads at once, server timeouts; nosniff, frame DENY, no-referrer and a CSP. Shows the monitored profile only. The speed test can't be run from it.
+
+## HTTPS
+
+- `WEB_TLS="on"` by default: a self-signed ECDSA certificate for the machine's names and addresses, valid 10 years, made by install (or the first start that can write it), never renewed by itself (`droptrace cert renew`). `WEB_CERT` / `WEB_KEY` use the person's own. Proper certificates after v1.0: #22.
+- `WEB_REDIRECT_PORT="80"` only redirects to HTTPS (307, same host and path). No HSTS (self-signed).
+
+## Login
+
+- Required: WEB_USER + password (HTTP basic auth; /healthz stays open). Without one the page doesn't start (the monitor keeps recording; `check` and `install` say why) unless `WEB_NO_LOGIN="yes"`.
+- Lockout per address: `WEB_LOGIN_ATTEMPTS="5"`, `WEB_LOGIN_LOCKOUT="1h"`, in memory, event EVENT_WEB_LOCKOUT. At the 10,000-address cap unlocked addresses are forgotten first. `WEB_TRUSTED_PROXY` for X-Forwarded-For (rightmost non-proxy address).
+- **The password is stored only as a hash:** `WEB_PASSWORD_HASH` in secrets.conf, `pbkdf2-sha256$<iterations>$<salt>$<key>` (PBKDF2-HMAC-SHA256 on crypto/hmac, since Go 1.22 lacks crypto/pbkdf2; 600,000 iterations, 16-byte salt, 32-byte key; 10,000–10,000,000 accepted).
+- Set with `droptrace web-password` (asks twice without echo; `--stdin`; `--print` only prints a hash), or `set WEB_PASSWORD=...` (saved as its hash), or a hash pasted in. A plain WEB_PASSWORD is read only from a v0 config (until upgraded) or `DT_WEB_PASSWORD` (Docker: hashed in memory, never saved); in a current-format file it's ignored with a warning.
+- **#9:** WEB_USER and the password are each refused when set in separate saves; until fixed, both go in one `set --stdin` and the docs say so.
+- A matched login is cached in memory (SHA-256 of user and password, at most 16); wrong ones always take the slow path.
+- Sign-ins are logged: every wrong one with why (wrong user name or password, never what was typed), every lockout, and a right one once per address an hour (or after a failure). Details log (`WEB LOGIN`, `WEB LOGIN FAILED`, `WEB LOGIN LOCKED OUT`) and the system log (journal; Windows Application log, event IDs 10, 11, 12).
+- Without a login (WEB_NO_LOGIN=yes) reports and downloads leave out report.conf's service details. METRICS is behind the login.
+
+## Firewall (`WEB_FIREWALL="on"` by default)
+
+- Windows: one named rule `DropTrace-web-page` (the service's exe, the page and redirect ports, private and domain networks only).
+- Linux: opens the same ports in firewalld when it's running, or ufw when it's active (permanent and runtime, no reload). Plain nftables/iptables are left alone. The ports it opened are recorded in `<config root>/firewall`, and only those are ever closed (a port already open isn't recorded).
+- Synced by install, the MSI, `set` / desktop Settings (active profile) and `profile use`; uninstall closes them.
+- `install --no-firewall`, MSI `WEB_FIREWALL=off` or `set WEB_FIREWALL=off` (which closes what DropTrace opened) leave the firewall to the administrator. Not in Docker (`composeSkip`) or user mode.

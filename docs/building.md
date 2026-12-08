@@ -106,6 +106,8 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | Path | What it is |
 |---|---|
 | `README.md`, `docs/`, `SECURITY.md` | The documentation, and how to report a security problem |
+| `dev-docs/` | The design and where development is up to (for contributors) |
+| `CLAUDE.md` | Instructions for Claude, which writes the code |
 | `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` | The default config files, with every setting explained (written by the program) |
 | `install.sh` | The Linux installer for every edition (downloads a release, or `--from-source`) |
 | `build.sh` | Builds the programs |

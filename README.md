@@ -196,5 +196,6 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date, and what an update upgrades for you |
 | [Known limitations](docs/known-limitations.md) | What DropTrace doesn't do (yet), why, and what to do meanwhile |
 | [Building and releasing](docs/building.md) | Building from source, the release workflow, the repository layout |
+| [Developer docs](dev-docs/README.md) | The design and where development is up to |
 | [Moving from network-trace](docs/migrating.md) | For anyone using the three earlier repositories |
 | [Testing status](docs/testing.md) | The five systems it's tested on, and what's been tried there |

@@ -1,0 +1,67 @@
+# DropTrace: notes for Claude
+
+DropTrace logs internet dropouts as evidence an ISP will accept (the fault report and evidence ZIP are the end product). Owner: Paul Tizzone. MIT licence. 100% AI-written: keep the README's AI Disclosure, Caution and Cybersecurity baseline notice boxes as Paul wrote them.
+
+## At the start of every task
+
+1. **Model and effort check.** Before starting, say in one line which model and effort level suit the task, using the table below. You know your own model name; you can't see the effort setting. If the suggestion differs from what you're running (or the effort might), ask Paul to switch with `/model` and `/effort` (or the model picker in the editor) and wait for him. Skip this for follow-ups within the same task.
+
+   | Task | Model | Effort |
+   |---|---|---|
+   | Typo, docs wording, a one-line fix, issue triage | Sonnet | low |
+   | A clear bug or feature in one area | Sonnet or Opus | medium |
+   | Elevated or security code (service, installers, ACLs, secrets, pkexec, MSI), a bug that can't be reproduced, cross-platform changes | Opus | high |
+   | Design decisions, reviews, a release's worth of changes | Opus | high or xhigh |
+
+2. **Read only what the task needs.** `dev-docs/status.md` (one page) says where things are. Read the one design file for the area you're changing in `dev-docs/design/` before changing it. Don't read every file up front; use grep. Open work is in GitHub issues (`gh issue list`, `gh issue view N`).
+
+## Hard rules
+
+- One Go codebase in `cmd/droptrace`, standard library only (no outside Go packages). One web page (`cmd/droptrace/web`) for every front end.
+- Platform code stays behind seams (service, ping, tray/window, paths, firewall). OS-bound code goes behind `!js` too, or the Configurator's WebAssembly build breaks.
+- Secrets (WEBHOOK_URL, WEB_PASSWORD_HASH) live only in secrets.conf: never on a command line, in an export, a log, an error message or the Configurator.
+- Nothing listens unless asked. The service runs with least privilege. Every locked-down option is documented (docs/hardening.md).
+- Logs are never rewritten (they're evidence). A change to the shared log lines must keep `viewer_scripts.go` reading them (add the line to its test and fuzz seeds).
+- Any change to a config, state, log, Viewer export or install-layout format needs a version bump, an upgrade step, a sample in testdata, a test and a row in docs/updating.md (dev-docs/design/releases.md, "Versions and upgrades").
+- Everything the program says about the connection states what was measured, never a guessed cause ("most likely", "usually the NBN").
+- Generated files: don't hand-edit. `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf`: `go run ./cmd/droptrace default-config [events|report|secrets|scripts] --out FILE`. `docker-compose.yml`: `default-config compose`. Scripts and RMM copies: `scripts/tools/build-scripts.sh`. Tests check they match.
+- The scripts and RMM scripts are on hold for a rewrite (#20): don't change them. If a program change breaks their tests, ask Paul.
+- SECURITY.md makes no promise of a reply time. Don't add one.
+
+## Working with Paul
+
+- Australian spelling.
+- Walk him through design decisions before big changes; small fixes just go ahead. Every decision in dev-docs was agreed with him: ask before deviating.
+- Commit as you go, one logical change per commit, with docs in the same commit: README, the affected docs/ pages and the config help text (in `config.go`, then regenerate). Keep docs short and current: replace outdated text, don't append history.
+- Track work in GitHub issues: new bugs and requests become issues (labels bug, enhancement, task, security, documentation); commits say `Fixes #N` where they do.
+- Paul tests on five systems (docs/testing.md, dev-docs/testing-machines.md) and does the releases. He's new to Git and editors: explain any step he has to do himself.
+
+## Build and test
+
+```bash
+go test ./... && go test -tags web ./...            # every change
+GOOS=windows go vet ./cmd/droptrace                  # Windows code touched
+GOOS=js GOARCH=wasm go vet ./cmd/droptrace           # shared or settings code touched
+scripts/tools/build-scripts.sh --check               # config help or defaults touched
+go run -tags preview ./cmd/droptrace preview         # dashboard with simulated data, http://127.0.0.1:8765
+```
+
+Run the tests that cover the change, not every check every time. Builds and the repository layout: docs/building.md.
+
+## Finishing a task
+
+- Push to main (CI runs on every push). Don't wait in the session polling CI: say it's running; check it at the start of the next task if it matters.
+- Edit, don't rewrite: change only the lines of `dev-docs/status.md` that are now wrong (where we are, next), and the design file if a design decision changed. History lives in git and issues, not in dev-docs.
+- Comment on or close the issues the work touched.
+
+## Environment notes
+
+- Local sessions (Paul's machine): full git, `gh` and network.
+- Cloud sessions (claude.ai): no tag pushes or releases; GitHub GraphQL blocked (use `gh api` REST, e.g. `gh api repos/PaulTizzone/droptrace/issues`); github.io and speed.cloudflare.com unreachable; package installs may be refused.
+
+## Where things are
+
+- `dev-docs/status.md`: where we are and what's next.
+- `dev-docs/design/`: the design, one file per area (index in `dev-docs/README.md`).
+- `dev-docs/testing-machines.md`: Paul's test machines.
+- `docs/`: user documentation. `docs/building.md`: builds, releases, repository layout.
