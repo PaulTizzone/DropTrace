@@ -348,7 +348,7 @@ func validTarget(t string, v6 bool) bool {
 
 // composeSkip are settings the Compose file never carries: Docker's own
 // place for logs, the secrets, and what the file writes itself.
-var composeSkip = map[string]bool{"LOG_DIR": true, "TIMEZONE": true, "WEB_PORT": true, "WEB_REDIRECT_PORT": true, "WEB_USER": true, "WEB_NO_LOGIN": true, "WEB_TLS": true, versionKey: true}
+var composeSkip = map[string]bool{"LOG_DIR": true, "TIMEZONE": true, "WEB_PORT": true, "WEB_REDIRECT_PORT": true, "WEB_USER": true, "WEB_NO_LOGIN": true, "WEB_TLS": true, "WEB_FIREWALL": true, versionKey: true}
 
 // composeHints are shown, commented out, when they're at their defaults.
 var composeHints = []struct{ Key, Comment string }{

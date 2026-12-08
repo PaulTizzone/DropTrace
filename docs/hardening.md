@@ -20,6 +20,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 | `LOGS_READABLE_BY` | `admins` | The logs, live status and settings show the public IP, router, route and Wi-Fi name. `admins` lets only administrators (root) and the service read them. The tray app and dashboard window then only say so (a grey icon, no notifications), so pair it with `TRAY=0`; `check` warns when it still starts at sign-in. |
 | `TRAY` (MSI only) | `0` | No tray icon at sign-in. Status comes from the RMM script or `droptrace status` as an administrator. |
 | `WEB_PORT` | `0` (the default) | Nothing listens on the network. If you do turn the web page on, it needs a login (`WEB_USER`, and a password set with `droptrace web-password`, kept only as a hash) and won't start without one; leave `WEB_NO_LOGIN` at `no`. |
+| `WEB_FIREWALL` | `off`, if your firewall is centrally managed | With the web page on, DropTrace otherwise adds its own rule (`DropTrace-web-page` in Windows Firewall) or opens the ports in firewalld or ufw, at install and when the ports change. `off` (`install --no-firewall`, MSI `WEB_FIREWALL=off`) leaves the firewall entirely to you. |
 | `PUBLIC_IP_CHECK` | `off`, if outbound HTTPS to the IP services isn't allowed | Otherwise it asks `api.ipify.org` and `icanhazip.com` every 5 minutes (a change of public IP is evidence of a line drop), and traces to the public IP it gets (the CGNAT check). |
 | `TCP_CHECKS` | addresses your firewall allows | The defaults connect to 1.1.1.1 and 8.8.8.8 on port 443. |
 | `UPDATE_CHECK` | `off` (the default) | The desktop app never checks GitHub for updates unless this is on. Deploy upgrades with your RMM instead. |
@@ -72,7 +73,7 @@ A custom `LOG_DIR` gets the same locked-down permissions as the standard one (on
 | HTTPS | `speed.cloudflare.com` | Only when someone runs a speed test | Don't run one |
 | HTTPS | `api.github.com`, `github.com` releases | Desktop app, once a day, only with `UPDATE_CHECK=on` | Off by default |
 
-Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT` 80); the MSI's firewall rule `DropTrace-web-page` then allows those ports on private and domain networks only.
+Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT` 80); the MSI's firewall rule `DropTrace-web-page` then allows those ports on private and domain networks only, and on Linux they're opened in firewalld or ufw (unless `WEB_FIREWALL=off`).
 
 ## Expected footprint (for SOC analysts)
 
@@ -87,11 +88,11 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
 | Machine `PATH` | `C:\Program Files\DropTrace` added |
 | Registry | `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\droptrace` (event log source), `HKLM\Software\DropTrace\Installer` |
 | Event log | Application, source `droptrace`: start, stop, settings changes and problems, and the web page's sign-ins (event ID 10 signed in, 11 failed, 12 locked out; on Linux the same lines go to the journal) |
-| Firewall | `DropTrace-web-page`, only while the web page is on |
+| Firewall | `DropTrace-web-page`, only while the web page is on (none with `WEB_FIREWALL=off`) |
 | Child processes | `C:\Windows\System32\w32tm.exe /query /status` every 10 minutes (clock sync check). At install and settings changes, as an administrator: `netsh.exe` (firewall rule). All run from System32 by full path. Shortcuts for installs without the MSI are made through the shell's own COM object, not PowerShell, and `check` says if one is missing |
 | Network | As above. Pings use Windows' own ICMP API (the one `ping.exe` uses), not raw sockets |
 
-**The program on Linux:** `/usr/local/bin/droptrace`, a `droptrace` system user and group (only the service's user is in it), a `droptrace-logs` group for the people who may read the logs, the service (`droptrace.service`, or OpenRC/runit/SysV with `/usr/local/lib/droptrace/droptrace-service` carrying `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`), config in `/etc/droptrace/`, logs in `/var/log/droptrace/`. See [server: security](server.md#security).
+**The program on Linux:** `/usr/local/bin/droptrace`, the web page's ports in firewalld or ufw while it's on (listed in `/etc/droptrace/firewall`; none with `WEB_FIREWALL=off`), a `droptrace` system user and group (only the service's user is in it), a `droptrace-logs` group for the people who may read the logs, the service (`droptrace.service`, or OpenRC/runit/SysV with `/usr/local/lib/droptrace/droptrace-service` carrying `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`), config in `/etc/droptrace/`, logs in `/var/log/droptrace/`. See [server: security](server.md#security).
 
 **The [Viewer](viewer.md)** (`droptrace viewer`, or the portable `droptrace-viewer`), only while someone has it open: it unpacks the file into a private folder in the user's temp folder (`droptrace-viewer-*`, deleted when it closes), and on Windows shows a WebView2 window with its cache in that same folder. Where it uses the browser instead (Linux, or Windows without WebView2), it listens on `127.0.0.1` only, on a random port, behind a one-time key, and stops a few minutes after the page is closed. It makes no outbound connections and needs no administrator rights.
 

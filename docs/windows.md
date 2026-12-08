@@ -87,7 +87,7 @@ The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). The Start menu shortcut is still there. |
 | `SERVICE_ACCOUNT` | `Service` | `Service` runs the service as its own virtual account, `NT SERVICE\droptrace`: as unprivileged as LocalService, but no other service shares it. `LocalService` or `LocalSystem` (SYSTEM) instead, if something needs them. |
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
-| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall. Set `WEB_USER` too, then the password with `droptrace web-password` after installing; the lockout settings and `WEB_TRUSTED_PROXY` work as well. |
+| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), and adds a firewall rule for its ports (and the redirect on 80) on private and domain networks. The rule follows later changes and goes on uninstall; `WEB_FIREWALL=off` adds none. Set `WEB_USER` too, then the password with `droptrace web-password` after installing; the lockout settings and `WEB_TRUSTED_PROXY` work as well. |
 | `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start (see [Baseline](configuration.md#baseline)). |
 | `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs. |
 

@@ -100,6 +100,7 @@
       { key: "WEB_PORT", label: "Port", type: "number", min: 0, max: 65535, unit: "0 turns it off (the Docker Compose file always turns it on, on 443)" },
       { key: "WEB_TLS", label: "HTTPS", type: "toggle" },
       { key: "WEB_REDIRECT_PORT", label: "Redirect port", type: "number", min: 0, max: 65535, showIf: v => v.WEB_TLS !== "off" },
+      { key: "WEB_FIREWALL", label: "Open the firewall", type: "toggle", note: "Opens the page's ports in Windows Firewall, firewalld or ufw at install and when they change; off leaves the firewall to you." },
       { key: "WEB_BIND", label: "Listen on", type: "text", placeholder: "0.0.0.0" },
       { key: "WEB_NO_LOGIN", label: "Login", type: "seg", options: [["no", "Required"], ["yes", "None (anyone who can reach it)"]] },
       { key: "WEB_USER", label: "User name", type: "text", placeholder: "droptrace", showIf: v => v.WEB_NO_LOGIN !== "yes" },

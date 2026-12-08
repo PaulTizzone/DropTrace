@@ -27,7 +27,7 @@ Then set a login (the page stays off until it has one; see [Security](#security)
 read -rsp 'Password: ' p && printf 'WEB_USER=paul\nWEB_PASSWORD=%s\n' "$p" | sudo droptrace set --stdin; unset p
 ```
 
-(Both in one step: setting either alone is refused for now, [#9](https://github.com/PaulTizzone/droptrace/issues/9). The password is saved only as a hash.) If the server has a firewall, open the page's ports: `sudo firewall-cmd --permanent --add-service=https --add-service=http && sudo firewall-cmd --reload` (RHEL, Fedora, Rocky, Alma) or `sudo ufw allow 443/tcp && sudo ufw allow 80/tcp` (Ubuntu, when ufw is on). Then open **`https://<server's IP>/`**. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
+(Both in one step: setting either alone is refused for now, [#9](https://github.com/PaulTizzone/droptrace/issues/9). The password is saved only as a hash.) Then open **`https://<server's IP>/`**. When firewalld (RHEL, Fedora, Rocky, Alma) is running or ufw (Ubuntu) is on, the install opens the page's ports in it (see [Firewall](#firewall)); other firewalls you open yourself. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
 
 **Plain HTTP instead** (simpler, nothing to accept in the browser, but logins and pages cross your network readable): `--http` in place of `--server`, then open `http://<server's IP>/`.
 
@@ -47,6 +47,12 @@ cd droptrace && sudo ./install.sh --from-source --server
 ```
 
 **Without the installer:** download `droptrace-linux-<cpu>` from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest), then `chmod +x` it and run `sudo ./droptrace-linux-amd64 install --server` (the same thing the installer does).
+
+### Firewall
+
+With the web page on, `install`, `set`, `profile use` and the desktop app's Settings open its ports (`WEB_PORT`, and `WEB_REDIRECT_PORT` with HTTPS) in **firewalld** when it's running, or **ufw** when it's active, and move them when they change; `uninstall` closes them. DropTrace lists the ports it opened in `/etc/droptrace/firewall` and only ever closes those, so a port that was already open stays open. Plain nftables or iptables rules are left to you.
+
+To manage the firewall yourself, install with `--no-firewall` (or set `WEB_FIREWALL=off`, which closes what DropTrace opened). Then open the ports by hand, e.g. `sudo firewall-cmd --permanent --add-service=https --add-service=http && sudo firewall-cmd --reload`, or `sudo ufw allow 443/tcp && sudo ufw allow 80/tcp`.
 
 ## What it checks
 
@@ -144,7 +150,7 @@ Anything else can run `droptrace run` from its own startup scripts, or use [Dock
 
 **"can't open a raw ICMP socket".** It needs `CAP_NET_RAW` to send pings: the service has it; if you run it by hand, use `sudo`. A service that started this way after an upgrade needs `sudo droptrace install` once more, which sets up the user and capabilities.
 
-**The page doesn't load.** Run `droptrace status` and `droptrace check` (it shows the page's address). If something else already uses port 443 or 80, set `WEB_PORT` (e.g. `8443`) or `WEB_REDIRECT_PORT` to another port and restart. Check the firewall allows them. A browser that says the connection isn't private is the self-signed certificate: see [HTTPS](#https).
+**The page doesn't load.** Run `droptrace status` and `droptrace check` (it shows the page's address). If something else already uses port 443 or 80, set `WEB_PORT` (e.g. `8443`) or `WEB_REDIRECT_PORT` to another port and restart. Check the firewall allows them: DropTrace opens them only in firewalld and ufw (see [Firewall](#firewall)). A browser that says the connection isn't private is the self-signed certificate: see [HTTPS](#https).
 
 **"Too many wrong logins from this address."** It's locked out for `WEB_LOGIN_LOCKOUT`. `sudo droptrace restart` clears it straight away.
 

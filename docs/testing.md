@@ -53,7 +53,7 @@ Tick a box only when it has passed on that system.
 ### Red Hat Enterprise Linux 10
 
 - [ ] Server edition under SELinux enforcing: the service starts with its capabilities, binds ports 443 and 80, writes its logs; no denials in `ausearch -m avc`
-- [ ] The page reachable once the ports are opened in firewalld
+- [ ] The install opens 443 and 80 in firewalld and the page is reachable from another machine; `set WEB_PORT=8443` moves it; `uninstall` closes them; `--no-firewall` leaves firewalld alone; a port opened by hand beforehand stays open after uninstall
 - [ ] CLI: `check`, `status`, `export pdf`; uninstall with `--purge`
 
 ### Windows 11 Pro

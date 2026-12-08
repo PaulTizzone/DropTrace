@@ -150,6 +150,8 @@ var coreDefs = withFile(fileCore, []settingDef{
 	{Key: "WEB_KEY", Default: "", Section: "Web page", Help: "See WEB_CERT."},
 	{Key: "WEB_REDIRECT_PORT", Default: "80", Section: "Web page",
 		Help: "With WEB_TLS on, a plain HTTP port that only sends browsers on to the HTTPS\npage, so typing the address without https:// still works. 0 turns it off."},
+	{Key: "WEB_FIREWALL", Default: "on", Section: "Web page",
+		Help: "on or off. On opens the page's ports (WEB_PORT, and WEB_REDIRECT_PORT with\nHTTPS) in the firewall: Windows Firewall (private and domain networks only), or\nfirewalld, or ufw when it's active, on Linux. Changes to the ports move them, and\nuninstall closes them. On Linux only ports DropTrace opened are ever closed. Off\nleaves the firewall to you (install --no-firewall, or the MSI's WEB_FIREWALL=off)."},
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
 	{Key: "WEB_USER", Default: "", Section: "Web page",
@@ -315,6 +317,7 @@ type Config struct {
 	WebCert       string
 	WebKey        string
 	WebRedirect   int
+	WebFirewall   bool
 	LoginAttempts int
 	LoginLockout  time.Duration
 	TrustedProxy  []*net.IPNet
@@ -938,6 +941,7 @@ func (c *Config) parse() []string {
 		bad("WEB_KEY", "set WEB_CERT and WEB_KEY together (or leave both empty for the self-signed certificate)")
 	}
 	c.WebRedirect = intIn("WEB_REDIRECT_PORT", 0, 65535)
+	c.WebFirewall = onOff("WEB_FIREWALL")
 	if c.WebTLS && c.WebPort != 0 && c.WebRedirect == c.WebPort {
 		bad("WEB_REDIRECT_PORT", "can't be the same port as WEB_PORT (use 0 to turn it off)")
 	}

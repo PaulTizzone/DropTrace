@@ -133,7 +133,7 @@ Inside `cmd/droptrace/`:
 | `pdf.go`, `exports.go`, `notify.go` | The PDF report, the text summary and ZIP, webhook alerts |
 | `app.go`, `traystate.go`, `icon.go` | The dashboard's API (used by every front end, including which profile it shows), the tray icon's state, the icons |
 | `viewer*.go` | The [Viewer](viewer.md): opening files safely, the minutes rebuilt from the scripts' logs, the Viewer export, the window or browser page |
-| `web_server.go`, `firewall_windows.go` | The read-only web page and Prometheus metrics (on when `WEB_PORT` is set), and its Windows firewall rule |
+| `web_server.go`, `firewall_windows.go`, `firewall_linux.go` | The read-only web page and Prometheus metrics (on when `WEB_PORT` is set), and its ports in Windows Firewall, firewalld or ufw (`WEB_FIREWALL`) |
 | `platform_linux.go`, `linux_desktop.go`, `gui_linux.go`, `gui_linux.c` | Linux: services (systemd, OpenRC, runit, SysV), the desktop app's logic, and its GTK side (`-tags gui`) |
 | `*_windows.go` | Windows: the service, install, permissions, event log, adapters and Wi-Fi, the tray app and WebView2 window |
 | `platform_other.go`, `gui_none.go` | Everything else (macOS for now): the shared code runs, the platform parts say they're not available |

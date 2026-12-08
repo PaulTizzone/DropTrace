@@ -11,6 +11,7 @@
 #   --http     the same, but plain HTTP on port 80 (no certificate)
 #   --gui      the CLI service plus the desktop app (tray icon, dashboard, settings)
 #   --no-dynamic-setup  don't measure the connection on first start
+#   --no-firewall       don't open the web page's ports in firewalld or ufw
 #   --from-source       build the chosen edition with Go instead of downloading it
 #                       (run from a cloned repo: sudo ./install.sh --from-source --server)
 #   --no-verify         install even if the download can't be checked against the
@@ -56,7 +57,7 @@ for a in "$@"; do
 		--no-verify) verify=0 ;;
 	esac
 done
-# What's left (KEY=value settings, --server, --http, --no-dynamic-setup, --no-start,
+# What's left (KEY=value settings, --server, --http, --no-dynamic-setup, --no-firewall, --no-start,
 # --purge) goes to droptrace.
 n=$#
 while [ "$n" -gt 0 ]; do

@@ -11,7 +11,7 @@ import (
 // WEB_REDIRECT_PORT with HTTPS), on
 // private and domain networks (never public ones). It
 // follows WEB_PORT: install, the MSI and every settings change put it in step,
-// and uninstall removes it.
+// and uninstall removes it. WEB_FIREWALL=off removes it and adds none.
 
 const firewallRule = "DropTrace-web-page"
 
@@ -26,6 +26,9 @@ func syncFirewall(cfg *Config) error {
 	// who can save it where the service can read it.
 	if _, err := ensureSelfSigned(cfg); err != nil {
 		logWarn("making the web page's certificate failed: " + err.Error())
+	}
+	if !cfg.WebFirewall { // WEB_FIREWALL=off: the firewall is left to the administrator
+		return nil
 	}
 	ports := strconv.Itoa(cfg.WebPort)
 	if cfg.WebTLS && cfg.WebRedirect != 0 {

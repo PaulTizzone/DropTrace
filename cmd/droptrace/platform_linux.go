@@ -33,7 +33,7 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"apply-config":    cmdApplyConfig,
 }
 
-const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--no-start]
+const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--no-firewall] [--no-start]
                       Install as a service that starts at boot (as root): copies
                       this program to /usr/local/bin/droptrace, writes the config
                       if there isn't one, and sets up systemd, OpenRC, runit or
@@ -41,7 +41,8 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
                       install "TARGETS=1.1.1.1 Cloudflare" KEEP_DAYS=30.
                       --server turns on the web page (HTTPS on 443 unless WEB_PORT
                       is given; --http for plain HTTP on 80 instead);
-                      --no-dynamic-setup skips measuring the connection.
+                      --no-dynamic-setup skips measuring the connection;
+                      --no-firewall leaves firewalld or ufw alone (WEB_FIREWALL=off).
   uninstall [--purge] Remove what install did. --purge also deletes the config and
                       logs (from a custom LOG_DIR, only DropTrace's own files).
   start | stop | restart
@@ -149,6 +150,15 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 	if cfg, _, err := LoadConfig(cfgPath); err == nil {
 		os.MkdirAll(cfg.LogDir, 0o750)
 		ensureSelfSigned(cfg)
+		if isActiveConfig(cfgPath) {
+			did, err := syncFirewall(cfg)
+			for _, d := range did {
+				logInfo(d)
+			}
+			if err != nil {
+				logWarn(err.Error())
+			}
+		}
 	}
 	// Before the restart, not just on exit: a new log folder or certificate
 	// is root's until then, and the service couldn't write or read it.
@@ -346,6 +356,15 @@ func cmdInstall(cfgPath string, opts []string) int {
 		}
 		protectSecrets()
 		fixServiceOwnership()
+	}
+	if cfgExplicit || isActiveConfig(cfgPath) {
+		did, err := syncFirewall(cfg)
+		for _, d := range did {
+			say("%s", d)
+		}
+		if err != nil {
+			fmt.Println("warning:", err)
+		}
 	}
 	if p, err := NewPinger(cfg.Interface, false); err != nil {
 		fmt.Println("warning:", err)
@@ -738,6 +757,13 @@ func cmdUninstall(cfgPath string, opts []string) int {
 			os.Remove(sysvScript)
 		}
 	}
+	did, err := syncFirewall(nil)
+	for _, d := range did {
+		say("%s", d)
+	}
+	if err != nil {
+		fmt.Println("warning:", err)
+	}
 	if fileExists(binPath) {
 		say("Removing %s", binPath)
 		os.Remove(binPath)
@@ -809,6 +835,9 @@ func prepareProfile(cfg *Config) error {
 	}
 	if err := os.MkdirAll(cfg.LogDir, 0o750); err != nil {
 		return err
+	}
+	if _, err := syncFirewall(cfg); err != nil {
+		logWarn(err.Error())
 	}
 	// The service starts on this profile next: give it its files first.
 	protectSecrets()
