@@ -41,7 +41,7 @@ Behaviour: incidents escalate (packet lost → consecutive loss → dropout → 
 ## Speed test
 
 - Cloudflare's speed.cloudflare.com endpoints, no account. Off by default, on demand only (`droptrace speedtest [--quick] [--json] [--no-save]`, desktop buttons; not the web page).
-- Quick (cap 50 MB) and Full (cap 250 MB); the cap covers the whole run, 60% download. Adaptive: request sizes from 256 KB doubling to 25 MB (download) / 8 MB (upload), 6 parallel connections, 1-second slices; stops when two slices agree within ~5%, at 8 s, or at the cap. Capped runs are flagged "capped: real speed may be higher". Latency under load and wired/Wi-Fi shown with each result.
+- Quick (cap 50 MB) and Full (cap 250 MB); the cap covers the whole run, 60% download. Adaptive: request sizes from 256 KB doubling to 8 MiB both ways (the public endpoint refused some larger downloads with 403, #10), 6 parallel connections, 1-second slices; stops when two slices agree within ~5%, at 8 s, or at the cap. A 403 or 429 after at least one slice stops the phase and keeps what was measured; any run that stops before settling is flagged "capped: real speed may be higher". A failure names the mode and how far it got. Latency under load and wired/Wi-Fi shown with each result.
 - Uses the default route (ignores INTERFACE; agreed for v1).
 - Results stored as info events and in speedtests.json; in the report. From the app, saving takes one admin prompt on system installs; a declined prompt leaves it unsaved on screen.
-- **#10:** Full fails partway with 403 from Cloudflare.
+- **#10:** requests capped at 8 MiB and refusals kept as capped; still to retest Full from a stable connection.

@@ -43,7 +43,7 @@ On demand only: nothing runs by itself. The Overview's speed test card has two b
 | **Quick** (`--quick`) | 50 MB | 4G/5G or capped plans |
 | **Full** | 250 MB | Accurate up to gigabit |
 
-It uses Cloudflare's speed test servers (no account): download, then upload, over six connections, stopping when the speed settles, after 8 seconds each, or at the cap. A result that hit the cap before settling is marked "capped: real speed may be higher". Each result shows latency idle and under load, the Cloudflare location, and whether this machine is wired or on Wi-Fi. Results are saved to the logs and appear in the Details tab and the report (from the app this takes an administrator prompt; a declined prompt keeps the result on screen with **Save it**). The server's read-only web page shows past results but can't run one.
+It uses Cloudflare's speed test servers (no account): download, then upload, over six connections, stopping when the speed settles, after 8 seconds each, or at the cap. A result that stopped before settling, at the cap or because the server refused more partway through (it answered 403 or 429), keeps what it measured and is marked "capped: real speed may be higher". A test that fails says which one and how far it got. Each result shows latency idle and under load, the Cloudflare location, and whether this machine is wired or on Wi-Fi. Results are saved to the logs and appear in the Details tab and the report (from the app this takes an administrator prompt; a declined prompt keeps the result on screen with **Save it**). The server's read-only web page shows past results but can't run one.
 
 ## Alerts
 

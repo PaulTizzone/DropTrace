@@ -74,7 +74,7 @@
     } else if (last) {
       kids.push(el("div", { class: "speed-grid" }, speedStat(DOWN, "Download", last.down_mbps, last.down_capped), speedStat(UP, "Upload", last.up_mbps, last.up_capped)),
         el("div", { class: "muted small", text: speedMeta(last) }));
-      if (last.down_capped || last.up_capped) kids.push(el("div", { class: "note warn small", text: "Capped: it stopped at the data limit before the speed settled, so the real speed may be higher." }));
+      if (last.down_capped || last.up_capped) kids.push(el("div", { class: "note warn small", text: "Capped: it stopped before the speed settled (at the data limit, or the server refused more), so the real speed may be higher." }));
       if (speed.unsaved) kids.push(el("div", { class: "note small" }, "Not saved to the report. ", el("button", { class: "link-btn", onclick: () => saveSpeed(speed.unsaved) }, "Save it")));
     } else {
       kids.push(el("div", { class: "empty-note", text: state.status && state.status.viewer ? "No speed tests in this file." : inApp() ? "No speed tests yet. They only run when you ask, and are kept in the report." : "No speed tests yet. Run one from the desktop app or with: droptrace speedtest" }));

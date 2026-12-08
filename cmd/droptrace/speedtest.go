@@ -26,8 +26,14 @@ import (
 // and the speed is measured in one-second slices. It stops when two slices in
 // a row agree within 5%, after 8 seconds, or when the data cap is used up:
 // Quick allows 50 MB for the whole run (for 4G/5G and capped plans), Full
-// allows 250 MB (enough to measure gigabit). A run that hits its cap before
-// the speed settles is flagged: the real speed may be higher.
+// allows 250 MB (enough to measure gigabit). A run that stops before the
+// speed settles (at its cap, or because the server refused more with 403 or
+// 429 after a second or more was measured) keeps what it measured and is
+// flagged capped: the real speed may be higher.
+//
+// Download requests stay at 8 MiB or under: in testing (#10), the public
+// endpoint refused some larger requests (16 MiB, 12 MB) with 403 and passed
+// every request of 8 MiB or less.
 
 const (
 	speedBase        = "https://speed.cloudflare.com"
@@ -36,7 +42,7 @@ const (
 	speedMaxTime     = 8 * time.Second
 	speedAgree       = 0.05
 	speedFirstReq    = 256 << 10 // bytes in each connection's first request
-	speedMaxDownReq  = 25 << 20  // largest single download request
+	speedMaxDownReq  = 8 << 20   // largest single download request (#10)
 	speedMaxUpReq    = 8 << 20   // largest single upload request
 	speedQuickCapMB  = 50
 	speedFullCapMB   = 250
@@ -52,7 +58,7 @@ type SpeedResult struct {
 	UpMbps     float64 `json:"up_mbps"`
 	DownMB     float64 `json:"down_mb"` // data used
 	UpMB       float64 `json:"up_mb"`
-	DownCapped bool    `json:"down_capped,omitempty"` // stopped at the cap before settling
+	DownCapped bool    `json:"down_capped,omitempty"` // stopped before settling (the cap, or the server refused more)
 	UpCapped   bool    `json:"up_capped,omitempty"`
 	IdleMs     float64 `json:"idle_ms"`              // latency before the test
 	DownLoadMs float64 `json:"down_load_ms"`         // latency while downloading
@@ -110,7 +116,30 @@ type speedTester struct {
 	pinger   *http.Client // latency probes, on a connection of their own
 	progress func(SpeedProgress)
 	server   string
+	at       SpeedProgress // the phase and how far through, for a failure's message
 	mu       sync.Mutex
+}
+
+// speedStatusError is a transfer the server answered with something other
+// than 200.
+type speedStatusError struct {
+	code   int
+	status string
+}
+
+func (e *speedStatusError) Error() string { return "the server answered " + e.status }
+
+// refused is a 403 or 429: the server won't send or take more just now.
+func refused(err error) bool {
+	var se *speedStatusError
+	return errors.As(err, &se) && (se.code == http.StatusForbidden || se.code == http.StatusTooManyRequests)
+}
+
+func (t *speedTester) note(p SpeedProgress) {
+	t.mu.Lock()
+	t.at = p
+	t.mu.Unlock()
+	t.progress(p)
 }
 
 func newSpeedTester(base string, capMB int, progress func(SpeedProgress)) *speedTester {
@@ -154,7 +183,7 @@ func runSpeedTest(ctx context.Context, quick bool, iface string, progress func(S
 	defer t.pinger.CloseIdleConnections()
 	res, err := t.run(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the %s test (up to %d MB) %w", mode, capMB, err)
 	}
 	res.Mode = mode
 	res.Connection = connectionKind(iface, WifiLive{})
@@ -170,7 +199,7 @@ func (t *speedTester) run(ctx context.Context) (*SpeedResult, error) {
 		if ms, err := t.latency(ctx); err == nil {
 			idle = append(idle, ms)
 		} else if i == 0 {
-			return nil, fmt.Errorf("can't reach the speed test server: %w", err)
+			return nil, fmt.Errorf("couldn't reach the speed test server: %w", err)
 		}
 	}
 	res.IdleMs = median(idle)
@@ -178,20 +207,28 @@ func (t *speedTester) run(ctx context.Context) (*SpeedResult, error) {
 	downBudget := int64(float64(t.capBytes) * speedDownShare)
 	d, err := t.measure(ctx, "download", downBudget)
 	if err != nil {
-		return nil, err
+		return nil, t.stopped(err)
 	}
 	res.DownMbps, res.DownCapped, res.DownLoadMs = d.mbps, d.capped, d.loadedMs
 	res.DownMB = round1(float64(d.bytes) / (1 << 20))
 
 	u, err := t.measure(ctx, "upload", t.capBytes-d.bytes)
 	if err != nil {
-		return nil, err
+		return nil, t.stopped(err)
 	}
 	res.UpMbps, res.UpCapped, res.UpLoadMs = u.mbps, u.capped, u.loadedMs
 	res.UpMB = round1(float64(u.bytes) / (1 << 20))
 	res.Server = t.server
 	t.progress(SpeedProgress{Phase: "done", Frac: 1})
 	return res, nil
+}
+
+// stopped says how far a failed phase got.
+func (t *speedTester) stopped(err error) error {
+	t.mu.Lock()
+	at := t.at
+	t.mu.Unlock()
+	return fmt.Errorf("stopped %.0f%% through the %s: %w", at.Frac*100, at.Phase, err)
 }
 
 // latency times an empty download: one round trip on a warm connection.
@@ -237,6 +274,9 @@ type speedPhase struct {
 // budget is spent.
 func (t *speedTester) measure(parent context.Context, phase string, budget int64) (speedPhase, error) {
 	var out speedPhase
+	t.mu.Lock()
+	t.at = SpeedProgress{Phase: phase}
+	t.mu.Unlock()
 	if budget <= 0 {
 		out.capped = true
 		return out, nil
@@ -330,7 +370,7 @@ loop:
 			last = now
 			slices = append(slices, mbps)
 			frac := math.Max(time.Since(start).Seconds()/speedMaxTime.Seconds(), float64(now)/float64(budget))
-			t.progress(SpeedProgress{Phase: phase, Mbps: round1(mbps), Frac: math.Min(frac, 1)})
+			t.note(SpeedProgress{Phase: phase, Mbps: round1(mbps), Frac: math.Min(frac, 1)})
 			// The first slice includes connections starting up; it never counts.
 			if n := len(slices); n >= 3 && agree(slices[n-1], slices[n-2]) {
 				settled = true
@@ -345,8 +385,11 @@ loop:
 	cancel()
 	<-allDone
 	<-latDone
-	if err, _ := firstErr.Load().(error); err != nil && !settled && len(slices) < 2 {
-		return out, fmt.Errorf("the %s failed: %w", phase, err)
+	// A failed request stops the phase. With two seconds measured (or one,
+	// when the server refused more), what was measured is kept, flagged.
+	failed, _ := firstErr.Load().(error)
+	if failed != nil && !settled && len(slices) < 2 && !(refused(failed) && len(slices) == 1) {
+		return out, failed
 	}
 	out.bytes = moved.Load()
 	switch n := len(slices); {
@@ -360,7 +403,7 @@ loop:
 		out.mbps = float64(out.bytes) * 8 / 1e6 / math.Max(elapsed.Seconds(), 0.001)
 	}
 	out.mbps = round1(out.mbps)
-	out.capped = !settled && reserved.Load() >= budget
+	out.capped = !settled && (reserved.Load() >= budget || failed != nil)
 	lmu.Lock()
 	out.loadedMs = round1(median(loaded))
 	lmu.Unlock()
@@ -384,7 +427,7 @@ func (t *speedTester) download(ctx context.Context, n int64, moved *atomic.Int64
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("the server answered %s", resp.Status)
+		return &speedStatusError{resp.StatusCode, resp.Status}
 	}
 	t.noteServer(resp)
 	buf := make([]byte, 64<<10)
@@ -450,7 +493,7 @@ func (t *speedTester) upload(ctx context.Context, n int64, moved *atomic.Int64) 
 	io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("the server answered %s", resp.Status)
+		return &speedStatusError{resp.StatusCode, resp.Status}
 	}
 	return nil
 }
@@ -548,7 +591,10 @@ func cmdSpeedtest(cfgPath string, opts []string) int {
 			fmt.Printf("  Via       %s\n", strings.Trim(r.Connection+", Cloudflare "+r.Server, ", "))
 		}
 		if r.DownCapped || r.UpCapped {
-			fmt.Println("  Capped: it stopped at the data limit before the speed settled, so the real speed may be higher. Try a full test.")
+			fmt.Println("  Capped: it stopped before the speed settled (at the data limit, or the server refused more), so the real speed may be higher.")
+			if r.Mode == "quick" {
+				fmt.Println("  Try a full test.")
+			}
 		}
 	}
 	if saveErr != nil {

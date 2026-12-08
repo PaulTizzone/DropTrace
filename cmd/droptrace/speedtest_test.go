@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -16,8 +17,12 @@ import (
 // fakeSpeedServer answers like speed.cloudflare.com, sending and taking data
 // at about rate bytes per second per connection.
 func fakeSpeedServer(rate int) *httptest.Server {
+	return httptest.NewServer(fakeSpeedHandler(rate))
+}
+
+func fakeSpeedHandler(rate int) http.HandlerFunc {
 	chunk := rate / 50
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cf-Ray", "8a1b2c3d4e5f6a7b-SYD")
 		switch r.URL.Path {
 		case "/__down":
@@ -44,7 +49,67 @@ func fakeSpeedServer(rate int) *httptest.Server {
 		default:
 			http.NotFound(w, r)
 		}
+	}
+}
+
+// refusingSpeedServer is fakeSpeedServer, but answers code to every download
+// request asked for once after has passed since the first (#10).
+func refusingSpeedServer(rate, code int, after time.Duration) *httptest.Server {
+	h := fakeSpeedHandler(rate)
+	var mu sync.Mutex
+	var first time.Time
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/__down" && r.URL.Query().Get("bytes") != "0" {
+			mu.Lock()
+			if first.IsZero() {
+				first = time.Now()
+			}
+			late := time.Since(first) >= after
+			mu.Unlock()
+			if late {
+				http.Error(w, "refused", code)
+				return
+			}
+		}
+		h(w, r)
 	}))
+}
+
+// A 403 or 429 after a second or more keeps what was measured, flagged.
+func TestSpeedTestRefusedPartway(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes a few seconds")
+	}
+	srv := refusingSpeedServer(1<<20, http.StatusTooManyRequests, 1500*time.Millisecond)
+	defer srv.Close()
+	r, err := newSpeedTester(srv.URL, 250, nil).run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.DownCapped || r.DownMbps <= 0 || r.UpMbps <= 0 {
+		t.Errorf("want a flagged download and an upload: %+v", r)
+	}
+	for code, want := range map[int]bool{403: true, 429: true, 404: false, 500: false} {
+		if refused(&speedStatusError{code, strconv.Itoa(code)}) != want {
+			t.Errorf("refused(%d) isn't %v", code, want)
+		}
+	}
+}
+
+// Refused straight away: the run fails, saying which test and how far.
+func TestSpeedTestRefusedAtOnce(t *testing.T) {
+	srv := refusingSpeedServer(1<<20, http.StatusForbidden, 0)
+	defer srv.Close()
+	t.Setenv("DT_SPEEDTEST_URL", srv.URL)
+	_, err := runSpeedTest(context.Background(), true, "", nil)
+	if err == nil {
+		t.Fatal("a refused download was accepted")
+	}
+	for _, want := range []string{"the quick test (up to 50 MB)", "through the download", "403 Forbidden"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q doesn't say %q", err, want)
+		}
+	}
 }
 
 func TestSpeedTestSettles(t *testing.T) {
