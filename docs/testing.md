@@ -54,7 +54,7 @@ Once it's published, before the release counts as done:
 
 ### Debian 13
 
-- [ ] Server edition: `install.sh --server`, the install's closing line saying the page is off until it has a login, `web-password --user`, the systemd service, the page over HTTPS from another machine; uninstall with `--purge` leaves no `/etc/droptrace`, `/var/log/droptrace` or `droptrace-logs` group (`getent group droptrace-logs` prints nothing)
+- [ ] Server edition: `install.sh --server` asking for the login (and, skipped with Enter, the closing line saying the page is off until it has one; not asked again on a reinstall), `web-password --user`, the systemd service, the page over HTTPS from another machine; uninstall with `--purge` leaves no `/etc/droptrace`, `/var/log/droptrace` or `droptrace-logs` group (`getent group droptrace-logs` prints nothing)
 - [ ] CLI: `check`, `set --stdin`, `profile`, every `export` format
 - [ ] Scripts edition (bash) as a systemd service with its sandboxing; `LOGS_READABLE_BY` both ways; an IPv6 target; `collect`, and `collect --viewer` opened in the Viewer
 - [ ] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match

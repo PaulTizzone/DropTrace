@@ -337,6 +337,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 	if err != nil {
 		die("%v", err)
 	}
+	askWebLoginAtInstall(cfgPath, overrides)
 	if err := saveConfigSet(cfgPath, overrides, true); err != nil {
 		die("those settings have problems, so nothing was changed:\n%s", indent(err.Error()))
 	}

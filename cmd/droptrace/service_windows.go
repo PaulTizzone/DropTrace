@@ -647,6 +647,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 			}
 		}
 	}
+	askWebLoginAtInstall(cfgPath, overrides)
 	if code := configure(cfgPath, overrides, ""); code != 0 {
 		return code
 	}

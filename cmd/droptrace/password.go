@@ -17,6 +17,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -217,20 +218,13 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 		}
 		pw = s
 	} else {
-		fmt.Print("New password for the web page: ")
-		a, err := withoutEcho(line)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
-			return 2
-		}
-		fmt.Print("Type it again: ")
-		b, err := withoutEcho(line)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
-			return 2
-		}
-		if a != b {
+		a, err := typeNewPassword(os.Stdin, os.Stdout, line)
+		if err == errPasswordsDiffer {
 			fmt.Fprintln(os.Stderr, "The two passwords don't match; nothing was changed.")
+			return 2
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", progName, err)
 			return 2
 		}
 		pw = a
@@ -262,6 +256,117 @@ func cmdWebPassword(cfgPath string, opts []string) int {
 	os.Stdin = r
 	defer func() { os.Stdin = old; r.Close() }()
 	return platformCommands["set"](cfgPath, []string{"--stdin"})
+}
+
+var errPasswordsDiffer = errors.New("the two passwords don't match")
+
+// typeNewPassword asks for a new password twice on the terminal in, without
+// showing it.
+func typeNewPassword(in *os.File, out io.Writer, line func() (string, error)) (string, error) {
+	fmt.Fprint(out, "New password for the web page: ")
+	a, err := withoutEchoOn(in, out, line)
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprint(out, "Type it again: ")
+	b, err := withoutEchoOn(in, out, line)
+	if err != nil {
+		return "", err
+	}
+	if a != b {
+		return "", errPasswordsDiffer
+	}
+	return a, nil
+}
+
+// askWebLoginAtInstall (#28): when the install leaves the web page on with no
+// login (and WEB_NO_LOGIN isn't yes) and someone's at a terminal, it asks for
+// one and adds WEB_USER and the password to the install's settings, which
+// save the password only as its hash in secrets.conf. With no terminal, or a
+// login already set, it asks nothing and the install's last lines say how to
+// set it. An empty user name skips it.
+func askWebLoginAtInstall(cfgPath string, overrides map[string]string) {
+	cur, _, _ := fileValues(cfgPath)
+	cfg, err := buildConfig(mergeValues(cur, overrides), false)
+	if err != nil || !webNeedsLogin(cfg) {
+		return
+	}
+	in, out, closeIt, ok := installTerminal()
+	if !ok {
+		return
+	}
+	defer closeIt()
+	user, pw, ok := askWebLogin(in, out, cfg.WebUser)
+	if ok {
+		overrides["WEB_USER"] = user
+		overrides[plainPasswordKey] = pw
+	}
+}
+
+// installTerminal is openTerminal; tests swap it so they never wait on a
+// real one.
+var installTerminal = openTerminal
+
+// askWebLogin asks on a terminal for the web page's user name (suggesting
+// the current one) and a password, up to three tries. ok is false when the
+// person skips it or doesn't manage it.
+func askWebLogin(in *os.File, out io.Writer, current string) (user, pw string, ok bool) {
+	r := bufio.NewReader(in)
+	line := func() (string, error) {
+		s, err := r.ReadString('\n')
+		if err != nil && (err != io.EOF || s == "") {
+			return "", err
+		}
+		return strings.TrimRight(s, "\r\n"), nil
+	}
+	skip := func() (string, string, bool) {
+		fmt.Fprintf(out, "Skipped: the web page stays off until it has a login.\n\n")
+		return "", "", false
+	}
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "The web page needs a login (the user name and password your browser asks for).")
+	for try := 0; user == ""; try++ {
+		if try == 3 {
+			return skip()
+		}
+		if current != "" {
+			fmt.Fprintf(out, "User name [%s] (type - to skip): ", current)
+		} else {
+			fmt.Fprint(out, "User name (Enter to skip and set it later): ")
+		}
+		u, err := line()
+		if err != nil {
+			return skip()
+		}
+		u = strings.TrimSpace(u)
+		if u == "-" || (u == "" && current == "") {
+			return skip()
+		}
+		if u == "" {
+			u = current
+		}
+		if msg := webUserProblem(u); msg != "" {
+			fmt.Fprintf(out, "That user name won't do: %s.\n", msg)
+			continue
+		}
+		user = u
+	}
+	for try := 0; try < 3; try++ {
+		p, err := typeNewPassword(in, out, line)
+		switch {
+		case err == errPasswordsDiffer:
+			fmt.Fprintln(out, "The two passwords don't match. Try again.")
+			continue
+		case err != nil:
+			return skip()
+		case strings.TrimSpace(p) == "":
+			fmt.Fprintln(out, "The password can't be empty. Try again.")
+			continue
+		}
+		fmt.Fprintf(out, "The web page's login is set (user %s).\n\n", user)
+		return user, p, true
+	}
+	return skip()
 }
 
 // webUserProblem says what's wrong with a user name for the web page's login,

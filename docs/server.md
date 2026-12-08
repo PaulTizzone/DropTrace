@@ -21,13 +21,13 @@ As root, on the server:
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
 ```
 
-Then set a login (the page stays off until it has one; see [Security](#security)):
+Near the end it asks for the page's login: a user name, then the password twice without showing it (only its hash is saved; see [Security](#security)). Press Enter at the user name to skip it; the page then stays off until you set one with:
 
 ```bash
 sudo droptrace web-password --user paul
 ```
 
-(It asks for the password twice without showing it and saves only its hash.) Then open **`https://<server's IP>/`**. When firewalld (RHEL, Fedora, Rocky, Alma) is running or ufw (Ubuntu) is on, the install opens the page's ports in it (see [Firewall](#firewall)); other firewalls you open yourself. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
+It doesn't ask when a login is already set (a reinstall or update) or when there's no one at a terminal (RMM, cloud-init, Ansible): set it with `web-password` afterwards. Then open **`https://<server's IP>/`**. When firewalld (RHEL, Fedora, Rocky, Alma) is running or ufw (Ubuntu) is on, the install opens the page's ports in it (see [Firewall](#firewall)); other firewalls you open yourself. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
 
 **Plain HTTP instead** (simpler, nothing to accept in the browser, but logins and pages cross your network readable): `--http` in place of `--server`, then open `http://<server's IP>/`.
 
