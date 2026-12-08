@@ -5,7 +5,7 @@ How DropTrace measures up against common cybersecurity baselines, edition by edi
 DropTrace is free and built at no cost (see the notice in the [README](../README.md)), so it doesn't meet every control a baseline expects: some need money (a code-signing certificate, an independent audit, a professional code review) or more people than one maintainer. This page says which controls apply, which editions meet them, which don't, and the workaround where there is one. The [summary](#summary) at the end lists every gap in one table.
 
 > [!IMPORTANT]
-> **Nothing here has been tested on real hardware yet** ([Testing status](testing.md)). The marks come from the code, the CI checks and the documentation of the current main branch (the coming v0.2.0), not from a lab or an audit. Check them yourself before you rely on them, and pilot DropTrace on lab machines first.
+> **Nothing here has been tested on real hardware yet** ([Testing status](testing.md)). The marks come from the code, the CI checks and the documentation of the current main branch (ahead of the next release), not from a lab or an audit. Check them yourself before you rely on them, and pilot DropTrace on lab machines first.
 
 ## How to read this page
 
@@ -165,7 +165,7 @@ The Essential Eight rows above give the ISM controls they map to. Beyond those, 
 | IS5 | Code reviewed by people, and independent security testing | 🟡 |
 | IS6 | Static analysis and vulnerability checks in development | 🟢 |
 
-- **IS1:** the web page is off unless turned on and needs a login when it is, the services run with least privilege (except the scripts and Docker: see RA1), secrets stay off command lines, and every locked-down option is in [Hardened and managed installs](hardening.md).
+- **IS1:** the web page is off unless turned on and needs a login when it is (it then opens only its own ports in the firewall, or none with `WEB_FIREWALL=off`), the services run with least privilege (except the scripts and Docker: see RA1), secrets stay off command lines, and every locked-down option is in [Hardened and managed installs](hardening.md).
 - **IS2:** [SECURITY.md](../SECURITY.md) is the policy, and reports go privately through GitHub's private vulnerability reporting, which is turned on.
 - **IS3:** every release file, and the Docker image, carries build provenance signed with Sigstore, which proves it was built by this repository's release workflow from the tagged source: `gh attestation verify FILE --repo PaulTizzone/droptrace` ([more](SIGNING.md)). That isn't code signing, which Windows and application control need (AC1).
 - **IS4:** each release has an SPDX SBOM (`droptrace-vX.Y.Z.spdx.json`), and the Docker image carries one. It's short: the programs use only Go's standard library (no outside packages; the GTK and WebView2 libraries come from the system).
@@ -190,7 +190,7 @@ The [CIS Controls](https://www.cisecurity.org/controls) v8 safeguards that touch
 
 - **CS1, CS2, CS3:** as PA1 and AC1.
 - **CS4:** [Hardened and managed installs](hardening.md) lists every setting for a locked-down install, and everything DropTrace connects to and leaves on a machine.
-- **CS5:** nothing listens unless the web page is turned on, update checks are off, and uninstalling removes the service, shortcuts and firewall rule.
+- **CS5:** nothing listens unless the web page is turned on, update checks are off, and uninstalling removes the service and shortcuts. With the web page on, DropTrace opens only the page's ports (Windows Firewall on private and domain networks; firewalld or ufw on Linux), moves them when they change and closes them on uninstall; on Linux it only ever closes ports it opened itself. `WEB_FIREWALL=off` leaves the firewall entirely to you, for centrally managed firewalls ([hardening](hardening.md)).
 - **CS6:** Windows and systemd record the service starting and stopping, DropTrace reports its own failures (such as logs it couldn't write) to the Application event log or the system journal, and it keeps detailed logs of its own. The web page's sign-ins go there too (MF4).
 - **CS7:** no outside Go packages; the GitHub Actions used to build it are pinned and kept current by Dependabot; Go is pinned per release.
 - **CS8:** as IS6. **CS9:** as IS5.
@@ -212,8 +212,8 @@ How DropTrace is developed, which is the same for every edition.
 | SD9 | RV.1, RV.2 Find, assess and fix vulnerabilities | 🟢 |
 
 - **SD1:** the requirements are written down (the design, [Hardened and managed installs](hardening.md), [Known limitations](known-limitations.md)) and builds run only in GitHub Actions with least-privilege tokens, but it's one maintainer and an AI, with no separation of duties. Workaround: none needed to use it, but weigh this with IS5.
-- **SD2:** only the maintainer can push, the account uses hardware-key 2FA, and repository rules protect the code: the main branch can't be deleted or force-pushed (no one can bypass that), changes to it must pass CI (the maintainer can bypass this, and does for direct pushes), and release tags (`v*`) can't be moved or deleted except deliberately by the maintainer. Not met: changes aren't reviewed by a second person. Workaround: pin the release or commit you reviewed.
-- **SD3, SD4:** releases are kept on GitHub with `SHA256SUMS`, signed build provenance and an SBOM (IS3, IS4).
+- **SD2:** only the maintainer can push, the account uses hardware-key 2FA, and repository rules protect the code: the main branch can't be deleted or force-pushed (no one can bypass that), changes to it must pass CI (the maintainer can bypass this, and does for direct pushes), and release tags (`v*`) can't be moved or deleted except deliberately by the maintainer. Releases are immutable: once one is published, nobody, the maintainer included, can change or swap its files or move its tag. Not met: changes aren't reviewed by a second person. Workaround: pin the release or commit you reviewed.
+- **SD3, SD4:** releases are kept on GitHub with `SHA256SUMS`, signed build provenance and an SBOM (IS3, IS4). They're immutable (SD2), and GitHub signs a release attestation listing every file's SHA-256: `gh release verify vX.Y.Z --repo PaulTizzone/droptrace` checks a release, and `gh release verify-asset vX.Y.Z FILE --repo PaulTizzone/droptrace` checks a file you downloaded.
 - **SD5:** only Go's standard library and the platform's own libraries (WebView2, GTK, WebKitGTK).
 - **SD6:** secure defaults are a design rule (IS1). Notable choices: secrets never on command lines, PBKDF2-SHA256 for the web password, links never followed when cleaning up or locking down folders, every system tool by full path.
 - **SD7:** static analysis on every change (IS6), and several AI reviews, but no person has reviewed it. Workaround as IS5.
@@ -292,7 +292,7 @@ How releases are built and published, the same for every edition. [SLSA](https:/
 - **SC1, SC2:** releases and the Docker image are built from the tag by GitHub Actions on GitHub's own runners, and the provenance is signed (GitHub artifact attestations, Sigstore) and published with them (IS3). **SC2b:** Level 3 also needs the build to run in a reusable workflow the release workflow can't tamper with, which it doesn't yet. Workaround: build the release yourself from the tagged source.
 - **SC3, SC4:** see IS6; workflow tokens are read-only except for the one job that publishes, and no workflow runs untrusted pull-request code with secrets.
 - **SC5:** GitHub Actions are pinned by commit, Go by version, and the Dockerfile's build image by digest; Dependabot keeps them current.
-- **SC6:** the release carries its signed provenance (`droptrace-vX.Y.Z.sigstore.json`) and SBOM (IS3, IS4). The programs themselves aren't code-signed (AC1).
+- **SC6:** the release carries its signed provenance (`droptrace-vX.Y.Z.sigstore.json`) and SBOM (IS3, IS4), and is immutable, with GitHub's signed release attestation (SD3). The programs themselves aren't code-signed (AC1).
 - **SC7:** branch protection is in place (SD2), but changes aren't reviewed by a second person (IS5).
 - **SC8:** Go fuzz tests cover the config reader and writer, setting values, event rules, the password hash and the Viewer's log reader. Every change runs their seeds; a scheduled run fuzzes each for five minutes a week.
 

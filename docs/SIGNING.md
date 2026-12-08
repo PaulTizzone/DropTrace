@@ -9,6 +9,9 @@ against its signed build provenance, which proves it was built by this
 repository's release workflow from the tagged source:
 `gh attestation verify FILE --repo PaulTizzone/droptrace` (for the Docker image,
 `gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/droptrace`).
+Releases are also immutable, so their files can't be swapped after publishing,
+and `gh release verify-asset vX.Y.Z FILE --repo PaulTizzone/droptrace` checks a
+download against GitHub's signed list of the release's files.
 That's not the same as code signing: Windows and application control don't
 read it.
 
