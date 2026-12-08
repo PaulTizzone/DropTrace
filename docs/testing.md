@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **DropTrace is tested on five systems only:** Debian 13, Arch Linux (CachyOS), Red Hat Enterprise Linux 10, Windows 11 Pro and Windows Server 2022, all on x64. Everything else in the supported-systems lists ([Linux](server.md#supported-systems), [Windows](windows.md#supported-systems), [scripts](scripts.md#supported-systems)) is built to work and should, but **isn't tested**. Try it somewhere that doesn't matter first, and please [open an issue](https://github.com/PaulTizzone/droptrace/issues) if something breaks.
 >
-> **None of the checklists below has been run yet.** So far DropTrace has only run in a sandboxed Linux environment and in CI ([below](#what-ci-and-the-sandbox-check)).
+> **The checklists below are only partly done.** A ticked box passed on that system, in the version shown. Everything else has only run in a sandboxed Linux environment and in CI ([below](#what-ci-and-the-sandbox-check)).
 
 ## The test systems
 
@@ -17,11 +17,23 @@ DropTrace is free and tested by one person in his spare time, so each test syste
 | **Windows 11 Pro** (VM) | Windows 10 and 11, every edition | Everything on Windows: the MSI, tray app and window, the service, the scripts, application control |
 | **Windows Server 2022**, Desktop Experience (VM) | Windows Server 2016–2025, Server Core | A managed install: silent MSI, the service, the web page, no WebView2 out of the box |
 
-Tick a box only when it has passed on that system.
+Tick a box only when it has passed on that system, and add the version it passed in.
+
+### Every release
+
+Once it's published, before the release counts as done:
+
+- [ ] The release's files: every edition's programs, the MSIs and ZIPs, `install.sh`, `install.ps1`, `SHA256SUMS` and `SHA256SUMS.sig`, the SBOM and the provenance; no scripts ZIP, script engines or `DropTrace-RMM.ps1` while the scripts are [on hold](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)
+- [ ] `openssl dgst -sha256 -verify cmd/droptrace/release-key.pem -signature SHA256SUMS.sig SHA256SUMS` says Verified OK
+- [ ] The Docker image: `latest` and the version's tag are the same image; `docker compose pull && docker compose up -d` runs it
+- [ ] The Configurator page is live for the new version
+- [ ] `install.sh` (Debian and RHEL) and `install.ps1` (Windows 11) install the new version
+- [ ] Upgrades from the previous release on each machine: Windows by running the new MSI (double-clicked, as most people do) and through the tray's **Install update**; Linux by running `install.sh` again
+- [ ] The scripts' one-line installer still fetches v0.2.0-alpha's engine (`==> Downloading droptrace from release v0.2.0-alpha`, then `Checksum OK`). On an empty machine only: [it replaces the program](known-limitations.md#the-scripts-cant-share-a-machine-with-a-program)
 
 ### Arch Linux / CachyOS
 
-- [ ] Install from a release (`install.sh --gui`) and from source (`--from-source --gui`); uninstall with `--purge`
+- [ ] Install from a release (`install.sh --gui`) and from source (`--from-source --gui`); uninstall with `--purge` leaves no `/etc/droptrace` or `droptrace-logs` group
 - [ ] Upgrade from v0.1.0-alpha: config files numbered and backed up (`.v0.bak`), the web password hashed, desktop users moved to `droptrace-logs`
 - [ ] The systemd service as the `droptrace` user, with its sandboxing and two capabilities
 - [ ] Desktop app on KDE: tray icon and notifications, the window, welcome wizard, Re-measure, speed test card (Quick and Full, against Cloudflare)
@@ -42,23 +54,23 @@ Tick a box only when it has passed on that system.
 
 ### Debian 13
 
-- [ ] Server edition: `install.sh --server`, the systemd service, the page over HTTPS from another machine; uninstall with `--purge`
+- [ ] Server edition: `install.sh --server`, the install's closing line saying the page is off until it has a login, `web-password --user`, the systemd service, the page over HTTPS from another machine; uninstall with `--purge` leaves no `/etc/droptrace`, `/var/log/droptrace` or `droptrace-logs` group (`getent group droptrace-logs` prints nothing)
 - [ ] CLI: `check`, `set --stdin`, `profile`, every `export` format
 - [ ] Scripts edition (bash) as a systemd service with its sandboxing; `LOGS_READABLE_BY` both ways; an IPv6 target; `collect`, and `collect --viewer` opened in the Viewer
 - [ ] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match
-- [ ] The scripts refusing to install over the program, and the program installing over the scripts
+- [ ] The program installing over the scripts carries on their history. (The scripts installing over the program replaces it: a [known limitation](known-limitations.md#the-scripts-cant-share-a-machine-with-a-program) until their rewrite, #20.)
 - [ ] Docker with a Compose file from the Configurator (a few settings changed, a webhook in `.env`): it starts and uses them
 - [ ] Docker with Compose: every capability dropped but two, read-only filesystem, a long PDF and ZIP export within the 256 MB limit, an alpha config in `/config` upgraded at start
 
 ### Red Hat Enterprise Linux 10
 
 - [ ] Server edition under SELinux enforcing: the service starts with its capabilities, binds ports 443 and 80, writes its logs; no denials in `ausearch -m avc`
-- [ ] The install opens 443 and 80 in firewalld and the page is reachable from another machine; `set WEB_PORT=8443` moves it; `uninstall` closes them; `--no-firewall` leaves firewalld alone; a port opened by hand beforehand stays open after uninstall
-- [ ] CLI: `check`, `status`, `export pdf`; uninstall with `--purge`
+- [x] The install opens 443 and 80 in firewalld and the page is reachable from another machine; `set WEB_PORT=8443` moves it; `uninstall` closes them; `--no-firewall` leaves firewalld alone; a port opened by hand beforehand (as a port or as the `http`/`https` services) stays open, and nothing is recorded in `/etc/droptrace/firewall` (v0.3.0-alpha)
+- [ ] CLI: `check`, `status`, `export pdf`; uninstall with `--purge` leaves no `/etc/droptrace` or `droptrace-logs` group
 
 ### Windows 11 Pro
 
-- [ ] MSI: install, upgrade from v0.1.0-alpha's MSI, repair, uninstall, uninstall with `PURGE=1`
+- [ ] MSI: install, upgrade from the previous release's MSI by double-clicking it, repair, uninstall, uninstall with `PURGE=1` (upgrades from v0.1.0-alpha aren't supported: #13)
 - [ ] The service as `NT SERVICE\droptrace`; folder permissions by its SID; `secrets.conf` and the web key locked down
 - [ ] The window (WebView2) opens and works (test this early: its handlers answer only their own interfaces); tray icon, notifications, the welcome wizard, speed test
 - [ ] Saving settings through UAC, with the settings passed through `ProgramData\DropTrace\pending\`, as a standard user and as an administrator
@@ -70,12 +82,14 @@ Tick a box only when it has passed on that system.
 - [ ] `droptrace web-password` in a console
 - [ ] Scripts edition: the engine in Program Files as the SYSTEM task, the ProgramData lock-down, `off`, `collect`, `collect -Viewer` opened in the Viewer; PowerShell module logging volume (event 4103)
 - [ ] The Viewer exe: double-click and pick a file, drag a ZIP onto it, the window, Save As for each export, Open another file; under WDAC and SmartScreen
-- [ ] Updating from the tray once v0.2.0 is out (downloaded, checked against the signed SHA256SUMS, installed through the admin-only folder)
+- [x] Updating from the tray from the previous release (downloaded, checked against the signed SHA256SUMS, installed through the admin-only folder) (v0.2.0-alpha to v0.3.0-alpha)
+- [ ] Updating from the tray from v0.3.0-alpha to the next release: the first through the administrator step's own signature check (#16)
 - [ ] With an App Control for Business (WDAC) policy enforced and Defender's ASR rules in block mode, using the hash rules in [Hardened and managed installs](hardening.md)
 
 ### Windows Server 2022
 
-- [ ] Silent MSI install with `TRAY=0` as SYSTEM (the way an RMM tool runs it)
+- [ ] Silent MSI install with `TRAY=0` as SYSTEM (the way an RMM tool runs it), and a silent upgrade from the previous release
+- [x] Upgrade from the previous release by double-clicking the new MSI (v0.2.0-alpha to v0.3.0-alpha)
 - [ ] The service, its pings and traceroutes, `w32tm` clock check, folder permissions
 - [ ] Web page with `WEB_PORT=443` and its firewall rule, reached from another machine
 - [ ] The tray app with no WebView2 installed: it offers to install it, and the bootstrapper's signature is checked
