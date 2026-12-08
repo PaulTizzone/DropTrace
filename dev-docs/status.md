@@ -26,6 +26,5 @@ All open work: `gh issue list`.
 - Arch laptop: the same on the Linux desktop app.
 - Debian container: `web-password --user` after `set WEB_USER=` alone (#9).
 - Server 2022: the silent MSI upgrade (broke during the v0.2.0-alpha update; not pursued before 1.0); the Viewer falling back to the browser without WebView2.
-- RHEL 10: next release: the firewalld ports.
 - Any machine, stable connection: `droptrace speedtest` (Full) after v0.3.0-alpha (#10).
 - Windows 11 Pro: Install update from v0.3.0-alpha to the release after it (the first update through the new elevated signature check, #16).
