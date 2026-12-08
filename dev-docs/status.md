@@ -4,14 +4,14 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Where we are
 
-- **Released:** v0.2.0-alpha (latest, immutable; the last release with the scripts and RMM script). v0.1.0-alpha is marked pre-release by mistake (install it by file name).
-- **In main, not released:** Docker `latest` for every release (900f688), automatic firewall / WEB_FIREWALL (#12, 59050dd), MIT licence (28b38fb), scripts out of releases (656d62d), CLAUDE.md and dev-docs, web login in steps / `web-password --user` (#9), Check for updates now (#11), only our own ZIPs attached (#26), security baselines (#24), signed SHA256SUMS (#18), the updater's elevated step checking the signature (#16), speed test 8 MiB requests and 403/429 kept as capped (#10).
+- **Released:** v0.3.0-alpha (latest, immutable; the first with signed SHA256SUMS). v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
+- **In main, not released:** nothing yet.
 - **Focus:** the programs (CLI, server, desktop app). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.2.0-alpha upgrades passed on four machines; Server 2022 broke during the update (not pursued: pre-1.0 upgrades aren't supported, #13).
 
 ## Next
 
-1. #14: v0.3.0-alpha.
+1. #14: test v0.3.0-alpha on the VMs (the checklist in the issue).
 2. Then: #10 (retest Full from a stable connection), #15 wrong-network warning, #17 code signing, v1.0.0, #20 the scripts' rewrite.
 
 All open work: `gh issue list`.
