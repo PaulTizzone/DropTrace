@@ -147,8 +147,13 @@ type Check struct {
 	Err   string  // why it failed
 }
 
+// DuringDropout marks the TCP checks the engine runs every 2 seconds during a
+// dropout: "TCP (dropout) 1.1.1.1:443 ...". The usual ones, every TCP_EVERY,
+// have no mark.
+const DuringDropout = "(dropout)"
+
 // ChecksLine is a DNS or TCP line: every check that ran, each with how long
-// it took or why it failed.
+// it took or why it failed. kind is "DNS", "TCP", or "TCP (dropout)".
 func ChecksLine(kind string, cs []Check) string {
 	var b strings.Builder
 	b.WriteString(kind + " ")

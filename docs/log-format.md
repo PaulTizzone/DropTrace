@@ -38,7 +38,7 @@ A short dropout, with the default settings:
 [2026-12-08 21:22:42 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
      1  192.168.1.1      0.5 ms
      2  *
-[2026-12-08 21:22:42 +1100] TCP 1.1.1.1:443 failed (timed out) | 8.8.8.8:443 failed (timed out)
+[2026-12-08 21:22:42 +1100] TCP (dropout) 1.1.1.1:443 failed (timed out) | 8.8.8.8:443 failed (timed out)
 [2026-12-08 21:22:49 +1100] PING 8.8.8.8 13.0 | 1.1.1.1 10.2 | 9.9.9.9 * | router 192.168.1.1 0.4 | hop2 100.66.12.1 8.4 | hop3 203.0.113.1 9.1
 [2026-12-08 21:22:49 +1100] *** CONNECTION RESTORED *** 8.8.8.8 and 1.1.1.1 answered again; traceroute to 8.8.8.8 started, TCP checks every 2s stopped
 ```
@@ -56,7 +56,7 @@ A short dropout, with the default settings:
 | `PING` | Every round (`PING_EVERY`) | Each probe's reply: the targets first, then your router (`router`) and the hops being watched. `hop2` is the address that was hop 2 in the last traceroute, pinged directly. Each reply is a time, or `*` (no reply within `PING_TIMEOUT`), `!unreachable` (a router said the target can't be reached), `!expired` (a router said the ping's hop limit ran out) or `!notsent` (the operating system didn't send it, for example with no network connection) |
 | `TRACEROUTE` | At startup, every `TRACE_EVERY`, when a dropout is detected and when it ends, and to your public IP when it's first seen or changes | Why it ran (`startup`, `scheduled`, `dropout`, `restored` or `public IP`), where to, and how it ended (`reached the target`, `stopped after hop N (IP)` or `no hop answered`), then each hop: its number, IP and reply time, `*` when it didn't answer, and `!unreachable` when it said the target can't be reached |
 | `DNS` | Every `DNS_EVERY` | Each lookup (`name via server`; `system` is this computer's own DNS server, asked directly): its time, or `failed (why)` |
-| `TCP` | Every `TCP_EVERY`, and every 2 seconds during a dropout | Each connection (`host:port`): its time, or `failed (why)` |
+| `TCP` | Every `TCP_EVERY`, and every 2 seconds during a dropout (`TCP (dropout)`) | Each connection (`host:port`): its time, or `failed (why)` |
 | `PUBLIC IP` | Every `PUBLIC_IP_EVERY` | The public IPv4 address the connection uses, or `failed (why)` |
 | `ROUTER` | When the router (the default gateway) is first found, and when its address changes | Its address, and the one before it |
 | `CLOCK` | At the start, and when it changes | Whether the system clock is synchronised, and why not when it isn't |

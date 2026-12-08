@@ -73,7 +73,7 @@ func TestRawLogHoldsOnlyRawLines(t *testing.T) {
 		`\*\*\* DROPOUT DETECTED \*\*\* no internet target answered \d+ rounds? in a row \(since \d\d:\d\d:\d\d\)(; .+ started)?`,
 		`\*\*\* CONNECTION RESTORED \*\*\* .+ answered again(; .+)?`,
 		`TRACEROUTE \([^)]+\) to \S+, \d+ hops max: (reached the target|stopped after hop \d+ \(\S+\)|no hop answered)`,
-		`(DNS|TCP) [^|]+ (` + ms + `|failed \([^)|]*\))( \| [^|]+ (` + ms + `|failed \([^)|]*\)))*`,
+		`(DNS|TCP|TCP \(dropout\)) [^|]+ (` + ms + `|failed \([^)|]*\))( \| [^|]+ (` + ms + `|failed \([^)|]*\)))*`,
 		`PUBLIC IP (` + ip + `|failed \(.*\))`,
 		`ROUTER ` + ip + `( \(was ` + ip + `\))?`,
 		`CLOCK (synchronised|not synchronised \(.*\))`,

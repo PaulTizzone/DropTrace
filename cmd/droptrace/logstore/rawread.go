@@ -255,7 +255,13 @@ func parseMs(v string) (float64, error) {
 	return strconv.ParseFloat(v, 64)
 }
 
-// ParseChecks reads a DNS or TCP line's text.
+// CutDropout reads the mark on a TCP line's text from the checks during a
+// dropout: the rest of the text, and whether it was there.
+func CutDropout(text string) (string, bool) {
+	return strings.CutPrefix(text, DuringDropout+" ")
+}
+
+// ParseChecks reads a DNS or TCP line's text (after CutDropout, for TCP).
 func ParseChecks(text string) ([]Check, error) {
 	var out []Check
 	for _, seg := range strings.Split(text, " | ") {

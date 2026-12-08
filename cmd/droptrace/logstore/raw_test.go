@@ -34,10 +34,11 @@ func TestRawLinesReadBack(t *testing.T) {
 	}
 
 	checks := []Check{{Label: "google.com via system", OK: true, Ms: 14.2}, {Label: "google.com via 1.1.1.1", Err: "timed out"}, {Label: "cloudflare.com via 8.8.8.8", OK: true, Ms: 0}}
-	for _, kind := range []string{"DNS", "TCP"} {
+	for _, kind := range []string{"DNS", "TCP", "TCP " + DuringDropout} {
 		e := entry(ChecksLine(kind, checks))
-		if got, err := ParseChecks(e.Text); e.Kind != kind || err != nil || !reflect.DeepEqual(got, checks) {
-			t.Errorf("%s reads back as %s %+v (%v)", kind, e.Kind, got, err)
+		text, dropout := CutDropout(e.Text)
+		if got, err := ParseChecks(text); e.Kind != strings.Fields(kind)[0] || dropout != strings.HasSuffix(kind, DuringDropout) || err != nil || !reflect.DeepEqual(got, checks) {
+			t.Errorf("%s reads back as %s %v %+v (%v)", kind, e.Kind, dropout, got, err)
 		}
 	}
 
@@ -115,6 +116,7 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] PING 8.8.8.8 12.4 | 1.1.1.1 9.8 | 9.9.9.9 * | router 192.168.1.1 0.5 | hop2 100.66.12.1 8.2 | hop3 203.0.113.1 !unreachable",
 		"[2026-12-08 21:22:41 +1100] *** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started",
 		"[2026-12-08 21:22:41 +1100] DNS google.com via system 14.2 | google.com via 1.1.1.1 failed (timed out)",
+		"[2026-12-08 21:22:41 +1100] TCP (dropout) 1.1.1.1:443 failed (timed out) | 8.8.8.8:443 11.3",
 		"[2026-12-08 21:22:41 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 3 (10.0.0.1)\n     1  192.168.1.1      0.4 ms\n     2  *\n     3  10.0.0.1         150.0 ms  !unreachable",
 		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloud, flare); IPv6 off; ping every 1s, timeout 2s; router auto; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",
 		"[2026-12-08 21:22:41 +1100] DROPTRACE log format 3; DropTrace v0.4.0-beta (cli); host pc; time zone Australia/Sydney (AEDT)",
@@ -132,7 +134,8 @@ func FuzzRawLine(f *testing.F) {
 					}
 				}
 			case "DNS", "TCP":
-				ParseChecks(e.Text)
+				text, _ := CutDropout(e.Text)
+				ParseChecks(text)
 			case "TRACEROUTE":
 				ParseTrace(e)
 			case "SETTINGS":

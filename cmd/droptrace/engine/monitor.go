@@ -991,7 +991,7 @@ func (m *Monitor) tcpBurst(pd *pendingDrop) {
 				ok = ok || r.OK
 			}
 			if len(res) > 0 {
-				m.Store.Raw(t0, checksLine("TCP", res))
+				m.Store.Raw(t0, checksLine("TCP "+logstore.DuringDropout, res))
 			}
 			m.Mu.Lock()
 			m.tcpHist = append(m.tcpHist, tcpSample{t: t0.Unix(), ok: ok})
