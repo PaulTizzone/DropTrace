@@ -367,11 +367,18 @@ func removeConfigs(cfgPath string) {
 	for _, path := range paths {
 		for _, f := range configPaths(path) {
 			os.Remove(f)
+			// The copies upgrades kept (<file>.v<N>.bak, migrate.go).
+			if baks, err := filepath.Glob(f + ".v*.bak"); err == nil {
+				for _, b := range baks {
+					os.Remove(b)
+				}
+			}
 		}
 		os.Remove(filepath.Dir(path)) // only if it's now empty
 	}
 	if !cfgExplicit {
 		os.Remove(filepath.Join(configRoot(), activeProfileFile))
+		os.Remove(filepath.Join(configRoot(), layoutFileName)) // the service account it describes is gone too
 		os.Remove(filepath.Join(configRoot(), certFileName)) // the web page's self-signed certificate
 		os.Remove(filepath.Join(configRoot(), keyFileName))
 		os.Remove(profilesRoot(configRoot()))

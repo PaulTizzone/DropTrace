@@ -202,3 +202,33 @@ func TestCleanupAcrossProfiles(t *testing.T) {
 		t.Errorf("Old's KEEP_DAYS should delete its old day only: own %v, other %v", r.Deleted, r.Other)
 	}
 }
+
+// uninstall --purge leaves no config folder behind: the upgrade backups and
+// the layout file go with the config (#27).
+func TestRemoveConfigsLeavesNothing(t *testing.T) {
+	root, _ := profileEnv(t)
+	if err := saveConfigSet(defaultConfigPath(), map[string]string{"KEEP_DAYS": "30"}, true); err != nil {
+		t.Fatal(err)
+	}
+	work, err := createProfile("work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{defaultConfigPath(), work} {
+		for _, f := range configPaths(p) {
+			os.WriteFile(f+".v0.bak", []byte("old\n"), 0o600)
+		}
+	}
+	for _, f := range []string{layoutFileName, certFileName, keyFileName} {
+		os.WriteFile(filepath.Join(root, f), []byte("x\n"), 0o600)
+	}
+	if err := setActiveProfile("work"); err != nil {
+		t.Fatal(err)
+	}
+	removeConfigs(defaultConfigPath())
+	if _, err := os.Stat(root); !os.IsNotExist(err) {
+		var left []string
+		filepath.Walk(root, func(p string, _ os.FileInfo, _ error) error { left = append(left, p); return nil })
+		t.Errorf("purge left %v", left)
+	}
+}

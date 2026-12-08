@@ -44,7 +44,8 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
                       --no-dynamic-setup skips measuring the connection;
                       --no-firewall leaves firewalld or ufw alone (WEB_FIREWALL=off).
   uninstall [--purge] Remove what install did. --purge also deletes the config and
-                      logs (from a custom LOG_DIR, only DropTrace's own files).
+                      logs (from a custom LOG_DIR, only DropTrace's own files),
+                      the droptrace user and the droptrace-logs group.
   start | stop | restart
                       Control the service (as root).
   set KEY=value [KEY=value ...]
@@ -793,6 +794,14 @@ func cmdUninstall(cfgPath string, opts []string) int {
 			} else if haveCmd("deluser") {
 				runQuiet("deluser", svcUser)
 				runQuiet("delgroup", svcUser)
+			}
+		}
+		if _, ok := logGroupID(); ok {
+			say("Removing the %s group", logGroup)
+			if haveCmd("groupdel") {
+				runQuiet("groupdel", logGroup)
+			} else if haveCmd("delgroup") {
+				runQuiet("delgroup", logGroup)
 			}
 		}
 	} else {
