@@ -196,7 +196,7 @@ func (m *Monitor) checkNetwork(t time.Time) {
 			seen = "profile " + match + " has seen it"
 		}
 		m.Systemf(t, "NETWORK router %s isn't one of profile %s's networks; %s", what, own, seen)
-		m.Eng.Signal(t, config.WatchRouter, config.CondWrongNetwork, false, true, fmt.Sprintf("router %s isn't one of profile %s's networks; %s", what, own, seen))
+		m.signal(t, config.WatchRouter, config.CondWrongNetwork, false, true, fmt.Sprintf("router %s isn't one of profile %s's networks; %s", what, own, seen))
 	case !live.Wrong && m.Network != nil && m.Network.Wrong:
 		m.Systemf(t, "NETWORK router %s is one of profile %s's networks", what, own)
 	}

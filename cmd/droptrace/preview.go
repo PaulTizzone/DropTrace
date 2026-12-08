@@ -109,14 +109,13 @@ func cmdPreview(_ string, opts []string) int {
 		return 1
 	}
 	store, _ := logstore.NewStore(logDir)
-	m := engine.NewMonitor(cfg, store, nil, &analyser.Notifier{})
+	m := engine.NewMonitor(cfg, store, nil)
 	gw := &engine.Probe{Key: "g:192.168.1.1", Kind: "gateway", IP: net.ParseIP("192.168.1.1"), Label: "your router"}
 	h2 := &engine.Probe{Key: "h2:100.66.0.1", Kind: "hop", TTL: 2, IP: net.ParseIP("100.66.0.1"), Label: "shared range"}
 	h3 := &engine.Probe{Key: "h3:203.0.113.9", Kind: "hop", TTL: 3, IP: net.ParseIP("203.0.113.9")}
 	m.Probes = append([]*engine.Probe{gw, h2, h3}, m.Probes...)
 	m.GwIP = gw.IP
-	m.PublicIP, m.CGNAT = "203.0.113.77", "no"
-	m.CGNATDetail = "your public IP (203.0.113.77) answered at hop 1, before any ISP address, so it's on your own equipment: no carrier-grade NAT"
+	m.PublicIP = "203.0.113.77"
 	m.LastDNS = []engine.CheckResult{{Label: "google.com via system", OK: true, Ms: 14.2}, {Label: "google.com via 1.1.1.1", OK: true, Ms: 9.8}}
 	m.LastTCP = []engine.CheckResult{{Label: "1.1.1.1:443", OK: true, Ms: 11.3}, {Label: "8.8.8.8:443", OK: false, Err: "timed out"}}
 	m.ClockOK = 1
@@ -131,6 +130,14 @@ func cmdPreview(_ string, opts []string) int {
 	start := now.Add(-40 * time.Hour)
 	m.Started = start
 	m.Minute = start.Unix() / 60 * 60
+	// The engine writes the raw log, as it would have over these 40 hours.
+	store.StartRaw(start, logstore.SettingsLine(cfg, m.IPv6))
+	traced := func(t time.Time, reason, dst string, hops []netprobe.Hop) {
+		text, _ := logstore.TraceLine(reason, dst, cfg.TraceMaxHops, hops)
+		store.Raw(t, text)
+	}
+	route := []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 1.1}, {TTL: 2, IP: "100.66.0.1", RTTms: 6.3}, {TTL: 3, IP: "203.0.113.9", RTTms: 8.2}, {TTL: 4}, {TTL: 5, IP: "8.8.8.8", RTTms: 14.1, Reached: true}}
+	traced(start, "startup", "8.8.8.8", route)
 	rnd := rand.New(rand.NewSource(1))
 	type span struct{ from, to time.Duration }
 	drops := []span{{3 * time.Hour, 3*time.Hour + 42*time.Second}, {15 * time.Hour, 15*time.Hour + 3*time.Minute}, {30 * time.Hour, 30*time.Hour + 18*time.Second}}
@@ -188,26 +195,46 @@ func cmdPreview(_ string, opts []string) int {
 			m.Coll.Round(res)
 			if m.Coll.Done(t) {
 				if bl, err := m.Coll.Result(t, cfg); err == nil {
-					bl.Connection, bl.CGNATCheck, bl.DNSMs, bl.TCPMs = "Wi-Fi (Wi-Fi)", m.CGNAT, 12, 11.3
-					m.Base, m.Eng.Base = bl, bl
+					bl.Connection, bl.CGNATCheck, bl.DNSMs, bl.TCPMs = "Wi-Fi (Wi-Fi)", "no", 12, 11.3
+					m.Base = bl
+					analyser.SaveBaseline(logDir, bl)
 				}
 				m.Coll = nil
 			}
 		}
-		if t.Second() == 0 {
-			m.DNSAcc = logstore.CheckStat{N: 4, OK: 4}
-			m.DNSMsSum = 48
-			m.TCPAcc = logstore.CheckStat{N: 2, OK: 2}
-			m.TCPMsSum = 24
-			if t.Minute()%5 == 0 {
-				m.WifiAcc = engine.WifiAcc{Name: "Wi-Fi", Sum: 70 + rnd.Intn(15), N: 1, Min: 65}
+		m.Mu.Unlock()
+		if t.Second()%30 == 0 && !down && !lineDown {
+			store.Raw(t, logstore.ChecksLine("DNS", []logstore.Check{{Label: "google.com via system", OK: true, Ms: 11 + rnd.Float64()*4}, {Label: "google.com via 1.1.1.1", OK: true, Ms: 10 + rnd.Float64()*3}}))
+			store.Raw(t, logstore.ChecksLine("TCP", []logstore.Check{{Label: "1.1.1.1:443", OK: true, Ms: 11 + rnd.Float64()*2}}))
+		}
+		if t.Second() == 0 && t.Minute()%5 == 0 && !down {
+			store.Raw(t, logstore.WifiSignalLine("Wi-Fi", 70+rnd.Intn(15)))
+		}
+		if d > 0 && d%(time.Hour) == 0 {
+			traced(t, "scheduled", "8.8.8.8", route)
+		}
+		if d%(10*time.Minute) == 10*time.Second && !down && !lineDown {
+			store.Raw(t, logstore.PublicIPLine(m.PublicIP, ""))
+			if d%(24*time.Hour) == 10*time.Second { // first seen, and again after a restart
+				traced(t.Add(time.Second), "public IP", m.PublicIP, []netprobe.Hop{{TTL: 1, IP: m.PublicIP, RTTms: 0.9, Reached: true}})
 			}
 		}
-		m.Mu.Unlock()
 	}
-	store.Data(now, logstore.Rec{K: "e", U: now.Add(-20 * time.Hour).Unix(), Type: "trace", ID: "trace-x", Reason: "scheduled", Target: "8.8.8.8",
-		Hops:  []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 1.1}, {TTL: 2, IP: "100.66.0.1", RTTms: 6.3}, {TTL: 3, IP: "203.0.113.9", RTTms: 8.2}, {TTL: 4}, {TTL: 5, IP: "8.8.8.8", RTTms: 14.1, Reached: true}},
-		Title: "Traceroute (scheduled)", Detail: "reached the target"})
+	// What the monitor's analyser would have concluded from it as it went.
+	an := analyser.New(cfg, m.Base, analyser.Out{Line: store.Events, Rec: func(r logstore.Rec) {
+		at := time.Unix(r.U, 0)
+		if r.K == "m" {
+			at = at.Add(time.Minute)
+		}
+		store.Data(at, r)
+	}})
+	for _, d := range logstore.ListDays(logDir) {
+		if rc, err := logstore.OpenMaybeGz(filepath.Join(logDir, logstore.FilePrefix+d.Day+logstore.RawExt)); err == nil {
+			logstore.ReadRaw(rc, func(e logstore.RawEntry) bool { an.Feed(e); return true })
+			rc.Close()
+		}
+	}
+	m.Live = analyser.StartLive(cfg, &analyser.Notifier{}, analyser.LiveOut{Events: store.Events, System: store.System, Data: store.Data})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() { // keep the "live" status moving

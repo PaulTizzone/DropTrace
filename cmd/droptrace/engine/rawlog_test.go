@@ -7,18 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 )
 
 // The raw log holds only the lines in docs/log-format.md, each of which reads
-// back; conclusions go to the events log.
+// back; the engine concludes nothing (the analyser does, from this log).
 func TestRawLogHoldsOnlyRawLines(t *testing.T) {
 	m, gw, hops, tgts := FakeMonitor(t)
 	m.Store, _ = logstore.NewStore(m.Cfg.LogDir)
-	m.Notify = &analyser.Notifier{}
-	m.Eng = analyser.NewRulesEngine(m.Cfg, analyser.RulesOut{Line: m.Store.Events})
 	m.Cfg.TCPChecks = nil // no TCP checks every 2s during the dropout: they'd go out on the network
 	now := time.Date(2026, 12, 4, 10, 14, 50, 0, time.Local)
 	m.Mu.Lock()
@@ -132,9 +129,10 @@ func TestRawLogHoldsOnlyRawLines(t *testing.T) {
 	if !strings.Contains(string(b), "*** CONNECTION RESTORED *** 8.8.8.8 and 1.1.1.1 answered again") {
 		t.Errorf("the restored line should name the targets that answered:\n%s", b)
 	}
-	ev, _ := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04.events.log")
-	if !strings.Contains(string(ev), "VERDICT internet dropout from 10:15:10, down for 8s: ") {
-		t.Errorf("the events log should have the verdict:\n%s", ev)
+	for _, ext := range []string{logstore.EventsExt, logstore.DataExt} {
+		if b, err := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04" + ext); err == nil {
+			t.Errorf("the engine wrote conclusions to %s:\n%s", ext, b)
+		}
 	}
 	sys, _ := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04.system.log")
 	if !strings.Contains(string(sys), "MONITOR STOPPED") {
@@ -153,8 +151,6 @@ func TestRawLogNewDayStandsAlone(t *testing.T) {
 	m, _, _, tgts := FakeMonitor(t)
 	m.Store, _ = logstore.NewStore(m.Cfg.LogDir)
 	defer m.Store.Close()
-	m.Notify = &analyser.Notifier{}
-	m.Eng = analyser.NewRulesEngine(m.Cfg, analyser.RulesOut{Line: m.Store.Events})
 	start := time.Date(2026, 12, 4, 23, 59, 58, 0, time.Local)
 	m.Mu.Lock()
 	defer m.Mu.Unlock()

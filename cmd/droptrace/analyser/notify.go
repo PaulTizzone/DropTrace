@@ -108,6 +108,7 @@ type Notifier struct {
 	failed      int
 	lastErr     string
 	lastOK      time.Time
+	logLine     func(t time.Time, text string) // the events log: each alert sent or failed
 }
 
 func NewNotifier(cfg *config.Config) *Notifier {
@@ -147,6 +148,30 @@ func DetectWebhookFormat(u string) string {
 }
 
 func (n *Notifier) Enabled() bool { return n != nil && n.url != "" }
+
+// LogTo writes a line to the events log (fn) for each alert sent or failed.
+// The webhook's address is never in it.
+func (n *Notifier) LogTo(fn func(t time.Time, text string)) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.logLine = fn
+}
+
+// logged writes the outcome of sending an alert (n.mu held).
+func (n *Notifier) logged(a *alert, err error, retry time.Time) {
+	if n.logLine == nil {
+		return
+	}
+	now := time.Now()
+	switch {
+	case err == nil:
+		n.logLine(now, fmt.Sprintf("ALERT sent: %s (%s)", asciiOnly(a.title), strings.ReplaceAll(a.body, "\n", " ")))
+	case retry.IsZero():
+		n.logLine(now, fmt.Sprintf("ALERT failed: %s: %s; given up after trying for 24 hours", asciiOnly(a.title), webhookErrText(err, n.url)))
+	default:
+		n.logLine(now, fmt.Sprintf("ALERT failed: %s: %s; trying again at %s", asciiOnly(a.title), webhookErrText(err, n.url), retry.Format("15:04:05")))
+	}
+}
 
 // Alert queues a webhook for a note, if it alerts at WEBHOOK_SEVERITY.
 func (n *Notifier) Alert(note Note) {
@@ -237,12 +262,14 @@ func (n *Notifier) worker() {
 			} else {
 				n.failed++
 			}
+			n.logged(a, err, time.Time{})
 		} else {
 			a.tries++
 			backoff := []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
 			a.next = time.Now().Add(backoff[human.MinInt(a.tries-1, len(backoff)-1)])
 			// The status file is readable by everyone: keep the URL out.
 			n.lastErr = webhookErrText(err, n.url)
+			n.logged(a, err, a.next)
 		}
 		n.mu.Unlock()
 	}

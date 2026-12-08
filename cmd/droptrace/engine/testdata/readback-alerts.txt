@@ -1,0 +1,55 @@
+{Seq:0 T:1796335200 Key:EVENT_MONITOR|system|1796335200 Rule:EVENT_MONITOR Sev:info Title:Monitor Detail:monitor started (version dev) End:false Alert: Side:false}
+{Seq:0 T:1796335900 Key:EVENT_PACKET_LOST|t:8.8.8.8|1796335900 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:8.8.8.8 (Google), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796335903 Key:EVENT_CONSECUTIVE_LOSS|t:8.8.8.8|1796335903 Rule:EVENT_CONSECUTIVE_LOSS Sev:medium Title:Consecutive loss Detail:8.8.8.8 (Google), 4 lost in a row (4s) End:false Alert: Side:false}
+{Seq:0 T:1796335930 Key:EVENT_CONSECUTIVE_LOSS|t:8.8.8.8|1796335903 Rule:EVENT_CONSECUTIVE_LOSS Sev:medium Title:Consecutive loss Detail:8.8.8.8 (Google), back to normal after 30 lost (30s) End:true Alert: Side:false}
+{Seq:0 T:1796336000 Key:EVENT_PACKET_LOST|t:1.1.1.1|1796336000 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:1.1.1.1 (Cloudflare), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796336001 Key:EVENT_DROPOUT|internet|1796336001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
+{Seq:0 T:1796336005 Key:EVENT_DNS_OUTAGE|dns|1796336005 Rule:EVENT_DNS_OUTAGE Sev:high Title:DNS outage Detail:every DNS lookup failed on every server (during an internet dropout) End:false Alert: Side:true}
+{Seq:0 T:1796336005 Key:EVENT_TCP_FAILING|tcp|1796336005 Rule:EVENT_TCP_FAILING Sev:medium Title:TCP failing Detail:1 of 1 connections failed: 1.1.1.1:443 (timed out) End:false Alert: Side:true}
+{Seq:0 T:1796336060 Key:EVENT_DROPOUT|internet|1796336001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 1m 0s, verdict: inside the isp or beyond End:true Alert: Side:false}
+{Seq:0 T:1796336070 Key:EVENT_DNS_OUTAGE|dns|1796336005 Rule:EVENT_DNS_OUTAGE Sev:high Title:DNS outage Detail:dns outage ended (lasted 1m 5s) End:true Alert: Side:false}
+{Seq:0 T:1796336070 Key:EVENT_TCP_FAILING|tcp|1796336005 Rule:EVENT_TCP_FAILING Sev:medium Title:TCP failing Detail:TCP connections working again (lasted 1m 5s) End:true Alert: Side:false}
+{Seq:0 T:1796336102 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796336102 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, 3 lost in a row (3s) End:false Alert: Side:false}
+{Seq:0 T:1796336200 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796336102 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, back to normal after 100 lost (1m 40s) End:true Alert: Side:false}
+{Seq:0 T:1796336300 Key:EVENT_PACKET_LOST|t:8.8.8.8|1796336300 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:8.8.8.8 (Google), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796336300 Key:EVENT_PACKET_LOST|t:1.1.1.1|1796336300 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:1.1.1.1 (Cloudflare), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796336301 Key:EVENT_DROPOUT|internet|1796336301 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
+{Seq:0 T:1796336330 Key:EVENT_DROPOUT|internet|1796336301 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 30s, verdict: local network End:true Alert: Side:false}
+{Seq:0 T:1796337200 Key:EVENT_PACKET_LOST|t:8.8.8.8|1796337200 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:8.8.8.8 (Google), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796337200 Key:EVENT_PACKET_LOST|t:1.1.1.1|1796337200 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:1.1.1.1 (Cloudflare), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796337201 Key:EVENT_DROPOUT|internet|1796337201 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
+{Seq:0 T:1796337201 Key:EVENT_REPEATED_DROPOUTS|internet|1796337201 Rule:EVENT_REPEATED_DROPOUTS Sev:critical Title:Repeated dropouts Detail:3 dropouts within 1h End:false Alert: Side:false}
+{Seq:0 T:1796337202 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796337202 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, 3 lost in a row (3s) End:false Alert: Side:false}
+{Seq:0 T:1796337360 Key:EVENT_DROPOUT|internet|1796337201 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 2m 40s, verdict: local network End:true Alert: Side:false}
+{Seq:0 T:1796337360 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796337202 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, back to normal after 0 lost (106751d 23h) End:true Alert: Side:false}
+{Seq:0 T:1796337400 Key:EVENT_PUBLIC_IP_CHANGED|public ip|1796337400 Rule:EVENT_PUBLIC_IP_CHANGED Sev:medium Title:Public IP changed Detail:from 203.0.113.7 to 203.0.113.9 End:false Alert: Side:false}
+{Seq:0 T:1796337500 Key:EVENT_ROUTE_CHANGED|route|1796337500 Rule:EVENT_ROUTE_CHANGED Sev:info Title:Route changed Detail:hop 2 100.64.1.1 → 100.64.1.2 End:false Alert: Side:false}
+{Seq:0 T:1796337600 Key:EVENT_LATENCY_SPIKE|t:8.8.8.8|1796337600 Rule:EVENT_LATENCY_SPIKE Sev:low Title:Latency spike Detail:8.8.8.8 (Google), reply of 900ms (over 150ms) End:false Alert: Side:false}
+{Seq:0 T:1796337600 Key:EVENT_LATENCY_SPIKE|t:1.1.1.1|1796337600 Rule:EVENT_LATENCY_SPIKE Sev:low Title:Latency spike Detail:1.1.1.1 (Cloudflare), reply of 900ms (over 150ms) End:false Alert: Side:false}
+{Seq:0 T:1796337603 Key:EVENT_REPEATED_LATENCY_SPIKES|t:8.8.8.8|1796337603 Rule:EVENT_REPEATED_LATENCY_SPIKES Sev:medium Title:Repeated latency spikes Detail:8.8.8.8 (Google), 4 replies over 150ms within 1m End:false Alert: Side:false}
+{Seq:0 T:1796337603 Key:EVENT_REPEATED_LATENCY_SPIKES|t:1.1.1.1|1796337603 Rule:EVENT_REPEATED_LATENCY_SPIKES Sev:medium Title:Repeated latency spikes Detail:1.1.1.1 (Cloudflare), 4 replies over 150ms within 1m End:false Alert: Side:false}
+{Seq:0 T:1796337652 Key:EVENT_SEVERE_LATENCY|internet|1796337652 Rule:EVENT_SEVERE_LATENCY Sev:high Title:Severe latency Detail:internet, average latency 408ms over 2m End:false Alert: Side:false}
+{Seq:0 T:1796337967 Key:EVENT_SEVERE_LATENCY|internet|1796337652 Rule:EVENT_SEVERE_LATENCY Sev:high Title:Severe latency Detail:internet, average latency 397ms over the last 2m End:true Alert: Side:false}
+{Seq:0 T:1796338000 Key:EVENT_PACKET_LOST|t:8.8.8.8|1796338000 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:8.8.8.8 (Google), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796338000 Key:EVENT_PACKET_LOST|t:1.1.1.1|1796338000 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:1.1.1.1 (Cloudflare), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796338001 Key:EVENT_ADAPTER_DOWN|adapter|1796338001 Rule:EVENT_ADAPTER_DOWN Sev:medium Title:Adapter down Detail:Ethernet (cable unplugged) End:false Alert: Side:false}
+{Seq:0 T:1796338001 Key:EVENT_DROPOUT|internet|1796338001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
+{Seq:0 T:1796338001 Key:EVENT_REPEATED_DROPOUTS|internet|1796338001 Rule:EVENT_REPEATED_DROPOUTS Sev:critical Title:Repeated dropouts Detail:4 dropouts within 1h End:false Alert: Side:false}
+{Seq:0 T:1796338002 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796338002 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, 3 lost in a row (3s) End:false Alert: Side:false}
+{Seq:0 T:1796338010 Key:EVENT_ADAPTER_DOWN|adapter|1796338001 Rule:EVENT_ADAPTER_DOWN Sev:medium Title:Adapter down Detail:Ethernet connected again (lasted 9s) End:true Alert: Side:false}
+{Seq:0 T:1796338015 Key:EVENT_DROPOUT|internet|1796338001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 15s, verdict: local network End:true Alert: Side:false}
+{Seq:0 T:1796338015 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796338002 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, back to normal after 15 lost (15s) End:true Alert: Side:false}
+{Seq:0 T:1796338200 Key:EVENT_DNS_OUTAGE|dns|1796338200 Rule:EVENT_DNS_OUTAGE Sev:high Title:DNS outage Detail:every DNS lookup failed on every server End:false Alert: Side:false}
+{Seq:0 T:1796338290 Key:EVENT_DNS_OUTAGE|dns|1796338200 Rule:EVENT_DNS_OUTAGE Sev:high Title:DNS outage Detail:dns outage ended (lasted 1m 30s) End:true Alert: Side:false}
+{Seq:0 T:1796338300 Key:EVENT_TCP_FAILING|tcp|1796338300 Rule:EVENT_TCP_FAILING Sev:medium Title:TCP failing Detail:1 of 1 connections failed: 1.1.1.1:443 (timed out) End:false Alert: Side:false}
+{Seq:0 T:1796338360 Key:EVENT_TCP_FAILING|tcp|1796338300 Rule:EVENT_TCP_FAILING Sev:medium Title:TCP failing Detail:TCP connections working again (lasted 1m 0s) End:true Alert: Side:false}
+{Seq:0 T:1796338400 Key:EVENT_PACKET_LOST|t:8.8.8.8|1796338400 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:8.8.8.8 (Google), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796338400 Key:EVENT_PACKET_LOST|t:1.1.1.1|1796338400 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:1.1.1.1 (Cloudflare), 1 ping lost End:false Alert: Side:false}
+{Seq:0 T:1796338401 Key:EVENT_DROPOUT|internet|1796338401 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
+{Seq:0 T:1796338401 Key:EVENT_REPEATED_DROPOUTS|internet|1796338401 Rule:EVENT_REPEATED_DROPOUTS Sev:critical Title:Repeated dropouts Detail:5 dropouts within 1h End:false Alert: Side:false}
+{Seq:0 T:1796338430 Key:EVENT_DROPOUT|internet|1796338401 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 30s, verdict: pings only End:true Alert: Side:false}
+{Seq:0 T:1796338502 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796338502 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, 3 lost in a row (3s) End:false Alert: Side:false}
+{Seq:0 T:1796338560 Key:EVENT_EXTENDED_OUTAGE|internet|1796338560 Rule:EVENT_EXTENDED_OUTAGE Sev:critical Title:Extended outage Detail:internet, down for 1m 0s End:false Alert: Side:false}
+{Seq:0 T:1796338600 Key:EVENT_EXTENDED_OUTAGE|internet|1796338560 Rule:EVENT_EXTENDED_OUTAGE Sev:critical Title:Extended outage Detail:internet, the monitor stopped End:true Alert: Side:false}
+{Seq:0 T:1796338600 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796338502 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, the monitor stopped End:true Alert: Side:false}
+{Seq:0 T:1796338600 Key:EVENT_MONITOR|system|1796338600 Rule:EVENT_MONITOR Sev:info Title:Monitor Detail:monitor stopped (ran for 56m 40s) End:false Alert: Side:false}

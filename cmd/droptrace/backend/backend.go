@@ -22,6 +22,7 @@ type Runner struct {
 	Store   *logstore.Store `json:"-"`
 	pinger  *netprobe.Pinger
 	Mon     *engine.Monitor `json:"-"`
+	live    *analyser.Live
 	notify  *analyser.Notifier
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -41,9 +42,13 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 		return nil, err
 	}
 	notify := analyser.NewNotifier(cfg)
-	mon := engine.NewMonitor(cfg, store, pinger, notify)
+	// The analyser reads the log back to where the last run left off, then
+	// follows it as the engine writes (dev-docs/design/architecture.md).
+	live := analyser.StartLive(cfg, notify, analyser.LiveOut{Events: store.Events, System: store.System, Data: store.Data})
+	mon := engine.NewMonitor(cfg, store, pinger)
+	mon.Live, mon.Signal = live, live.Signal
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &Runner{cfg: cfg, Store: store, pinger: pinger, Mon: mon, notify: notify, cancel: cancel, done: make(chan struct{})}
+	r := &Runner{cfg: cfg, Store: store, pinger: pinger, Mon: mon, live: live, notify: notify, cancel: cancel, done: make(chan struct{})}
 	go func() { mon.Run(ctx); close(r.done) }()
 	go mon.StatusLoop(ctx)
 	engine.StartPlatformWatchers(ctx, mon, cfg)
@@ -58,7 +63,8 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 	return r, nil
 }
 
-// Stop ends the monitor cleanly: open events are closed and logged.
+// Stop ends the monitor cleanly: the engine writes its STOP line, and the
+// analyser reads it and closes what's still going.
 func (r *Runner) Stop() {
 	if r.stopWeb != nil {
 		r.stopWeb()
@@ -68,6 +74,7 @@ func (r *Runner) Stop() {
 	case <-r.done:
 	case <-time.After(5 * time.Second):
 	}
+	r.live.Stop()
 	r.Mon.WriteFinalStatus()
 	r.notify.Close()
 	r.pinger.Close()

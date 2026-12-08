@@ -1,38 +1,39 @@
 package engine
 
 import (
-	"bufio"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"net"
 	"os"
-	"regexp"
-	"sort"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/trigger"
 )
 
-// The analyser, reading only the raw log, reaches what the engine concludes
-// while it measures: the same events log, the same events and minutes, the
-// same alerts. (Kept until the engine stops concluding, #31 step 3.)
-func TestAnalyserMatchesEngine(t *testing.T) {
+var update = flag.Bool("update", false, "rewrite the read-back test's files in testdata")
+
+// The engine writes a scenario's raw log, and the analyser reads it back.
+// What the analyser concludes was checked against the engine when the engine
+// still concluded (#31 step 3): it's kept in testdata/readback-*.txt, so any
+// change to it shows as a difference. After a change that's meant, run
+//
+//	go test ./cmd/droptrace/engine -run TestReadBack -update
+//
+// and check the changes to those files before committing them.
+func TestReadBack(t *testing.T) {
+	// Times are written and read in one time zone, wherever the test runs.
+	defer func(l *time.Location) { time.Local = l }(time.Local)
+	time.Local = time.FixedZone("AEDT", 11*3600)
 	m, gw, _, tgts := FakeMonitor(t)
 	m.Store, _ = logstore.NewStore(m.Cfg.LogDir)
-	m.Notify = &analyser.Notifier{}
 	m.Pinger = nil
 	m.Cfg.TCPChecks = nil // no TCP checks every 2s: the test writes them
-	m.Eng = analyser.NewRulesEngine(m.Cfg, analyser.RulesOut{Line: m.Store.Events, Shown: m.shown, Incident: func(t time.Time, r logstore.Rec) {
-		r.K, r.U = "e", t.Unix()
-		m.Store.Data(t, r)
-	}})
 	// Labels as NewMonitor and updateHops give them.
 	for _, p := range tgts {
 		for _, c := range m.Cfg.Targets {
@@ -49,8 +50,6 @@ func TestAnalyserMatchesEngine(t *testing.T) {
 	m.Mu.Lock()
 	m.Started = t0
 	m.Store.StartRaw(t0, logstore.SettingsLine(m.Cfg, false))
-	m.event(t0, logstore.Rec{Type: "monitor", Title: "Monitor started", Detail: "version " + about.Version})
-	m.Eng.Signal(t0, config.WatchSystem, config.CondMonitorStart, false, true, "monitor started (version "+about.Version+")")
 	m.Minute = t0.Unix() / 60 * 60
 	m.Mu.Unlock()
 
@@ -74,13 +73,8 @@ func TestAnalyserMatchesEngine(t *testing.T) {
 			}
 			res = append(res, PingResult{P: p, IP: p.IP, OK: r.ok, RTT: r.rtt, Fail: fail})
 		}
-		down := m.Inet.Down()
 		m.ProcessRound(at(s), res)
-		started := !down && m.Inet.Down()
 		m.Mu.Unlock()
-		if started {
-			time.Sleep(20 * time.Millisecond) // the dropout's (stubbed) traceroute
-		}
 	}
 	locked := func(fn func()) {
 		m.Mu.Lock()
@@ -94,7 +88,7 @@ func TestAnalyserMatchesEngine(t *testing.T) {
 				res[i].Ms, res[i].Err = 0, "timed out"
 			}
 		}
-		locked(func() { m.Store.Raw(at(s), checksLine("DNS", res)); m.processDNS(at(s), res) })
+		locked(func() { m.Store.Raw(at(s), checksLine("DNS", res)); m.processDNS(res) })
 	}
 	tcp := func(s int, ok, dropout bool) {
 		res := []CheckResult{{Label: "1.1.1.1:443", OK: ok, Ms: 11.3}}
@@ -104,24 +98,21 @@ func TestAnalyserMatchesEngine(t *testing.T) {
 		locked(func() {
 			if dropout {
 				m.Store.Raw(at(s), checksLine("TCP "+logstore.DuringDropout, res))
-				m.tcpHist = append(m.tcpHist, tcpSample{t: at(s).Unix(), ok: ok})
 				return
 			}
 			m.Store.Raw(at(s), checksLine("TCP", res))
-			m.processTCP(at(s), res)
+			m.processTCP(res)
 		})
 	}
 	publicIP := func(s int, ip string) {
 		locked(func() { m.Store.Raw(at(s), logstore.PublicIPLine(ip, "")); m.processPublicIP(at(s), ip, nil) })
 	}
 	trace := func(s int, reason string, hops []netprobe.Hop) {
-		locked(func() { m.traceDone(reason, net.ParseIP("8.8.8.8"), at(s), at(s), hops, nil) })
+		locked(func() { m.traceDone(reason, net.ParseIP("8.8.8.8"), at(s), at(s), hops) })
 	}
 	cgnat := func(s int, pub string, hops []netprobe.Hop) {
 		text, _ := logstore.TraceLine("public IP", pub, 8, hops)
 		m.Store.Raw(at(s), text)
-		st, detail := classify(pub, hops)
-		locked(func() { m.cgnatDone(at(s), pub, st, detail) })
 	}
 	route := func(h2 string) []netprobe.Hop {
 		return []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 0.4}, {TTL: 2, IP: h2, RTTms: 5.2}, {TTL: 3, IP: "203.0.113.1", RTTms: 8.1}, {TTL: 4, IP: "8.8.8.8", RTTms: 12.3, Reached: true}}
@@ -236,17 +227,23 @@ func TestAnalyserMatchesEngine(t *testing.T) {
 	}
 	m.stop(at(3400))
 	m.Store.Close()
+	if dump := os.Getenv("DT_READBACK_DUMP"); dump != "" {
+		b, _ := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04.log")
+		os.WriteFile(dump, b, 0o644)
+	}
 
 	// The analyser, over the raw log the engine wrote.
-	var lines []string
+	var lines, notes []string
 	var recs []logstore.Rec
-	var notes []analyser.Note
 	a := analyser.New(m.Cfg, nil, analyser.Out{
 		Line: func(t time.Time, text string) {
 			lines = append(lines, "["+t.Format("2006-01-02 15:04:05 -0700")+"] "+text)
 		},
-		Rec:  func(r logstore.Rec) { recs = append(recs, r) },
-		Note: func(n analyser.Note) { notes = append(notes, n) },
+		Rec: func(r logstore.Rec) { recs = append(recs, r) },
+		Note: func(n analyser.Note) {
+			n.Seq = 0
+			notes = append(notes, fmt.Sprintf("%+v", n))
+		},
 	})
 	f, err := os.Open(m.Cfg.LogDir + "/droptrace-2026-12-04.log")
 	if err != nil {
@@ -254,98 +251,45 @@ func TestAnalyserMatchesEngine(t *testing.T) {
 	}
 	logstore.ReadRaw(f, func(e logstore.RawEntry) bool { a.Feed(e); return true })
 	f.Close()
-
-	evLog, _ := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04.events.log")
-	want := strings.Split(strings.TrimRight(string(evLog), "\n"), "\n")
-	if a, b := strings.Join(want, "\n"), strings.Join(lines, "\n"); a != b {
-		t.Errorf("events log differs:\n%s", diff(want, lines))
-	}
-
-	var engRecs []logstore.Rec
-	jf, _ := os.Open(m.Cfg.LogDir + "/droptrace-2026-12-04.jsonl")
-	sc := bufio.NewScanner(jf)
-	sc.Buffer(nil, 1<<22)
-	for sc.Scan() {
-		var r logstore.Rec
-		json.Unmarshal(sc.Bytes(), &r)
-		engRecs = append(engRecs, r)
-	}
-	jf.Close()
-	// One difference is meant: when a hop's address changes (the route
-	// changed), the engine dropped that minute's pings to the old address;
-	// the analyser keeps them.
-	engKeys := map[int64]map[string]bool{}
-	for _, r := range engRecs {
-		if r.K == "m" {
-			engKeys[r.U] = map[string]bool{}
-			for k := range r.P {
-				engKeys[r.U][k] = true
-			}
+	for _, ext := range []string{logstore.EventsExt, logstore.DataExt} {
+		if _, err := os.Stat(m.Cfg.LogDir + "/droptrace-2026-12-04" + ext); err == nil {
+			t.Errorf("the engine wrote %s: it concludes nothing", ext)
 		}
 	}
-	kept := 0
+	var rs []string
 	for _, r := range recs {
-		for k := range r.P {
-			if r.K == "m" && strings.HasPrefix(k, "h") && !engKeys[r.U][k] {
-				delete(r.P, k)
-				kept++
-			}
-		}
+		b, _ := json.Marshal(r)
+		rs = append(rs, string(b))
 	}
-	if kept != 1 {
-		t.Errorf("the analyser should keep one minute's pings to a hop's old address, not %d", kept)
-	}
-	if e, g := canon(engRecs), canon(recs); strings.Join(e, "\n") != strings.Join(g, "\n") {
-		t.Errorf("records differ:\n%s", diff(e, g))
-	}
-	var en, an []string
-	for _, n := range m.notes {
-		n.Seq = 0
-		en = append(en, fmt.Sprintf("%+v", n))
-	}
-	for _, n := range notes {
-		n.Seq = 0
-		an = append(an, fmt.Sprintf("%+v", n))
-	}
-	if len(an) > len(en) {
-		an = an[len(an)-len(en):] // the engine keeps the latest 50
-	}
-	if strings.Join(en, "\n") != strings.Join(an, "\n") {
-		t.Errorf("alerts differ:\n%s", diff(en, an))
-	}
+	golden(t, "readback-events.txt", lines)
+	golden(t, "readback-records.txt", rs)
+	golden(t, "readback-alerts.txt", notes)
 	kinds := map[string]int{}
 	for _, r := range recs {
 		kinds[r.Type+"/"+r.Layer]++
 	}
-	t.Logf("%d events log lines, %d records: %v", len(lines), len(recs), kinds)
+	t.Logf("%d events log lines, %d records, %d alerts: %v", len(lines), len(recs), len(notes), kinds)
 }
 
-func classify(pub string, hops []netprobe.Hop) (string, string) {
-	return trigger.ClassifyCGNAT(net.ParseIP(pub), net.ParseIP("192.168.1.1"), hops)
-}
-
-var engineID = regexp.MustCompile(`^((?:dropout|ipv6|degraded|dns|dns_system|tcp|trace|sleep|adapter|wifi)-\d+)-\d+$`)
-
-// canon writes records for comparing: the engine's IDs without their
-// per-run counter, Wi-Fi minutes without the adapter's name (the engine only
-// knows it from the signal), and events without when they were written.
-func canon(rs []logstore.Rec) []string {
-	var out []string
-	for _, r := range rs {
-		r.ID = engineID.ReplaceAllString(r.ID, "$1")
-		if r.Wifi != nil {
-			w := *r.Wifi
-			w.Name = ""
-			r.Wifi = &w
+// golden compares lines with a file in testdata, or rewrites it with -update.
+func golden(t *testing.T, name string, lines []string) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	got := strings.Join(lines, "\n") + "\n"
+	if *update {
+		os.MkdirAll("testdata", 0o755)
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
 		}
-		if r.K == "e" {
-			r.U = 0
-		}
-		b, _ := json.Marshal(r)
-		out = append(out, string(b))
+		return
 	}
-	sort.Strings(out)
-	return out
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run the test with -update to write it)", err)
+	}
+	if want := strings.Split(strings.TrimRight(string(b), "\n"), "\n"); string(b) != got {
+		t.Errorf("%s differs (after a change that's meant, run with -update):\n%s", name, diff(want, lines))
+	}
 }
 
 func diff(want, got []string) string {
@@ -360,10 +304,10 @@ func diff(want, got []string) string {
 			g = got[i]
 		}
 		if w != g {
-			fmt.Fprintf(&b, "engine:   %s\nanalyser: %s\n", w, g)
+			fmt.Fprintf(&b, "line %d\nwant: %s\ngot:  %s\n", i+1, w, g)
 			n++
 		}
 	}
-	fmt.Fprintf(&b, "(%d and %d in all)", len(want), len(got))
+	fmt.Fprintf(&b, "(%d and %d lines in all)", len(want), len(got))
 	return b.String()
 }

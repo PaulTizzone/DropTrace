@@ -8,14 +8,14 @@ One binary and one process: separate Go packages under `cmd/droptrace`, standard
 
 - **Engine:** measures, and writes the raw log. Its one piece of judgement is deciding when to measure more (rapid TCP checks, traceroutes at a dropout and its recovery, the CGNAT trace). That trigger is shared code, and the engine logs it in the raw log as a fact.
 - **Analyser:** reads only log records, never the engine's internal state, so it gives the same results live and from files. It produces dropouts, verdicts, events, incidents, the baseline and reports. Everything it says states what was measured.
-  - **Live** in the backend: events, incidents and alerts (webhooks included on headless installs). It replays the day's recent records on start to rebuild its state. A panic in the analyser is caught and logged, and the engine keeps recording.
+  - **Live** in the backend (`analyser/live.go`): events, incidents and alerts (webhooks included on headless installs). It reads the raw log file as it grows, about once a second, with the same code that reads old files. Before the engine writes its START it reads back today's file and the latest earlier day's, quietly (nothing written or alerted), to rebuild its state; this replaces `.state.json`. Low disk space, a web login lockout and the wrong network aren't in the raw log: the engine passes them straight to its rules. A panic is caught and logged (system log and the OS log): the entry that caused it is skipped and the analyser is rebuilt by reading the log again. After 3 in an hour it stops until the monitor restarts, and the status says so. The engine keeps recording throughout.
   - **Batch:** the window, CLI, web page, reports and the Viewer run it over the log files. Results are cached per user (`~/.cache`, `%LOCALAPPDATA%`), stamped with the analyser's version and the size of the raw file. The cache can be deleted at any time and is never evidence.
   - Its version is stamped in every report and in `.events.log`.
 - **Front ends:** the CLI, the web page and the window (with tray and notifications). They show what the analyser works out.
 
 ## Packages
 
-Built in step 1. Each package is a folder of `cmd/droptrace` and uses only the ones before it: `about`, `human`, `platform`, `netprobe`, `config`, `logstore`, `trigger` (the dropout rule the engine and the analyser share), `system`, `update`, `analyser`, `engine`, `web`, `backend`, `window`, then `main` (the commands, services and installs). docs/building.md says what each holds. Until steps 3 and 4, the engine still feeds the analyser's rules engine directly, and the front ends read the monitor's state.
+Built in step 1. Each package is a folder of `cmd/droptrace` and uses only the ones before it: `about`, `human`, `platform`, `netprobe`, `config`, `logstore`, `trigger` (the dropout rule the engine and the analyser share), `system`, `update`, `analyser`, `engine`, `web`, `backend`, `window`, then `main` (the commands, services and installs). docs/building.md says what each holds. The engine concludes nothing: the status takes the live analyser's results. Until the batch analysis lands (step 3), the live analyser also writes the `.jsonl` that reports read.
 
 ## Editions
 

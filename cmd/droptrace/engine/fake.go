@@ -25,9 +25,8 @@ func FakeMonitor(t TB) (*Monitor, *Probe, []*Probe, []*Probe) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := &Monitor{Cfg: cfg, ClockOK: -1, linkDown: map[string]*linkSpan{}}
-	m.Inet = group{Streak: trigger.Streak{After: cfg.DropAfter}, name: "internet", evType: "dropout"}
-	m.Inet6 = group{Streak: trigger.Streak{After: cfg.DropAfter}, name: "IPv6", evType: "ipv6"}
+	m := &Monitor{Cfg: cfg, ClockOK: -1, linkDown: map[string]bool{}}
+	m.Inet = trigger.Streak{After: cfg.DropAfter}
 	m.pause.Every = cfg.PingEvery
 	gw := &Probe{Key: "g:192.168.1.1", Kind: "gateway", IP: net.ParseIP("192.168.1.1")}
 	h2 := &Probe{Key: "h2:100.64.1.1", Kind: "hop", TTL: 2, IP: net.ParseIP("100.64.1.1")}

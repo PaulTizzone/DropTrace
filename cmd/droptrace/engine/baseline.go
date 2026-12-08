@@ -15,7 +15,6 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
@@ -176,9 +175,6 @@ func (m *Monitor) loadBaselineFile(t time.Time) {
 	}
 	first := m.Base == nil
 	m.Base, m.Coll = bl, nil
-	if m.Eng != nil {
-		m.Eng.Base = bl
-	}
 	if !first {
 		m.Systemf(t, "BASELINE loaded the new measurement from %s", time.Unix(bl.Measured, 0).Format("2006-01-02 15:04"))
 	}
@@ -195,7 +191,7 @@ func (m *Monitor) finishBaseline(t time.Time) {
 		m.Systemf(t, "BASELINE postponed: %v. Trying again at %s; the standard limits apply until then.", err, m.collRetry.Format("15:04"))
 		return
 	}
-	bl.CGNATCheck = m.CGNAT
+	bl.CGNATCheck = m.cgnat
 	bl.Connection = connectionKind(m.Cfg.Interface, m.Wifi)
 	var hops []netprobe.Hop
 	for _, p := range m.Probes {
@@ -210,9 +206,8 @@ func (m *Monitor) finishBaseline(t time.Time) {
 	} else if info, err := os.Stat(analyser.BaselinePath(m.Cfg.LogDir)); err == nil {
 		m.baseMod = info.ModTime()
 	}
-	m.Base, m.Eng.Base = bl, bl
+	m.Base = bl
 	m.Systemf(t, "BASELINE measured (locked in; \"droptrace setup\" measures again):\n%s", human.Indent(strings.TrimRight(bl.Describe(), "\n")))
-	m.event(t, logstore.Rec{Type: "baseline", Title: "Connection measured", Detail: analyser.BaselineSummary(bl)})
 }
 
 // connectionKind says whether the internet goes over Wi-Fi or a cable, when

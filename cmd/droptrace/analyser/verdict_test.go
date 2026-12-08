@@ -1,0 +1,280 @@
+package analyser
+
+import (
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+)
+
+// fakeAnalyser has a router, two ISP hops and two targets; the tests write
+// their reply history themselves.
+func fakeAnalyser(t *testing.T) (*Analyser, *probe, []*probe, []*probe) {
+	t.Helper()
+	cfg, err := config.BuildConfig(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(cfg, nil, Out{})
+	gw := &probe{key: "g:192.168.1.1", kind: "gateway", ip: net.ParseIP("192.168.1.1")}
+	h2 := &probe{key: "h2:100.64.1.1", kind: "hop", ttl: 2, ip: net.ParseIP("100.64.1.1")}
+	h3 := &probe{key: "h3:203.0.113.1", kind: "hop", ttl: 3, ip: net.ParseIP("203.0.113.1")}
+	t1 := &probe{key: "t:8.8.8.8", kind: "target", ip: net.ParseIP("8.8.8.8")}
+	t2 := &probe{key: "t:1.1.1.1", kind: "target", ip: net.ParseIP("1.1.1.1")}
+	a.order = []*probe{gw, h2, h3, t1, t2}
+	a.gwIP = gw.ip
+	return a, gw, []*probe{h2, h3}, []*probe{t1, t2}
+}
+
+func fill(p *probe, from, to int64, ok bool) {
+	for s := from; s < to; s++ {
+		p.record(s, ok)
+	}
+}
+
+const vBase = int64(1_800_000_000)
+
+var vStart, vEnd = vBase + 600, vBase + 660
+
+func (a *Analyser) dropoutVerdict(start, end int64) verdict {
+	return a.verdict("dropout", time.Unix(start, 0), time.Unix(end, 0))
+}
+
+func TestVerdicts(t *testing.T) {
+	setup := func(gwOK, h2OK, h3OK bool) verdict {
+		a, gw, hops, tgts := fakeAnalyser(t)
+		for _, p := range a.order {
+			fill(p, vBase, vStart, true)
+		}
+		fill(gw, vStart, vEnd, gwOK)
+		fill(hops[0], vStart, vEnd, h2OK)
+		fill(hops[1], vStart, vEnd, h3OK)
+		for _, p := range tgts {
+			fill(p, vStart, vEnd, false)
+		}
+		return a.dropoutVerdict(vStart, vEnd)
+	}
+	if v := setup(false, false, false); v.Layer != "lan" {
+		t.Errorf("router down: got %s (%s)", v.Layer, v.Text)
+	}
+	if v := setup(true, false, false); v.Layer != "line" {
+		t.Errorf("first ISP hop down: got %s (%s)", v.Layer, v.Text)
+	}
+	if v := setup(true, true, false); v.Layer != "isp" || !strings.Contains(v.Text, "hop 3") {
+		t.Errorf("hop 3 down: got %s (%s)", v.Layer, v.Text)
+	}
+	if v := setup(true, true, true); v.Layer != "isp" {
+		t.Errorf("all hops up: got %s (%s)", v.Layer, v.Text)
+	}
+}
+
+func TestVerdictIgnoresHopsThatNeverAnswer(t *testing.T) {
+	a, gw, hops, tgts := fakeAnalyser(t)
+	fill(gw, vBase, vEnd, true)
+	fill(hops[0], vBase, vEnd, false) // an ISP router that ignores pings
+	fill(hops[1], vBase, vEnd, true)
+	for _, p := range tgts {
+		fill(p, vBase, vStart, true)
+		fill(p, vStart, vEnd, false)
+	}
+	if v := a.dropoutVerdict(vStart, vEnd); v.Layer != "isp" {
+		t.Errorf("silent hop should be ignored: got %s (%s)", v.Layer, v.Text)
+	}
+}
+
+// A Wi-Fi drop during a dropout is a local fault, whatever the router did.
+func TestVerdictWifiDrop(t *testing.T) {
+	a, gw, _, tgts := fakeAnalyser(t)
+	fill(gw, vBase, vEnd, true)
+	for _, p := range tgts {
+		fill(p, vBase, vStart, true)
+	}
+	a.link(time.Unix(vStart+2, 0), "wifi", "Wi-Fi", false, "")
+	a.link(time.Unix(vEnd-5, 0), "wifi", "Wi-Fi", true, "")
+	if v := a.dropoutVerdict(vStart, vEnd); v.Layer != "lan" || !strings.Contains(v.Text, "Wi-Fi") {
+		t.Errorf("got %s (%s)", v.Layer, v.Text)
+	}
+	if v := a.dropoutVerdict(vEnd+3600, vEnd+3660); strings.Contains(v.Text, "Wi-Fi") {
+		t.Errorf("an old Wi-Fi drop shouldn't explain a later dropout: %s", v.Text)
+	}
+}
+
+func TestVerdictPingsOnly(t *testing.T) {
+	a, _, _, _ := fakeAnalyser(t)
+	a.tcpHist = []tcpSample{{t: vBase + 610, ok: true}, {t: vBase + 612, ok: true}, {t: vBase + 614, ok: false}}
+	v := a.dropoutVerdict(vStart, vEnd)
+	if v.Layer != "icmp" {
+		t.Errorf("most TCP checks working during the dropout should give icmp, got %s", v.Layer)
+	}
+	if !strings.Contains(v.Evidence, "TCP 2/3 worked") {
+		t.Errorf("evidence = %q", v.Evidence)
+	}
+	// One success isn't enough, nor is a minority.
+	a.tcpHist = []tcpSample{{t: vBase + 610, ok: true}}
+	if v := a.dropoutVerdict(vStart, vEnd); v.Layer == "icmp" {
+		t.Error("a single TCP success shouldn't give icmp")
+	}
+	a.tcpHist = []tcpSample{{t: vBase + 610, ok: true}, {t: vBase + 612, ok: false}, {t: vBase + 614, ok: false}}
+	if v := a.dropoutVerdict(vStart, vEnd); v.Layer == "icmp" {
+		t.Error("TCP mostly failing shouldn't give icmp")
+	}
+}
+
+// Double NAT: the ISP's modem (a private address past your router) keeps
+// answering when the line drops. That's the line, not inside the ISP.
+func TestVerdictDoubleNAT(t *testing.T) {
+	setup := func(modemOK, ispOK bool) verdict {
+		a, gw, _, tgts := fakeAnalyser(t)
+		modem := &probe{key: "h2:192.168.0.1", kind: "hop", ttl: 2, ip: net.ParseIP("192.168.0.1")}
+		isp := &probe{key: "h3:100.64.1.1", kind: "hop", ttl: 3, ip: net.ParseIP("100.64.1.1")}
+		a.order = []*probe{gw, modem, isp, tgts[0], tgts[1]}
+		for _, p := range a.order {
+			fill(p, vBase, vStart, true)
+		}
+		fill(gw, vStart, vEnd, true)
+		fill(modem, vStart, vEnd, modemOK)
+		fill(isp, vStart, vEnd, ispOK)
+		for _, p := range tgts {
+			fill(p, vStart, vEnd, false)
+		}
+		return a.dropoutVerdict(vStart, vEnd)
+	}
+	if v := setup(true, false); v.Layer != "line" || !strings.Contains(v.Text, "192.168.0.1") {
+		t.Errorf("modem up, ISP hop down: got %s (%s)", v.Layer, v.Text)
+	}
+	if v := setup(false, false); v.Layer != "lan" {
+		t.Errorf("modem down: got %s (%s)", v.Layer, v.Text)
+	}
+	v := setup(true, false)
+	if !strings.Contains(v.Evidence, "router 192.168.1.1 60/60") || !strings.Contains(v.Evidence, "hop 3 100.64.1.1 0/60") {
+		t.Errorf("evidence = %q", v.Evidence)
+	}
+}
+
+// A private hop after the ISP's first public or CGNAT-range hop is one of the
+// ISP's own routers: it going quiet is inside the ISP, not your network.
+func TestVerdictPrivateHopInsideISP(t *testing.T) {
+	a, gw, _, tgts := fakeAnalyser(t)
+	isp := &probe{key: "h2:100.64.1.1", kind: "hop", ttl: 2, ip: net.ParseIP("100.64.1.1")}
+	core := &probe{key: "h3:10.20.0.1", kind: "hop", ttl: 3, ip: net.ParseIP("10.20.0.1")}
+	a.order = []*probe{gw, isp, core, tgts[0], tgts[1]}
+	for _, p := range a.order {
+		fill(p, vBase, vStart, true)
+	}
+	fill(gw, vStart, vEnd, true)
+	fill(isp, vStart, vEnd, true)
+	fill(core, vStart, vEnd, false)
+	for _, p := range tgts {
+		fill(p, vStart, vEnd, false)
+	}
+	v := a.dropoutVerdict(vStart, vEnd)
+	if v.Layer != "isp" || !strings.Contains(v.Text, "10.20.0.1") {
+		t.Errorf("private hop past the ISP's first hop: got %s (%s)", v.Layer, v.Text)
+	}
+	for _, w := range []string{"most likely", "usually", "probably"} {
+		if strings.Contains(v.Text, w) {
+			t.Errorf("verdict text guesses (%q): %s", w, v.Text)
+		}
+	}
+}
+
+// With no ISP hop answering beforehand, a dropout with your side still up
+// can't be split between the line and the ISP: Past your network.
+func TestVerdictPastYourNetwork(t *testing.T) {
+	a, gw, _, tgts := fakeAnalyser(t)
+	a.order = []*probe{gw, tgts[0], tgts[1]}
+	fill(gw, vBase, vEnd, true)
+	for _, p := range tgts {
+		fill(p, vBase, vStart, true)
+		fill(p, vStart, vEnd, false)
+	}
+	if v := a.dropoutVerdict(vStart, vEnd); v.Layer != "beyond" || LayerNames[v.Layer] != "Past your network" {
+		t.Errorf("no ISP hops watched: got %s (%s)", v.Layer, v.Text)
+	}
+}
+
+// With PING_EVERY under a second, a second only counts as answered if every
+// ping in it was; over a second, empty seconds don't count either way.
+func TestRecordSubSecond(t *testing.T) {
+	p := &probe{}
+	p.record(100, true)
+	p.record(100, false)
+	p.record(101, false)
+	p.record(101, true)
+	p.record(102, true)
+	p.record(102, true)
+	if r, n := p.rate(100, 103); n != 3 || r < 0.33 || r > 0.34 {
+		t.Errorf("rate = %v over %d seconds, want 1/3 over 3", r, n)
+	}
+	q := &probe{}
+	q.record(200, true)
+	q.record(202, false)
+	if r, n := q.rate(200, 204); n != 2 || r != 0.5 {
+		t.Errorf("rate = %v over %d, want 0.5 over 2 (gaps between pings don't count)", r, n)
+	}
+}
+
+// A hop whose address changes (load-balanced routers) keeps its history.
+func TestHopKeepsHistoryWhenAddressChanges(t *testing.T) {
+	a, _, hops, _ := fakeAnalyser(t)
+	h2 := hops[0]
+	t0 := vBase
+	fill(h2, t0-100, t0, true)
+	a.readdress(h2, net.ParseIP("203.0.113.5"))
+	if _, n := h2.tally(t0-100, t0); n != 100 || h2.ip.String() != "203.0.113.5" || h2.key != "h2:203.0.113.5" {
+		t.Errorf("after the change: %d samples, ip %s, key %s", n, h2.ip, h2.key)
+	}
+}
+
+// Every target has to miss DROP_AFTER pings in a row for a dropout; one
+// target failing on its own is that target down.
+func TestDropoutNeedsAllTargets(t *testing.T) {
+	cfg, err := config.BuildConfig(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recs []logstore.Rec
+	a := New(cfg, nil, Out{Rec: func(r logstore.Rec) { recs = append(recs, r) }})
+	now := time.Unix(vBase, 0)
+	round := func(i int, okA, okB bool) {
+		r := func(ip string, ok bool) logstore.Reply {
+			if ok {
+				return logstore.Reply{IP: ip, RTT: 5}
+			}
+			return logstore.Reply{IP: ip, Fail: logstore.NoReply}
+		}
+		a.ping(now.Add(time.Duration(i)*time.Second), []logstore.Reply{r("8.8.8.8", okA), r("1.1.1.1", okB)})
+	}
+	a.start(now, "test")
+	for i := range 10 {
+		round(i, false, true)
+	}
+	if a.inet.Down() || a.DropoutsTotal != 0 {
+		t.Fatal("a dropout was declared while one target still answered")
+	}
+	if p := a.probes["t:8.8.8.8"]; p == nil || !p.st.Down() {
+		t.Error("the failing target should be marked down")
+	}
+	for i := 10; i < 13; i++ {
+		round(i, false, false)
+	}
+	if !a.inet.Down() {
+		t.Fatal("no dropout after every target failed")
+	}
+	round(13, true, true)
+	if a.inet.Down() || a.DropoutsTotal != 1 {
+		t.Fatal("the dropout didn't end")
+	}
+	found := false
+	for _, e := range recs {
+		if e.Type == "dropout" && e.Dur == 3 {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no dropout record lasting 3 s: %+v", recs)
+	}
+}

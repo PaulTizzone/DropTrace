@@ -34,6 +34,11 @@ Lines in the events log:
 | `*** DNS OUTAGE ***`, `*** SYSTEM DNS FAILING ***`, `*** TCP FAILING ***` | DNS or TCP problems, and `ENDED` when they end |
 | `ROUTE CHANGED`, `PUBLIC IP CHANGED`, `CGNAT` / `NO CGNAT` (from the trace to your public IP) | Changes worth knowing about |
 | `Network back after waking up` | A target answered after the computer woke up |
+| `LOG ENDS` | The raw log ends with no `STOP` line (the monitor was killed, or the computer lost power): what was still going ends there |
+| `ANALYSER` | The monitor started: the analyser's version, and the day it read the raw log back from |
+| `ALERT sent` / `ALERT failed` | An alert went to `WEBHOOK_URL`, or couldn't (with when it tries again; never the address) |
+
+The events log is written by the analyser, which reads the raw log as the monitor writes it (within about a second) and concludes from that alone. When the monitor starts, the analyser reads the log back first, so a dropout or incident that was going on carries on; what the last run concluded isn't written or alerted again.
 
 Lines in the system log:
 

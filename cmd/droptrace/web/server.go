@@ -174,6 +174,7 @@ var labelEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 
 // writeMetrics is the Prometheus page (METRICS="on").
 func writeMetrics(rw http.ResponseWriter, m *engine.Monitor) {
+	an := m.Analysed(time.Now()) // what the analyser concluded from the raw log
 	m.Mu.RLock()
 	defer m.Mu.RUnlock()
 	var b strings.Builder
@@ -199,7 +200,7 @@ func writeMetrics(rw http.ResponseWriter, m *engine.Monitor) {
 	fmt.Fprintf(&b, "droptrace_up %d\n", b01(!m.Inet.Down()))
 	if m.IPv6 {
 		help("droptrace_ipv6_up", "gauge", "1 if IPv6 is up.")
-		fmt.Fprintf(&b, "droptrace_ipv6_up %d\n", b01(!m.Inet6.Down()))
+		fmt.Fprintf(&b, "droptrace_ipv6_up %d\n", b01(!an.IPv6Down))
 	}
 	help("droptrace_probe_up", "gauge", "1 if the probe answered its last ping.")
 	for _, p := range m.Probes {
@@ -226,11 +227,11 @@ func writeMetrics(rw http.ResponseWriter, m *engine.Monitor) {
 		}
 	}
 	help("droptrace_dropouts_total", "counter", "Internet dropouts since the monitor started.")
-	fmt.Fprintf(&b, "droptrace_dropouts_total %d\n", m.DropoutsTotal)
+	fmt.Fprintf(&b, "droptrace_dropouts_total %d\n", an.Dropouts)
 	help("droptrace_dropout_seconds_total", "counter", "Seconds of internet dropout since the monitor started (finished dropouts).")
-	fmt.Fprintf(&b, "droptrace_dropout_seconds_total %g\n", m.DropoutSecsTotal)
+	fmt.Fprintf(&b, "droptrace_dropout_seconds_total %g\n", an.DropoutSecs)
 	help("droptrace_degraded", "gauge", "1 while the connection counts as degraded.")
-	fmt.Fprintf(&b, "droptrace_degraded %d\n", b01(m.Degraded))
+	fmt.Fprintf(&b, "droptrace_degraded %d\n", b01(an.Degraded))
 	if len(m.LastDNS) > 0 {
 		help("droptrace_dns_up", "gauge", "1 if the DNS lookup worked at the last check.")
 		for _, c := range m.LastDNS {

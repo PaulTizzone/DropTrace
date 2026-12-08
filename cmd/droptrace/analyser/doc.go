@@ -5,5 +5,6 @@
 //
 // The Analyser (analyse.go) reads only the raw log, entry by entry, and
 // gives the same results live and from files (dev-docs/design/architecture.md).
-// Until step 3 of #31 is done, the engine still concludes for itself as well.
+// Live (live.go) runs it in the monitor, following the raw log as the engine
+// writes it.
 package analyser

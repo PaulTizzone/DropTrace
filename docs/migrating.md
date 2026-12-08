@@ -27,7 +27,6 @@ sudo network-trace-linuxserver uninstall            # keeps the config and logs
 sudo mkdir -p /var/log/droptrace/default
 cd /var/log/network-trace-linuxserver
 for f in network-trace-*; do sudo mv "$f" "/var/log/droptrace/default/droptrace-${f#network-trace-}"; done
-sudo mv .state.json /var/log/droptrace/default/ 2>/dev/null
 sudo mkdir -p /etc/droptrace/profiles/default && sudo cp /etc/network-trace-linuxserver.conf /etc/droptrace/profiles/default/droptrace.conf
 sudo sed -i 's#^LOG_DIR=.*#LOG_DIR=""#' /etc/droptrace/profiles/default/droptrace.conf   # use the standard place
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --server
@@ -52,7 +51,6 @@ $conf = "$new\profiles\default"; $logs = "$new\logs\default"
 New-Item -ItemType Directory -Force $conf, $logs | Out-Null
 Copy-Item "$old\network-trace-windows.conf" "$conf\droptrace.conf"
 Get-ChildItem "$old\logs" -Filter 'network-trace-*' | ForEach-Object { Move-Item $_.FullName ("$logs\droptrace-" + $_.Name.Substring(14)) }
-Move-Item "$old\logs\.state.json" "$logs\" -ErrorAction SilentlyContinue
 (Get-Content "$conf\droptrace.conf") -replace '^LOG_DIR=.*', 'LOG_DIR=""' | Set-Content "$conf\droptrace.conf"
 ```
 

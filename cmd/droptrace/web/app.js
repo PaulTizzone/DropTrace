@@ -583,6 +583,7 @@ function renderBanner(s) {
     sub = other.map(e => e.title).join(" · ");
   }
   if (s.waking) { cls = "warn"; icon = ICONS.warn; title = "Reconnecting after waking up"; sub = "Missed pings aren't counted until the network is back (up to a minute)."; }
+  if (s.analyser && !s.internet.down) { cls = "warn"; icon = ICONS.warn; title = "Recording, but not analysing"; sub = s.analyser.charAt(0).toUpperCase() + s.analyser.slice(1) + "."; }
   if (s.clock === 0) sub += " · ⚠ clock not synced";
   b.className = "banner " + cls;
   $("#banner-icon").innerHTML = icon;

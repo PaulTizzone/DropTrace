@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
@@ -155,140 +154,16 @@ func (m *Monitor) dnsLoop(ctx context.Context) {
 			m.Store.Raw(t0, checksLine("DNS", res))
 		}
 		m.Mu.Lock()
-		m.processDNS(time.Now(), res)
+		m.processDNS(res)
 		m.Mu.Unlock()
 	})
 }
 
-func (m *Monitor) processDNS(t time.Time, res []CheckResult) {
+func (m *Monitor) processDNS(res []CheckResult) {
 	m.LastDNS = res
 	if m.Coll != nil {
 		m.Coll.checks(res, false)
 	}
-	allFail, sysAll, otherOK, hasSys := true, true, false, false
-	for _, r := range res {
-		m.DNSAcc.N++
-		if r.OK {
-			m.DNSAcc.OK++
-			m.DNSMsSum += r.Ms
-			allFail = false
-		}
-		if r.Server == "system" {
-			hasSys = true
-			if r.OK {
-				sysAll = false
-			}
-		} else if r.OK {
-			otherOK = true
-		}
-	}
-	inetUp := !m.Inet.Down() && m.Inet.Missed() == 0
-	var failed []string
-	for _, r := range res {
-		if !r.OK {
-			failed = append(failed, r.Label+" ("+r.Err+")")
-		}
-	}
-	anyText := "DNS lookups working again"
-	if len(failed) > 0 {
-		anyText = fmt.Sprintf("%d of %d lookups failed: %s", len(failed), len(res), strings.Join(failed, ", "))
-	}
-	m.Eng.Signal(t, config.WatchDNS, config.CondFails, len(failed) > 0, false, anyText)
-	m.Eng.Signal(t, config.WatchDNS, config.CondAnyFails, len(failed) > 0, false, anyText)
-	m.trackOutage(t, &m.dnsOut, allFail, inetUp, "dns", "DNS OUTAGE", "DNS outage",
-		"every DNS lookup failed on every server",
-		"Pings kept working, but every DNS lookup failed on every DNS server asked.")
-	m.trackOutage(t, &m.dnsSysOut, hasSys && sysAll && otherOK, inetUp, "dns_system", "SYSTEM DNS FAILING", "Your usual DNS server failing",
-		"lookups through this machine's normal DNS server failed, but public DNS servers answered",
-		"This machine's own DNS server stopped answering lookups, while the public DNS servers asked at the same time answered.")
-}
-
-// trackOutage turns a condition that's on or off at each check into start and
-// end events, noting when it happened during an internet dropout.
-func (m *Monitor) trackOutage(t time.Time, o *outage, failing, inetUp bool, typ, logName, title, startDetail, verdictText string) {
-	if failing && !o.down {
-		o.down, o.start = true, t
-		o.id = m.newID(typ, t)
-		reason := ""
-		if !inetUp {
-			reason = "during-dropout"
-		}
-		suffix := ""
-		if reason != "" {
-			suffix = " (during an internet dropout)"
-		}
-		m.eventf(t, "*** %s *** %s%s", logName, startDetail, suffix)
-		if w, c := outageRule(typ); w != "" {
-			m.Eng.Signal(t, w, c, true, false, startDetail+suffix)
-		}
-		m.event(t, logstore.Rec{Type: typ + "_start", ID: o.id, Start: t.Unix(), Title: title, Detail: startDetail, Reason: reason})
-		return
-	}
-	if !failing && o.down {
-		o.down = false
-		d := t.Sub(o.start)
-		v := verdictText
-		layer := ""
-		r, _ := m.targetRate(o.start.Unix(), t.Unix())
-		reason := ""
-		if r < 0.5 {
-			v = "This happened during an internet dropout (most pings to the targets failed at the same time), so it isn't counted as a separate outage."
-			reason = "during-dropout"
-		} else {
-			layer = typ
-		}
-		m.eventf(t, "%s ENDED (lasted %s)", logName, human.Dur(d))
-		if w, c := outageRule(typ); w != "" {
-			m.Eng.Signal(t, w, c, false, false, strings.ToLower(title)+" ended")
-		}
-		m.event(t, logstore.Rec{Type: typ, ID: o.id, Start: o.start.Unix(), End: t.Unix(), Dur: human.Round1(d.Seconds()), Title: title, Detail: startDetail, Verdict: v, Layer: layer, Reason: reason})
-	}
-}
-
-// outageRule is the watch and condition an outage's rules use.
-func outageRule(typ string) (string, string) {
-	switch typ {
-	case "dns":
-		return config.WatchDNS, config.CondAllLookups
-	case "dns_system":
-		return config.WatchDNS, config.CondSystemFails
-	case "tcp":
-		return config.WatchTCP, config.CondFails
-	}
-	return "", ""
-}
-
-// targetRate is the share of seconds in [from, to) when at least one internet target answered.
-func (m *Monitor) targetRate(from, to int64) (float64, int) {
-	if to <= from {
-		to = from + 1
-	}
-	n, up := 0, 0
-	for t := from; t < to && t-from < histLen; t++ {
-		seen, ok := false, false
-		for _, p := range m.Probes {
-			if p.Kind != "target" {
-				continue
-			}
-			i := t % histLen
-			if p.histT[i] == t {
-				seen = true
-				if p.hist[i] == 1 {
-					ok = true
-				}
-			}
-		}
-		if seen {
-			n++
-			if ok {
-				up++
-			}
-		}
-	}
-	if n == 0 {
-		return 1, 0
-	}
-	return float64(up) / float64(n), n
 }
 
 // ---- TCP ----
@@ -329,41 +204,16 @@ func (m *Monitor) tcpLoop(ctx context.Context) {
 			m.Store.Raw(t0, checksLine("TCP", res))
 		}
 		m.Mu.Lock()
-		m.processTCP(time.Now(), res)
+		m.processTCP(res)
 		m.Mu.Unlock()
 	})
 }
 
-func (m *Monitor) processTCP(t time.Time, res []CheckResult) {
+func (m *Monitor) processTCP(res []CheckResult) {
 	m.LastTCP = res
 	if m.Coll != nil {
 		m.Coll.checks(res, true)
 	}
-	allFail := true
-	for _, r := range res {
-		m.TCPAcc.N++
-		if r.OK {
-			m.TCPAcc.OK++
-			m.TCPMsSum += r.Ms
-			allFail = false
-		}
-	}
-	m.tcpHist = append(m.tcpHist, tcpSample{t: t.Unix(), ok: !allFail})
-	inetUp := !m.Inet.Down() && m.Inet.Missed() == 0
-	var failed []string
-	for _, r := range res {
-		if !r.OK {
-			failed = append(failed, r.Label+" ("+r.Err+")")
-		}
-	}
-	anyText := "TCP connections working again"
-	if len(failed) > 0 {
-		anyText = fmt.Sprintf("%d of %d connections failed: %s", len(failed), len(res), strings.Join(failed, ", "))
-	}
-	m.Eng.Signal(t, config.WatchTCP, config.CondAnyFails, len(failed) > 0, false, anyText)
-	m.trackOutage(t, &m.tcpOut, allFail, inetUp, "tcp", "TCP FAILING", "TCP connections failing",
-		"every TCP connection check failed",
-		"Pings kept working, but every TCP connection check failed to open a connection.")
 }
 
 // ---- public IP ----
@@ -429,24 +279,7 @@ func (m *Monitor) publicIPLoop(ctx context.Context) {
 }
 
 func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {
-	m.Eng.Signal(t, config.WatchPublicIP, config.CondFails, err != nil && !m.Inet.Down(), false, publicIPText(err))
-	if err != nil {
-		return
-	}
-	if m.PublicIP != "" && ip != m.PublicIP {
-		d := fmt.Sprintf("from %s to %s", m.PublicIP, ip)
-		m.eventf(t, "PUBLIC IP CHANGED %s", d)
-		m.Eng.Signal(t, config.WatchPublicIP, config.CondChanges, false, true, d)
-		m.event(t, logstore.Rec{Type: "public_ip", Title: "Public IP changed", Detail: d,
-			Verdict: "The public IP your connection uses changed. A public IP changes when the connection to the ISP is set up again."})
-	}
-	m.PublicIP, m.publicAt = ip, t
-	m.saveState()
-}
-
-func publicIPText(err error) string {
 	if err == nil {
-		return "the public IP check works again"
+		m.PublicIP, m.publicAt = ip, t
 	}
-	return "the public IP check failed (" + ShortErr(err) + ")"
 }

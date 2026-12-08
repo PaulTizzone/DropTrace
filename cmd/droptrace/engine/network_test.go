@@ -4,11 +4,9 @@ import (
 	"encoding/json"
 	"net"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
@@ -33,9 +31,11 @@ func TestWrongNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	var events []string
-	m := &Monitor{Cfg: cfg, Store: store, ClockOK: -1, linkDown: map[string]*linkSpan{}}
-	m.Eng = analyser.NewRulesEngine(cfg, analyser.RulesOut{Line: func(_ time.Time, l string) { events = append(events, l) }, Shown: func(time.Time, config.Rule, analyser.Subject, string, logstore.IncStep) {}, Incident: func(time.Time, logstore.Rec) {}})
+	var events []string // the signals the analyser's rules get
+	m := &Monitor{Cfg: cfg, Store: store, ClockOK: -1, linkDown: map[string]bool{}}
+	m.Signal = func(_ time.Time, watch, cond string, _, _ bool, detail string) {
+		events = append(events, watch+" "+cond+": "+detail)
+	}
 	gw := &Probe{Key: "g:192.168.1.1", Kind: "gateway", IP: net.ParseIP("192.168.1.1"), LastOK: true}
 	m.Probes = []*Probe{gw}
 	mac := "aa:aa:aa:aa:aa:01"
@@ -62,7 +62,7 @@ func TestWrongNetwork(t *testing.T) {
 	}
 	step()
 	step()
-	if !m.Network.Wrong || len(events) != 1 || !strings.Contains(events[0], "EVENT medium Wrong network: router 192.168.1.1 (MAC bb:bb:bb:bb:bb:02) isn't one of profile default's networks; no other profile has seen it") {
+	if !m.Network.Wrong || len(events) != 1 || events[0] != config.WatchRouter+" "+config.CondWrongNetwork+": router 192.168.1.1 (MAC bb:bb:bb:bb:bb:02) isn't one of profile default's networks; no other profile has seen it" {
 		t.Fatalf("second profile should warn once: %+v %v", m.Network, events)
 	}
 

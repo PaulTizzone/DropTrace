@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
@@ -27,7 +26,7 @@ func TestServerPageIsReadOnlyAndLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	m.Store, m.Notify = store, analyser.NewNotifier(m.Cfg)
+	m.Store = store
 	targets[0].LastOK, targets[0].LastRTT = true, 12.5
 
 	a := NewApp("")

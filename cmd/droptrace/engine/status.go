@@ -20,54 +20,18 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 )
 
-// openEvents lists events that have started but not ended, for the live view.
-func (m *Monitor) openEvents(now time.Time) []logstore.Rec {
-	var out []logstore.Rec
-	for _, g := range []*group{&m.Inet, &m.Inet6} {
-		if g.Down() {
-			title := "Internet dropout"
-			if g.evType == "ipv6" {
-				title = "IPv6 dropout"
-			}
-			out = append(out, logstore.Rec{K: "e", Type: g.evType, ID: g.id, Start: g.Since().Unix(), Title: title, Dur: human.Round1(now.Sub(g.Since()).Seconds()), Detail: "still going"})
-		}
+// Analysed is what the analyser has worked out from the raw log so far
+// (nothing when it isn't running, as in tests).
+func (m *Monitor) Analysed(now time.Time) analyser.LiveState {
+	if m.Live == nil {
+		return analyser.LiveState{}
 	}
-	if m.Degraded {
-		out = append(out, logstore.Rec{K: "e", Type: "degraded", ID: m.degID, Start: m.degStart.Unix(), Title: "Degraded connection", Detail: m.degWhy, Dur: human.Round1(now.Sub(m.degStart).Seconds())})
-	}
-	for _, o := range []struct {
-		o     *outage
-		typ   string
-		title string
-	}{{&m.dnsOut, "dns", "DNS outage"}, {&m.dnsSysOut, "dns_system", "Your usual DNS server failing"}, {&m.tcpOut, "tcp", "TCP connections failing"}} {
-		if o.o.down {
-			out = append(out, logstore.Rec{K: "e", Type: o.typ, ID: o.o.id, Start: o.o.start.Unix(), Title: o.title, Dur: human.Round1(now.Sub(o.o.start).Seconds()), Detail: "still going"})
-		}
-	}
-	for _, l := range m.linkDown {
-		title := "Network adapter down: " + l.name
-		if l.kind == "wifi" {
-			title = "Wi-Fi disconnected: " + l.name
-		}
-		out = append(out, logstore.Rec{K: "e", Type: l.kind, ID: l.id, Start: l.start.Unix(), Title: title, Target: l.name, Dur: human.Round1(now.Sub(l.start).Seconds()), Detail: "still going"})
-	}
-	for _, p := range m.Probes {
-		if p.st.Down() {
-			typ, title := "target", "Target unreachable: "+p.name()
-			if p.Kind == "gateway" {
-				typ, title = "gateway", "Router stopped answering"
-			}
-			out = append(out, logstore.Rec{K: "e", Type: typ, ID: p.Key + "-" + human.Itoa64(p.st.Since().Unix()), Start: p.st.Since().Unix(), Title: title, Target: p.name(), Dur: human.Round1(now.Sub(p.st.Since()).Seconds()), Detail: "still going"})
-		}
-	}
-	return out
+	return m.Live.State(now)
 }
 
-// OpenEvents is the running monitor's view of what's still going on.
+// OpenEvents is what's still going on, as the analyser sees it.
 func (m *Monitor) OpenEvents(now time.Time) []logstore.Rec {
-	m.Mu.RLock()
-	defer m.Mu.RUnlock()
-	return m.openEvents(now)
+	return m.Analysed(now).Open
 }
 
 // The service and the tray app are separate processes and nothing listens on
@@ -135,6 +99,7 @@ type StatusSnapshot struct {
 	Today         DaySoFar              `json:"today"`
 	Cleanup       CleanupResult         `json:"cleanup"`
 	Alerts        analyser.NotifyStatus `json:"alerts"`
+	Analyser      string                `json:"analyser,omitempty"` // the analyser stopped after errors: why
 	Settings      map[string]string     `json:"settings"`
 	TZ            string                `json:"tz"`
 	Wifi          *WifiLive             `json:"wifi,omitempty"`
@@ -156,13 +121,16 @@ type StatusSnapshot struct {
 	NoAccess bool   `json:"no_access,omitempty"` // this user can't read the logs (LOGS_READABLE_BY=admins)
 }
 
+// Snapshot is the live status: what the engine measures now, and what the
+// analyser has concluded from the raw log.
 func (m *Monitor) Snapshot() StatusSnapshot {
 	now := time.Now()
+	an := m.Analysed(now)
 	m.Mu.RLock()
 	defer m.Mu.RUnlock()
 	host, _ := os.Hostname()
 	s := StatusSnapshot{Version: about.Version, Host: host, Now: now.Unix(), Started: m.Started.Unix(), UptimeSec: int64(now.Sub(m.Started).Seconds()),
-		IPv6On: m.IPv6, PublicIP: m.PublicIP, CGNAT: m.CGNAT, CGNATDetail: m.CGNATDetail, Clock: m.ClockOK, ClockWhy: m.clockWhy, Cleanup: m.Cleanup, Alerts: m.Notify.Status(),
+		IPv6On: m.IPv6, PublicIP: m.PublicIP, CGNAT: an.CGNAT, CGNATDetail: an.CGNATDetail, Clock: m.ClockOK, ClockWhy: m.clockWhy, Cleanup: m.Cleanup, Alerts: an.Alerts, Analyser: an.Stopped,
 		Asleep: m.pause.Asleep(), Waking: m.pause.Waiting(), Edition: about.Edition(), OS: runtime.GOOS, Metrics: m.Cfg.Metrics && m.Cfg.WebPort > 0, Profile: m.Cfg.Profile}
 	zone, _ := now.Zone()
 	s.TZ = zone
@@ -182,12 +150,9 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	if m.Inet.Down() {
 		s.Internet.Since = m.Inet.Since().Unix()
 	}
-	s.IPv6 = GroupLive{Down: m.Inet6.Down()}
-	if m.Inet6.Down() {
-		s.IPv6.Since = m.Inet6.Since().Unix()
-	}
+	s.IPv6 = GroupLive{Down: an.IPv6Down, Since: an.IPv6Since}
 	for _, p := range m.Probes {
-		pl := ProbeLive{Key: p.Key, Kind: p.Kind, Label: p.Label, TTL: p.TTL, OK: p.LastOK, RTT: p.LastRTT, Down: p.st.Down()}
+		pl := ProbeLive{Key: p.Key, Kind: p.Kind, Label: p.Label, TTL: p.TTL, OK: p.LastOK, RTT: p.LastRTT, Down: an.Down[p.Key]}
 		switch p.Kind {
 		case "hop":
 			pl.Name = fmt.Sprintf("Hop %d", p.TTL)
@@ -222,9 +187,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		}
 		s.Probes = append(s.Probes, pl)
 	}
-	s.Ongoing = m.openEvents(now)
-	s.Incidents = m.Eng.Open()
-	s.Notes = append([]analyser.Note(nil), m.notes...)
+	s.Ongoing, s.Incidents, s.Notes, s.Recent = an.Open, an.Incidents, an.Notes, an.Recent
 	s.Baseline = m.Base
 	switch {
 	case m.Coll != nil:
@@ -233,9 +196,6 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		s.BaseState, s.BaseAt = "postponed", m.collRetry.Unix()
 	case m.Base == nil && !m.Cfg.DynamicSetup:
 		s.BaseState = "off"
-	}
-	for i := len(m.recent) - 1; i >= 0 && len(s.Recent) < 40; i-- {
-		s.Recent = append(s.Recent, m.recent[i])
 	}
 	s.LastTrace = m.lastTrace
 	s.DNS, s.TCP = m.LastDNS, m.LastTCP

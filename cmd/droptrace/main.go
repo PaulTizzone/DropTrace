@@ -268,6 +268,9 @@ func cmdStatus(cfgPath string) int {
 	if st.Clock == 0 {
 		fmt.Printf("Clock:     NOT synchronised (%s)\n", st.ClockWhy)
 	}
+	if st.Analyser != "" {
+		fmt.Printf("Analyser:  STOPPED: %s\n", st.Analyser)
+	}
 	return 0
 }
 
