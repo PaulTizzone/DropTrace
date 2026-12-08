@@ -22,6 +22,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 16 | [An upgrade keeps your config files' old comments](#an-upgrade-keeps-your-config-files-old-comments) | By design |
 | 17 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
 | 18 | [Linux doesn't watch network adapters or Wi-Fi](#linux-doesnt-watch-network-adapters-or-wi-fi) | Not built yet |
+| 19 | [The scripts can't share a machine with a program](#the-scripts-cant-share-a-machine-with-a-program) | Temporary, until the scripts' rewrite |
 
 ## The scripts and RMM scripts are on hold for a rewrite
 
@@ -124,3 +125,9 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **What:** on Windows, DropTrace logs adapters going down and Wi-Fi disconnects and signal, and `EVENT_ADAPTER_DOWN` fires. On Linux it only records whether the connection is wired or Wi-Fi (in the baseline, report and speed tests); there are no adapter or Wi-Fi events.
 **Why:** not built for Linux yet.
 **Meanwhile:** a Wi-Fi drop on Linux still shows up: the router stops answering and the dropout's verdict is Local network, with the router's replies as its evidence. For evidence about the internet connection itself, monitor from a wired machine.
+
+## The scripts can't share a machine with a program
+
+**What:** the scripts' installers don't check for a program edition already installed. On Linux they install the scripts engine as `/usr/local/bin/droptrace`, replacing the program (CLI, server or desktop app) without a warning. On Windows both put a `droptrace` command on the PATH and keep their files in `C:\ProgramData\DropTrace`; they haven't been tested together.
+**Why:** the scripts are [on hold for a rewrite](#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), which will fix it.
+**Meanwhile:** install one edition per machine. To move from the scripts to a program, install the program over them: it carries on their history. Not the other way round.

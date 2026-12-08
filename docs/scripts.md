@@ -1,7 +1,7 @@
 # Scripts edition (Linux, macOS, Windows)
 
 > [!WARNING]
-> **The scripts and the RMM scripts are on hold.** They'll be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them. Until then they get no new features or fixes, and releases after v0.2.0-alpha don't include them: the installers below fetch them from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha). For anything new, use the [programs](editions.md). See [Known limitations](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite).
+> **The scripts and the RMM scripts are on hold.** They'll be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them. Until then they get no new features or fixes, and releases after v0.2.0-alpha don't include them: the installers below fetch them from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha). For anything new, use the [programs](editions.md). See [Known limitations](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite). Don't install them on a machine that has a program edition: on Linux they [replace it](known-limitations.md#the-scripts-cant-share-a-machine-with-a-program).
 
 > [!CAUTION]
 > The scripts, and especially the RMM scripts, haven't been run on a real system or in an RMM yet. Try them on one or two test machines first.
