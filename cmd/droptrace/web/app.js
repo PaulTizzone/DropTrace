@@ -1089,7 +1089,7 @@ function colorLine(t) {
 function exportQS() {
   if (state.ex.range === "custom") {
     defaultDates($("#ex-from"), $("#ex-to"));
-    return "from=" + $("#ex-from").value + "&to=" + $("#ex-to").value;
+    return "from=" + encodeURIComponent($("#ex-from").value) + "&to=" + encodeURIComponent($("#ex-to").value);
   }
   return "range=" + state.ex.range;
 }
