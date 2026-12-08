@@ -38,7 +38,9 @@ Once it's published, before the release counts as done:
 - [ ] The systemd service as the `droptrace` user, with its sandboxing and two capabilities
 - [ ] Desktop app on KDE: tray icon and notifications, the window, welcome wizard, Re-measure, speed test card (Quick and Full, against Cloudflare)
 - [ ] Saving settings through pkexec (a password every time; only the app's own commands); `secrets.conf` shown as set / not set; **Test the saved one**
-- [ ] Profiles: new, switch with the service running, rename, delete
+- [ ] Profiles: new, switch with the service running (also from the tray's **Profiles** menu), rename, delete
+- [ ] Wrong-network warning with two profiles: on a second network (a phone hotspot) the banner and `EVENT_WRONG_NETWORK` appear within a minute or two; **Remember for** clears it; **Switch to** a profile that knows the network; `profile network list/add/forget`
+- [ ] Settings → **Web page**: turn it on with a user name and password (one pkexec prompt), the address and **Open** work from another machine, ufw/firewalld ports opened; turning it off closes them
 - [ ] The baseline measured on a real connection
 - [ ] A real dropout for each verdict (Wi-Fi off, router unplugged, the modem's WAN cable pulled), with `HOP_COUNT=auto`, the TCP checks every 2 s and the evidence in the details log
 - [ ] On Wi-Fi: the baseline, report and speed tests say Wi-Fi; leaving the access point's range gives a Local network verdict with the router unreachable (Linux has no adapter or Wi-Fi events; see [Known limitations](known-limitations.md#linux-doesnt-watch-network-adapters-or-wi-fi))
@@ -64,6 +66,7 @@ Once it's published, before the release counts as done:
 
 ### Red Hat Enterprise Linux 10
 
+- [ ] `install.sh --server` after a purge asks for the login at the terminal; through `ssh host 'curl ... | sudo sh -s -- --server'` (no terminal) it doesn't ask and says how
 - [ ] Server edition under SELinux enforcing: the service starts with its capabilities, binds ports 443 and 80, writes its logs; no denials in `ausearch -m avc`
 - [x] The install opens 443 and 80 in firewalld and the page is reachable from another machine; `set WEB_PORT=8443` moves it; `uninstall` closes them; `--no-firewall` leaves firewalld alone; a port opened by hand beforehand (as a port or as the `http`/`https` services) stays open, and nothing is recorded in `/etc/droptrace/firewall` (v0.3.0-alpha)
 - [ ] CLI: `check`, `status`, `export pdf`; uninstall with `--purge` leaves no `/etc/droptrace` or `droptrace-logs` group
@@ -74,7 +77,9 @@ Once it's published, before the release counts as done:
 - [ ] The service as `NT SERVICE\droptrace`; folder permissions by its SID; `secrets.conf` and the web key locked down
 - [ ] The window (WebView2) opens and works (test this early: its handlers answer only their own interfaces); tray icon, notifications, the welcome wizard, speed test
 - [ ] Saving settings through UAC, with the settings passed through `ProgramData\DropTrace\pending\`, as a standard user and as an administrator
-- [ ] Profiles, including the firewall rule following the profile switched to
+- [ ] Profiles, including the firewall rule following the profile switched to, and switching from the tray's **Profiles** menu
+- [ ] Wrong-network warning with two profiles (the Wi-Fi name shown), **Remember for** and **Switch to** through UAC
+- [ ] Settings → **Web page**: on with a login through UAC (the password through `pending\`, never on a command line), the firewall rule, the page from another machine; turning it off
 - [ ] Web page over HTTPS with its firewall rule; sign-ins in the Application log (event IDs 10–12)
 - [ ] `LOGS_READABLE_BY=admins`: the ACLs, and the tray and window as a standard user
 - [ ] A real dropout through the VM's network (the host's Wi-Fi off) gives a sensible verdict
