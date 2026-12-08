@@ -3,7 +3,6 @@ package logstore
 import (
 	"bufio"
 	"compress/gzip"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -68,9 +67,8 @@ func RemoveOwnLogFiles(dir string) {
 //   droptrace-YYYY-MM-DD.log          the raw log: what was measured, the evidence
 //   droptrace-YYYY-MM-DD.events.log   what was concluded from it: events, incidents, verdicts
 //   droptrace-YYYY-MM-DD.system.log   DropTrace's own operations: starts, cleanup, warnings, sign-ins
-//   droptrace-YYYY-MM-DD.jsonl        one JSON record per minute and per event, for the web page
-// Finished days are gzipped (.log.gz, .jsonl.gz, ...). Earlier versions also
-// wrote .hits.log and .details.log, and the scripts still write .hits.log:
+// Finished days are gzipped (.log.gz, ...). Earlier versions also wrote
+// .jsonl, .hits.log and .details.log, and the scripts still write .hits.log:
 // cleanup and purge still remove them.
 
 const FilePrefix = "droptrace-"
@@ -94,7 +92,7 @@ type CheckStat struct {
 	Ms float64 `json:"ms,omitempty"`
 }
 
-// Rec is one line of a .jsonl file: a minute ("m") or an event ("e").
+// Rec is something the analyser concludes: a minute ("m") or an event ("e").
 type Rec struct {
 	K string `json:"k"`
 	U int64  `json:"u"` // minute start, or when the event was written
@@ -292,23 +290,6 @@ func (s *Store) Events(t time.Time, text string) { s.write(t, EventsExt, text) }
 // System writes a line to the system log: DropTrace's own operations.
 func (s *Store) System(t time.Time, text string) { s.write(t, SystemExt, text) }
 
-// Data writes a record to the day's .jsonl.
-func (s *Store) Data(t time.Time, r Rec) {
-	b, err := json.Marshal(r)
-	if err != nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, err := s.file(t, DataExt)
-	if err != nil {
-		s.failed(err)
-		return
-	}
-	_, err = f.Write(append(b, '\n'))
-	s.failed(err)
-}
-
 // DayFile is one day's set of files.
 type DayFile struct {
 	Day   string
@@ -429,81 +410,6 @@ func DaysBetween(from, to time.Time) []string {
 		d = d.AddDate(0, 0, 1)
 	}
 	return out
-}
-
-// ReadRecs returns minute records in [from, to) and events that overlap it.
-// The day after the range is read too, since a dropout that crosses midnight
-// is written when it ends.
-func (s *Store) ReadRecs(from, to time.Time, live bool) (mins []Rec, events []Rec) {
-	f, t := from.Unix(), to.Unix()
-	starts := map[string]Rec{}
-	ended := map[string]bool{}
-	var lastStart int64
-	for _, day := range DaysBetween(FirstDay(s.Dir, from), to.Add(24*time.Hour)) {
-		rc, err := OpenMaybeGz(filepath.Join(s.Dir, FilePrefix+day+".jsonl"))
-		if err != nil {
-			continue
-		}
-		sc := bufio.NewScanner(rc)
-		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-		for sc.Scan() {
-			var r Rec
-			if json.Unmarshal(sc.Bytes(), &r) != nil {
-				continue
-			}
-			if r.K == "m" {
-				if r.U >= f && r.U < t {
-					mins = append(mins, r)
-				}
-				continue
-			}
-			start, end := r.Start, r.End
-			if start == 0 {
-				start = r.U
-			}
-			if end == 0 {
-				end = start
-			}
-			if r.Type == "monitor" && r.Title == "Monitor started" && r.U > lastStart {
-				lastStart = r.U
-			}
-			if strings.HasSuffix(r.Type, "_start") {
-				starts[r.ID] = r
-				continue
-			}
-			if r.ID != "" {
-				ended[r.ID] = true
-			}
-			if end >= f && start < t {
-				events = append(events, r)
-			}
-		}
-		rc.Close()
-	}
-	// Events that started but never got an end record (still going, or the
-	// monitor was killed) are shown as open.
-	for id, r := range starts {
-		if ended[id] || r.Start >= t {
-			continue
-		}
-		r.Type = strings.TrimSuffix(r.Type, "_start")
-		r.End = 0
-		if r.Start < lastStart {
-			// The monitor stopped (or crashed) before this ended, so the end isn't known.
-			r.End, r.Dur = r.Start, 0
-			r.Detail = "the monitor stopped before it ended, so how long it lasted isn't known"
-			if r.Type == "dropout" || r.Type == "ipv6" {
-				r.Layer = "unknown"
-				r.Verdict = "The monitor stopped before this ended, so its length and cause aren't known."
-			}
-		} else if live {
-			continue // the running monitor reports its own open events
-		}
-		events = append(events, r)
-	}
-	sort.Slice(mins, func(a, b int) bool { return mins[a].U < mins[b].U })
-	sort.Slice(events, func(a, b int) bool { return EvStart(events[a]) < EvStart(events[b]) })
-	return mins, events
 }
 
 func EvStart(r Rec) int64 {

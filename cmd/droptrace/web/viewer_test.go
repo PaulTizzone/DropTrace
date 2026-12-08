@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -62,7 +60,7 @@ func TestViewerGuard(t *testing.T) {
 func TestViewerPageStatus(t *testing.T) {
 	keepZone(t)
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "droptrace-2026-12-04.log"), []byte(scriptsDay), 0o644)
+	writeTwoDropouts(t, dir)
 	src, err := analyser.OpenViewerSource(dir)
 	if err != nil {
 		t.Fatal(err)

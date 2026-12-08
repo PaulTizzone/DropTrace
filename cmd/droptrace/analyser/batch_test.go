@@ -1,0 +1,271 @@
+package analyser
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+)
+
+// until writes rounds, every target answering or none, up to t.
+func (lg *liveLog) until(t time.Time, ok bool) {
+	for lg.now.Before(t) {
+		lg.rounds(1, ok)
+	}
+}
+
+// readWhole is the analyser reading these days' raw logs in one go.
+func readWhole(cfg *config.Config, days []string) (mins, events []logstore.Rec) {
+	base, _ := LoadBaseline(cfg.LogDir)
+	var a *Analyser
+	a = New(cfg, base, Out{Rec: func(r logstore.Rec) {
+		switch {
+		case r.K == "m":
+			mins = append(mins, r)
+		case !strings.HasSuffix(r.Type, "_start"):
+			events = append(events, r)
+		}
+	}})
+	feed := func(_ string, _ int64, e logstore.RawEntry) { a.Feed(e) }
+	for _, d := range days {
+		tl := &tail{day: d}
+		tl.read(cfg.LogDir, -1, feed)
+		tl.flush(feed)
+	}
+	if last := a.Last(); !last.IsZero() {
+		events = append(events, a.Open(last)...)
+	}
+	sort.Slice(mins, func(i, j int) bool { return mins[i].U < mins[j].U })
+	sort.SliceStable(events, func(i, j int) bool { return logstore.EvStart(events[i]) < logstore.EvStart(events[j]) })
+	return mins, events
+}
+
+// writeDropout writes a raw log in cfg.LogDir for the 40 minutes before end:
+// the targets, the router and the ISP's first hop answering, then from 10
+// minutes before end a 42-second dropout in which only the router answers
+// (so it's placed between the premises and the ISP).
+func writeDropout(t *testing.T, cfg *config.Config, end time.Time) {
+	t.Helper()
+	store, err := logstore.NewStore(cfg.LogDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	at := end.Add(-40 * time.Minute)
+	store.StartRaw(at, logstore.SettingsLine(cfg, false))
+	down, up := end.Add(-600*time.Second), end.Add(-558*time.Second)
+	for at = at.Add(cfg.PingEvery); at.Before(end); at = at.Add(cfg.PingEvery) {
+		ok := at.Before(down) || !at.Before(up)
+		var rs []logstore.Reply
+		for _, tg := range cfg.Targets {
+			rs = append(rs, logstore.Reply{IP: tg.IP.String(), RTT: 12})
+		}
+		rs = append(rs, logstore.Reply{Probe: "router", IP: "192.168.1.1", RTT: 0.5}, logstore.Reply{Probe: "hop2", IP: "203.0.113.1", RTT: 8})
+		if !ok {
+			for i := range rs {
+				if rs[i].Probe != "router" {
+					rs[i].RTT, rs[i].Fail = 0, logstore.NoReply
+				}
+			}
+		}
+		store.Raw(at, logstore.PingLine(rs))
+	}
+}
+
+// rawDay is a raw log for a day, as the program writes it.
+func rawDay(t *testing.T, day string) string {
+	t.Helper()
+	cfg, err := config.BuildConfig(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.LogDir = t.TempDir()
+	at, _ := time.ParseInLocation(human.DayFormat, day, time.Local)
+	writeDropout(t, cfg, at.Add(12*time.Hour))
+	b, err := os.ReadFile(filepath.Join(cfg.LogDir, logstore.FilePrefix+day+logstore.RawExt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func freshCache(t *testing.T) {
+	old := cache
+	cache = &dayCache{mem: map[string]*memEntry{}, runs: map[string]*dayRun{}, locks: map[string]*sync.Mutex{}}
+	t.Cleanup(func() { cache = old })
+}
+
+// days writes four days of raw log: a dropout across midnight, one in the
+// day, and one that lasts all of the third day.
+func fourDays(t *testing.T) (*liveLog, time.Time, time.Time, []string) {
+	d1 := time.Date(2025, 3, 1, 20, 0, 0, 0, time.Local)
+	lg := newLiveLog(t, d1)
+	lg.cfg.PingEvery = 10 * time.Second
+	lg.start()
+	at := func(day, h, m int) time.Time { return time.Date(2025, 3, day, h, m, 0, 0, time.Local) }
+	lg.until(at(1, 23, 58), true)
+	lg.until(at(2, 0, 3), false)
+	lg.until(at(2, 12, 0), true)
+	lg.until(at(2, 12, 5), false)
+	lg.until(at(2, 23, 0), true)
+	lg.until(at(4, 0, 30), false)
+	lg.until(at(4, 6, 0), true)
+	days := []string{"2025-03-01", "2025-03-02", "2025-03-03", "2025-03-04"}
+	return lg, at(1, 0, 0), at(5, 0, 0), days
+}
+
+// Worked out a day at a time, each warmed up on the days before it, the
+// days join up to what reading the whole log in one go gives.
+func TestBatchMatchesOneRead(t *testing.T) {
+	freshCache(t)
+	lg, from, to, days := fourDays(t)
+	// Days 2 and 3 start in a dropout, so day 4 warms up on all three.
+	if got := WarmDays(lg.cfg.LogDir, "2025-03-04"); !reflect.DeepEqual(got, days[:3]) {
+		t.Fatalf("day 4 warms up on %v", got)
+	}
+	if got := WarmDays(lg.cfg.LogDir, "2025-03-02"); !reflect.DeepEqual(got, days[:1]) {
+		t.Fatalf("day 2 warms up on %v", got)
+	}
+	wantMins, wantEvents := readWhole(lg.cfg, days)
+	mins, events := Records(lg.cfg, lg.cfg.LogDir, from, to, false)
+	if !reflect.DeepEqual(mins, wantMins) {
+		t.Errorf("%d minutes, want %d", len(mins), len(wantMins))
+	}
+	if !reflect.DeepEqual(events, wantEvents) {
+		t.Errorf("events differ:\n got %s\nwant %s", evList(events), evList(wantEvents))
+	}
+	n := 0
+	for _, e := range events {
+		if e.Type == "dropout" {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d dropouts, want 3: %s", n, evList(events))
+	}
+
+	// A day in the middle on its own: its minutes, and the events overlapping it.
+	from3 := time.Date(2025, 3, 3, 0, 0, 0, 0, time.Local)
+	mins, events = Records(lg.cfg, lg.cfg.LogDir, from3, from3.AddDate(0, 0, 1), false)
+	var drops []logstore.Rec
+	for _, e := range events {
+		if e.Type == "dropout" {
+			drops = append(drops, e)
+		}
+	}
+	if len(mins) != 24*60 || len(drops) != 1 || drops[0].Start >= from3.Unix() || drops[0].End < from3.AddDate(0, 0, 1).Unix() {
+		t.Errorf("the third day: %d minutes, events %s", len(mins), evList(events))
+	}
+
+	// The second night: its dropout ends on the fourth day, past the day
+	// after that's read anyway.
+	night := from3.Add(-2 * time.Hour)
+	_, events = Records(lg.cfg, lg.cfg.LogDir, night, night.Add(90*time.Minute), false)
+	var long *logstore.Rec
+	for i, e := range events {
+		if e.Type == "dropout" && e.Start >= night.Unix() {
+			long = &events[i]
+		}
+	}
+	if long == nil || long.End != time.Date(2025, 3, 4, 0, 30, 0, 0, time.Local).Unix() && long.End != time.Date(2025, 3, 4, 0, 30, 10, 0, time.Local).Unix() {
+		t.Errorf("the dropout from the second night: %s", evList(events))
+	}
+}
+
+func evList(es []logstore.Rec) string {
+	var b strings.Builder
+	for _, e := range es {
+		b.WriteString("\n  " + e.Type + " " + e.ID + " " + time.Unix(logstore.EvStart(e), 0).Format(time.DateTime) + " " + human.Dur(time.Duration(e.Dur*float64(time.Second))) + " " + e.Verdict)
+	}
+	return b.String()
+}
+
+// Finished days are kept on disk for the next run, and the cache is checked
+// against the files: a changed day is worked out again.
+func TestBatchDiskCache(t *testing.T) {
+	freshCache(t)
+	lg, _, _, days := fourDays(t)
+	oldVer, oldDir := about.Version, CacheDir
+	about.Version, CacheDir = "v0.0.0-test", t.TempDir()
+	t.Cleanup(func() { about.Version, CacheDir = oldVer, oldDir })
+	stale := filepath.Join(CacheDir, "old.json.gz")
+	os.WriteFile(stale, []byte("x"), 0o600)
+	long := time.Now().Add(-61 * 24 * time.Hour)
+	os.Chtimes(stale, long, long)
+
+	done := func() { // the files were written a while ago
+		for _, d := range days {
+			os.Chtimes(rawPath(lg.cfg.LogDir, d), long, long)
+		}
+	}
+	done()
+	first := AnalyseDays(lg.cfg, days)
+	files, _ := filepath.Glob(filepath.Join(CacheDir, "*.json.gz"))
+	if len(files) != len(days) {
+		t.Fatalf("cached %d days, want %d (the stale one pruned): %v", len(files), len(days), files)
+	}
+	for _, f := range files {
+		os.Chtimes(f, long, long)
+	}
+
+	freshCache(t) // a new run
+	again := AnalyseDays(lg.cfg, days)
+	if !reflect.DeepEqual(first, again) {
+		t.Fatal("read back from the cache, the days differ")
+	}
+	for _, f := range files {
+		if fi, _ := os.Stat(f); time.Since(fi.ModTime()) > time.Hour {
+			t.Errorf("%s wasn't read from the cache", filepath.Base(f))
+		}
+	}
+
+	// A line added to the last day makes it, and only it, new.
+	lg.until(time.Date(2025, 3, 4, 6, 1, 0, 0, time.Local), true)
+	if got := AnalyseDays(lg.cfg, days)[3]; got.Key != "" {
+		t.Error("a day just written to was kept")
+	}
+	done()
+	changed := AnalyseDays(lg.cfg, days)
+	for i := range days {
+		if same := changed[i].Key == first[i].Key; same != (i < 3) || changed[i].Key == "" {
+			t.Errorf("%s: kept %v (key %q)", days[i], same, changed[i].Key)
+		}
+	}
+}
+
+// The day still being written is carried on from where it got to, and
+// comes out the same as reading it in one go.
+func TestBatchCarriesOnToday(t *testing.T) {
+	freshCache(t)
+	now := time.Now()
+	lg := newLiveLog(t, time.Date(now.Year(), now.Month(), now.Day(), 0, 10, 0, 0, time.Local))
+	lg.cfg.PingEvery = 10 * time.Second
+	today := lg.now.Format(human.DayFormat)
+	lg.start()
+	lg.rounds(300, true)
+	first := AnalyseDays(lg.cfg, []string{today})[0]
+	run := cache.runs[lg.cfg.LogDir+"|"+today]
+	if run == nil || first.Key != "" {
+		t.Fatal("today should be carried on, not kept")
+	}
+	lg.rounds(30, false)
+	lg.rounds(300, true)
+	got := AnalyseDays(lg.cfg, []string{today})[0]
+	if cache.runs[lg.cfg.LogDir+"|"+today] != run {
+		t.Fatal("today was worked out from the start again")
+	}
+	wantMins, wantEvents := readWhole(lg.cfg, []string{today})
+	events := append(got.Events, got.Open...)
+	if !reflect.DeepEqual(got.Mins, wantMins) || !reflect.DeepEqual(events, wantEvents) {
+		t.Errorf("carried on: %d minutes, events %s\nwant %d minutes, %s", len(got.Mins), evList(events), len(wantMins), evList(wantEvents))
+	}
+}

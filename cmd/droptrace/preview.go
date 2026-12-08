@@ -221,20 +221,14 @@ func cmdPreview(_ string, opts []string) int {
 		}
 	}
 	// What the monitor's analyser would have concluded from it as it went.
-	an := analyser.New(cfg, m.Base, analyser.Out{Line: store.Events, Rec: func(r logstore.Rec) {
-		at := time.Unix(r.U, 0)
-		if r.K == "m" {
-			at = at.Add(time.Minute)
-		}
-		store.Data(at, r)
-	}})
+	an := analyser.New(cfg, m.Base, analyser.Out{Line: store.Events})
 	for _, d := range logstore.ListDays(logDir) {
 		if rc, err := logstore.OpenMaybeGz(filepath.Join(logDir, logstore.FilePrefix+d.Day+logstore.RawExt)); err == nil {
 			logstore.ReadRaw(rc, func(e logstore.RawEntry) bool { an.Feed(e); return true })
 			rc.Close()
 		}
 	}
-	m.Live = analyser.StartLive(cfg, &analyser.Notifier{}, analyser.LiveOut{Events: store.Events, System: store.System, Data: store.Data})
+	m.Live = analyser.StartLive(cfg, &analyser.Notifier{}, analyser.LiveOut{Events: store.Events, System: store.System})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() { // keep the "live" status moving

@@ -7,18 +7,15 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 )
 
 func TestPDFIsValid(t *testing.T) {
 	t.Setenv("DT_LOG_DIR", t.TempDir())
 	cfg, _, _ := config.LoadConfig("")
-	store, _ := logstore.NewStore(cfg.LogDir)
+	cfg.Service.ISP = "Test (with brackets) and a \\ backslash → arrow"
 	now := time.Now()
-	store.Data(now, logstore.Rec{K: "m", U: now.Unix() / 60 * 60, I: &logstore.Stat{Sent: 60, Recv: 59, Avg: 12}})
-	store.Data(now, logstore.Rec{K: "e", U: now.Unix(), Type: "dropout", ID: "x", Start: now.Unix() - 30, End: now.Unix(), Dur: 30,
-		Layer: "line", Verdict: "Test (with brackets) and a \\ backslash → arrow", Hops: []netprobe.Hop{{TTL: 1, IP: "192.168.1.1"}, {TTL: 2}}})
-	store.Close()
+	writeDropout(t, cfg, now)
+	store := &logstore.Store{Dir: cfg.LogDir}
 	rep := BuildReport(cfg, store, now.Add(-time.Hour), now.Add(time.Minute), nil)
 	if rep.Totals.Dropouts != 1 {
 		t.Fatalf("dropouts = %d", rep.Totals.Dropouts)
@@ -27,7 +24,7 @@ func TestPDFIsValid(t *testing.T) {
 	if !bytes.HasPrefix(b, []byte("%PDF-1.4")) || !bytes.HasSuffix(b, []byte("%%EOF\n")) {
 		t.Fatal("not a PDF")
 	}
-	for _, want := range []string{`Test \(with brackets\)`, `a \\ backslash`, `->`} { // the verdict wraps in its column
+	for _, want := range []string{`Test \(with brackets\)`, `a \\ backslash`, `->`} {
 		if !bytes.Contains(b, []byte(want)) {
 			t.Errorf("text wasn't escaped properly: no %s", want)
 		}
@@ -36,12 +33,11 @@ func TestPDFIsValid(t *testing.T) {
 	if err := WriteZip(&zb, cfg, store, rep); err != nil || zb.Len() < 100 {
 		t.Errorf("zip failed: %v", err)
 	}
-	// A dropout with no incident record (older data) still shows as one.
 	var cb bytes.Buffer
-	if err := WriteCSV(&cb, "incidents", rep, store); err != nil {
+	if err := WriteCSV(&cb, "incidents", rep, cfg, store); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(cb.Bytes(), []byte("high,Dropout")) || !bytes.Contains(cb.Bytes(), []byte("Router to ISP")) {
+	if !bytes.Contains(cb.Bytes(), []byte("Router to ISP")) {
 		t.Errorf("incidents.csv:\n%s", cb.String())
 	}
 }

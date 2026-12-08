@@ -1,6 +1,6 @@
 # DropTrace Viewer
 
-The Viewer shows DropTrace logs from another computer in the same dashboard as the desktop app: **Overview**, **Details**, **Logs** and **Export**, read-only. Use it when the logs were recorded somewhere without a dashboard (the CLI, a server with its web page off, Docker, the scripts) or when you want to look at them on another machine, or hand them to someone who doesn't have DropTrace installed.
+The Viewer shows DropTrace logs from another computer in the same dashboard as the desktop app: **Overview**, **Details**, **Logs** and **Export**, read-only. Use it when the logs were recorded somewhere without a dashboard (the CLI, a server with its web page off, Docker) or when you want to look at them on another machine, or hand them to someone who doesn't have DropTrace installed.
 
 Nothing is installed, nothing is sent anywhere, and the files you open are never changed.
 
@@ -25,7 +25,7 @@ On the computer that recorded the logs, make a **DropTrace Viewer export**: a ZI
 
 - **Dashboard** (desktop app or web page): **Export → DropTrace Viewer export (ZIP)**, for the period picked.
 - **Command line**: `droptrace export viewer` (the last 7 days), or with a period: `droptrace export viewer --days 30` or `--from 2026-11-01 --to 2026-11-30`. Add `--out FILE` to name it.
-- **Scripts**: `droptrace collect --viewer` (Linux and macOS: a `.tar.gz`) or `droptrace collect -Viewer` (Windows: a `.zip`), with `--days N` / `-Days N` as usual. It holds the logs and the manifest; the scripts have no settings file or baseline to add.
+- **Scripts**: `droptrace collect --viewer` (Linux and macOS: a `.tar.gz`) or `droptrace collect -Viewer` (Windows: a `.zip`), with `--days N` / `-Days N` as usual. The scripts write the earlier log format (2) until they're rewritten, and this Viewer reads format 3 only: open their exports with the [v0.3.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.3.0-alpha) Viewer.
 
 What's in it:
 
@@ -33,7 +33,7 @@ What's in it:
 |---|---|
 | `manifest.json` | What made it, the computer's name, the period, the time zone, and every file's size and SHA-256 |
 | `config/` | The settings in use (`droptrace.conf`, `events.conf`) and your [service details](configuration.md#service-details) (`report.conf`). Never the web page's password or login, the webhook address, or where the logs were kept |
-| `logs/` | Every log and data file for each day in the period, exactly as stored (finished days stay `.gz`), with the connection's [baseline](configuration.md#baseline) and saved speed tests |
+| `logs/` | The raw and events logs for each day in the period, exactly as stored (finished days stay `.gz`), with the connection's [baseline](configuration.md#baseline) and saved speed tests |
 | `README.txt` | A note for whoever opens it |
 
 From the web page with no login, the service details are left out, as they are from its other exports.
@@ -50,13 +50,13 @@ The Viewer opens:
 |---|---|
 | **A Viewer export** | Everything: the same dashboard as the app, with the export's own settings. The Viewer checks every file against the manifest's SHA-256 and says if anything was changed, added or is missing since the export was made. |
 | **An evidence ZIP** (Export → Evidence pack) | Everything the logs hold. The settings aren't in an evidence ZIP, so only what the logs record (targets, ping timing, traceroutes, when a dropout counts) is shown, and the rest of the report's "How it was tested" says "not recorded"; the computer's name and your service details come from its summary. |
-| **A ZIP, `.tar.gz` or folder of logs** | Whatever is in it. Days written by the [scripts](scripts.md) have only their `.log` and `.hits.log` (the earlier log format), so they show dropouts, missed pings, the minute summaries and traceroutes, but no verdicts (they're listed as "not placed"), events, router or hop numbers. |
+| **A ZIP, `.tar.gz` or folder of logs** | Whatever is in it. Logs in another log format are refused, saying which: the [scripts](scripts.md)' format 2 opens in the v0.3.0-alpha Viewer. |
 
 Without a file, it asks for one. **Open another file…** in the Overview's banner opens one in a new Viewer.
 
 **Periods** (Today, 24h, 7 days...) count back from the end of the logs, not from now. Days, the PDF and the other exports use the time zone the logs were written in.
 
-From the **Export** tab you can make every export again from what you're viewing: the PDF fault report, the evidence ZIP, the CSV tables, the summary, the logs, and another Viewer export (which keeps the original computer's name, and leaves out anything the Viewer worked out for itself).
+From the **Export** tab you can make every export again from what you're viewing: the PDF fault report, the evidence ZIP, the CSV tables, the summary, the logs, and another Viewer export (which keeps the original computer's name).
 
 ### Where it shows
 

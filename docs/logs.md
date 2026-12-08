@@ -9,7 +9,6 @@ Each day gets its own files in the log folder ([where](configuration.md#where-fi
 | `droptrace-YYYY-MM-DD.log` | **The raw log**: every ping round, traceroute and check, and when a dropout started and ended. This is the evidence, and it holds nothing else |
 | `droptrace-YYYY-MM-DD.events.log` | What was concluded from it: the [events](#events-and-incidents) and incidents, verdicts, and the changes worth knowing about |
 | `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, the baseline, cleanup, warnings, web page sign-ins |
-| `droptrace-YYYY-MM-DD.jsonl` | One JSON record per minute and per event, which the dashboard and the PDF use |
 
 The dashboard's Logs tab shows the three logs together. Finished days are gzipped. With the default settings (a ping every second) the raw log is about 10 to 15 MB a day, depending on how many targets and hops are watched, and about 1 MB once compressed: around 100 MB for the 90 days `KEEP_DAYS` keeps. [Log file format](log-format.md) lists every line of the raw log, with an example of a dropout. The [scripts](scripts.md) still write the earlier format until their rewrite.
 
@@ -39,6 +38,8 @@ Lines in the events log:
 | `ALERT sent` / `ALERT failed` | An alert went to `WEBHOOK_URL`, or couldn't (with when it tries again; never the address) |
 
 The events log is written by the analyser, which reads the raw log as the monitor writes it (within about a second) and concludes from that alone. When the monitor starts, the analyser reads the log back first, so a dropout or incident that was going on carries on; what the last run concluded isn't written or alerted again.
+
+The dashboard, reports and exports are worked out from the raw log by the same analyser, a day at a time (each after reading the day before, so a dropout across midnight is whole), so they agree with the events log. What it works out for finished days is kept: by the monitor in memory, and by the desktop app, the CLI and the [Viewer](viewer.md) in your own cache folder (`~/.cache/droptrace/analysis` on Linux, `~/Library/Caches/droptrace/analysis` on macOS, `%LOCALAPPDATA%\droptrace\analysis` on Windows), deleted after 60 days unused. It isn't evidence, and deleting it does no harm.
 
 Lines in the system log:
 

@@ -121,9 +121,6 @@ func WriteViewerExport(w io.Writer, cfg *config.Config, store *logstore.Store, f
 	// Each day's files, exactly as stored (not the system log: ExportExts).
 	for _, day := range logstore.DaysBetween(logstore.FirstDay(store.Dir, from), to.Add(-time.Second)) {
 		for _, ext := range logstore.ExportExts {
-			if ext == logstore.DataExt && o != nil && o.Rebuilt[day] {
-				continue // made by the Viewer from the .log, which is what was recorded
-			}
 			for _, name := range []string{logstore.FilePrefix + day + ext, logstore.FilePrefix + day + ext + ".gz"} {
 				if err := addRegular(store.Dir, name, func(r io.Reader) error { return add("logs/"+name, r, !strings.HasSuffix(name, ".gz")) }); err != nil {
 					return err

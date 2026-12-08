@@ -64,7 +64,7 @@ droptrace status
 | `WHAT` | Makes |
 |---|---|
 | `pdf` | The ISP fault report |
-| `zip` | The evidence pack: the PDF, a text summary, CSV tables, logs and data |
+| `zip` | The evidence pack: the PDF, a text summary, CSV tables and the logs |
 | `csv` | One table as CSV: `--table incidents` (the default), `events`, `minutes` or `speedtests` |
 | `txt` | The text summary |
 | `log` | The full log: the raw, events and system logs together |

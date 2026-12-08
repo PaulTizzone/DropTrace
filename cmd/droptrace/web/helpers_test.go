@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 )
 
 // testPasswordHash makes a WEB_PASSWORD_HASH for tests.
@@ -23,23 +24,31 @@ func keepZone(t *testing.T) {
 	t.Cleanup(func() { time.Local = loc })
 }
 
-// scriptsDay is a day of the scripts' log, with two dropouts.
-const scriptsDay = `[2026-12-04 10:00:00 +1100] MONITOR STARTED (DropTrace v0.2.0, scripts, log format 2; targets 8.8.8.8 (Google); ping every 1s, timeout 1s; traceroute every 300s, 20 hops max; dropout after 3 missed in a row)
-[2026-12-04 10:00:01 +1100] TRACEROUTE (startup) to 8.8.8.8, 20 hops max: reached the target
-     1  192.168.1.1      0.4 ms
-     2  *
-     3  8.8.8.8          11.9 ms
-[2026-12-04 10:01:00 +1100] SUMMARY 10:00 8.8.8.8 (Google) - sent 59, replies 59, lost 0 (0.0%), rtt min/avg/max 10.1/12.4/20.0 ms, jitter 1.2 ms
-[2026-12-04 10:01:10 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-12-04 10:01:11 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-12-04 10:01:12 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-12-04 10:01:12 +1100] *** DROPOUT DETECTED *** (first missed ping at 10:01:09)
-[2026-12-04 10:01:13 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-12-04 10:01:20 +1100] *** CONNECTION RESTORED *** (down for 11s)
-[2026-12-04 10:02:00 +1100] SUMMARY 10:01 8.8.8.8 (Google) - sent 60, replies 56, lost 4 (6.7%), rtt min/avg/max 10.0/12.0/30.0 ms, jitter 2.0 ms
-[2026-12-04 23:59:58 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-12-04 23:59:59 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-12-05 00:00:00 +1100] MISSED 8.8.8.8 (Google): no reply within 1s
-[2026-12-05 00:00:00 +1100] *** DROPOUT DETECTED *** (first missed ping at 23:59:57)
-[2026-12-05 00:00:00 +1100] SUMMARY 23:59 8.8.8.8 (Google) - sent 60, replies 57, lost 3 (5.0%), rtt min/avg/max 10.0/12.0/30.0 ms, jitter 2.0 ms
-`
+// writeTwoDropouts writes a raw log for an hour from 10:00 on 4 December
+// 2026, as the program writes it, with two dropouts (11 and 33 seconds).
+func writeTwoDropouts(t *testing.T, dir string) {
+	t.Helper()
+	cfg, err := config.BuildConfig(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := logstore.NewStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	start := time.Date(2026, 12, 4, 10, 0, 0, 0, time.Local)
+	store.StartRaw(start, logstore.SettingsLine(cfg, false))
+	for d := time.Second; d <= time.Hour; d += time.Second {
+		down := (d >= 10*time.Minute && d < 10*time.Minute+11*time.Second) || (d >= 30*time.Minute && d < 30*time.Minute+33*time.Second)
+		var rs []logstore.Reply
+		for _, tg := range cfg.Targets {
+			r := logstore.Reply{IP: tg.IP.String(), RTT: 12}
+			if down {
+				r = logstore.Reply{IP: tg.IP.String(), Fail: logstore.NoReply}
+			}
+			rs = append(rs, r)
+		}
+		store.Raw(start.Add(d), logstore.PingLine(rs))
+	}
+}

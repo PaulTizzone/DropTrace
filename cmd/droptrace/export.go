@@ -99,7 +99,7 @@ func cmdExport(cfgPath string, opts []string) int {
 		case "txt":
 			_, err = io.WriteString(w, analyser.SummaryText(rep))
 		case "csv":
-			err = analyser.WriteCSV(w, table, rep, store)
+			err = analyser.WriteCSV(w, table, rep, cfg, store)
 		}
 		return err
 	}

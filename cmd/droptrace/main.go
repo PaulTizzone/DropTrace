@@ -83,7 +83,7 @@ Usage: %s <command> [options]
                       another computer in a read-only dashboard.
   collect [--days N] [--out FILE.zip]
                       Save the last N days (default 7) as a ZIP: PDF report,
-                      logs and data. The same as the ZIP export on the dashboard.
+                      tables and logs. The same as the ZIP export on the dashboard.
   cert [show | renew] The web page's HTTPS certificate: show it, or make a new
                       self-signed one (as root/administrator; then restart).
   web-password [--stdin] [--print]

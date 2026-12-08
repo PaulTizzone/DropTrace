@@ -22,7 +22,7 @@ var LayerNames = map[string]string{
 }
 
 // A Report is everything the web page and the exports show for a time range,
-// built from the .jsonl data files.
+// built from what the analyser concludes from the raw logs (Records).
 
 type Totals struct {
 	Dropouts     int            `json:"dropouts"`
@@ -188,7 +188,7 @@ func chooseStep(span int64) int64 {
 }
 
 func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, live LiveView) *Report {
-	mins, events := store.ReadRecs(from, to, live != nil)
+	mins, events := Records(cfg, store.Dir, from, to, live != nil)
 	f, t := from.Unix(), to.Unix()
 	now := time.Now()
 	if c := human.ClockNow(); t > c.Unix() {

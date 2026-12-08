@@ -5,10 +5,12 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
@@ -61,6 +63,7 @@ func main() {
 		if len(rest) == 0 || rest[0] != "viewer" {
 			rest = append([]string{"viewer"}, rest...)
 		}
+		useAnalysisCache("viewer")
 		exitAfter(cmdViewer(rest[1:]))
 	}
 	if len(rest) == 0 {
@@ -72,6 +75,7 @@ func main() {
 		}
 	}
 	cmd, opts := rest[0], rest[1:]
+	useAnalysisCache(cmd)
 	if cmd == "preview" && previewCommand != nil {
 		exitAfter(previewCommand(cfgPath, opts))
 	}
@@ -123,4 +127,18 @@ func main() {
 		os.Exit(1)
 	}
 	system.FixServiceOwnership()
+}
+
+// useAnalysisCache keeps the analyser's results for finished days in the
+// person's own cache folder, so reports and the Viewer don't work them out
+// again each time. The running monitor (run, service, preview) keeps them in
+// memory only, and so does anything run as root: a folder in a person's home
+// isn't one root should read results from.
+func useAnalysisCache(cmd string) {
+	if cmd == "run" || cmd == "service" || cmd == "preview" || os.Geteuid() == 0 {
+		return
+	}
+	if d, err := os.UserCacheDir(); err == nil {
+		analyser.CacheDir = filepath.Join(d, "droptrace", "analysis")
+	}
 }

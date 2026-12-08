@@ -1470,8 +1470,7 @@ const MaxAutoHops = 6
 // one belongs to the Viewer: reports name that machine, not this one.
 type ExportOrigin struct {
 	Host    string
-	Version string          // the DropTrace that wrote the logs, when known
-	Edition string          // app or scripts
-	Partial bool            // the settings came from the logs' MONITOR STARTED line: the rest weren't recorded
-	Rebuilt map[string]bool // days whose .jsonl the Viewer made from the .log (not exported again)
+	Version string // the DropTrace that wrote the logs, when known
+	Edition string // the edition that wrote them
+	Partial bool   // the settings came from the logs' SETTINGS line: the rest weren't recorded
 }

@@ -28,7 +28,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 **What:** the [scripts edition](scripts.md) and the RMM scripts get no new features or fixes, and releases after v0.2.0-alpha don't include them (no scripts ZIP, engines or `DropTrace-RMM.ps1`). The scripts' one-line installers fetch them from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha).
 **Why:** both will be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them.
-**Meanwhile:** use the [programs](editions.md) for anything new. Machines already running the scripts keep logging, and a program installed over them carries on their history.
+**Meanwhile:** use the [programs](editions.md) for anything new. Machines already running the scripts keep logging. Their logs (format 2) stay in a program's log views and exports, but from v0.4.0-beta its reports, charts and Viewer read only format 3; the v0.3.0-alpha Viewer opens them.
 
 ## The RMM scripts are suspended
 

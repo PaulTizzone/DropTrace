@@ -17,8 +17,8 @@ The web page (on when `WEB_PORT` is set, as a server install does) and the deskt
 | File | What's in it |
 |---|---|
 | **Fault report (PDF)** | A technical fault report for your ISP, in seven sections: 1 your [service details](configuration.md#service-details); 2 how it was tested (targets, interval, timeout, wired or Wi-Fi, time zone, clock sync, time monitored); 3 the baseline against what was seen, per target, router and ISP hop, coloured against their limits; 4 the fault summary (incidents by severity and by where they happened, total downtime, longest outage, time of day); 5 every incident with its start, end, severity, verdict, failing probes and traceroute; 6 supporting evidence (public IP and route changes, DNS / TCP failures, speed tests); 7 an appendix of per-hop and per-day numbers. The one to send. |
-| **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV (`tables/`: incidents, events, per-minute numbers, speed tests), and each day's raw log, events log and data (not the system log, which has sign-ins and the router's MAC address). |
-| **DropTrace Viewer export (ZIP)** | Just the files the [DropTrace Viewer](viewer.md) needs to show this dashboard on another computer: the logs and data, the settings (no passwords) and service details, the baseline and speed tests, with a SHA-256 for each. |
+| **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV (`tables/`: incidents, events, per-minute numbers, speed tests), and each day's raw log and events log (not the system log, which has sign-ins and the router's MAC address). |
+| **DropTrace Viewer export (ZIP)** | Just the files the [DropTrace Viewer](viewer.md) needs to show this dashboard on another computer: the logs, the settings (no passwords) and service details, the baseline and speed tests, with a SHA-256 for each. |
 | **Summary (TXT)** | The report as plain text, easy to paste into an email or a support chat. |
 | **Incidents (CSV)** | Every incident with its severity, where it happened and the verdict, for a spreadsheet. (In every CSV, a text cell starting with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet can't run it as a formula.) |
 | **Full log (.log)** | Every line logged in the period. |
@@ -26,7 +26,7 @@ The web page (on when `WEB_PORT` is set, as a server install does) and the deskt
 
 Without the dashboard (CLI, Server Core, RMM), [`droptrace export`](commands.md#exports) makes every one of these.
 
-The report's numbers come from the programs' data files (`.jsonl`). Days logged by the [scripts](scripts.md) have only text logs, so they appear in the ZIP and the log views but not in the charts and totals. The [Viewer](viewer.md) rebuilds their numbers from the logs.
+The report's numbers are worked out from the raw logs by the analyser that writes the events log ([how](logs.md#the-log-files)). Days logged by the [scripts](scripts.md) are in the earlier log format until their rewrite, so they appear in the ZIP and the log views but not in the charts and totals.
 
 ## Welcome wizard
 

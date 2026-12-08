@@ -129,7 +129,7 @@ func TestRawLogHoldsOnlyRawLines(t *testing.T) {
 	if !strings.Contains(string(b), "*** CONNECTION RESTORED *** 8.8.8.8 and 1.1.1.1 answered again") {
 		t.Errorf("the restored line should name the targets that answered:\n%s", b)
 	}
-	for _, ext := range []string{logstore.EventsExt, logstore.DataExt} {
+	for _, ext := range []string{logstore.EventsExt, ".jsonl"} {
 		if b, err := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04" + ext); err == nil {
 			t.Errorf("the engine wrote conclusions to %s:\n%s", ext, b)
 		}

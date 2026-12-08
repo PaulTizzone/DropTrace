@@ -70,7 +70,7 @@ func (v *ViewerSource) Close() {
 	}
 }
 
-var dayFileRe = regexp.MustCompile(`^droptrace-\d{4}-\d{2}-\d{2}\.(log|hits\.log|events\.log|system\.log|jsonl)(\.gz)?$`)
+var dayFileRe = regexp.MustCompile(`^droptrace-\d{4}-\d{2}-\d{2}\.(log|hits\.log|events\.log|system\.log)(\.gz)?$`)
 
 // viewerKeep says where a file in the source goes in the temporary folder
 // ("" to skip it), from its name alone. Only these names are ever written,
@@ -290,23 +290,20 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 		}
 	}
 
-	// Days with only the scripts' logs get their minute data rebuilt.
-	var bare []string
+	// The analyser reads the current log format only.
 	for _, d := range days {
-		if !hasDayFile(d, ".jsonl") {
-			bare = append(bare, d.Day)
+		if f, by := logFormat(v.LogDir, d.Day); f != 0 && f != config.LogFormat {
+			if f > config.LogFormat {
+				return nil, fmt.Errorf("its logs were written by a newer DropTrace (%s, log format %d); get the newest Viewer to open them", by, f)
+			}
+			msg := fmt.Sprintf("its logs are in log format %d (%s), and this Viewer reads log format %d only", f, by, config.LogFormat)
+			if f == 2 {
+				msg += "; the v0.3.0-alpha Viewer reads format 2"
+			}
+			return nil, errors.New(msg)
 		}
 	}
-	if err := rebuildDaysData(v.LogDir, bare); err != nil {
-		return nil, err
-	}
-	basic := len(bare)
 	v.Info.Depth = "full"
-	if basic == len(days) {
-		v.Info.Depth = "basic"
-	} else if basic > 0 {
-		v.Info.Depth = "mixed"
-	}
 
 	// The settings: the export's own, or what the logs say.
 	started := lastStartedLine(v.LogDir, days)
@@ -336,10 +333,6 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 			v.Cfg.Service = svc
 			v.Cfg.Raw["CUSTOMER_NAME"], v.Cfg.Raw["ISP_NAME"], v.Cfg.Raw["SERVICE_ID"], v.Cfg.Raw["CONNECTION_TYPE"] = svc.Customer, svc.ISP, svc.ServiceID, svc.Connection
 		}
-	}
-	origin.Rebuilt = map[string]bool{}
-	for _, d := range bare {
-		origin.Rebuilt[d] = true
 	}
 	v.Cfg.Origin = origin
 	v.Cfg.LogDir = v.LogDir
@@ -400,14 +393,39 @@ func (v *ViewerSource) checkManifest(man *ViewerManifest, u *unpacker) {
 	sort.Strings(v.Info.Problems)
 }
 
-func hasDayFile(d logstore.DayFile, ext string) bool {
-	for _, f := range d.Files {
-		if strings.HasSuffix(f, ext) || strings.HasSuffix(f, ext+".gz") {
-			return true
+// logFormat is the log format a day's raw log is in, and what wrote it: its
+// first DROPTRACE or START line, or the scripts' MONITOR STARTED line (0
+// when the first lines have none).
+func logFormat(logDir, day string) (format int, by string) {
+	n := 0
+	eachLine(logDir, day, logstore.RawExt, func(l string) bool {
+		if m := monitorStartedRe.FindStringSubmatch(l); m != nil {
+			format, _ = strconv.Atoi(m[3])
+			by = "DropTrace " + m[1] + ", " + m[2]
+			return false
 		}
-	}
-	return false
+		if e, ok := logstore.ParseRawLine(l); ok {
+			switch e.Kind {
+			case "DROPTRACE":
+				if h, err := logstore.ParseHeader(e.Text); err == nil {
+					format, by = h.Format, strings.TrimSuffix("DropTrace "+h.Version+", "+h.Edition, ", ")
+					return false
+				}
+			case "START":
+				if v, ed, f, err := logstore.ParseStart(e.Text); err == nil {
+					format, by = f, "DropTrace "+v+", "+ed
+					return false
+				}
+			}
+		}
+		n++
+		return n < 50
+	})
+	return format, by
 }
+
+// monitorStartedRe is how the scripts' logs (format 2) start.
+var monitorStartedRe = regexp.MustCompile(`\] MONITOR STARTED \(DropTrace (\S+), ([^,;]+), log format (\d+)`)
 
 func dayRange(days []logstore.DayFile) (first, last time.Time) {
 	first, _ = time.ParseInLocation(human.DayFormat, days[0].Day, time.Local)
@@ -487,27 +505,6 @@ func latestStamp(logDir string, days []logstore.DayFile) time.Time {
 			return true
 		})
 	}
-	rc, err := logstore.OpenMaybeGz(filepath.Join(logDir, logstore.FilePrefix+day+".jsonl"))
-	if err == nil {
-		sc := bufio.NewScanner(rc)
-		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-		for sc.Scan() {
-			var r logstore.Rec
-			if json.Unmarshal(sc.Bytes(), &r) == nil {
-				u := r.U
-				if r.K == "m" {
-					u += 60
-				}
-				if r.End > u {
-					u = r.End
-				}
-				if t := time.Unix(u, 0); t.After(last) {
-					last = t
-				}
-			}
-		}
-		rc.Close()
-	}
 	return last
 }
 
@@ -526,18 +523,12 @@ func (s startedInfo) settings() map[string]string {
 
 // lastStartedLine reads who wrote the newest day's raw log, and with which
 // settings (docs/log-format.md): its last DROPTRACE or START line and the
-// SETTINGS line after it. The scripts write the earlier format until #20:
-//
-//	MONITOR STARTED (DropTrace v1.0.0, scripts, log format 2; targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare); ping every 1s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)
+// SETTINGS line after it.
 func lastStartedLine(logDir string, days []logstore.DayFile) startedInfo {
 	for i := len(days) - 1; i >= 0; i-- {
 		var s startedInfo
 		found := false
 		eachLine(logDir, days[i].Day, logstore.RawExt, func(l string) bool {
-			if strings.Contains(l, "] MONITOR STARTED (DropTrace ") {
-				s, found = parseStartedLine(l), true
-				return true
-			}
 			if !strings.Contains(l, "] START ") && !strings.Contains(l, "] SETTINGS ") && !strings.Contains(l, "] DROPTRACE ") {
 				return true
 			}
@@ -611,53 +602,7 @@ func targetsValues(items []string) (v4, v6 string) {
 	return strings.Join(four, ", "), strings.Join(six, ", ")
 }
 
-var (
-	startedTargetRe = regexp.MustCompile(`^(\S+)(?: \((.*)\))?$`)
-	startedPingRe   = regexp.MustCompile(`^ping every ([0-9.]+)s, timeout ([0-9.]+)s$`)
-	startedTraceRe  = regexp.MustCompile(`^traceroute every ([0-9]+)s, ([0-9]+) hops max$`)
-	startedDropRe   = regexp.MustCompile(`^dropout after ([0-9]+) missed in a row$`)
-)
-
-func parseStartedLine(line string) startedInfo {
-	var s startedInfo
-	_, rest, ok := strings.Cut(line, "MONITOR STARTED (")
-	if !ok {
-		return s
-	}
-	rest = strings.TrimSuffix(rest, ")")
-	s.vals = map[string]string{}
-	for i, part := range strings.Split(rest, "; ") {
-		part = strings.TrimSpace(part)
-		if i == 0 {
-			f := strings.Split(strings.TrimPrefix(part, "DropTrace "), ", ")
-			s.version = f[0]
-			if len(f) > 1 {
-				s.edition = f[1]
-			}
-			continue
-		}
-		switch {
-		case strings.HasPrefix(part, "targets "):
-			v4, v6 := targetsValues(logstore.SplitTargets(strings.TrimPrefix(part, "targets ")))
-			if v4 != "" {
-				s.vals["TARGETS"] = v4
-			}
-			if v6 != "" {
-				s.vals["TARGETS6"] = v6
-			}
-		case startedPingRe.MatchString(part):
-			m := startedPingRe.FindStringSubmatch(part)
-			s.vals["PING_EVERY"], s.vals["PING_TIMEOUT"] = m[1], m[2]
-		case startedTraceRe.MatchString(part):
-			m := startedTraceRe.FindStringSubmatch(part)
-			s.vals["TRACE_EVERY"], s.vals["TRACE_MAX_HOPS"] = m[1], m[2]
-		case startedDropRe.MatchString(part):
-			m := startedDropRe.FindStringSubmatch(part)
-			s.vals["EVENT_DROPOUT"] = "high | all targets | " + m[1] + " lost in a row"
-		}
-	}
-	return s
-}
+var startedTargetRe = regexp.MustCompile(`^(\S+)(?: \((.*)\))?$`)
 
 // readSummaryText reads the host and service details from an evidence ZIP's
 // summary.txt (exports.go summaryText).

@@ -340,7 +340,7 @@ func (a *App) Routes() http.Handler {
 		_, live := a.live()
 		rep := a.buildFor(cfg, store, from, to, live)
 		var buf bytes.Buffer
-		if err := analyser.WriteCSV(&buf, table, rep, store); err != nil {
+		if err := analyser.WriteCSV(&buf, table, rep, cfg, store); err != nil {
 			http.Error(rw, err.Error(), 400)
 			return
 		}

@@ -123,7 +123,7 @@ msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1
 | `Status` | Service state, the connection right now, today's dropouts. `-NinjaField` writes a one-line summary to a NinjaOne text custom field. |
 | `HealthCheck` | Like Status, but exits 1 if anything's wrong: service not running, not recording, settings problems, clock not synced, low disk. Good for a NinjaOne condition. |
 | `Start`, `Stop`, `Restart` | Control the service. |
-| `DumpLogs` | Saves the last `-Days` days (default 7) as a ZIP (PDF report, logs and data) to `-OutputPath` (default `C:\ProgramData\DropTrace\exports`). |
+| `DumpLogs` | Saves the last `-Days` days (default 7) as a ZIP (PDF report, tables and logs) to `-OutputPath` (default `C:\ProgramData\DropTrace\exports`). |
 | `SetConfig` | Changes settings: `-Settings "KEY=value; KEY=value"`. Only those lines of the config change, and the service restarts. Secrets are piped in, not passed on a command line. |
 | `GetConfig` | Shows every setting and where it came from. |
 | `TestWebhook` | Sends a test alert. |

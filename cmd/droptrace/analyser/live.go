@@ -60,9 +60,8 @@ type Live struct {
 
 // LiveOut is where Live writes.
 type LiveOut struct {
-	Events func(t time.Time, text string)    // the events log
-	System func(t time.Time, text string)    // the system log: the analyser's own trouble
-	Data   func(t time.Time, r logstore.Rec) // the .jsonl the reports read, until they read the analyser (#31 step 3)
+	Events func(t time.Time, text string) // the events log
+	System func(t time.Time, text string) // the system log: the analyser's own trouble
 }
 
 const maxErrors = 3 // panics in an hour before the analyser gives up
@@ -92,14 +91,15 @@ func startLive(cfg *config.Config, notify *Notifier, out LiveOut, now func() tim
 	}
 	t := now()
 	today := t.Format(human.DayFormat)
+	warm := WarmDays(l.dir, today)
 	l.first = today
-	if w := l.dayBefore(today); w != "" {
-		l.first = w
+	if len(warm) > 0 {
+		l.first = warm[0]
 	}
 	l.mu.Lock()
 	l.a = l.newAnalyser(base)
-	if l.first != today {
-		l.tails = append(l.tails, &tail{day: l.first})
+	for _, w := range warm {
+		l.tails = append(l.tails, &tail{day: w})
 	}
 	l.tails = append(l.tails, &tail{day: today, quietSince: t})
 	l.quiet = true
@@ -115,17 +115,6 @@ func startLive(cfg *config.Config, notify *Notifier, out LiveOut, now func() tim
 		notify.LogTo(out.Events)
 	}
 	return l
-}
-
-// dayBefore is the latest day before day that has a raw log.
-func (l *Live) dayBefore(day string) string {
-	last := ""
-	for _, d := range logstore.ListDays(l.dir) {
-		if d.Day < day && hasRaw(d) {
-			last = d.Day
-		}
-	}
-	return last
 }
 
 func hasRaw(d logstore.DayFile) bool {
@@ -151,14 +140,6 @@ func (l *Live) newAnalyser(base *Baseline) *Analyser {
 					l.recent = l.recent[len(l.recent)-300:]
 				}
 			}
-			if l.quiet || l.out.Data == nil {
-				return
-			}
-			at := time.Unix(r.U, 0)
-			if r.K == "m" {
-				at = at.Add(time.Minute) // a minute is written when it's over
-			}
-			l.out.Data(at, r)
 		},
 		Note: func(n Note) {
 			if l.quiet {
@@ -298,7 +279,7 @@ func (l *Live) rebuild() {
 		wasQuiet := l.quiet
 		l.quiet = true
 		if l.tails[0].day > l.first {
-			if w := l.dayBefore(l.tails[0].day); w != "" {
+			for _, w := range WarmDays(l.dir, l.tails[0].day) {
 				r := &tail{day: w}
 				r.read(l.dir, -1, l.feed)
 				r.flush(l.feed)

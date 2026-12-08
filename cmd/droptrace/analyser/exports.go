@@ -367,7 +367,7 @@ func WriteZip(w io.Writer, cfg *config.Config, store *logstore.Store, rep *Repor
 		if err != nil {
 			return err
 		}
-		if err := WriteCSV(f, t, rep, store); err != nil {
+		if err := WriteCSV(f, t, rep, cfg, store); err != nil {
 			return err
 		}
 	}
@@ -383,7 +383,6 @@ logs/          The raw log for each day: every ping, check and traceroute,
                as measured (docs/log-format.md). Each day's events log has
                what was concluded from it (events, incidents, verdicts).
                Days logged by the scripts edition also have a hits log
-data/          The per-minute data behind the charts (JSON lines)
 
 Timestamps include the UTC offset, e.g. +1100.
 `
@@ -391,15 +390,11 @@ Timestamps include the UTC offset, e.g. +1100.
 	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
 	for _, day := range logstore.DaysBetween(logstore.FirstDay(store.Dir, from), to.Add(-time.Second)) {
 		for _, ext := range logstore.ExportExts {
-			dir := "logs/"
-			if ext == logstore.DataExt {
-				dir = "data/"
-			}
 			rc, err := logstore.OpenMaybeGz(filepath.Join(store.Dir, logstore.FilePrefix+day+ext))
 			if err != nil {
 				continue
 			}
-			f, err := zw.CreateHeader(&zip.FileHeader{Name: dir + logstore.FilePrefix + day + ext, Method: zip.Deflate, Modified: time.Now()})
+			f, err := zw.CreateHeader(&zip.FileHeader{Name: "logs/" + logstore.FilePrefix + day + ext, Method: zip.Deflate, Modified: time.Now()})
 			if err == nil {
 				_, err = io.Copy(f, rc)
 			}

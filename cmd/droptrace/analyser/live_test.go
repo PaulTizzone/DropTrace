@@ -23,7 +23,6 @@ type liveLog struct {
 	now    time.Time
 	events []string
 	system []string
-	recs   []logstore.Rec
 }
 
 func newLiveLog(t *testing.T, at time.Time) *liveLog {
@@ -45,7 +44,6 @@ func (lg *liveLog) live() *Live {
 	return startLive(lg.cfg, nil, LiveOut{
 		Events: func(_ time.Time, s string) { lg.events = append(lg.events, s) },
 		System: func(_ time.Time, s string) { lg.system = append(lg.system, s) },
-		Data:   func(_ time.Time, r logstore.Rec) { lg.recs = append(lg.recs, r) },
 	}, func() time.Time { return lg.now })
 }
 
@@ -79,9 +77,10 @@ func (lg *liveLog) count(lines []string, prefix string) int {
 	return n
 }
 
-func (lg *liveLog) recCount(typ string) int {
+// recCount counts the Live's recent events of a type.
+func (lg *liveLog) recCount(l *Live, typ string) int {
 	n := 0
-	for _, r := range lg.recs {
+	for _, r := range l.State(lg.now).Recent {
 		if r.Type == typ {
 			n++
 		}
@@ -102,8 +101,8 @@ func TestLiveReplaysQuietlyThenFollows(t *testing.T) {
 	if len(lg.events) != 1 || !strings.HasPrefix(lg.events[0], "ANALYSER DropTrace ") {
 		t.Fatalf("replaying wrote %q", lg.events)
 	}
-	if len(lg.recs) != 0 || len(l.State(lg.now).Notes) != 0 {
-		t.Fatalf("replaying wrote %d records and %d notes", len(lg.recs), len(l.State(lg.now).Notes))
+	if n := len(l.State(lg.now).Notes); n != 0 {
+		t.Fatalf("replaying made %d notes", n)
 	}
 	if got := l.State(lg.now).Recent; len(got) == 0 {
 		t.Fatal("the replayed events should be in the recent list")
@@ -122,8 +121,8 @@ func TestLiveReplaysQuietlyThenFollows(t *testing.T) {
 	if n := lg.count(lg.events, "VERDICT internet dropout"); n != 1 {
 		t.Errorf("%d verdicts, want 1 (the new dropout): %q", n, lg.events)
 	}
-	if n := lg.recCount("dropout"); n != 1 {
-		t.Errorf("%d dropout records, want 1", n)
+	if n := lg.recCount(l, "dropout"); n != 2 {
+		t.Errorf("%d dropouts in the recent list, want 2 (the replayed one and the new one)", n)
 	}
 	st := l.State(lg.now)
 	if len(st.Notes) == 0 {
@@ -215,7 +214,7 @@ func TestLiveSurvivesAPanic(t *testing.T) {
 	if n := lg.count(lg.events, "VERDICT internet dropout"); n != 1 {
 		t.Errorf("%d verdicts after the rebuild, want 1: %q", n, lg.events)
 	}
-	if n := lg.recCount("dropout"); n != 1 {
+	if n := lg.recCount(l, "dropout"); n != 1 {
 		t.Errorf("%d dropout records after the rebuild, want 1", n)
 	}
 
@@ -253,7 +252,7 @@ func TestLiveFollowsYesterdayPastMidnight(t *testing.T) {
 	lg.now = lg.now.Add(time.Second)
 	l.poll()
 	l.poll()
-	if lg.recCount("trace") != 1 {
+	if lg.recCount(l, "trace") != 1 {
 		t.Fatal("the traceroute written to yesterday's file after midnight was missed")
 	}
 	lg.now = lg.now.Add(3 * time.Minute)
@@ -284,7 +283,7 @@ func TestDropoutWaitsForItsTraceroute(t *testing.T) {
 	if lg.count(lg.events, "VERDICT internet dropout") != 1 {
 		t.Fatalf("the verdict should be written when the dropout ends: %q", lg.events)
 	}
-	if lg.recCount("dropout") != 0 {
+	if lg.recCount(l, "dropout") != 0 {
 		t.Fatal("the dropout's record was written before its traceroute finished")
 	}
 	trace, _ := logstore.TraceLine("dropout", "8.8.8.8", 30, []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 1}, {TTL: 2}, {TTL: 3, IP: "203.0.113.1", RTTms: 8}})
@@ -293,9 +292,10 @@ func TestDropoutWaitsForItsTraceroute(t *testing.T) {
 	l.poll()
 	l.poll()
 	var got *logstore.Rec
-	for i, r := range lg.recs {
+	recent := l.State(lg.now).Recent
+	for i, r := range recent {
 		if r.Type == "dropout" {
-			got = &lg.recs[i]
+			got = &recent[i]
 		}
 	}
 	if got == nil || len(got.Hops) != 3 || !strings.Contains(got.Verdict, "got as far as hop 3 (203.0.113.1)") {

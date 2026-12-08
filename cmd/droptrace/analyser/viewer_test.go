@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -26,8 +27,8 @@ func keepZone(t *testing.T) {
 	t.Cleanup(func() { time.Local = loc })
 }
 
-// viewerTestData makes a profile-less config with a day of data: a dropout,
-// minutes, a baseline, a speed test and service details.
+// viewerTestData makes a profile-less config with a raw log holding a
+// dropout, a baseline and service details.
 func viewerTestData(t *testing.T) (*config.Config, *logstore.Store, time.Time) {
 	t.Helper()
 	dir := t.TempDir()
@@ -42,16 +43,9 @@ func viewerTestData(t *testing.T) (*config.Config, *logstore.Store, time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, _ := logstore.NewStore(cfg.LogDir)
 	now := time.Now().Truncate(time.Minute)
-	for i := 30; i > 0; i-- {
-		at := now.Add(-time.Duration(i) * time.Minute)
-		store.Data(at, logstore.Rec{K: "m", U: at.Unix(), I: &logstore.Stat{Sent: 60, Recv: 59, Avg: 12, Min: 10, Max: 20, Jit: 1}, P: map[string]logstore.Stat{"t:8.8.8.8": {Name: "Google", Sent: 60, Recv: 59, Avg: 12}}})
-	}
-	store.Data(now, logstore.Rec{K: "e", U: now.Unix(), Type: "dropout", ID: "d1", Start: now.Unix() - 600, End: now.Unix() - 558, Dur: 42,
-		Layer: "line", Verdict: "the pings stopped between your router and the ISP", Evidence: "hop 2 answered 0 of 8 pings"})
-	store.StartRaw(now.Add(-time.Hour), logstore.SettingsLine(cfg, false))
-	store.Close()
+	writeDropout(t, cfg, now)
+	store := &logstore.Store{Dir: cfg.LogDir}
 	SaveBaseline(cfg.LogDir, &Baseline{Measured: now.Unix() - 86400, Connection: "wired"})
 	return cfg, store, now
 }
@@ -132,8 +126,8 @@ func TestViewerExportRoundTrip(t *testing.T) {
 		rc, _ := f.Open()
 		body, _ := io.ReadAll(rc)
 		rc.Close()
-		if strings.HasSuffix(f.Name, ".jsonl") && !changed {
-			body, changed = append(body, []byte("{}\n")...), true
+		if strings.HasSuffix(f.Name, logstore.RawExt) && !changed {
+			body, changed = append(body, []byte("x\n")...), true
 		}
 		files[f.Name] = string(body)
 	}
@@ -175,7 +169,7 @@ func TestViewerEvidenceZip(t *testing.T) {
 	if got.Totals.Dropouts != 1 || got.Service.ISP != "Test ISP" || got.Host != rep.Host {
 		t.Errorf("dropouts %d service %+v host %q", got.Totals.Dropouts, got.Service, got.Host)
 	}
-	// The targets and timing come from the MONITOR STARTED line; the rest is blank.
+	// The targets and timing come from the SETTINGS line; the rest is blank.
 	if len(got.Targets) != 2 {
 		t.Errorf("targets %v", got.Targets)
 	}
@@ -207,81 +201,27 @@ const scriptsDay = `[2026-12-04 10:00:00 +1100] MONITOR STARTED (DropTrace v0.2.
 [2026-12-05 00:00:00 +1100] SUMMARY 23:59 8.8.8.8 (Google) - sent 60, replies 57, lost 3 (5.0%), rtt min/avg/max 10.0/12.0/30.0 ms, jitter 2.0 ms
 `
 
-const scriptsDay2 = `[2026-12-05 00:00:30 +1100] *** CONNECTION RESTORED *** (down for 33s)
-[2026-12-05 00:01:00 +1100] SUMMARY 00:00 8.8.8.8 (Google) - sent 60, replies 30, lost 30 (50.0%), rtt min/avg/max 10.0/12.0/30.0 ms, jitter 2.0 ms
-[2026-12-05 00:05:00 +1100] MONITOR STOPPED (ran for 14h 5m)
-`
-
-func TestViewerScriptsLogs(t *testing.T) {
+// It reads log format 3 only, and says so for the scripts' format 2 or a
+// newer one.
+func TestViewerRefusesOtherFormats(t *testing.T) {
 	keepZone(t)
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "droptrace-2026-12-04.log"), []byte(scriptsDay), 0o644)
-	os.WriteFile(filepath.Join(dir, "droptrace-2026-12-05.log"), []byte(scriptsDay2), 0o644)
-	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("ignored"), 0o644)
-	src, err := OpenViewerSource(dir)
-	if err != nil {
-		t.Fatal(err)
+	p := filepath.Join(dir, "droptrace-2026-12-04.log")
+	os.WriteFile(p, []byte(scriptsDay), 0o644)
+	_, err := OpenViewerSource(dir)
+	if err == nil || !strings.Contains(err.Error(), "log format 2 (DropTrace v0.2.0, scripts)") || !strings.Contains(err.Error(), "v0.3.0-alpha Viewer") {
+		t.Errorf("format 2: %v", err)
 	}
-	defer src.Close()
-	if src.Info.Depth != "basic" || src.Info.Edition != "scripts" || src.Info.Days != 2 {
-		t.Fatalf("info %+v", src.Info)
-	}
-	if _, off := time.Now().In(time.Local).Zone(); off != 11*3600 {
-		t.Errorf("zone offset %d", off)
-	}
-	from := time.Date(2026, 12, 4, 0, 0, 0, 0, time.Local)
-	rep := BuildReport(src.Cfg, &logstore.Store{Dir: src.LogDir}, from, from.AddDate(0, 0, 2), nil)
-	if rep.Totals.Dropouts != 2 {
-		t.Fatalf("dropouts %d", rep.Totals.Dropouts)
-	}
-	if rep.Totals.DownSec < 11+33-2 || rep.Totals.DownSec > 11+33+2 {
-		t.Errorf("down %v s", rep.Totals.DownSec)
-	}
-	if len(rep.Targets) != 1 || rep.Method.DropAfter != 3 || rep.Method.PingTimeout != 1 {
-		t.Errorf("targets %v method %+v", rep.Targets, rep.Method)
-	}
-	if len(rep.Traces) != 1 || len(rep.Traces[0].Hops) != 3 || !rep.Traces[0].Hops[2].Reached || rep.Traces[0].Hops[1].IP != "" {
-		t.Errorf("traces %+v", rep.Traces)
-	}
-	for _, e := range rep.Events {
-		if e.Type == "dropout" && (e.Layer != "unknown" || e.Verdict != scriptsVerdict) {
-			t.Errorf("dropout %+v", e)
-		}
-	}
-	// Exported again, it's still the scripts' logs from that machine, without
-	// the minute data the Viewer made.
-	var again bytes.Buffer
-	if err := WriteViewerExport(&again, src.Cfg, &logstore.Store{Dir: src.LogDir}, from, from.AddDate(0, 0, 2), false); err != nil {
-		t.Fatal(err)
-	}
-	zr, _ := zip.NewReader(bytes.NewReader(again.Bytes()), int64(again.Len()))
-	var names []string
-	for _, f := range zr.File {
-		names = append(names, f.Name)
-		if f.Name == viewerManifest {
-			rc, _ := f.Open()
-			b, _ := io.ReadAll(rc)
-			rc.Close()
-			if !bytes.Contains(b, []byte(`"edition": "scripts"`)) || !bytes.Contains(b, []byte(`"version": "v0.2.0"`)) {
-				t.Errorf("manifest: %s", b)
-			}
-		}
-	}
-	if list := strings.Join(names, " "); strings.Contains(list, ".jsonl") || strings.Contains(list, "config/droptrace.conf") {
-		t.Errorf("the re-export should only hold the recorded logs: %s", list)
-	}
-	// Pings lost inside a dropout aren't counted as loss (they're downtime).
-	mins, _ := (&logstore.Store{Dir: src.LogDir}).ReadRecs(from, from.AddDate(0, 0, 1), false)
-	for _, m := range mins {
-		if time.Unix(m.U, 0).Format("15:04") == "10:01" && (m.I == nil || m.I.Sent != 56 || m.Down < 10) {
-			t.Errorf("10:01: %+v down %d", m.I, m.Down)
-		}
+	now := fmt.Sprintf("DROPTRACE log format %d;", config.LogFormat)
+	os.WriteFile(p, []byte(strings.Replace(rawDay(t, "2026-12-04"), now, fmt.Sprintf("DROPTRACE log format %d;", config.LogFormat+1), 1)), 0o644)
+	if _, err := OpenViewerSource(dir); err == nil || !strings.Contains(err.Error(), "newer DropTrace") {
+		t.Errorf("a newer format: %v", err)
 	}
 }
 
 func TestViewerUnpackIsSafe(t *testing.T) {
 	keepZone(t)
-	day := "[2026-12-04 10:00:00 +1100] MONITOR STARTED (DropTrace v0.2.0, scripts, log format 2; targets 8.8.8.8; ping every 1s, timeout 1s; traceroute every 300s, 20 hops max; dropout after 3 missed in a row)\n"
+	day := rawDay(t, "2026-12-04")
 	p := writeTestZip(t, map[string]string{
 		"../../droptrace-2026-12-04.log": day,
 		"x/../../evil.sh":                "rm -rf /",
@@ -300,7 +240,7 @@ func TestViewerUnpackIsSafe(t *testing.T) {
 		}
 		return nil
 	})
-	want := "logs/baseline.json logs/droptrace-2026-12-04.jsonl logs/droptrace-2026-12-04.log"
+	want := "logs/baseline.json logs/droptrace-2026-12-04.log"
 	if strings.Join(found, " ") != want {
 		t.Errorf("unpacked %v", found)
 	}
@@ -320,42 +260,15 @@ func TestViewerUnpackIsSafe(t *testing.T) {
 	}
 }
 
-func TestParseStartedLine(t *testing.T) {
-	s := parseStartedLine("[2026-12-04 10:15:02 +1100] MONITOR STARTED (DropTrace v1.0.0, app, log format 2; targets 8.8.8.8 (Google), 2606:4700:4700::1111 (Cloud, flare), 9.9.9.9; ping every 0.5s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)")
-	want := map[string]string{"TARGETS": "8.8.8.8 Google, 9.9.9.9", "PING_EVERY": "0.5", "PING_TIMEOUT": "2", "TRACE_EVERY": "300", "TRACE_MAX_HOPS": "20",
-		"EVENT_DROPOUT": "high | all targets | 2 lost in a row"}
-	for k, v := range want {
-		if s.vals[k] != v {
-			t.Errorf("%s = %q, want %q", k, s.vals[k], v)
-		}
-	}
-	if _, ok := s.vals["TARGETS6"]; ok {
-		t.Error("a label with a comma made it into the settings") // skipped: TARGETS can't hold it
-	}
-	if s.version != "v1.0.0" || s.edition != "app" {
-		t.Errorf("version %q edition %q", s.version, s.edition)
-	}
-}
-
-func FuzzScriptsLog(f *testing.F) {
-	f.Add(scriptsDay)
-	f.Add(scriptsDay2)
-	f.Fuzz(func(t *testing.T, text string) {
-		dir := t.TempDir()
-		os.WriteFile(filepath.Join(dir, "droptrace-2026-12-04.log"), []byte(text), 0o600)
-		rebuildDaysData(dir, []string{"2026-12-04"})
-		parseStartedLine(text)
-	})
-}
-
 // The PowerShell engine's ZIPs (Compress-Archive on Windows PowerShell 5.1)
 // name entries with backslashes.
 func TestViewerBackslashZip(t *testing.T) {
 	keepZone(t)
-	sum := sha256.Sum256([]byte(scriptsDay2))
-	man := `{"kind":"droptrace-viewer-export","format":1,"version":"v0.2.0","edition":"scripts","made":1796400000,"from":0,"to":1796400000,"host":"PC1","utc_offset":39600,
-"files":[{"name":"logs/droptrace-2026-12-05.log","size":` + strconv.Itoa(len(scriptsDay2)) + `,"sha256":"` + hex.EncodeToString(sum[:]) + `"}]}`
-	src, err := OpenViewerSource(writeTestZip(t, map[string]string{viewerManifest: man, `logs\droptrace-2026-12-05.log`: scriptsDay2}))
+	day := rawDay(t, "2026-12-05")
+	sum := sha256.Sum256([]byte(day))
+	man := `{"kind":"droptrace-viewer-export","format":1,"version":"v0.4.0","edition":"cli","made":1796400000,"from":0,"to":1796400000,"host":"PC1","utc_offset":39600,
+"files":[{"name":"logs/droptrace-2026-12-05.log","size":` + strconv.Itoa(len(day)) + `,"sha256":"` + hex.EncodeToString(sum[:]) + `"}]}`
+	src, err := OpenViewerSource(writeTestZip(t, map[string]string{viewerManifest: man, `logs\droptrace-2026-12-05.log`: day}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,8 +278,9 @@ func TestViewerBackslashZip(t *testing.T) {
 	}
 }
 
-// The bash engine's collect --viewer opens in the Viewer.
-func TestScriptsViewerExportOpens(t *testing.T) {
+// The bash engine's collect --viewer is refused, saying why, until the
+// scripts write log format 3 (#20).
+func TestScriptsViewerExportIsRefused(t *testing.T) {
 	if _, err := exec.LookPath("bash"); err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs bash")
 	}
@@ -380,12 +294,7 @@ func TestScriptsViewerExportOpens(t *testing.T) {
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, b)
 	}
-	src, err := OpenViewerSource(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.Close()
-	if src.Info.Kind != "Viewer export" || src.Info.Edition != "scripts" || src.Info.Checked != 1 || len(src.Info.Problems) > 0 {
-		t.Errorf("info %+v", src.Info)
+	if _, err := OpenViewerSource(out); err == nil || !strings.Contains(err.Error(), "log format 2") {
+		t.Errorf("the scripts' export: %v", err)
 	}
 }

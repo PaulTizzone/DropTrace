@@ -251,7 +251,7 @@ func TestReadBack(t *testing.T) {
 	}
 	logstore.ReadRaw(f, func(e logstore.RawEntry) bool { a.Feed(e); return true })
 	f.Close()
-	for _, ext := range []string{logstore.EventsExt, logstore.DataExt} {
+	for _, ext := range []string{logstore.EventsExt, ".jsonl"} {
 		if _, err := os.Stat(m.Cfg.LogDir + "/droptrace-2026-12-04" + ext); err == nil {
 			t.Errorf("the engine wrote %s: it concludes nothing", ext)
 		}

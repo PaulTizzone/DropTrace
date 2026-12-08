@@ -44,7 +44,7 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 	notify := analyser.NewNotifier(cfg)
 	// The analyser reads the log back to where the last run left off, then
 	// follows it as the engine writes (dev-docs/design/architecture.md).
-	live := analyser.StartLive(cfg, notify, analyser.LiveOut{Events: store.Events, System: store.System, Data: store.Data})
+	live := analyser.StartLive(cfg, notify, analyser.LiveOut{Events: store.Events, System: store.System})
 	mon := engine.NewMonitor(cfg, store, pinger)
 	mon.Live, mon.Signal = live, live.Signal
 	ctx, cancel := context.WithCancel(context.Background())

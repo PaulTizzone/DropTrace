@@ -40,7 +40,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 - **ISP fault report (PDF)**: your service details, how it was tested, your baseline against what was observed, a fault summary (counts by severity and location, total downtime, longest outage, time-of-day pattern), every incident with its verdict, evidence and traceroute, supporting evidence (public IP and route changes, DNS and TCP failures, speed tests), and per-hop and per-day appendices.
 - **Evidence ZIP**: the report plus CSV tables (incidents, events, per-minute stats, speed tests) and every log file.
 - **CSV, text summary and raw logs** for any period, from the dashboard or the command line (`droptrace export pdf|zip|csv|txt|log`).
-- **[DropTrace Viewer](docs/viewer.md)**: a **Viewer export** (`droptrace export viewer`) opens on any other computer in the same read-only dashboard, with nothing installed. The Viewer also opens evidence ZIPs and the scripts' logs.
+- **[DropTrace Viewer](docs/viewer.md)**: a **Viewer export** (`droptrace export viewer`) opens on any other computer in the same read-only dashboard, with nothing installed. The Viewer also opens evidence ZIPs and folders of logs.
 - **Plain-text daily logs** in a [documented format](docs/log-format.md): every missed ping, every per-minute summary, every dropout and every traceroute, readable without DropTrace. Old days are cleaned up by age, total size or free disk space.
 
 ### Dashboard
@@ -70,7 +70,7 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | **[CLI](docs/commands.md)** | The monitor as a service, run and controlled from the command line, every export included. One file, no dependencies. | ✓ | ✓ | |
 | **[Server](docs/server.md)** | The CLI installed with its read-only **web page** turned on (HTTPS): graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
 | **[Desktop app](docs/gui-linux.md)** | The monitor as a service, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
-| **[Viewer](docs/viewer.md)** | Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or the scripts' logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
+| **[Viewer](docs/viewer.md)** | Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or a folder of logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
 | **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar. **On hold:** both will be completely rewritten to match the programs, and aren't in releases after v0.2.0-alpha ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)). | ✓ | ✓ | ✓ |
 
 macOS has the scripts for now; [the programs are to come](docs/testing.md#macos). [Editions](docs/editions.md) describes each one in more detail.
@@ -191,7 +191,7 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [Security baselines](docs/security-baselines.md) | Essential Eight and other common baselines: what DropTrace meets, what it fails, and workarounds |
 | [Commands](docs/commands.md) | The `droptrace` command |
 | [Dashboard, exports and alerts](docs/dashboard.md) | What's on the page, the fault report and other downloads, the welcome wizard, the speed test, webhooks, Prometheus |
-| [DropTrace Viewer](docs/viewer.md) | Viewing logs from another computer in the same dashboard, read-only: Viewer exports, evidence ZIPs, the scripts' logs |
+| [DropTrace Viewer](docs/viewer.md) | Viewing logs from another computer in the same dashboard, read-only: Viewer exports, evidence ZIPs, folders of logs |
 | [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the raw log |
 | [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date, and what an update upgrades for you |
 | [Known limitations](docs/known-limitations.md) | What DropTrace doesn't do (yet), why, and what to do meanwhile |

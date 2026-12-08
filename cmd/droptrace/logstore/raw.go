@@ -23,13 +23,12 @@ const (
 	RawExt    = ".log"        // the raw log: the evidence
 	EventsExt = ".events.log" // what was concluded from it
 	SystemExt = ".system.log" // DropTrace's own operations
-	DataExt   = ".jsonl"      // the dashboard's records (until the analyser has its cache)
 )
 
 // ExportExts are the day's files exports carry. The system log stays behind:
 // it has web sign-ins and the router's MAC address. .hits.log is the
 // scripts' (they write the earlier format until #20).
-var ExportExts = []string{RawExt, ".hits.log", EventsExt, DataExt}
+var ExportExts = []string{RawExt, ".hits.log", EventsExt}
 
 // How a ping in a PING line failed.
 const (
