@@ -28,6 +28,16 @@ Updates are meant to need nothing from you. Whatever an older version left behin
 - **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`), upgraded by the installers.
 - **Logs are never rewritten**: they're the evidence. Each day's `MONITOR STARTED` line says which [log format](log-format.md#log-format-versions) it uses, and DropTrace reads every format it has written.
 
+### From v0.2.0-alpha
+
+No files change format. What's different after the update:
+
+| What changes | Notes |
+|---|---|
+| Linux server with the web page on: the update opens the page's ports in firewalld or ufw | Only when firewalld is running or ufw is active. To keep managing the firewall yourself, update with `--no-firewall` (or `sudo droptrace set WEB_FIREWALL=off` first). See [Firewall](server.md#firewall). |
+| `install.sh` checks the release's signature, which needs `openssl` | It stops and says how to install it if it's missing (Alpine: `apk add openssl`) |
+| The scripts stay at v0.2.0-alpha | They're [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite); nothing to do |
+
 ### From v0.1.0-alpha (ALPHA-v0.1.0)
 
 Done for you by the update:

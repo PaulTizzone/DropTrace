@@ -6,14 +6,14 @@ It's one program with no dependencies (no `ping`, `traceroute` or libraries), so
 
 ## Install
 
-**Prerequisites:** a Linux machine with root, `sh`, `curl` or `wget`, and `sha256sum` (or busybox / openssl) to check the download. Most distros have them; if not:
+**Prerequisites:** a Linux machine with root, `sh`, `curl` or `wget`, and `openssl` and `sha256sum` (or busybox) to check the download. Most distros have them; if not:
 
 | Distro | Command |
 |---|---|
-| Debian, Ubuntu | `sudo apt install curl coreutils` |
-| Fedora, RHEL | `sudo dnf install curl coreutils` |
-| Arch, CachyOS | `sudo pacman -S --needed curl coreutils` |
-| Alpine | `apk add curl` (busybox checks the download) |
+| Debian, Ubuntu | `sudo apt install curl coreutils openssl` |
+| Fedora, RHEL | `sudo dnf install curl coreutils openssl` |
+| Arch, CachyOS | `sudo pacman -S --needed curl coreutils openssl` |
+| Alpine | `apk add curl openssl` (busybox checks the checksums) |
 
 As root, on the server:
 
