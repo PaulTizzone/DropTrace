@@ -402,13 +402,14 @@ func (v *ViewerSource) checkManifest(man *ViewerManifest, u *unpacker) {
 func logFormat(logDir, day string) (format int, by string) {
 	n := 0
 	eachLine(logDir, day, logstore.RawExt, func(l string) bool {
-		if m := monitorStartedRe.FindStringSubmatch(l); m != nil {
-			format, _ = strconv.Atoi(m[3])
-			by = "DropTrace " + m[1] + ", " + m[2]
-			return false
-		}
 		if e, ok := logstore.ParseRawLine(l); ok {
 			switch e.Kind {
+			case "":
+				if m := monitorStartedRe.FindStringSubmatch(e.Text); m != nil {
+					format, _ = strconv.Atoi(m[3])
+					by = "DropTrace " + m[1] + ", " + m[2]
+					return false
+				}
 			case "DROPTRACE":
 				if h, err := logstore.ParseHeader(e.Text); err == nil {
 					format, by = h.Format, strings.TrimSuffix("DropTrace "+h.Version+", "+h.Edition, ", ")
@@ -427,8 +428,9 @@ func logFormat(logDir, day string) (format int, by string) {
 	return format, by
 }
 
-// monitorStartedRe is how the scripts' logs (format 2) start.
-var monitorStartedRe = regexp.MustCompile(`\] MONITOR STARTED \(DropTrace (\S+), ([^,;]+), log format (\d+)`)
+// monitorStartedRe is the line log format 2 (v0.3.0-alpha and the scripts)
+// starts with, after its time.
+var monitorStartedRe = regexp.MustCompile(`^MONITOR STARTED \(DropTrace (\S+), ([^,;]+), log format (\d+)`)
 
 func dayRange(days []logstore.DayFile) (first, last time.Time) {
 	first, _ = time.ParseInLocation(human.DayFormat, days[0].Day, time.Local)

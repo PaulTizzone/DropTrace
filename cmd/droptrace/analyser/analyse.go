@@ -46,7 +46,9 @@ type Analyser struct {
 	Eng  *RulesEngine
 	Base *Baseline // the measured normal, for "auto" limits
 
-	refused string    // why entries are being skipped (another log format), or ""
+	refused *Unread   // entries are being skipped: they're in another log format
+	skipped []Unread  // the stretches skipped since resetSkipped
+	skipOn  bool      // the last entry was skipped: the next one skipped carries on its stretch
 	active  bool      // entries since the last STOP: a START now means the monitor stopped without one
 	last    time.Time // the latest entry's time
 	Started time.Time // the last START
@@ -146,9 +148,29 @@ func (a *Analyser) SetBaseline(b *Baseline) {
 	a.Eng.Base = b
 }
 
-// Refused says why entries are being skipped: they're from a log format this
-// version doesn't read. "" when they aren't.
-func (a *Analyser) Refused() string { return a.refused }
+// Skipped is what was left out since resetSkipped: the stretches of the log
+// in a format this version doesn't read, oldest first.
+func (a *Analyser) Skipped() []Unread { return append([]Unread(nil), a.skipped...) }
+
+func (a *Analyser) resetSkipped() { a.skipped = nil }
+
+// skip notes an entry left out, when it is.
+func (a *Analyser) skip(t time.Time) bool {
+	if a.refused == nil {
+		a.skipOn = false
+		return false
+	}
+	u := t.Unix()
+	if n := len(a.skipped); a.skipOn && n > 0 && a.skipped[n-1].Format == a.refused.Format && a.skipped[n-1].By == a.refused.By {
+		a.skipped[n-1].To = max(a.skipped[n-1].To, u)
+	} else {
+		s := *a.refused
+		s.From, s.To = u, u
+		a.skipped = append(a.skipped, s)
+	}
+	a.skipOn = true
+	return true
+}
 
 // Last is the time of the latest entry read.
 func (a *Analyser) Last() time.Time { return a.last }
@@ -207,22 +229,30 @@ func (a *Analyser) Feed(e logstore.RawEntry) {
 	case "DROPTRACE":
 		h, err := logstore.ParseHeader(e.Text)
 		if err == nil {
-			a.checkFormat(h.Format, h.Version)
+			a.checkFormat(h.Format, h.Version, h.Edition)
 		}
+		a.skip(e.T)
 		return
 	case "START":
-		ver, _, f, err := logstore.ParseStart(e.Text)
+		ver, ed, f, err := logstore.ParseStart(e.Text)
 		if err != nil {
 			return
 		}
-		if a.checkFormat(f, ver); a.refused != "" {
+		if a.checkFormat(f, ver, ed); a.skip(e.T) {
 			return
 		}
 		a.start(e.T, ver) // before seen: a run killed before it ends at the last entry
 		a.seen(e.T)
 		return
+	case "":
+		// The first line of log format 2 (v0.3.0-alpha and the scripts), whose
+		// other lines can look like this format's.
+		if m := monitorStartedRe.FindStringSubmatch(e.Text); m != nil {
+			f, _ := strconv.Atoi(m[3])
+			a.checkFormat(f, m[1], m[2])
+		}
 	}
-	if a.refused != "" {
+	if a.skip(e.T) {
 		return
 	}
 	a.seen(e.T)
@@ -298,10 +328,14 @@ func (a *Analyser) seen(t time.Time) {
 }
 
 // checkFormat skips what follows when it's from another log format.
-func (a *Analyser) checkFormat(format int, version string) {
-	a.refused = ""
+func (a *Analyser) checkFormat(format int, version, edition string) {
+	a.refused = nil
 	if format != config.LogFormat {
-		a.refused = fmt.Sprintf("log format %d (from DropTrace %s): this version reads log format %d only", format, version, config.LogFormat)
+		by := "DropTrace " + version
+		if edition != "" {
+			by += ", " + edition
+		}
+		a.refused = &Unread{Format: format, By: by}
 	}
 }
 

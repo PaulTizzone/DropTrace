@@ -26,7 +26,7 @@ Before v1.0, the formats of DropTrace's files can change from one version to the
 - **Config files** carry a `CONFIG_VERSION` line. A file in another format isn't read or written: the error names the file and what to do (use the version that wrote it, or start again from `droptrace default-config`).
 - **State files** beside the logs carry a format number. A `speedtests.json` or `networks.json` in another format isn't read or written over; a `baseline.json` in another format isn't used, and the monitor measures the connection again.
 - **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`). The installers refuse an install laid out by another version.
-- **Logs are never rewritten**: they're the evidence. Each log file says which [log format](log-format.md#log-format-versions) it uses, and this version reads only its own: days in an older format stay on disk but aren't shown or reported (the v0.3.0-alpha Viewer still reads format 2).
+- **Logs are never rewritten**: they're the evidence. Each log file says which [log format](log-format.md#log-format-versions) it uses, and this version reads only its own: days in an older format stay on disk but aren't shown or reported. The dashboard, reports and `status` say which stretch they left out, from when to when, and its format (the v0.3.0-alpha Viewer still reads format 2).
 
 From v1.0, updates will upgrade older files themselves, and every version will read the formats before it.
 

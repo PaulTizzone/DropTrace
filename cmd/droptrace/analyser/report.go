@@ -1,6 +1,7 @@
 package analyser
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"sort"
@@ -103,10 +104,32 @@ type ProbeInfo struct {
 	Sent int     `json:"sent"`
 }
 
+// Unread is a stretch of the log this version doesn't read: it's in
+// another log format.
+type Unread struct {
+	From   int64  `json:"from"`
+	To     int64  `json:"to"` // the last entry left out
+	Format int    `json:"format"`
+	By     string `json:"by"`             // what wrote it: "DropTrace v0.3.0-alpha, app"
+	Text   string `json:"text,omitempty"` // what to say about it (UnreadText)
+}
+
+// UnreadText says what was left out, and why, from what the log says.
+func UnreadText(u Unread) string {
+	when := "From " + time.Unix(u.From, 0).Format("2006-01-02 15:04") + " to " + time.Unix(u.To, 0).Format("2006-01-02 15:04")
+	switch {
+	case u.Format > config.LogFormat:
+		return fmt.Sprintf("%s, the log was written by a newer DropTrace (%s, log format %d) and is left out: the newest DropTrace reads it.", when, u.By, u.Format)
+	case u.Format == 2:
+		return fmt.Sprintf("%s, the log is in log format 2 (%s) and is left out: this version reads log format %d only. The v0.3.0-alpha Viewer reads format 2.", when, u.By, config.LogFormat)
+	}
+	return fmt.Sprintf("%s, the log is in log format %d (%s) and is left out: this version reads log format %d only.", when, u.Format, u.By, config.LogFormat)
+}
+
 type Gap struct {
 	Start int64  `json:"start"`
 	End   int64  `json:"end"`
-	Why   string `json:"why,omitempty"` // "asleep" when the computer was asleep
+	Why   string `json:"why,omitempty"` // "asleep" when the computer was asleep; "unread" when the log is in another format
 }
 
 // LiveView supplies events that are still going on, which have no end record
@@ -139,6 +162,7 @@ type Report struct {
 	Method        ReportMethod            `json:"method"`
 	Baseline      *Baseline               `json:"baseline,omitempty"`
 	Gaps          []Gap                   `json:"gaps"`
+	Unread        []Unread                `json:"unread,omitempty"` // the log left out: it's in another format
 	Thresholds    map[string]float64      `json:"thresholds"`
 }
 
@@ -190,7 +214,7 @@ func chooseStep(span int64) int64 {
 }
 
 func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, live LiveView) *Report {
-	mins, events, hosts := Records(cfg, store.Dir, from, to, live != nil)
+	mins, events, hosts, unread := Records(cfg, store.Dir, from, to, live != nil)
 	f, t := from.Unix(), to.Unix()
 	now := time.Now()
 	if c := human.ClockNow(); t > c.Unix() {
@@ -206,7 +230,10 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		host = HostsText(hosts)
 	}
 	zone, _ := now.Zone()
-	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: now.Unix(), Host: host, Hosts: hosts, Version: about.Version, TZ: time.Local.String() + " (" + zone + ")",
+	for i := range unread {
+		unread[i].Text = UnreadText(unread[i])
+	}
+	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: now.Unix(), Host: host, Hosts: hosts, Unread: unread, Version: about.Version, TZ: time.Local.String() + " (" + zone + ")",
 		ProbeData: map[string][]ProbePoint{}, Thresholds: map[string]float64{"loss": cfg.DegLoss, "latency": cfg.DegLatency, "jitter": cfg.DegJitter}}
 	if rep.TZ == "Local ("+zone+")" {
 		rep.TZ = zone
@@ -434,8 +461,16 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 					g.Why = "asleep"
 				}
 			}
+			var left int64 // left out: the log there is in another format
+			for _, u := range unread {
+				left += overlap(u.From, u.To+1, g.Start, g.End)
+			}
+			if left*2 >= g.End-g.Start {
+				g.Why = "unread"
+			} else {
+				rep.Totals.NoDataSec += float64(r.U - prev - 60)
+			}
 			rep.Gaps = append(rep.Gaps, g)
-			rep.Totals.NoDataSec += float64(r.U - prev - 60)
 		}
 		prev = r.U
 	}

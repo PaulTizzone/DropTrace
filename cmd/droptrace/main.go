@@ -273,6 +273,9 @@ func cmdStatus(cfgPath string) int {
 	now := time.Now()
 	rep := analyser.BuildReport(cfg, store, human.StartOfDay(now), now, engine.StatusLive{Snap: st})
 	fmt.Printf("Today:     %s, %s down\n", human.Plural("dropout", rep.Totals.Dropouts), human.Dur(time.Duration(rep.Totals.DownSec)*time.Second))
+	for _, u := range rep.Unread {
+		fmt.Printf("           %s\n", u.Text)
+	}
 	if st.PublicIP != "" {
 		fmt.Printf("Public IP: %s\n", st.PublicIP)
 	}
@@ -533,6 +536,9 @@ func cmdCollect(cfgPath string, opts []string) {
 	}
 	fmt.Printf("Last %s: %s, %s down, uptime %.3f%%\n", human.Plural("day", days), human.Plural("dropout", rep.Totals.Dropouts),
 		human.Dur(time.Duration(rep.Totals.DownSec)*time.Second), rep.Totals.UptimePct)
+	for _, u := range rep.Unread {
+		fmt.Println("  " + u.Text)
+	}
 	for _, e := range rep.Events {
 		if e.Type == "dropout" {
 			fmt.Printf("  %s  %-8s  %s\n", time.Unix(e.Start, 0).Format("2006-01-02 15:04:05"), human.Dur(time.Duration(e.Dur*float64(time.Second))), analyser.LayerNames[e.Layer])

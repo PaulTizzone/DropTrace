@@ -890,6 +890,7 @@ function renderOverview() {
       tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
       tile("Packet loss", fmtPct(t.avg_loss), "", "while connected"),
       tile("Jitter", fmtMs(t.avg_jitter), "ms", t.degraded_min ? t.degraded_min + " min degraded" : "no degraded minutes"));
+    $("#ov-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
     const times = r.series.map(p => p.t);
     const down = r.series.map(p => p.down);
     lineChart($("#ov-lat"), { times, step: r.step, unit: "ms", down, threshold: r.thresholds.latency,
@@ -962,7 +963,8 @@ function renderDetails() {
     tile("TCP connect", fmtMs(t.tcp_avg_ms), "ms", t.tcp_outages + " outages"),
     tile("Public IP changes", String(t.ip_changes), "", t.ip_changes ? "the line re-connected" : "none"),
     tile("Router outages", String(t.gateway_downs), "", "times it stopped answering"),
-    tile("No data", fmtDur(t.no_data_sec), "", t.no_data_sec ? "monitor wasn't running" : "monitored the whole time"));
+    tile("No data", fmtDur(t.no_data_sec), "", t.no_data_sec ? "monitor wasn't running" : (r.unread || []).length ? "the rest is left out (below)" : "monitored the whole time"));
+  $("#dt-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
 
   // verdicts
   const vc = $("#verdict-card");
@@ -1037,7 +1039,7 @@ function renderDetails() {
   }
   const gc = $("#gaps-card");
   gc.hidden = !(r.gaps && r.gaps.length);
-  if (r.gaps && r.gaps.length) $("#dt-gaps").replaceChildren(table(["From", "To", "Length", "Why"], r.gaps.map(g => [fmtWhen(g.start), fmtWhen(g.end), num(fmtDur(g.end - g.start)), g.why === "asleep" ? "computer asleep" : "monitor not running"])));
+  if (r.gaps && r.gaps.length) $("#dt-gaps").replaceChildren(table(["From", "To", "Length", "Why"], r.gaps.map(g => [fmtWhen(g.start), fmtWhen(g.end), num(fmtDur(g.end - g.start)), g.why === "asleep" ? "computer asleep" : g.why === "unread" ? "log in another format (left out)" : "monitor not running"])));
 }
 
 function num(v) { return { num: true, v: String(v) }; }

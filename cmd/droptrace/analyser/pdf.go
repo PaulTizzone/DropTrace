@@ -522,6 +522,9 @@ func RenderPDF(rep *Report) []byte {
 	if strings.HasPrefix(conn, "Wi-Fi") {
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "This computer used Wi-Fi. A dropout while its Wi-Fi was disconnected is placed in the local network.")
 	}
+	for _, u := range rep.Unread {
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, u.Text)
+	}
 
 	// 3 Baseline vs observed
 	p.heading("3  Normal for this connection vs what was seen")
@@ -823,7 +826,7 @@ func RenderPDF(rep *Report) []byte {
 		p.table([]string{"Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.16, .11, .13, .13, .12, .11, .12, .12}, rows, nil)
 	}
 	if len(rep.Gaps) > 0 {
-		p.subhead("No data (monitor not running, or the computer asleep)")
+		p.subhead("No data (monitor not running, the computer asleep, or the log left out)")
 		rows = nil
 		for _, g := range rep.Gaps {
 			rows = append(rows, []string{time.Unix(g.Start, 0).Format("2006-01-02 15:04"), time.Unix(g.End, 0).Format("2006-01-02 15:04"), human.Dur(time.Duration(g.End-g.Start) * time.Second), gapWhy(g)})

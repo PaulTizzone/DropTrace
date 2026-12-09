@@ -137,7 +137,7 @@ func TestBatchMatchesOneRead(t *testing.T) {
 		t.Fatalf("day 2 warms up on %v", got)
 	}
 	wantMins, wantEvents := readWhole(lg.cfg, days)
-	mins, events, _ := Records(lg.cfg, lg.cfg.LogDir, from, to, false)
+	mins, events, _, _ := Records(lg.cfg, lg.cfg.LogDir, from, to, false)
 	if !reflect.DeepEqual(mins, wantMins) {
 		t.Errorf("%d minutes, want %d", len(mins), len(wantMins))
 	}
@@ -156,7 +156,7 @@ func TestBatchMatchesOneRead(t *testing.T) {
 
 	// A day in the middle on its own: its minutes, and the events overlapping it.
 	from3 := time.Date(2025, 3, 3, 0, 0, 0, 0, time.Local)
-	mins, events, _ = Records(lg.cfg, lg.cfg.LogDir, from3, from3.AddDate(0, 0, 1), false)
+	mins, events, _, _ = Records(lg.cfg, lg.cfg.LogDir, from3, from3.AddDate(0, 0, 1), false)
 	var drops []logstore.Rec
 	for _, e := range events {
 		if e.Type == "dropout" {
@@ -170,7 +170,7 @@ func TestBatchMatchesOneRead(t *testing.T) {
 	// The second night: its dropout ends on the fourth day, past the day
 	// after that's read anyway.
 	night := from3.Add(-2 * time.Hour)
-	_, events, _ = Records(lg.cfg, lg.cfg.LogDir, night, night.Add(90*time.Minute), false)
+	_, events, _, _ = Records(lg.cfg, lg.cfg.LogDir, night, night.Add(90*time.Minute), false)
 	var long *logstore.Rec
 	for i, e := range events {
 		if e.Type == "dropout" && e.Start >= night.Unix() {
@@ -351,9 +351,77 @@ func TestRecordsNameEachComputer(t *testing.T) {
 		{at(2, 10), at(2, 12), "laptop"},
 		{at(3, 0), at(4, 0), "laptop"},
 	} {
-		_, _, hosts := Records(lg.cfg, lg.cfg.LogDir, c.from, c.to, false)
+		_, _, hosts, _ := Records(lg.cfg, lg.cfg.LogDir, c.from, c.to, false)
 		if got := HostsText(hosts); got != c.want {
 			t.Errorf("%s to %s: %q, want %q (%+v)", c.from.Format(time.DateTime), c.to.Format(time.DateTime), got, c.want, hosts)
 		}
+	}
+}
+
+// A profile updated from v0.3.0-alpha: its log format 2 days (and the
+// update day's morning) are left out, and the report says so. A dropout in
+// them isn't taken for one in this format, and time between this format's
+// runs in the old one is a gap for that reason, not the monitor being off.
+func TestOtherLogFormatIsLeftOutAndSaid(t *testing.T) {
+	freshCache(t)
+	at := func(day, h, m int) time.Time { return time.Date(2025, 3, day, h, m, 0, 0, time.Local) }
+	lg := newLiveLog(t, at(2, 10, 5))
+	lg.cfg.PingEvery = 10 * time.Second
+	old := func(day string, lines ...string) {
+		f, err := os.OpenFile(filepath.Join(lg.cfg.LogDir, logstore.FilePrefix+day+logstore.RawExt), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range lines {
+			if _, err := f.WriteString(l + "\n"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.Close()
+	}
+	ts := func(tm time.Time) string { return "[" + tm.Format(human.TsFormat) + "] " }
+	started := "MONITOR STARTED (DropTrace v0.3.0-alpha, app, log format 2; targets 8.8.8.8 (Google); ping every 1s, timeout 2s; traceroute every 300s, 20 hops max; dropout after 2 missed in a row)"
+	old("2025-03-01",
+		ts(at(1, 8, 0))+started,
+		ts(at(1, 9, 0))+"*** DROPOUT DETECTED *** (first missed ping at 08:59:58)",
+		ts(at(1, 9, 5))+"*** CONNECTION RESTORED *** (down for 5m 2s)",
+		ts(at(1, 23, 59))+"SUMMARY 23:58 8.8.8.8 (Google) - sent 60, replies 60, lost 0 (0.0%), rtt min/avg/max 10.1/12.4/20.0 ms, jitter 1.2 ms")
+	old("2025-03-02",
+		ts(at(2, 0, 0))+"SUMMARY 23:59 8.8.8.8 (Google) - sent 60, replies 60, lost 0 (0.0%), rtt min/avg/max 10.1/12.4/20.0 ms, jitter 1.2 ms",
+		ts(at(2, 10, 0))+"MONITOR STOPPED (ran for 1d 2h)")
+	lg.start() // the update
+	lg.until(at(2, 12, 0), true)
+	old("2025-03-02", ts(at(2, 12, 30))+started, ts(at(2, 14, 0))+"MONITOR STOPPED (ran for 1h 30m)") // the old version again
+	lg.now = at(2, 14, 5)
+	lg.start()
+	lg.until(at(2, 16, 0), true)
+
+	mins, events, _, unread := Records(lg.cfg, lg.cfg.LogDir, at(1, 0, 0), at(3, 0, 0), false)
+	want := []Unread{
+		{From: at(1, 8, 0).Unix(), To: at(2, 10, 0).Unix(), Format: 2, By: "DropTrace v0.3.0-alpha, app"}, // across midnight, as one
+		{From: at(2, 12, 30).Unix(), To: at(2, 14, 0).Unix(), Format: 2, By: "DropTrace v0.3.0-alpha, app"},
+	}
+	if !reflect.DeepEqual(unread, want) {
+		t.Errorf("left out %+v\nwant %+v", unread, want)
+	}
+	if len(mins) == 0 || mins[0].U < at(2, 10, 5).Unix() {
+		t.Errorf("minutes from the old format: %d, first at %v", len(mins), time.Unix(mins[0].U, 0))
+	}
+	for _, e := range events {
+		if e.Type == "dropout" {
+			t.Errorf("a dropout from the old format's lines: %s", evList([]logstore.Rec{e}))
+		}
+	}
+
+	rep := BuildReport(lg.cfg, lg.store, at(1, 0, 0), at(3, 0, 0), nil)
+	if len(rep.Unread) != 2 || !strings.Contains(rep.Unread[0].Text, "log format 2 (DropTrace v0.3.0-alpha, app)") ||
+		!strings.Contains(rep.Unread[0].Text, "this version reads log format 3 only") || !strings.Contains(rep.Unread[0].Text, "v0.3.0-alpha Viewer") {
+		t.Fatalf("the report says %+v", rep.Unread)
+	}
+	if len(rep.Gaps) != 1 || rep.Gaps[0].Why != "unread" || rep.Totals.NoDataSec != 0 {
+		t.Errorf("gaps %+v, no data for %vs: want the old version's run as left out", rep.Gaps, rep.Totals.NoDataSec)
+	}
+	if txt := SummaryText(rep); !strings.Contains(txt, rep.Unread[0].Text) || !strings.Contains(txt, "log in another format (left out)") {
+		t.Errorf("the text report doesn't say what was left out:\n%s", txt)
 	}
 }

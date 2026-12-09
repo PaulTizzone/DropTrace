@@ -148,8 +148,11 @@ func WriteLogText(w io.Writer, store *logstore.Store, from, to time.Time, match 
 }
 
 func gapWhy(g Gap) string {
-	if g.Why == "asleep" {
+	switch g.Why {
+	case "asleep":
 		return "computer asleep"
+	case "unread":
+		return "log in another format (left out)"
 	}
 	return "monitor not running"
 }
@@ -177,6 +180,9 @@ func SummaryText(rep *Report) string {
 	fmt.Fprintf(&b, "Monitored by:  %s (droptrace %s)\n", rep.Host, rep.Version)
 	fmt.Fprintf(&b, "Targets:       %s\n", strings.Join(rep.Targets, ", "))
 	fmt.Fprintf(&b, "Generated:     %s\n\n", time.Unix(rep.Generated, 0).Format("2006-01-02 15:04:05"))
+	for _, u := range rep.Unread {
+		fmt.Fprintf(&b, "%s\n\n", u.Text)
+	}
 
 	fmt.Fprintf(&b, "SUMMARY\n-------\n")
 	fmt.Fprintf(&b, "Uptime:                 %.3f%%\n", tt.UptimePct)
@@ -313,7 +319,7 @@ func SummaryText(rep *Report) string {
 		fmt.Fprintf(&b, "None in this period.\n")
 	}
 	if len(rep.Gaps) > 0 {
-		fmt.Fprintf(&b, "\nNO DATA (monitor not running, or the computer asleep)\n-----------------------------------------------------\n")
+		fmt.Fprintf(&b, "\nNO DATA (monitor not running, the computer asleep, or the log left out)\n----------------------------------------------------------------------\n")
 		for _, g := range rep.Gaps {
 			fmt.Fprintf(&b, "%s to %s (%s) - %s\n", time.Unix(g.Start, 0).Format("2006-01-02 15:04"), time.Unix(g.End, 0).Format("2006-01-02 15:04"),
 				human.Dur(time.Duration(g.End-g.Start)*time.Second), gapWhy(g))

@@ -57,13 +57,13 @@ func diskCache() string {
 // records it gave while reading it (each minute, and the events that ended
 // or happened then), and what was still going at the end of it.
 type DayResult struct {
-	Key     string         `json:"key"`
-	Day     string         `json:"day"`
-	Mins    []logstore.Rec `json:"mins,omitempty"`
-	Events  []logstore.Rec `json:"events,omitempty"`
-	Open    []logstore.Rec `json:"open,omitempty"`
-	Refused string         `json:"refused,omitempty"` // the log format it couldn't read
-	Hosts   []HostRun      `json:"hosts,omitempty"`   // the computers its DROPTRACE lines name, in order
+	Key    string         `json:"key"`
+	Day    string         `json:"day"`
+	Mins   []logstore.Rec `json:"mins,omitempty"`
+	Events []logstore.Rec `json:"events,omitempty"`
+	Open   []logstore.Rec `json:"open,omitempty"`
+	Unread []Unread       `json:"unread,omitempty"` // the stretches in a log format this version doesn't read
+	Hosts  []HostRun      `json:"hosts,omitempty"`  // the computers its DROPTRACE lines name, in order
 }
 
 // HostRun is a computer that recorded the log, from the DROPTRACE line that
@@ -90,8 +90,9 @@ func addHost(runs []HostRun, host string, t int64) []HostRun {
 // monitor reports that itself.
 //
 // hosts are the computers that recorded the period: the one recording as it
-// starts, then each that took over in it.
-func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (mins, events []logstore.Rec, hosts []HostRun) {
+// starts, then each that took over in it. unread is what was left out of
+// it: the log there is in another format.
+func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (mins, events []logstore.Rec, hosts []HostRun, unread []Unread) {
 	if dir != cfg.LogDir {
 		c := *cfg
 		c.LogDir = dir
@@ -125,6 +126,16 @@ func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 		for _, m := range r.Mins {
 			if m.U >= f && m.U < t {
 				mins = append(mins, m)
+			}
+		}
+		for _, u := range r.Unread {
+			if u.To >= f && u.From < t {
+				u.From, u.To = max(u.From, f), min(u.To, t-1)
+				if n := len(unread); n > 0 && unread[n-1].Format == u.Format && unread[n-1].By == u.By && !minsIn(mins, unread[n-1].To, u.From) {
+					unread[n-1].To = u.To // carried on over midnight
+				} else {
+					unread = append(unread, u)
+				}
 			}
 		}
 		for _, e := range r.Events {
@@ -180,7 +191,18 @@ func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 	for _, h := range hosts {
 		merged = addHost(merged, h.Host, h.From)
 	}
-	return mins, events, merged
+	return mins, events, merged, unread
+}
+
+// minsIn says whether any of the minutes read so far (oldest first) is
+// between from and to.
+func minsIn(mins []logstore.Rec, from, to int64) bool {
+	for i := len(mins) - 1; i >= 0 && mins[i].U+60 > from; i-- {
+		if mins[i].U < to {
+			return true
+		}
+	}
+	return false
 }
 
 // AnalyseDays works out each of these days (oldest first), in parallel,
@@ -360,6 +382,7 @@ func newDayRun(cfg *config.Config, base *Baseline, day string, warm []string) *d
 		wt.read(cfg.LogDir, -1, feed)
 		wt.flush(feed)
 	}
+	r.a.resetSkipped() // the warm-up's
 	r.reading = true
 	return r
 }
@@ -384,7 +407,7 @@ func (r *dayRun) read(dir string, finished bool) {
 // result is a copy of what the run has, with what's still going as at its
 // last entry.
 func (r *dayRun) result(key string) *DayResult {
-	res := &DayResult{Key: key, Day: r.res.Day, Refused: r.a.Refused()}
+	res := &DayResult{Key: key, Day: r.res.Day, Unread: r.a.Skipped()}
 	res.Mins = append(res.Mins, r.res.Mins...)
 	res.Events = append(res.Events, r.res.Events...)
 	res.Hosts = append(res.Hosts, r.res.Hosts...)
