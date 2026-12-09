@@ -8,3 +8,5 @@
 # Signed test data and the release key: byte for byte, whatever the checkout
 cmd/droptrace/testdata/release-sig/* -text
 cmd/droptrace/release-key.pem text eol=lf
+# Golden files the tests compare byte for byte
+cmd/droptrace/engine/testdata/readback-*.txt text eol=lf

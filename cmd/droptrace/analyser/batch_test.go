@@ -27,8 +27,7 @@ func (lg *liveLog) until(t time.Time, ok bool) {
 // readWhole is the analyser reading these days' raw logs in one go.
 func readWhole(cfg *config.Config, days []string) (mins, events []logstore.Rec) {
 	base, _ := LoadBaseline(cfg.LogDir)
-	var a *Analyser
-	a = New(cfg, base, Out{Rec: func(r logstore.Rec) {
+	a := New(cfg, base, Out{Rec: func(r logstore.Rec) {
 		switch {
 		case r.K == "m":
 			mins = append(mins, r)

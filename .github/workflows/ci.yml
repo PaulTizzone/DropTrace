@@ -53,7 +53,12 @@ jobs:
           "./$f" --appimage-extract-and-run version
           # Opens a folder of logs and serves it (no browser here), then stops.
           mkdir -p /tmp/vlogs
-          printf '[2026-12-04 10:00:00 +1100] MONITOR STARTED (DropTrace v0, scripts, log format 2; targets 8.8.8.8; ping every 1s, timeout 1s; traceroute every 300s, 20 hops max; dropout after 3 missed in a row)\n' > /tmp/vlogs/droptrace-2026-12-04.log
+          printf '%s\n' \
+            '[2026-12-04 10:00:00 +1100] DROPTRACE log format 3; DropTrace v0.0.0-ci (cli); host ci; time zone Australia/Sydney (AEDT)' \
+            '[2026-12-04 10:00:00 +1100] START DropTrace v0.0.0-ci (cli), log format 3' \
+            '[2026-12-04 10:00:00 +1100] SETTINGS targets 8.8.8.8 (Google); IPv6 off; ping every 1s, timeout 1s; router auto; hops auto; traceroute every 300s, 20 hops max; public IP every 300s; interface any; dropout after 2 rounds' \
+            '[2026-12-04 10:00:01 +1100] PING 8.8.8.8 12.1' \
+            > /tmp/vlogs/droptrace-2026-12-04.log
           timeout 5 "./$f" --appimage-extract-and-run /tmp/vlogs --no-open | tee /tmp/viewer.out || true
           grep -q 'http://127.0.0.1:' /tmp/viewer.out
 
