@@ -266,8 +266,8 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 	if b, err := os.ReadFile(filepath.Join(dir, viewerManifest)); err == nil {
 		var m ViewerManifest
 		if json.Unmarshal(b, &m) == nil && m.Kind == viewerExportKind {
-			if m.Format > viewerExportFormat {
-				return nil, fmt.Errorf("it was made by a newer DropTrace (%s, Viewer export format %d); get the newest Viewer to open it", m.Version, m.Format)
+			if m.Format != viewerExportFormat {
+				return nil, fmt.Errorf("it was made by another DropTrace version (%s, Viewer export format %d), and this Viewer opens format %d only: use the Viewer of that version", m.Version, m.Format, viewerExportFormat)
 			}
 			man = &m
 		}
@@ -300,9 +300,6 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 	}
 	set, err := config.ReadConfigSet(filepath.Join(dir, "config", config.FileCore))
 	if err != nil {
-		return nil, err
-	}
-	if err := config.CheckConfigFormats(set); err != nil {
 		return nil, err
 	}
 	if set.Exists(config.FileCore) {

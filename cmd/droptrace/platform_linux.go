@@ -217,6 +217,12 @@ func cmdInstall(cfgPath string, opts []string) int {
 		return 0
 	}
 
+	// The install's layout: written on a new install, refused if another
+	// version set it up (system/layout.go).
+	if err := system.CheckLayout(); err != nil {
+		platform.Die("%v", err)
+	}
+
 	// 1. The program
 	self, err := os.Executable()
 	if err != nil {
@@ -235,13 +241,6 @@ func cmdInstall(cfgPath string, opts []string) int {
 		say("Keeping your config in %s", filepath.Dir(cfgPath))
 	} else {
 		say("Writing the config to %s", filepath.Dir(cfgPath))
-	}
-	notes, err := system.UpgradeAllConfigs(cfgPath)
-	for _, n := range notes {
-		say("%s", n)
-	}
-	if err != nil {
-		platform.Die("%v", err)
 	}
 	askWebLoginAtInstall(cfgPath, overrides)
 	if err := config.SaveConfigSet(cfgPath, overrides, true); err != nil {
@@ -264,9 +263,6 @@ func cmdInstall(cfgPath string, opts []string) int {
 		asUser = false
 	} else {
 		say("The service runs as the %s user", platform.SvcUser)
-		for _, n := range system.UpgradeLayout() {
-			say("%s", n)
-		}
 		system.ProtectSecrets()
 		system.FixServiceOwnership()
 	}

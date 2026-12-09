@@ -11,8 +11,7 @@ import (
 // `go test -run '^$' -fuzz '^FuzzName$' ./cmd/droptrace/config` searches for more
 // (the scheduled workflow does, weekly).
 
-// Reading any config file never panics, and its format number survives
-// being set.
+// Reading any config file, and its format number, never panics.
 func FuzzConfigText(f *testing.F) {
 	f.Add([]byte(DefaultConfigText("droptrace.conf", nil)))
 	f.Add([]byte(DefaultConfigText("events.conf", nil)))
@@ -23,10 +22,6 @@ func FuzzConfigText(f *testing.F) {
 		text := decodeText(b)
 		ParseConfigText(text)
 		FileFormat(text)
-		out := WithFormat(text, ConfigVersion)
-		if got := FileFormat(out); got != ConfigVersion {
-			t.Fatalf("after withFormat the format is %d, want %d", got, ConfigVersion)
-		}
 	})
 }
 

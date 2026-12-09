@@ -156,21 +156,15 @@ func TestDTProfileOutsideDocker(t *testing.T) {
 	}
 }
 
-// uninstall --purge leaves no config folder behind: the upgrade backups and
-// the layout file go with the config (#27).
+// uninstall --purge leaves no config folder behind: the layout file and the
+// certificate go with the config (#27).
 func TestRemoveConfigsLeavesNothing(t *testing.T) {
 	root, _ := profileEnv(t)
 	if err := SaveConfigSet(DefaultConfigPath(), map[string]string{"KEEP_DAYS": "30"}, true); err != nil {
 		t.Fatal(err)
 	}
-	work, err := CreateProfile("work", "")
-	if err != nil {
+	if _, err := CreateProfile("work", ""); err != nil {
 		t.Fatal(err)
-	}
-	for _, p := range []string{DefaultConfigPath(), work} {
-		for _, f := range ConfigPaths(p) {
-			os.WriteFile(f+".v0.bak", []byte("old\n"), 0o600)
-		}
 	}
 	for _, f := range []string{LayoutFileName, CertFileName, KeyFileName} {
 		os.WriteFile(filepath.Join(root, f), []byte("x\n"), 0o600)

@@ -71,7 +71,7 @@ type ProbeBase struct {
 
 // Baseline is what dynamic setup measured.
 type Baseline struct {
-	Format     int                  `json:"format"` // StateFormat (config/migrate.go); 0 before it was written
+	Format     int                  `json:"format"` // config.StateFormat
 	Measured   int64                `json:"measured"`
 	Seconds    float64              `json:"seconds"`
 	Version    string               `json:"version"`
@@ -81,7 +81,6 @@ type Baseline struct {
 	DNSMs      float64              `json:"dns_ms,omitempty"`      // median lookup time
 	TCPMs      float64              `json:"tcp_ms,omitempty"`      // median connect time
 	IPv6       bool                 `json:"ipv6"`                  // IPv6 targets answered
-	CGNAT      string               `json:"cgnat,omitempty"`       // v0.1.0-alpha only: a hop in 100.64.0.0/10 (ignored: it proves nothing)
 	CGNATCheck string               `json:"cgnat_check,omitempty"` // "yes" or "no": tracing the public IP (checkCGNAT)
 	Connection string               `json:"connection,omitempty"`
 }
@@ -108,7 +107,7 @@ func LoadBaseline(logDir string) (*Baseline, error) {
 	if err := json.Unmarshal(b, &bl); err != nil {
 		return nil, fmt.Errorf("%s is damaged: %v", BaselinePath(logDir), err)
 	}
-	if err := config.StateTooNew(BaselinePath(logDir), bl.Format); err != nil {
+	if err := config.StateFormatError(BaselinePath(logDir), bl.Format); err != nil {
 		return nil, err
 	}
 	return &bl, nil

@@ -61,8 +61,8 @@ func OpenImport(file string) (*Import, error) {
 		return nil, notExport
 	}
 	man := &im.Manifest
-	if man.Format > viewerExportFormat {
-		return nil, fmt.Errorf("it was made by a newer DropTrace (%s, Viewer export format %d); update DropTrace to import it", man.Version, man.Format)
+	if man.Format != viewerExportFormat {
+		return nil, fmt.Errorf("it was made by another DropTrace version (%s, Viewer export format %d), and this version imports format %d only", man.Version, man.Format, viewerExportFormat)
 	}
 	v := &ViewerSource{}
 	v.checkManifest(man, u)
@@ -79,9 +79,6 @@ func OpenImport(file string) (*Import, error) {
 	}
 	set, err := config.ReadConfigSet(filepath.Join(dir, "config", config.FileCore))
 	if err != nil {
-		return nil, err
-	}
-	if err := config.CheckConfigFormats(set); err != nil {
 		return nil, err
 	}
 	if !set.Exists(config.FileCore) {

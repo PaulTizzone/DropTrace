@@ -34,7 +34,6 @@ Once it's published, before the release counts as done:
 ### Arch Linux / CachyOS
 
 - [ ] Install from a release (`install.sh --gui`) and from source (`--from-source --gui`); uninstall with `--purge` leaves no `/etc/droptrace` or `droptrace-logs` group
-- [ ] Upgrade from v0.1.0-alpha: config files numbered and backed up (`.v0.bak`), the web password hashed, desktop users moved to `droptrace-logs`
 - [ ] The systemd service as the `droptrace` user, with its sandboxing and two capabilities
 - [ ] Desktop app on KDE: tray icon and notifications, the window, welcome wizard, Re-measure, speed test card (Quick and Full, against Cloudflare)
 - [ ] Saving settings through pkexec (a password every time; only the app's own commands); `secrets.conf` shown as set / not set; **Test the saved one**
@@ -112,7 +111,7 @@ These are built for, and checked by CI or reasoning where they can be, but nobod
 
 ## What CI and the sandbox check
 
-- **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, webhooks, upgrades from the alpha's own files, profiles, secrets, the Viewer and its exports, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI, the Viewer's exe and AppImages, the AppImage started and serving, the Configurator's WebAssembly checked in Node), the scripts parsed in bash and Windows PowerShell 5.1 and their config compared with the program's, govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
+- **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, webhooks, other formats refused, profiles, secrets, the Viewer and its exports, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI, the Viewer's exe and AppImages, the AppImage started and serving, the Configurator's WebAssembly checked in Node), the scripts parsed in bash and Windows PowerShell 5.1 and their config compared with the program's, govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
 - **In the sandbox (Linux, no real network, no desktop):** the server installed and uninstalled as a SysV service and as the `droptrace` user, the page served over HTTPS and its login answered (curl only), the dashboard and wizard in a headless browser with simulated data, the Viewer in a headless browser on a Viewer export of that data and on scripts logs, the Configurator in a headless browser (opening, pasting, both modes, making the files), the bash engine logging a simulated dropout with stand-in tools, ping replies on loopback. The GTK code was only type-checked there.
 
 ## macOS

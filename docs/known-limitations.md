@@ -19,7 +19,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 13 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
 | 14 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
 | 15 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
-| 16 | [An upgrade keeps your config files' old comments](#an-upgrade-keeps-your-config-files-old-comments) | By design |
+| 16 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
 | 17 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
 | 18 | [Linux doesn't watch network adapters or Wi-Fi](#linux-doesnt-watch-network-adapters-or-wi-fi) | Not built yet |
 | 19 | [The scripts can't share a machine with a program](#the-scripts-cant-share-a-machine-with-a-program) | Temporary, until the scripts' rewrite |
@@ -115,9 +115,9 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **What:** the scripts edition's scheduled task and `droptrace.cmd` run PowerShell with `-ExecutionPolicy Bypass`, and the scripts won't run under Constrained Language Mode.
 **Why:** they aren't signed yet. Once they are, `Bypass` goes. Until then use the MSI on machines with application control.
 
-## An upgrade keeps your config files' old comments
+## Your config files keep the help of the version that wrote them
 
-**What:** upgrading changes your config files only where it must (the `CONFIG_VERSION` line, settings that moved), so the help comments above each setting stay as the older version wrote them.
+**What:** updating never rewrites your config files, so the help comments above each setting stay as the version that wrote them had them.
 **Why:** the files are yours: your own comments and layout are kept. `droptrace default-config` (with `events`, `report` or `secrets`) prints the current help.
 
 ## Linux doesn't watch network adapters or Wi-Fi

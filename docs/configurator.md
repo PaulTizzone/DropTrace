@@ -4,7 +4,7 @@
 
 A web page that makes DropTrace's config files with the same Settings page as the desktop app, so a server, a Docker host or a fleet of machines can be set up without typing settings by hand. Open your current files to update them, or start from the defaults, then download the results or copy them.
 
-It's DropTrace itself, built for WebAssembly, running in your browser: the same defaults, help text, checks and event rule editor as the program, and the same upgrade of files an older version wrote. Nothing you open or type is sent anywhere, stored, or fetched from anywhere but the page's own site, and nothing needs installing.
+It's DropTrace itself, built for WebAssembly, running in your browser: the same defaults, help text, checks and event rule editor as the program. Nothing you open or type is sent anywhere, stored, or fetched from anywhere but the page's own site, and nothing needs installing.
 
 ## What it makes
 
@@ -15,7 +15,7 @@ It's DropTrace itself, built for WebAssembly, running in your browser: the same 
 
 Each file can be downloaded, copied, or copied as shell lines that write it (`cat > droptrace.conf <<'DROPTRACE_EOF' …`), for pasting into an SSH session in the folder it goes in.
 
-**Updating files:** open them with **Open config files…** (or drop them on the page, or paste one in). Only the lines for settings you change are rewritten: comments, order and anything else in them are kept, as `droptrace set` does. A file from an older DropTrace comes back in the current format. A file that wasn't opened is only included when something in it changed, made from the defaults plus your changes, and the page says so: open your own copy to keep what's in it.
+**Updating files:** open them with **Open config files…** (or drop them on the page, or paste one in). Only the lines for settings you change are rewritten: comments, order and anything else in them are kept, as `droptrace set` does. A file in another config format (from another DropTrace version) is refused, as the program refuses it. A file that wasn't opened is only included when something in it changed, made from the defaults plus your changes, and the page says so: open your own copy to keep what's in it.
 
 **The Compose file** is the repo's [docker-compose.yml](../docker-compose.yml) with your settings as `DT_` lines (only those that differ from the defaults; `LOG_DIR` is left out, as Docker keeps each profile's logs in `/data/<profile>`). It always turns the web page on (443, or your port), since that's what the server edition is for.
 

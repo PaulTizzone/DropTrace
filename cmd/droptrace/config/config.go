@@ -71,8 +71,7 @@ var SecretDefs = withFile(FileSecrets, []settingDef{
 
 // PlainPasswordKey is the web password in the clear. It's never stored:
 // `set WEB_PASSWORD=...` saves its hash as WEB_PASSWORD_HASH. It's still
-// read from the DT_WEB_PASSWORD environment variable (Docker), and from a
-// secrets.conf an older version wrote, until that's upgraded (migrate.go).
+// read from the DT_WEB_PASSWORD environment variable (Docker).
 const PlainPasswordKey = "WEB_PASSWORD"
 
 // hiddenValue stands for a secret this user can't read (secrets.conf).
@@ -355,7 +354,7 @@ type Config struct {
 	WebUser       string
 	WebNoLogin    bool   // WEB_NO_LOGIN: serve the page without a login
 	WebPassHash   string // WEB_PASSWORD_HASH
-	WebPassPlain  string // WEB_PASSWORD, from DT_WEB_PASSWORD or an old secrets.conf
+	WebPassPlain  string // WEB_PASSWORD, from DT_WEB_PASSWORD (Docker)
 	SecretsHidden bool   // secrets.conf couldn't be read (not an administrator)
 	LogDir        string
 	KeepDays      int
@@ -535,7 +534,7 @@ func ParseConfigText(text string) (map[string]string, []string) {
 			continue
 		}
 		if key == VersionKey {
-			continue // the file's format (migrate.go), not a setting
+			continue // the file's format (formats.go), not a setting
 		}
 		if why, gone := removedKeys[key]; gone {
 			warnings = append(warnings, fmt.Sprintf("line %d: %s was removed in v1.0 and is ignored: %s", n+1, key, why))
@@ -586,10 +585,12 @@ func ReadConfigSet(main string) (*configSet, error) {
 			return s, fmt.Errorf("can't read %s: %v", p, err)
 		}
 		text := decodeText(raw)
+		if n := FileFormat(text); n != ConfigVersion {
+			return s, FormatError(p, n)
+		}
 		vals, w := ParseConfigText(text)
-		if _, plain := vals[PlainPasswordKey]; plain && FileFormat(text) >= 1 {
-			// Only an older version's file is read with a password in the
-			// clear (until it's upgraded); now it has to be hashed.
+		if _, plain := vals[PlainPasswordKey]; plain {
+			// A password is only ever stored as its hash.
 			delete(vals, PlainPasswordKey)
 			w = append(w, PlainPasswordKey+" holds a password in the clear, which isn't used: set it with `droptrace web-password` (it saves it hashed, as WEB_PASSWORD_HASH)")
 		}

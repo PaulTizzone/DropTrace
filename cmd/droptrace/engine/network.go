@@ -40,7 +40,7 @@ type knownNetwork struct {
 
 // networksState is networks.json beside a profile's logs.
 type networksState struct {
-	Format   int            `json:"format"` // StateFormat (config/migrate.go)
+	Format   int            `json:"format"` // config.StateFormat
 	Networks []knownNetwork `json:"networks"`
 }
 
@@ -58,25 +58,41 @@ type NetworkLive struct {
 	Count  int    `json:"count"`           // networks this profile remembers
 }
 
+// LoadNetworks is the networks this profile has learned. A networks.json in
+// another format is refused (none); a damaged one counts as empty, so the
+// next save replaces it.
 func LoadNetworks(logDir string) []knownNetwork {
-	b, err := os.ReadFile(filepath.Join(logDir, config.NetworksFile))
+	nets, _ := readNetworks(logDir)
+	return nets
+}
+
+func readNetworks(logDir string) ([]knownNetwork, error) {
+	p := filepath.Join(logDir, config.NetworksFile)
+	b, err := os.ReadFile(p)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var st networksState
 	if json.Unmarshal(b, &st) != nil {
-		return nil
+		return nil, nil
+	}
+	if err := config.StateFormatError(p, st.Format); err != nil {
+		return nil, err
 	}
 	var out []knownNetwork
-	for _, n := range st.Networks { // a newer format is read for what it shares
+	for _, n := range st.Networks {
 		if n.MAC = netprobe.NormalMAC(n.MAC); n.MAC != "" {
 			out = append(out, n)
 		}
 	}
-	return out
+	return out, nil
 }
 
+// saveNetworks replaces networks.json, but never one it can't read.
 func saveNetworks(logDir string, nets []knownNetwork) error {
+	if _, err := readNetworks(logDir); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	if len(nets) > config.MaxNetworks {
 		nets = nets[len(nets)-config.MaxNetworks:]
 	}

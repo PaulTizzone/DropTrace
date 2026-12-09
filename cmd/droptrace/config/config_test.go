@@ -33,6 +33,7 @@ func TestConfigFileAndEnv(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "nt.conf")
 	os.WriteFile(path, []byte(`# comment
+CONFIG_VERSION="1"
 TARGETS="1.1.1.1 Cloudflare, 8.8.8.8"
 HOP_COUNT=5   # inline comment
 TRACE_EVERY='600'
@@ -99,7 +100,7 @@ func TestDefaultConfigRoundTrip(t *testing.T) {
 // Notepad can save with a BOM, CRLF line endings, or as UTF-16 ("Unicode").
 func TestConfigFileEncodings(t *testing.T) {
 	dir := t.TempDir()
-	body := "# comment\r\nHOP_COUNT=\"6\"\r\nTARGETS=\"1.1.1.1 Cloudflare\"\r\n"
+	body := "# comment\r\nCONFIG_VERSION=\"1\"\r\nHOP_COUNT=\"6\"\r\nTARGETS=\"1.1.1.1 Cloudflare\"\r\n"
 	utf16le := []byte{0xFF, 0xFE}
 	for _, r := range body {
 		utf16le = append(utf16le, byte(r), byte(r>>8))
@@ -130,7 +131,7 @@ func TestConfigFileEncodings(t *testing.T) {
 func TestSharedConfigLoadsEverywhere(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "dt.conf")
-	os.WriteFile(path, []byte("WEB_PORT=\"8080\"\nMETRICS=\"on\"\nTRACE_PROTOCOL=\"icmp\"\nUPDATE_CHECK=\"on\"\nHOP_COUNT=\"2\"\nLOG_DIR=\"\"\nTARGET=\"1.1.1.1\"\n"), 0o644)
+	os.WriteFile(path, []byte("CONFIG_VERSION=\"1\"\nWEB_PORT=\"8080\"\nMETRICS=\"on\"\nTRACE_PROTOCOL=\"icmp\"\nUPDATE_CHECK=\"on\"\nHOP_COUNT=\"2\"\nLOG_DIR=\"\"\nTARGET=\"1.1.1.1\"\n"), 0o644)
 	c, warn, err := LoadConfig(path)
 	if err != nil || c.HopCount != 2 || c.WebPort != 8080 || !c.Metrics {
 		t.Fatalf("err %v hops %d port %d", err, c.HopCount, c.WebPort)

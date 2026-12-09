@@ -104,66 +104,6 @@ func LogGroupID() (int, bool) {
 	return gid, err == nil
 }
 
-// groupMembers lists a group's extra members from /etc/group (os/user can't).
-func groupMembers(group string) []string {
-	b, err := os.ReadFile("/etc/group")
-	if err != nil {
-		return nil
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		f := strings.Split(l, ":")
-		if len(f) == 4 && f[0] == group && strings.TrimSpace(f[3]) != "" {
-			return strings.Split(strings.TrimSpace(f[3]), ",")
-		}
-	}
-	return nil
-}
-
-// layoutStep upgrades the install's layout from n to n+1 (layout.go).
-func layoutStep(n int) []string {
-	switch n {
-	case 0:
-		// ALPHA-v0.1.0 put the desktop app's users in the droptrace group,
-		// which can run the copy with capabilities. They move to
-		// droptrace-logs; fixServiceOwnership gives the logs to it.
-		if _, _, ok := platform.ServiceIDs(); !ok {
-			return nil
-		}
-		if err := ensureLogGroup(); err != nil {
-			return []string{"warning: " + err.Error()}
-		}
-		var notes []string
-		for _, who := range groupMembers(platform.SvcUser) {
-			who = strings.TrimSpace(who)
-			if who == "" || who == platform.SvcUser {
-				continue
-			}
-			if err := AddToLogGroup(who); err != nil {
-				notes = append(notes, "warning: "+err.Error())
-				continue
-			}
-			if err := removeFromGroup(who, platform.SvcUser); err != nil {
-				notes = append(notes, "warning: "+err.Error())
-				continue
-			}
-			notes = append(notes, fmt.Sprintf("Moved %s from the %s group to %s (it reads the logs): log out and back in once for it to take effect.", who, platform.SvcUser, platform.LogGroup))
-		}
-		return notes
-	}
-	return nil
-}
-
-// removeFromGroup takes a person out of a group.
-func removeFromGroup(name, group string) error {
-	switch {
-	case platform.HaveCmd("gpasswd"):
-		return platform.RunQuiet("gpasswd", "-d", name, group)
-	case platform.HaveCmd("deluser"): // busybox and Debian both take "deluser USER GROUP"
-		return platform.RunQuiet("deluser", name, group)
-	}
-	return fmt.Errorf("can't take %s out of the %s group (no gpasswd or deluser): run sudo gpasswd -d %s %s", name, group, name, group)
-}
-
 // logModes are the log folders' and files' modes: the droptrace-logs group reads
 // them, unless LOGS_READABLE_BY is admins (then only the service and root).
 func logModes(adminOnly bool) (dir, file os.FileMode) {

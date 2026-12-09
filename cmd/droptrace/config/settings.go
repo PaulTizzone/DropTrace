@@ -99,11 +99,7 @@ func ApplySettings(path string, changes map[string]string) error {
 // to change in them (install). With changes, the whole result is checked
 // first, and nothing is written if it has problems.
 func SaveConfigSet(main string, changes map[string]string, create bool) error {
-	// Files an older version wrote are upgraded first; files a newer one
-	// wrote are never written (migrate.go).
-	if _, err := UpgradeConfigSet(main); err != nil {
-		return err
-	}
+	// A file in another format is refused, never written (formats.go).
 	set, err := ReadConfigSet(main)
 	if err != nil {
 		return err

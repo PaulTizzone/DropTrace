@@ -99,13 +99,14 @@ func TestConfigSetAndRules(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DT_LOG_DIR", dir)
 	main := filepath.Join(dir, FileCore)
-	os.WriteFile(main, []byte("HOP_COUNT=\"2\"\nDROP_AFTER=\"5\"\nPING_EVERY=\"1.5\"\n"), 0o644)
+	os.WriteFile(main, []byte("CONFIG_VERSION=\"1\"\nHOP_COUNT=\"2\"\nDROP_AFTER=\"5\"\nPING_EVERY=\"1.5\"\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, FileEvents), []byte(
-		"EVENT_DROPOUT=\"high | all targets | 5 lost in a row\"\n"+
+		"CONFIG_VERSION=\"1\"\n"+
+			"EVENT_DROPOUT=\"high | all targets | 5 lost in a row\"\n"+
 			"EVENT_MY_ROUTER=\"low | router | 2 lost within 1m\"\n"+
 			"WEBHOOK_SEVERITY=\"medium\"\n"+
 			"EVENT_HEAVY_PACKET_LOSS=\"off | internet | loss over 10% for 5m\"\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, FileReport), []byte("ISP_NAME=\"Example Broadband\"\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, FileReport), []byte("CONFIG_VERSION=\"1\"\nISP_NAME=\"Example Broadband\"\n"), 0o644)
 	c, warn, err := LoadConfig(main)
 	if err != nil {
 		t.Fatal(err)

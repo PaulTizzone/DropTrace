@@ -30,13 +30,12 @@ Notes:
 | Snapshot | On | Holds |
 |---|---|---|
 | `base` | every machine | Clean, updated OS; smoke tests of a new release start here |
-| `alpha` | Debian, Docker, Windows 11 Pro, Server 2022 | v0.1.0-alpha with a few settings and a web password: the upgrade test, run first for each release |
 | `<release>` | every machine | Taken after that release's tests pass; the next upgrade test starts here |
 | `hardened` | Windows 11 Pro | WDAC (audit, then enforced with hash rules), ASR in block mode, Credential Guard / LSA protection / memory integrity |
 
 ## A smoke test (about 15 minutes)
 
-1. Roll back to `base` (or `alpha` for the upgrade test).
+1. Roll back to `base` (or the previous `<release>` for the upgrade test).
 2. Install the release the documented way.
 3. `droptrace check` is clean, the service runs, the web page opens where there is one.
 4. Make a dropout (below) and see it recorded with a verdict.
@@ -48,7 +47,3 @@ Notes:
 - Local network: `qm set <id> --net0 <same settings>,link_down=1` (VM) or `pct set <id> --net0 <same settings>,link_down=1` (container), then back to 0.
 - Past the router: a router rule dropping the guest's outbound internet traffic for a minute.
 - Pings only: the same rule for ICMP only, so the TCP checks keep working.
-
-## Installing v0.1.0-alpha
-
-It's marked pre-release, so the one-liners can't find it. Download by name from `https://github.com/PaulTizzone/droptrace/releases/download/v0.1.0-alpha/<file>` and check against its SHA256SUMS. Linux: `droptrace-linux-amd64`, then as root `./droptrace-linux-amd64 install --server`. Windows: `DropTrace-v0.1.0-alpha-x64.msi` (on Server 2022: `msiexec /i … /qn TRAY=0 WEB_PORT=443`).

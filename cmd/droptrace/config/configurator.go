@@ -23,7 +23,7 @@ var confFiles = map[string][]string{
 // ConfSession is one set of loaded files.
 type ConfSession struct {
 	Mode  string
-	Text  map[string]string            // file -> its text, upgraded, for files that were loaded
+	Text  map[string]string            // file -> its text, for files that were loaded
 	Vals  map[string]map[string]string // file -> its settings
 	All   map[string]string            // every loaded setting together
 	Notes []string                     // what loading did, for the person
@@ -97,7 +97,7 @@ func confKnown(mode, k string) bool {
 }
 
 // ConfLoad reads the files given (name -> text; none for a fresh start).
-// Old formats are upgraded as the program would; secrets are left out.
+// A file in another config format is refused; secrets are left out.
 func ConfLoad(mode string, files map[string]string) (*ConfSession, error) {
 	if _, ok := confFiles[mode]; !ok {
 		return nil, fmt.Errorf("unknown mode %q", mode)
@@ -116,28 +116,14 @@ func ConfLoad(mode string, files map[string]string) (*ConfSession, error) {
 			return nil, fmt.Errorf("%s isn't one of this mode's files (%s)", name, strings.Join(confFiles[mode], ", "))
 		}
 		text := strings.ReplaceAll(decodeText([]byte(files[name])), "\r\n", "\n")
-		switch n := FileFormat(text); {
-		case n < 0:
-			return nil, fmt.Errorf("%s: %s isn't a number", name, VersionKey)
-		case n > ConfigVersion:
-			return nil, fmt.Errorf("%s was written by a newer DropTrace (config format %d; this Configurator knows up to %d): use the Configurator for that version", name, n, ConfigVersion)
-		case n < ConfigVersion:
-			for i := n; i < ConfigVersion; i++ {
-				var more []string
-				var err error
-				if text, more, err = configSteps[i](name, text); err != nil {
-					return nil, fmt.Errorf("upgrading %s: %v", name, err)
-				}
-				s.Notes = append(s.Notes, more...)
-			}
-			text = WithFormat(text, ConfigVersion)
-			s.Notes = append(s.Notes, fmt.Sprintf("%s was from an older DropTrace: it comes back in config format %d.", name, ConfigVersion))
+		if n := FileFormat(text); n != ConfigVersion {
+			return nil, FormatError(name, n)
 		}
 		vals, warns := ParseConfigText(text)
 		for _, w := range warns {
 			s.Notes = append(s.Notes, name+": "+w)
 		}
-		// Secrets (and an old password in the clear) never pass through here.
+		// Secrets (and a password in the clear) never pass through here.
 		drop := map[string]string{}
 		for k := range vals {
 			if IsSecretKey(k) || k == PlainPasswordKey {

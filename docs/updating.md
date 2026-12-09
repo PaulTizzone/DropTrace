@@ -1,6 +1,6 @@
 # Updating and uninstalling
 
-Every edition is released together, from one tag, with one version number. Updating keeps your settings and never touches your logs; when a newer version stores something differently, it upgrades your files itself (see [What an update changes](#what-an-update-changes)).
+Every edition is released together, from one tag, with one version number. Updating keeps your settings and never touches your logs. Before v1.0, a new version may store things differently and doesn't convert older files (see [What an update changes](#what-an-update-changes)).
 
 ## Updating
 
@@ -21,45 +21,14 @@ To check what's installed: `droptrace version` shows the version, edition and pl
 
 ## What an update changes
 
-Updates are meant to need nothing from you. Whatever an older version left behind is upgraded by the newer one, at install (the installer, the MSI, `desktop-install`) or, in Docker, when the container starts:
+Before v1.0, the formats of DropTrace's files can change from one version to the next, and an update doesn't convert them. Each file says which format it's in, so a version that meets a format it doesn't read refuses it and says so, rather than misreading it. The release notes say when a format changes.
 
-- **Config files** carry a `CONFIG_VERSION` line. An older file is rewritten in the current format, changing only what it must; the old copy is kept beside it as `<file>.v<N>.bak` (not `secrets.conf`, which may have held a password in the clear). Until then it's still read as it is. A file from a *newer* version is read but never written, so a downgrade can't lose settings: install the newer version again instead.
-- **State files** beside the logs (`baseline.json`, `speedtests.json`) carry a format number and are upgraded the same way.
-- **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`), upgraded by the installers.
-- **Logs are never rewritten**: they're the evidence. Each log file says which [log format](log-format.md#log-format-versions) it uses; before v1.0 the format can change from one version to the next.
+- **Config files** carry a `CONFIG_VERSION` line. A file in another format isn't read or written: the error names the file and what to do (use the version that wrote it, or start again from `droptrace default-config`).
+- **State files** beside the logs carry a format number. A `speedtests.json` or `networks.json` in another format isn't read or written over; a `baseline.json` in another format isn't used, and the monitor measures the connection again.
+- **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`). The installers refuse an install laid out by another version.
+- **Logs are never rewritten**: they're the evidence. Each log file says which [log format](log-format.md#log-format-versions) it uses, and this version reads only its own: days in an older format stay on disk but aren't shown or reported (the v0.3.0-alpha Viewer still reads format 2).
 
-### From v0.3.0-alpha
-
-No files change format. What's different after the update:
-
-| What changes | Notes |
-|---|---|
-| A new event rule, `EVENT_WRONG_NETWORK` (medium), for the [wrong-network warning](configuration.md#profiles) | It works without being in your `events.conf` (the default applies); only with two or more profiles. Each profile learns the network it's on at the first minute after the update, into `networks.json` beside its logs. To turn it off: `sudo droptrace set "EVENT_WRONG_NETWORK=off \| router \| not this profile's network"`. |
-
-### From v0.2.0-alpha
-
-No files change format. What's different after the update:
-
-| What changes | Notes |
-|---|---|
-| Linux server with the web page on: the update opens the page's ports in firewalld or ufw | Only when firewalld is running or ufw is active. To keep managing the firewall yourself, update with `--no-firewall` (or `sudo droptrace set WEB_FIREWALL=off` first). See [Firewall](server.md#firewall). |
-| `install.sh` checks the release's signature, which needs `openssl` | It stops and says how to install it if it's missing (Alpine: `apk add openssl`) |
-| The scripts stay at v0.2.0-alpha | They're [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite); nothing to do |
-
-### From v0.1.0-alpha (ALPHA-v0.1.0)
-
-Done for you by the update:
-
-| What changes | Notes |
-|---|---|
-| Each config file gains a `CONFIG_VERSION` line | Backups: `droptrace.conf.v0.bak` and so on, beside each file |
-| The web page's password is kept only as a hash, `WEB_PASSWORD_HASH` | It's the same password; nothing to retype. In Docker, `DT_WEB_PASSWORD` keeps working (it's hashed in memory). Set a new one with `droptrace web-password`. |
-| Windows: the service runs as its own account, `NT SERVICE\droptrace`, instead of LocalService | The MSI or `droptrace install` changes it, and the folders' permissions follow |
-| Linux: a new `droptrace-logs` group reads the logs; people who were in the `droptrace` group are moved to it | **Log out and back in** once afterwards, or the desktop app's dashboard and `droptrace status` can't read the logs until you do |
-| Logs start using log format 2 | Old days stay as they are, and are read as before |
-| The scripts' `droptrace-scripts.conf` gains a `CONFIG_VERSION` line | When the setup or install is run again |
-
-**Downgrading back to v0.1.0-alpha** isn't supported once you've updated: it ignores `WEB_PASSWORD_HASH` (so its web page wouldn't start) and warns about the `CONFIG_VERSION` lines. If you must, put back the `.v0.bak` files and set the password again.
+From v1.0, updates will upgrade older files themselves, and every version will read the formats before it.
 
 ## Uninstalling
 

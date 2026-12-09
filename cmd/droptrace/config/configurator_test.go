@@ -6,17 +6,14 @@ import (
 	"testing"
 )
 
-// The alpha's real files come back upgraded, without their secrets, and with
-// only the changed lines rewritten.
-func TestConfiguratorAlphaFiles(t *testing.T) {
+// Files with secrets in them come back without the secrets; secrets.conf
+// isn't read at all.
+func TestConfiguratorLeavesOutSecrets(t *testing.T) {
 	files := map[string]string{}
 	for _, f := range []string{FileCore, FileEvents, FileReport, FileSecrets} {
-		b, err := os.ReadFile("../testdata/v0.1.0-alpha/" + f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[f] = string(b)
+		files[f] = DefaultConfigText(f, nil)
 	}
+	files[FileCore] += "WEBHOOK_URL=\"https://ntfy.sh/my-topic\"\n" + PlainPasswordKey + "=\"hunter2\"\n"
 	s, err := ConfLoad(ModePrograms, files)
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +64,20 @@ func TestConfiguratorAlphaFiles(t *testing.T) {
 	}
 }
 
+// A file in another config format is refused, with what to do.
+func TestConfiguratorRefusesOtherFormats(t *testing.T) {
+	cur := DefaultConfigText(FileCore, nil)
+	for _, c := range []struct{ text, want string }{
+		{"KEEP_DAYS=\"30\"\n", "no CONFIG_VERSION line"},
+		{strings.Replace(cur, `CONFIG_VERSION="1"`, `CONFIG_VERSION="2"`, 1), "config format 2"},
+		{strings.Replace(cur, `CONFIG_VERSION="1"`, `CONFIG_VERSION="x"`, 1), "isn't a number"},
+	} {
+		if _, err := ConfLoad(ModePrograms, map[string]string{FileCore: c.text}); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: got %v, want %q", c.text[:min(len(c.text), 20)], err, c.want)
+		}
+	}
+}
+
 // From nothing, every file comes from the defaults; a loaded file's
 // untouched lines are kept exactly.
 func TestConfiguratorFreshAndKeep(t *testing.T) {
@@ -78,7 +89,7 @@ func TestConfiguratorFreshAndKeep(t *testing.T) {
 	if out.Files[0].Text != DefaultConfigText(FileCore, nil) {
 		t.Error("a fresh droptrace.conf isn't the default one")
 	}
-	text := "# mine\nTARGETS=\"1.1.1.1 One\"   \n\n# keep me\nPING_EVERY=\"2\"\n"
+	text := "# mine\nCONFIG_VERSION=\"1\"\nTARGETS=\"1.1.1.1 One\"   \n\n# keep me\nPING_EVERY=\"2\"\n"
 	s, err := ConfLoad(ModePrograms, map[string]string{FileCore: text})
 	if err != nil {
 		t.Fatal(err)

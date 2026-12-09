@@ -198,7 +198,6 @@ func mustConfig(path string) *config.Config {
 }
 
 func cmdRun(cfgPath string) {
-	system.UpgradeAtStart(cfgPath)
 	cfg := mustConfig(cfgPath)
 	r, err := backend.StartMonitor(cfg)
 	if err != nil {

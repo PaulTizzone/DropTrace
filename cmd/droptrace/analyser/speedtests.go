@@ -1,7 +1,6 @@
 package analyser
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,40 +10,45 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
-// SpeedFileData is speedtests.json. ALPHA-v0.1.0 wrote the list on its own
-// (format 0); it's read either way.
+// SpeedFileData is speedtests.json.
 type SpeedFileData struct {
-	Format int                     `json:"format"`
+	Format int                     `json:"format"` // config.StateFormat
 	Tests  []*logstore.SpeedResult `json:"tests"`
+}
+
+// readSpeedFile reads speedtests.json. One in another format is refused; a
+// damaged one counts as empty, so the next result replaces it.
+func readSpeedFile(logDir string) ([]*logstore.SpeedResult, error) {
+	p := filepath.Join(logDir, config.SpeedFile)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	var d SpeedFileData
+	if json.Unmarshal(b, &d) != nil {
+		return nil, nil
+	}
+	if err := config.StateFormatError(p, d.Format); err != nil {
+		return nil, err
+	}
+	return d.Tests, nil
 }
 
 // LoadSpeedTests reads the saved results (the latest 200), oldest first.
 func LoadSpeedTests(logDir string) []*logstore.SpeedResult {
-	b, err := os.ReadFile(filepath.Join(logDir, config.SpeedFile))
-	if err != nil {
-		return nil
-	}
-	if t := bytes.TrimSpace(b); len(t) > 0 && t[0] == '[' {
-		var out []*logstore.SpeedResult
-		json.Unmarshal(b, &out)
-		return out
-	}
-	var d SpeedFileData
-	json.Unmarshal(b, &d)
-	return d.Tests
+	list, _ := readSpeedFile(logDir)
+	return list
 }
 
+// AppendSpeedTest adds a result to speedtests.json. A file in another format
+// is never written over.
 func AppendSpeedTest(logDir string, r *logstore.SpeedResult) error {
 	p := filepath.Join(logDir, config.SpeedFile)
-	if b, err := os.ReadFile(p); err == nil {
-		var d SpeedFileData
-		if json.Unmarshal(b, &d) == nil {
-			if err := config.StateTooNew(p, d.Format); err != nil {
-				return err
-			}
-		}
+	old, err := readSpeedFile(logDir)
+	if err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	list := append(LoadSpeedTests(logDir), r)
+	list := append(old, r)
 	if len(list) > 200 {
 		list = list[len(list)-200:]
 	}

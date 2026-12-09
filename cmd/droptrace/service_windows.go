@@ -382,8 +382,7 @@ func createOrUpdateService(exe, account string) error {
 			return err
 		}
 	} else {
-		// An upgrade: the program's path and the account may have changed
-		// (ALPHA-v0.1.0 ran as LocalService).
+		// Installed again: the program's path or the account may have changed.
 		const noChange = 0xFFFFFFFF // SERVICE_NO_CHANGE
 		if r, _, err := platform.ProcChangeServiceConfigW.Call(svc, noChange, noChange, noChange,
 			uintptr(unsafe.Pointer(platform.U16(bin))), 0, 0, uintptr(unsafe.Pointer(&deps[0])),
@@ -557,6 +556,12 @@ func configure(cfgPath string, overrides map[string]string, copyFrom string) int
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	// The install's layout: written on a new install, refused if another
+	// version set it up (system/layout.go).
+	if err := system.CheckLayout(); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
+		return 1
+	}
 	_, statErr := os.Stat(cfgPath)
 	fresh := os.IsNotExist(statErr)
 	existed := map[string]bool{}
@@ -572,18 +577,6 @@ func configure(cfgPath string, overrides map[string]string, copyFrom string) int
 		if err := os.WriteFile(cfgPath, b, 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, "writing the config failed:", err)
 			return 1
-		}
-	}
-	for _, n := range system.UpgradeLayout() {
-		fmt.Println(n)
-	}
-	if !fresh {
-		notes, err := system.UpgradeAllConfigs(cfgPath)
-		for _, n := range notes {
-			fmt.Println(n)
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "warning:", err)
 		}
 	}
 	changes := overrides

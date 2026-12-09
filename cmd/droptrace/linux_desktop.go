@@ -44,16 +44,6 @@ func desktopFiles() map[string][]byte {
 	}
 }
 
-// oldDesktopFiles are the names used before the app ID, removed on install
-// and uninstall.
-var oldDesktopFiles = []string{
-	"/usr/share/applications/droptrace.desktop",
-	"/etc/xdg/autostart/droptrace.desktop",
-	"/usr/share/icons/hicolor/scalable/apps/droptrace.svg",
-	"/usr/share/icons/hicolor/128x128/apps/droptrace.png",
-	"/usr/share/icons/hicolor/48x48/apps/droptrace.png",
-}
-
 // cmdDesktopInstall sets up the desktop app: `droptrace desktop-install`
 // (as root), run by install.sh --gui after droptrace-gui is in place.
 func cmdDesktopInstall(_ string, opts []string) int {
@@ -62,8 +52,9 @@ func cmdDesktopInstall(_ string, opts []string) int {
 		fmt.Fprintf(os.Stderr, "%s: %s isn't there: install the desktop app first (install.sh --gui)\n", about.Name, guiBinPath)
 		return 1
 	}
-	for _, path := range oldDesktopFiles {
-		os.Remove(path)
+	if err := system.CheckLayout(); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
+		return 1
 	}
 	for path, data := range desktopFiles() {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -78,9 +69,6 @@ func cmdDesktopInstall(_ string, opts []string) int {
 	refreshDesktopCaches()
 	fmt.Println("Desktop app set up: DropTrace is in your applications menu, and starts in the tray when you log in.")
 	// The dashboard reads the logs, which the droptrace-logs group can read.
-	for _, n := range system.UpgradeLayout() {
-		fmt.Println(n)
-	}
 	if system.ActiveLogsAdminOnly() {
 		fmt.Println("Note: LOGS_READABLE_BY is admins, so only root can read the logs and the dashboard will be empty. Set LOGS_READABLE_BY=users to let the droptrace-logs group read them.")
 	} else if who := os.Getenv("SUDO_USER"); who != "" {
@@ -102,11 +90,6 @@ func cmdDesktopInstall(_ string, opts []string) int {
 // removeDesktop takes the desktop app away again (uninstall does this too).
 func removeDesktop() bool {
 	found := false
-	for _, path := range oldDesktopFiles {
-		if os.Remove(path) == nil {
-			found = true
-		}
-	}
 	for path := range desktopFiles() {
 		if os.Remove(path) == nil {
 			found = true

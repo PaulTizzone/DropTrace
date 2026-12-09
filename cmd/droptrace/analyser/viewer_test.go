@@ -255,8 +255,11 @@ func TestViewerUnpackIsSafe(t *testing.T) {
 	if _, err := OpenViewerSource(writeTestZip(t, map[string]string{"photo.jpg": "x"})); err == nil {
 		t.Error("a ZIP without logs opened")
 	}
-	if _, err := OpenViewerSource(writeTestZip(t, map[string]string{viewerManifest: `{"kind":"droptrace-viewer-export","format":99,"version":"v9"}`, "logs/droptrace-2026-12-04.log": day})); err == nil || !strings.Contains(err.Error(), "newer") {
-		t.Errorf("newer format: %v", err)
+	for _, f := range []string{"99", "0"} {
+		man := `{"kind":"droptrace-viewer-export","format":` + f + `,"version":"v9"}`
+		if _, err := OpenViewerSource(writeTestZip(t, map[string]string{viewerManifest: man, "logs/droptrace-2026-12-04.log": day})); err == nil || !strings.Contains(err.Error(), "Viewer export format "+f) {
+			t.Errorf("format %s: %v", f, err)
+		}
 	}
 }
 

@@ -440,12 +440,6 @@ func RemoveConfigs(cfgPath string) {
 	for _, path := range paths {
 		for _, f := range ConfigPaths(path) {
 			os.Remove(f)
-			// The copies upgrades kept (<file>.v<N>.bak, migrate.go).
-			if baks, err := filepath.Glob(f + ".v*.bak"); err == nil {
-				for _, b := range baks {
-					os.Remove(b)
-				}
-			}
 		}
 		os.Remove(filepath.Dir(path)) // only if it's now empty
 	}

@@ -23,7 +23,3 @@ func profileServiceStop() error           { return nil }
 func profileServiceStart() error          { return nil }
 
 func TrayAutostarts() bool { return false }
-
-// layoutStep upgrades the install's layout from n to n+1 (layout.go):
-// nothing to do here, where only the scripts and user mode run.
-func layoutStep(n int) []string { return nil }

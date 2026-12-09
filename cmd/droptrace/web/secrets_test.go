@@ -18,9 +18,13 @@ func TestSecretsFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, config.FileCore)
 	t.Setenv("DT_LOG_DIR", dir)
-	// An older events.conf with the webhook URL in it, and a password in droptrace.conf.
-	os.WriteFile(filepath.Join(dir, config.FileEvents), []byte(`WEBHOOK_URL="https://ntfy.sh/old-topic"`+"\n"), 0o644)
-	os.WriteFile(path, []byte(`WEB_USER="paul"`+"\n"+`WEB_PASSWORD="hunter2"`+"\n"), 0o644)
+	// An events.conf with the webhook URL in it, and the password's hash in droptrace.conf.
+	hash, err := config.HashPassword("hunter2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, config.FileEvents), []byte(`CONFIG_VERSION="1"`+"\n"+`WEBHOOK_URL="https://ntfy.sh/old-topic"`+"\n"), 0o644)
+	os.WriteFile(path, []byte(`CONFIG_VERSION="1"`+"\n"+`WEB_USER="paul"`+"\n"+`WEB_PASSWORD_HASH="`+hash+`"`+"\n"), 0o644)
 
 	set, _ := config.ReadConfigSet(path)
 	if len(set.Warnings) < 2 || !strings.Contains(strings.Join(set.Warnings, "\n"), "is a secret") {
@@ -31,14 +35,13 @@ func TestSecretsFile(t *testing.T) {
 	}
 	for _, f := range []string{config.FileCore, config.FileEvents} {
 		b, _ := os.ReadFile(filepath.Join(dir, f))
-		if strings.Contains(string(b), "old-topic") || strings.Contains(string(b), "hunter2") {
+		if strings.Contains(string(b), "old-topic") || strings.Contains(string(b), hash) {
 			t.Errorf("%s still has a secret:\n%s", f, b)
 		}
 	}
 	sp := filepath.Join(dir, config.FileSecrets)
 	b, err := os.ReadFile(sp)
-	// The old file is upgraded: the password is kept only as its hash.
-	if err != nil || !strings.Contains(string(b), `WEBHOOK_URL="https://ntfy.sh/old-topic"`) || !strings.Contains(string(b), `WEB_PASSWORD_HASH="pbkdf2-sha256$`) || strings.Contains(string(b), "hunter2") {
+	if err != nil || !strings.Contains(string(b), `WEBHOOK_URL="https://ntfy.sh/old-topic"`) || !strings.Contains(string(b), `WEB_PASSWORD_HASH="`+hash+`"`) {
 		t.Fatalf("secrets.conf: %v\n%s", err, b)
 	}
 	if fi, _ := os.Stat(sp); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {

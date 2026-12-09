@@ -152,8 +152,7 @@ func msiArch() string {
 
 // NewerVersion says whether release tag a is newer than b (v1.2.3 style,
 // with an optional pre-release part: v1.0.0-alpha.2 comes before v1.0.0).
-// A "dev" build never offers updates. ALPHA-v0.1.0, the first alpha's tag,
-// counts as v0.1.0-alpha.
+// A "dev" build never offers updates.
 func NewerVersion(a, b string) bool {
 	if b == "dev" || b == "" {
 		return false
@@ -167,17 +166,8 @@ func NewerVersion(a, b string) bool {
 	return comparePre(preRelease(a), preRelease(b)) > 0
 }
 
-// normalVersion turns the first alpha's "ALPHA-v0.1.0" into "v0.1.0-alpha".
-func normalVersion(v string) string {
-	v = strings.TrimSpace(v)
-	if rest, ok := strings.CutPrefix(v, "ALPHA-"); ok {
-		return rest + "-alpha"
-	}
-	return v
-}
-
 func versionParts(v string) [3]int {
-	v = strings.TrimPrefix(normalVersion(v), "v")
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
 	if i := strings.IndexAny(v, "-+"); i >= 0 {
 		v = v[:i]
 	}
@@ -190,7 +180,7 @@ func versionParts(v string) [3]int {
 
 // preRelease is the part after "-" (without build metadata), or "".
 func preRelease(v string) string {
-	v = normalVersion(v)
+	v = strings.TrimSpace(v)
 	if i := strings.IndexByte(v, '+'); i >= 0 {
 		v = v[:i]
 	}

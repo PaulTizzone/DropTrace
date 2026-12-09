@@ -28,7 +28,7 @@ func (f *fakeUI) SaveFile(name string) (string, bool) {
 func TestLinuxDesktopBridge(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "droptrace.conf")
-	os.WriteFile(cfgPath, []byte("LOG_DIR=\""+dir+"\"\nHOP_COUNT=\"4\"\n"), 0o644)
+	os.WriteFile(cfgPath, []byte("CONFIG_VERSION=\"1\"\nLOG_DIR=\""+dir+"\"\nHOP_COUNT=\"4\"\n"), 0o644)
 	ui := &fakeUI{}
 	d := newLinuxDesktop(cfgPath, ui)
 

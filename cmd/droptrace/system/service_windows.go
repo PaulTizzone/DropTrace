@@ -267,8 +267,3 @@ func TrayAutostarts() bool {
 	_, err := os.Stat(StartupShortcut())
 	return err == nil
 }
-
-// layoutStep upgrades the install's layout from n to n+1 (layout.go). On
-// Windows the upgrade itself does it: the MSI (or install) sets the service's
-// account and SID type, and prepareFolders sets the folders' permissions.
-func layoutStep(n int) []string { return nil }
