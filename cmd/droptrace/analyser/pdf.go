@@ -431,7 +431,7 @@ func RenderPDF(rep *Report) []byte {
 	p.rect(0, 0, pageW, 92, rgb{0.10, 0.13, 0.20})
 	p.text(margin, 38, 20, "F2", rgb{1, 1, 1}, "Internet Fault Report")
 	p.text(margin, 57, 10, "F1", rgb{0.80, 0.84, 0.92}, fmt.Sprintf("%s  to  %s   (%s)", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
-	sub := "Monitored from " + rep.Host
+	sub := "Monitored from " + HostNames(rep)
 	if sv := rep.Service; sv.ISP != "" || sv.ServiceID != "" {
 		sub = strings.Trim(strings.Join([]string{sv.ISP, sv.ServiceID, sv.Connection}, "  ·  "), " ·")
 		sub = strings.ReplaceAll(sub, "  ·    ·  ", "  ·  ")
@@ -940,7 +940,7 @@ func (p *pdf) bytes(rep *Report) []byte {
 		pdfEsc("Internet Fault Report"), pdfEsc(about.Version), time.Unix(rep.Generated, 0).UTC().Format("20060102150405Z")))
 	for i, pg := range p.pages {
 		p.cur = pg
-		foot := fmt.Sprintf("droptrace  ·  %s  ·  page %d of %d", rep.Host, i+1, np)
+		foot := fmt.Sprintf("droptrace  ·  %s  ·  page %d of %d", HostNames(rep), i+1, np)
 		p.line(margin, pageH-margin+2, pageW-margin, pageH-margin+2, 0.4, cRule)
 		p.text(margin, pageH-margin+13, 7, "F1", cMuted, foot)
 		p.textRight(pageW-margin, pageH-margin+13, 7, "F1", cMuted, "Generated "+time.Unix(rep.Generated, 0).Format("2006-01-02 15:04"))

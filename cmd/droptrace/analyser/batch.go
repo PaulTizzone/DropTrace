@@ -63,6 +63,23 @@ type DayResult struct {
 	Events  []logstore.Rec `json:"events,omitempty"`
 	Open    []logstore.Rec `json:"open,omitempty"`
 	Refused string         `json:"refused,omitempty"` // the log format it couldn't read
+	Hosts   []HostRun      `json:"hosts,omitempty"`   // the computers its DROPTRACE lines name, in order
+}
+
+// HostRun is a computer that recorded the log, from the DROPTRACE line that
+// names it until the next one naming another (docs/log-format.md).
+type HostRun struct {
+	Host string `json:"host"`
+	From int64  `json:"from"`
+}
+
+// addHost notes a DROPTRACE line's computer, unless it's the same as the
+// one before.
+func addHost(runs []HostRun, host string, t int64) []HostRun {
+	if host == "" || (len(runs) > 0 && runs[len(runs)-1].Host == host) {
+		return runs
+	}
+	return append(runs, HostRun{Host: host, From: t})
 }
 
 // Records is what the analyser concludes from the raw logs in dir for
@@ -71,7 +88,10 @@ type DayResult struct {
 // later days while something in the period is still going. What's still
 // going where the log ends is given as open, unless live: the running
 // monitor reports that itself.
-func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (mins, events []logstore.Rec) {
+//
+// hosts are the computers that recorded the period: the one recording as it
+// starts, then each that took over in it.
+func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (mins, events []logstore.Rec, hosts []HostRun) {
 	if dir != cfg.LogDir {
 		c := *cfg
 		c.LogDir = dir
@@ -94,6 +114,14 @@ func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 		}
 	}
 	for _, r := range res {
+		for _, h := range r.Hosts {
+			switch {
+			case h.From <= f && len(hosts) > 0 && hosts[0].From <= f:
+				hosts[0] = h // a later one recording as the period starts
+			case h.From < t:
+				hosts = append(hosts, h)
+			}
+		}
 		for _, m := range r.Mins {
 			if m.U >= f && m.U < t {
 				mins = append(mins, m)
@@ -148,7 +176,11 @@ func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 	}
 	sort.Slice(mins, func(a, b int) bool { return mins[a].U < mins[b].U })
 	sort.SliceStable(events, func(a, b int) bool { return logstore.EvStart(events[a]) < logstore.EvStart(events[b]) })
-	return mins, events
+	var merged []HostRun
+	for _, h := range hosts {
+		merged = addHost(merged, h.Host, h.From)
+	}
+	return mins, events, merged
 }
 
 // AnalyseDays works out each of these days (oldest first), in parallel,
@@ -282,11 +314,15 @@ func settingsKey(cfg *config.Config, base *Baseline) string {
 	return b.String()
 }
 
+// dayResultFormat changes when DayResult does, so a cache made by a build
+// with the same version number isn't read wrongly.
+const dayResultFormat = 2
+
 // dayKey stamps a day's result: the analyser's version, the settings, and
 // the files read for it. ok is false when the day has no raw log.
 func dayKey(cfg *config.Config, base *Baseline, day string, warm []string) (key string, ok bool) {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s|%s|", about.Version, settingsKey(cfg, base), day)
+	fmt.Fprintf(h, "%s|%d|%s|%s|", about.Version, dayResultFormat, settingsKey(cfg, base), day)
 	for _, d := range append(append([]string(nil), warm...), day) {
 		id := fileID(rawPath(cfg.LogDir, d))
 		if id == "" && d == day {
@@ -331,7 +367,14 @@ func newDayRun(cfg *config.Config, base *Baseline, day string, warm []string) *d
 // read carries on reading the day's file. An entry is written in one go, so
 // the last one is given too when the file ends on a whole line.
 func (r *dayRun) read(dir string, finished bool) {
-	feed := func(_ string, _ int64, e logstore.RawEntry) { r.a.Feed(e) }
+	feed := func(_ string, _ int64, e logstore.RawEntry) {
+		if e.Kind == "DROPTRACE" {
+			if h, err := logstore.ParseHeader(e.Text); err == nil {
+				r.res.Hosts = addHost(r.res.Hosts, h.Host, e.T.Unix())
+			}
+		}
+		r.a.Feed(e)
+	}
 	r.tl.read(dir, -1, feed)
 	if finished || len(r.tl.part) == 0 {
 		r.tl.flush(feed)
@@ -344,6 +387,7 @@ func (r *dayRun) result(key string) *DayResult {
 	res := &DayResult{Key: key, Day: r.res.Day, Refused: r.a.Refused()}
 	res.Mins = append(res.Mins, r.res.Mins...)
 	res.Events = append(res.Events, r.res.Events...)
+	res.Hosts = append(res.Hosts, r.res.Hosts...)
 	if last := r.a.Last(); !last.IsZero() {
 		res.Open = r.a.Open(last)
 	}

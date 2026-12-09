@@ -42,7 +42,7 @@ Per profile, per day:
 | `droptrace-DATE.system.log` | DropTrace's own operations: starts, config changes, web sign-ins, update checks, cleanup, write failures, warnings | All modules | No |
 
 The raw log is line-based, readable by people, and simple for bash and PowerShell to write. It contains:
-- a header in each file: log format, DropTrace version, edition, host, time zone;
+- a header in each file, and before each start: log format, DropTrace version, edition, host, time zone (reports name the computers from it);
 - on every start, the settings that shape the measuring (targets, interval, timeout, interface, wired or Wi-Fi);
 - one line per ping round, with every probe (targets, router, hops);
 - traceroutes, DNS, TCP, public IP, routes, adapter and Wi-Fi changes, sleep and resume, clock state, and speed tests;

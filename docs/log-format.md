@@ -48,7 +48,7 @@ A short dropout, with the default settings:
 
 | Line | When | What it says |
 |---|---|---|
-| `DROPTRACE` | The first line of each file | The log format, the DropTrace version and edition that started the file (`server` for the installed monitor, `cli` for `droptrace run`, `gui` for the desktop app in user mode, `scripts`), the computer's name and its time zone |
+| `DROPTRACE` | The first line of each file, and before each `START` in a file that already has lines (so each run of the monitor says which computer recorded it: after a move to another computer, one day can name two) | The log format, the DropTrace version and edition that started the file (`server` for the installed monitor, `cli` for `droptrace run`, `gui` for the desktop app in user mode, `scripts`), the computer's name and its time zone |
 | `START` | The monitor started | The version and edition, and the log format of the lines after it (after an update, one day's file can hold lines from two versions) |
 | `SETTINGS` | After `START`, and after the `DROPTRACE` line of each new day, so each day's file stands alone | The settings that shape the measuring: the targets with their labels; the IPv6 targets, or `IPv6 off` when they aren't pinged; `PING_EVERY` and `PING_TIMEOUT`; `GATEWAY` (`router`); `HOP_COUNT` (`hops`); `TRACE_EVERY` and `TRACE_MAX_HOPS`; each DNS lookup and TCP check and how often they run; the public IP check; `INTERFACE` (`any` when it's empty); and how many rounds in a row with no target answering make a dropout (`EVENT_DROPOUT`) |
 | `STOP` | The monitor stopped | How long it ran. A `START` with no `STOP` before it means the monitor was killed or the computer lost power |

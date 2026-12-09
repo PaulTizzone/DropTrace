@@ -146,6 +146,7 @@ type Store struct {
 	day      string
 	files    map[string]*os.File // the day's open files, by extension
 	settings string              // the SETTINGS line while the monitor runs, for each new raw file
+	headed   bool                // the raw file just opened was new, so it has its DROPTRACE line
 
 	writeErr  error // the first write that failed since TakeWriteErr
 	writeErrN int   // how many failed
@@ -213,7 +214,9 @@ func (s *Store) file(t time.Time, ext string) (*os.File, error) {
 	}
 	s.files[ext] = f
 	if ext == RawExt {
+		s.headed = false
 		if fi, err := f.Stat(); err == nil && fi.Size() == 0 {
+			s.headed = true
 			head := logLine(t, HeaderLine(t))
 			if s.settings != "" {
 				head += logLine(t, s.settings)
@@ -265,11 +268,16 @@ func logLine(t time.Time, text string) string {
 func (s *Store) Raw(t time.Time, text string) { s.write(t, RawExt, text) }
 
 // StartRaw writes the monitor's START and SETTINGS lines, and keeps the
-// settings for the top of each new day's file until StopRaw.
+// settings for the top of each new day's file until StopRaw. A file that
+// was already there gets a DROPTRACE line first, so each run says which
+// computer recorded it (after a move, the day can have two).
 func (s *Store) StartRaw(t time.Time, settings string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.settings = ""
+	s.settings, s.headed = "", false // stays false when the file is already open
+	if _, err := s.file(t, RawExt); err == nil && !s.headed {
+		s.writeLocked(t, RawExt, HeaderLine(t))
+	}
 	s.writeLocked(t, RawExt, StartLine())
 	s.settings = settings
 	s.writeLocked(t, RawExt, settings)

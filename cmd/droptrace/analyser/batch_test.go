@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -136,7 +137,7 @@ func TestBatchMatchesOneRead(t *testing.T) {
 		t.Fatalf("day 2 warms up on %v", got)
 	}
 	wantMins, wantEvents := readWhole(lg.cfg, days)
-	mins, events := Records(lg.cfg, lg.cfg.LogDir, from, to, false)
+	mins, events, _ := Records(lg.cfg, lg.cfg.LogDir, from, to, false)
 	if !reflect.DeepEqual(mins, wantMins) {
 		t.Errorf("%d minutes, want %d", len(mins), len(wantMins))
 	}
@@ -155,7 +156,7 @@ func TestBatchMatchesOneRead(t *testing.T) {
 
 	// A day in the middle on its own: its minutes, and the events overlapping it.
 	from3 := time.Date(2025, 3, 3, 0, 0, 0, 0, time.Local)
-	mins, events = Records(lg.cfg, lg.cfg.LogDir, from3, from3.AddDate(0, 0, 1), false)
+	mins, events, _ = Records(lg.cfg, lg.cfg.LogDir, from3, from3.AddDate(0, 0, 1), false)
 	var drops []logstore.Rec
 	for _, e := range events {
 		if e.Type == "dropout" {
@@ -169,7 +170,7 @@ func TestBatchMatchesOneRead(t *testing.T) {
 	// The second night: its dropout ends on the fourth day, past the day
 	// after that's read anyway.
 	night := from3.Add(-2 * time.Hour)
-	_, events = Records(lg.cfg, lg.cfg.LogDir, night, night.Add(90*time.Minute), false)
+	_, events, _ = Records(lg.cfg, lg.cfg.LogDir, night, night.Add(90*time.Minute), false)
 	var long *logstore.Rec
 	for i, e := range events {
 		if e.Type == "dropout" && e.Start >= night.Unix() {
@@ -297,5 +298,62 @@ func TestTailReadsInPieces(t *testing.T) {
 	whole, pieces := read(1<<20), read(7)
 	if len(whole) < 40 || !reflect.DeepEqual(whole, pieces) {
 		t.Fatalf("%d entries whole, %d in pieces", len(whole), len(pieces))
+	}
+}
+
+// Reports name the computers that recorded the period, from the raw log's
+// DROPTRACE lines: after a move, the old one until the new one took over.
+func TestRecordsNameEachComputer(t *testing.T) {
+	freshCache(t)
+	at := func(day, h int) time.Time { return time.Date(2025, 3, day, h, 0, 0, 0, time.Local) }
+	lg := newLiveLog(t, at(1, 20))
+	lg.cfg.PingEvery = time.Minute
+	lg.start()
+	lg.until(at(2, 9), true)
+	lg.store.StopRaw(lg.now, 13*time.Hour)
+	lg.start() // the profile, imported on another computer, carries on
+	lg.until(at(3, 12), true)
+	lg.store.Close()
+
+	// The test has one computer: name the first run's office-pc.
+	hostRe := regexp.MustCompile(`; host .*; time zone`)
+	n := 0
+	for _, day := range []string{"2025-03-01", "2025-03-02", "2025-03-03"} {
+		p := filepath.Join(lg.cfg.LogDir, logstore.FilePrefix+day+logstore.RawExt)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(b), "\n")
+		for i, l := range lines {
+			if e, ok := logstore.ParseRawLine(l); ok && e.Kind == "DROPTRACE" {
+				host := "laptop"
+				if n++; n <= 2 {
+					host = "office-pc"
+				}
+				lines[i] = hostRe.ReplaceAllString(l, "; host "+host+"; time zone")
+			}
+		}
+		if err := os.WriteFile(p, []byte(strings.Join(lines, "\n")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n != 4 {
+		t.Fatalf("%d DROPTRACE lines, want 4 (one a day, and one for the second run)", n)
+	}
+
+	for _, c := range []struct {
+		from, to time.Time
+		want     string
+	}{
+		{at(1, 0), at(4, 0), "office-pc until 2 Mar 2025 09:00, then laptop"},
+		{at(1, 0), at(2, 8), "office-pc"},
+		{at(2, 10), at(2, 12), "laptop"},
+		{at(3, 0), at(4, 0), "laptop"},
+	} {
+		_, _, hosts := Records(lg.cfg, lg.cfg.LogDir, c.from, c.to, false)
+		if got := HostsText(hosts); got != c.want {
+			t.Errorf("%s to %s: %q, want %q (%+v)", c.from.Format(time.DateTime), c.to.Format(time.DateTime), got, c.want, hosts)
+		}
 	}
 }

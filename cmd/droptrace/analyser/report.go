@@ -2,6 +2,7 @@ package analyser
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -119,7 +120,8 @@ type Report struct {
 	From          int64                   `json:"from"`
 	To            int64                   `json:"to"`
 	Generated     int64                   `json:"generated"`
-	Host          string                  `json:"host"`
+	Host          string                  `json:"host"`            // the computers that recorded it, as text
+	Hosts         []HostRun               `json:"hosts,omitempty"` // each computer, from when it took over
 	Version       string                  `json:"version"`
 	TZ            string                  `json:"tz"`
 	Step          int64                   `json:"step"`
@@ -188,18 +190,23 @@ func chooseStep(span int64) int64 {
 }
 
 func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, live LiveView) *Report {
-	mins, events := Records(cfg, store.Dir, from, to, live != nil)
+	mins, events, hosts := Records(cfg, store.Dir, from, to, live != nil)
 	f, t := from.Unix(), to.Unix()
 	now := time.Now()
 	if c := human.ClockNow(); t > c.Unix() {
 		t = c.Unix()
 	}
+	// The computers the logs say recorded the period; without a DROPTRACE
+	// line, the one the Viewer was told, or this one.
 	host, _ := os.Hostname()
 	if cfg.Origin != nil {
-		host = cfg.Origin.Host // the Viewer: the machine the logs came from
+		host = cfg.Origin.Host
+	}
+	if len(hosts) > 0 {
+		host = HostsText(hosts)
 	}
 	zone, _ := now.Zone()
-	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: now.Unix(), Host: host, Version: about.Version, TZ: time.Local.String() + " (" + zone + ")",
+	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: now.Unix(), Host: host, Hosts: hosts, Version: about.Version, TZ: time.Local.String() + " (" + zone + ")",
 		ProbeData: map[string][]ProbePoint{}, Thresholds: map[string]float64{"loss": cfg.DegLoss, "latency": cfg.DegLatency, "jitter": cfg.DegJitter}}
 	if rep.TZ == "Local ("+zone+")" {
 		rep.TZ = zone
@@ -610,4 +617,38 @@ func overlap(a1, a2, b1, b2 int64) int64 {
 		return 0
 	}
 	return e - s
+}
+
+// HostsText names the computers that recorded a period: "office-pc", or
+// "office-pc until 4 Dec 2026 09:12, then laptop".
+func HostsText(hosts []HostRun) string {
+	var b strings.Builder
+	for i, h := range hosts {
+		switch {
+		case i == 0:
+		case i == len(hosts)-1:
+			b.WriteString(", then ")
+		default:
+			b.WriteString(", ")
+		}
+		b.WriteString(h.Host)
+		if i < len(hosts)-1 {
+			b.WriteString(" until " + time.Unix(hosts[i+1].From, 0).Format("2 Jan 2006 15:04"))
+		}
+	}
+	return b.String()
+}
+
+// HostNames is just the computers' names, for a page footer.
+func HostNames(rep *Report) string {
+	if len(rep.Hosts) == 0 {
+		return rep.Host
+	}
+	var names []string
+	for _, h := range rep.Hosts {
+		if !slices.Contains(names, h.Host) {
+			names = append(names, h.Host)
+		}
+	}
+	return strings.Join(names, ", ")
 }

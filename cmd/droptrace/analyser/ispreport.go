@@ -338,7 +338,7 @@ func WriteCSV(w io.Writer, table string, rep *Report, cfg *config.Config, store 
 	case "minutes":
 		c.Write([]string{"minute", "pings_sent", "replies", "loss_pct", "latency_avg_ms", "latency_min_ms", "latency_max_ms", "jitter_ms",
 			"down_s", "ipv6_down_s", "dns_checks", "dns_ok", "dns_ms", "tcp_checks", "tcp_ok", "tcp_ms", "degraded"})
-		mins, _ := Records(cfg, store.Dir, time.Unix(rep.From, 0), time.Unix(rep.To, 0), false)
+		mins, _, _ := Records(cfg, store.Dir, time.Unix(rep.From, 0), time.Unix(rep.To, 0), false)
 		for _, m := range mins {
 			row := []string{ts(m.U), "", "", "", "", "", "", "", strconv.Itoa(m.Down), strconv.Itoa(m.Down6), "", "", "", "", "", "", m.Deg}
 			if s := m.I; s != nil {
