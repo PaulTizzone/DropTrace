@@ -54,5 +54,6 @@ Not a test machine: where Claude works on DropTrace from (Remote Control, SSH wi
 
 - LXC on the same Proxmox host: unprivileged Debian 13, nesting=1, hostname `droptrace-dev`, static address, 4 vCPU / 4 GB / 40 GB, starts at boot. User `paul` with sudo; Australian time zone and en_AU locale.
 - Go 1.27.4 from the go.dev tarball, matching the releases (Debian's golang is older).
-- Setup, in order: SSH keys, base tools, Go and `gh`, Claude Code and its login, the repo cloned to `/home/paul/Projects/droptrace` with `gh auth` and the git identity, Tailscale, then Remote Control as a tmux or systemd service. Done by 2026-12-09: the container made, Debian updated, SSH by password.
-- Pings in an unprivileged container may need permissions added before a test that pings.
+- Set up by 2026-12-09: SSH keys, base tools, Go and `gh`, Claude Code and its login, the repo cloned to `/home/paul/Projects/DropTrace` with `gh auth` and the git identity. Tailscale isn't set up yet.
+- Remote Control starts at boot: systemd service `claude-remote` runs `claude remote-control --spawn same-dir` as `paul` in a tmux session named `claude`. One session changes files at a time.
+- The full test suite passes in the container; pings needed no added permissions.
