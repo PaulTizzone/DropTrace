@@ -84,6 +84,24 @@ var osWarn = platform.LogWarn
 
 // startLive replays the log so far; the caller follows it.
 func startLive(cfg *config.Config, notify *Notifier, out LiveOut, now func() time.Time) *Live {
+	l := replay(cfg, notify, out, now)
+	out.Events(now(), fmt.Sprintf("ANALYSER DropTrace %s: the events below are its conclusions from the raw log (read from %s on, to pick up where the last run left off)", about.Version, l.first))
+	if notify != nil {
+		notify.LogTo(out.Events)
+	}
+	return l
+}
+
+// StateAt is what the analyser works out from a folder of logs as at a time
+// (the Viewer's "now", the end of its logs): that day's file read after its
+// warm-up days, as the live analyser does when it starts.
+func StateAt(cfg *config.Config, at time.Time) LiveState {
+	none := func(time.Time, string) {}
+	return replay(cfg, nil, LiveOut{Events: none, System: none}, func() time.Time { return at }).State(at)
+}
+
+// replay reads the day so far after its warm-up days, quietly.
+func replay(cfg *config.Config, notify *Notifier, out LiveOut, now func() time.Time) *Live {
 	l := &Live{cfg: cfg, dir: cfg.LogDir, out: out, notify: notify, skip: map[string]bool{}, done: make(chan struct{}), now: now}
 	base, _ := LoadBaseline(cfg.LogDir)
 	if fi, err := os.Stat(BaselinePath(cfg.LogDir)); err == nil {
@@ -109,11 +127,7 @@ func startLive(cfg *config.Config, notify *Notifier, out LiveOut, now func() tim
 	}
 	l.quiet = false
 	l.tails = l.tails[len(l.tails)-1:]
-	out.Events(t, fmt.Sprintf("ANALYSER DropTrace %s: the events below are its conclusions from the raw log (read from %s on, to pick up where the last run left off)", about.Version, l.first))
 	l.mu.Unlock()
-	if notify != nil {
-		notify.LogTo(out.Events)
-	}
 	return l
 }
 
@@ -262,8 +276,8 @@ func (l *Live) crashed(pos string, e logstore.RawEntry, r any) {
 
 // rebuild makes a new analyser and replays the log up to where the old one
 // got to, quietly: the day files being followed, and the one before them.
-// The public IP and the CGNAT check carry over when they're older than that
-// (the engine checks them again only when the public IP changes).
+// The public IP, the CGNAT check and the clock carry over when they're older
+// than that (the engine logs them again only when they change).
 func (l *Live) rebuild() {
 	for {
 		l.rebuilding, l.again = true, false
@@ -296,6 +310,9 @@ func (l *Live) rebuild() {
 			}
 			if a.CGNAT == "" {
 				a.CGNAT, a.CGNATDetail = old.CGNAT, old.CGNATDetail
+			}
+			if a.clock == -1 {
+				a.clock, a.clockWhy = old.clock, old.clockWhy
 			}
 		}
 		l.quiet = wasQuiet
@@ -344,14 +361,20 @@ func (l *Live) Signal(t time.Time, watch, cond string, on, once bool, detail str
 
 // LiveState is what the analyser has worked out so far, for the status.
 type LiveState struct {
-	Open        []logstore.Rec  // events still going
-	Incidents   []logstore.Rec  // incidents still going
-	Notes       []Note          // the latest alert notes, for the desktop apps
-	Recent      []logstore.Rec  // the latest events, newest first
-	IPv6Down    bool            // an IPv6 dropout going on, since IPv6Since
-	IPv6Since   int64           //
-	Down        map[string]bool // probe keys down on their own (a target, the router)
-	CGNAT       string          // "yes", "no", or "" when not known
+	Open        []logstore.Rec   // events still going
+	Incidents   []logstore.Rec   // incidents still going
+	Notes       []Note           // the latest alert notes, for the desktop apps
+	Recent      []logstore.Rec   // the latest events, newest first
+	Internet    GroupLive        // an internet dropout going on
+	IPv6        GroupLive        // an IPv6 dropout going on
+	Probes      []ProbeLive      // the router, the hops watched, the targets
+	DNS, TCP    []logstore.Check // the latest checks
+	LastTrace   *logstore.Rec    // the latest traceroute
+	PublicIP    string
+	PublicIPAt  int64
+	Clock       int    // 1 synchronised, 0 not, -1 not known
+	ClockWhy    string // why not
+	CGNAT       string // "yes", "no", or "" when not known
 	CGNATDetail string
 	Degraded    bool    // the connection counts as degraded now
 	Dropouts    int     // internet dropouts ended since the monitor started
@@ -364,7 +387,7 @@ type LiveState struct {
 func (l *Live) State(now time.Time) LiveState {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	s := LiveState{Stopped: l.stoppedWhy, Down: map[string]bool{}, Notes: append([]Note(nil), l.notes...)}
+	s := LiveState{Stopped: l.stoppedWhy, Clock: -1, Notes: append([]Note(nil), l.notes...)}
 	if l.notify != nil {
 		s.Alerts = l.notify.Status()
 	}
@@ -376,13 +399,11 @@ func (l *Live) State(now time.Time) LiveState {
 		return s
 	}
 	s.Open, s.Incidents = a.Open(now), a.Eng.Open()
-	if a.inet6.Down() {
-		s.IPv6Down, s.IPv6Since = true, a.inet6.Since().Unix()
-	}
-	for _, p := range a.order {
-		if p.st.Down() {
-			s.Down[p.key] = true
-		}
+	s.Internet, s.IPv6 = a.inet.live(), a.inet6.live()
+	s.Probes, s.DNS, s.TCP, s.LastTrace = a.probesNow(), a.dnsNow, a.tcpNow, a.lastTrace
+	s.PublicIP, s.Clock, s.ClockWhy = a.PublicIP, a.clock, a.clockWhy
+	if !a.PublicIPAt.IsZero() {
+		s.PublicIPAt = a.PublicIPAt.Unix()
 	}
 	s.CGNAT, s.CGNATDetail, s.Degraded = a.CGNAT, a.CGNATDetail, a.Degraded
 	s.Dropouts, s.DropoutSecs = a.DropoutsTotal, a.DropoutSecsTotal

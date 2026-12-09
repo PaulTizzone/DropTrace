@@ -62,6 +62,9 @@ type App struct {
 	webLogin    bool            // the web page asks for WEB_USER and a password
 
 	Viewer *analyser.ViewerSource `json:"-"` // the Viewer: a file's logs, not this machine's (analyser/viewer.go)
+
+	viewerOnce sync.Once
+	viewerNow  analyser.LiveState // the Viewer's logs as they end
 }
 
 type cachedReport struct {
@@ -237,7 +240,7 @@ func (a *App) Routes() http.Handler {
 		if s.Stale {
 			// Old live data would be misleading: keep who and where, drop the rest.
 			s.Probes, s.Ongoing, s.DNS, s.TCP = nil, nil, nil, nil
-			s.Internet = engine.GroupLive{}
+			s.Internet = analyser.GroupLive{}
 		}
 		now := human.ClockNow()
 		if rep := a.report(human.StartOfDay(now), now, 20*time.Second, live); rep != nil {

@@ -487,7 +487,6 @@ function viewerBanner(s) {
   if (v.made) bits.push("exported " + fmtDay(v.made) + " " + fmtClock(v.made));
   if (v.version) bits.push("recorded by DropTrace " + v.version + (v.edition === "scripts" ? " (scripts)" : ""));
   let sub = bits.join(" · ") + ".";
-  if (v.depth !== "full") sub += (v.depth === "basic" ? " Basic logs" : " Some days have basic logs") + " (the scripts'): dropouts, missed pings and minute summaries, but no verdicts, events, router or hop data.";
   b.className = "banner " + (v.problems && v.problems.length ? "warn" : "up");
   $("#banner-icon").innerHTML = v.problems && v.problems.length ? ICONS.warn : ICONS.ok;
   $("#banner-title").textContent = "Viewing " + v.file;
@@ -747,7 +746,11 @@ function renderInsights() {
 
 function renderPath(s) {
   const every = (s.settings || {}).ping_every;
-  $("#path-note").textContent = (every ? "Pinged every " + every + " · " : "") + "last " + (every ? fmtDur(Math.round(parseFloat(every) * 60)) : "2 minutes");
+  // The Viewer shows the path as the logs end.
+  const asAt = s.viewer ? "As at " + fmtDay(s.now) + " " + fmtClock(s.now) + ", the end of the logs · " : "";
+  $("#path-note").textContent = asAt + (every ? "Pinged every " + every + " · " : "") + "last " + (every ? fmtDur(Math.round(parseFloat(every) * 60)) : "2 minutes");
+  $("#checks-note").textContent = s.viewer ? asAt + "latest results" : "latest results";
+  $("#path").previousElementSibling.querySelector("h2").textContent = s.viewer ? "Path" : "Live path";
   const path = $("#path");
   path.replaceChildren();
   const node = (kind, name, ip, p) => {
@@ -802,7 +805,7 @@ function renderChecks(s) {
   if (s.cgnat) ipRows.push(el("div", { class: "check", title: s.cgnat_detail || "" }, el("span", { text: "CGNAT" }),
     el("span", { class: "val", text: s.cgnat === "yes" ? "Yes · public IP not on your equipment" : "No · public IP on your equipment" })));
   if (ipRows.length) group("Public address", ipRows);
-  if (!box.children.length) box.append(el("div", { class: "empty-note", text: "The first checks run within 30 seconds of starting." }));
+  if (!box.children.length) box.append(el("div", { class: "empty-note", text: s.viewer ? "No checks in the last day of these logs." : "The first checks run within 30 seconds of starting." }));
 }
 
 function renderMonitor(s) {
@@ -818,7 +821,6 @@ function renderMonitor(s) {
     if (v.version) add("Recorded by", "DropTrace " + v.version + (v.edition === "scripts" ? " (scripts)" : ""));
     if (v.made) add("Exported", fmtDay(v.made) + " " + new Date(v.made * 1000).getFullYear() + " " + fmtClock(v.made));
     add("Days", String(v.days));
-    add("Detail", v.depth === "full" ? "full" : v.depth === "basic" ? "basic (the scripts' logs only)" : "full for some days, basic for others");
     add("Checksums", v.checked ? (v.problems && v.problems.length ? v.problems.length + " problem(s)" : "all " + v.checked + " match") : "none in this file");
     $("#ov-notes").replaceChildren(...(v.problems || []).map(p => el("div", { class: "note warn", text: p })));
     return;
@@ -864,8 +866,8 @@ function renderOverview() {
     renderBanner(s);
     renderMonitor(s);
     renderBaseline(s);
-    $("#path").replaceChildren(el("div", { class: "empty-note", text: s.viewer ? "Live data isn't kept in an export: the route at each dropout is in Details." : "The live path appears while the service is recording." }));
-    $("#ov-checks").replaceChildren(el("div", { class: "empty-note", text: s.viewer ? "Live checks aren't kept in an export: DNS, TCP and public IP problems are in Details." : "No live checks while the service isn't recording." }));
+    $("#path").replaceChildren(el("div", { class: "empty-note", text: "The live path appears while the service is recording." }));
+    $("#ov-checks").replaceChildren(el("div", { class: "empty-note", text: "No live checks while the service isn't recording." }));
     $("#ov-events").replaceChildren(el("div", { class: "empty-note", text: "See the Details tab for past events." }));
   } else if (s) {
     renderBanner(s);
@@ -876,7 +878,7 @@ function renderOverview() {
     const evs = [...(s.ongoing || []), ...(s.recent || []).filter(e => e.type !== "monitor")]
       .filter((e, i, a) => a.findIndex(x => x.id && x.id === e.id) === i || !e.id).slice(0, 8);
     const box = $("#ov-events");
-    box.replaceChildren(...(evs.length ? evs.map(e => eventRow(e, s.now)) : [el("div", { class: "empty-note", text: "Nothing has happened since the monitor started. That's good." })]));
+    box.replaceChildren(...(evs.length ? evs.map(e => eventRow(e, s.now)) : [el("div", { class: "empty-note", text: s.viewer ? "Nothing happened in the last day of these logs." : "Nothing has happened since the monitor started. That's good." })]));
   }
   const r = state.ovReport;
   if (r) {

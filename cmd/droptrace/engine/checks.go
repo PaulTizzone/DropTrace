@@ -160,7 +160,6 @@ func (m *Monitor) dnsLoop(ctx context.Context) {
 }
 
 func (m *Monitor) processDNS(res []CheckResult) {
-	m.LastDNS = res
 	if m.Coll != nil {
 		m.Coll.checks(res, false)
 	}
@@ -210,7 +209,6 @@ func (m *Monitor) tcpLoop(ctx context.Context) {
 }
 
 func (m *Monitor) processTCP(res []CheckResult) {
-	m.LastTCP = res
 	if m.Coll != nil {
 		m.Coll.checks(res, true)
 	}
@@ -280,6 +278,6 @@ func (m *Monitor) publicIPLoop(ctx context.Context) {
 
 func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {
 	if err == nil {
-		m.PublicIP, m.publicAt = ip, t
+		m.PublicIP = ip
 	}
 }

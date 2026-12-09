@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
@@ -58,7 +59,7 @@ func TestSleepIsNotADropout(t *testing.T) {
 
 func TestStatusFileRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	s := StatusSnapshot{Version: "test", Now: time.Now().Unix(), Internet: GroupLive{Down: true, Since: time.Now().Unix() - 30},
+	s := StatusSnapshot{Version: "test", Now: time.Now().Unix(), Internet: analyser.GroupLive{Down: true, Since: time.Now().Unix() - 30},
 		Ongoing: []logstore.Rec{{K: "e", Type: "dropout", ID: "d1", Start: time.Now().Unix() - 30}}}
 	if err := WriteStatus(StatusPath(dir), s); err != nil {
 		t.Fatal(err)

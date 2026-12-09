@@ -116,9 +116,6 @@ func cmdPreview(_ string, opts []string) int {
 	m.Probes = append([]*engine.Probe{gw, h2, h3}, m.Probes...)
 	m.GwIP = gw.IP
 	m.PublicIP = "203.0.113.77"
-	m.LastDNS = []engine.CheckResult{{Label: "google.com via system", OK: true, Ms: 14.2}, {Label: "google.com via 1.1.1.1", OK: true, Ms: 9.8}}
-	m.LastTCP = []engine.CheckResult{{Label: "1.1.1.1:443", OK: true, Ms: 11.3}, {Label: "8.8.8.8:443", OK: false, Err: "timed out"}}
-	m.ClockOK = 1
 	m.Wifi = engine.WifiLive{Adapter: "Wi-Fi", SSID: "HomeNet", Quality: 78, Connected: true}
 	for _, o := range opts {
 		if o == "wrong-network" { // `preview wrong-network`: the wrong-network banner (#15)
@@ -132,6 +129,8 @@ func cmdPreview(_ string, opts []string) int {
 	m.Minute = start.Unix() / 60 * 60
 	// The engine writes the raw log, as it would have over these 40 hours.
 	store.StartRaw(start, logstore.SettingsLine(cfg, m.IPv6))
+	store.Raw(start, logstore.RouterLine(gw.IP.String(), ""))
+	store.Raw(start, logstore.ClockLine(true, ""))
 	traced := func(t time.Time, reason, dst string, hops []netprobe.Hop) {
 		text, _ := logstore.TraceLine(reason, dst, cfg.TraceMaxHops, hops)
 		store.Raw(t, text)
@@ -220,6 +219,11 @@ func cmdPreview(_ string, opts []string) int {
 			}
 		}
 	}
+	// The latest checks, one failing, for the Overview, and the clock (the
+	// engine logs it at a start and when it changes; this is today's file).
+	store.Raw(now, logstore.ClockLine(true, ""))
+	store.Raw(now, logstore.ChecksLine("DNS", []logstore.Check{{Label: "google.com via system", OK: true, Ms: 14.2}, {Label: "google.com via 1.1.1.1", OK: true, Ms: 9.8}}))
+	store.Raw(now, logstore.ChecksLine("TCP", []logstore.Check{{Label: "1.1.1.1:443", OK: true, Ms: 11.3}, {Label: "8.8.8.8:443", Err: "timed out"}}))
 	// What the monitor's analyser would have concluded from it as it went.
 	an := analyser.New(cfg, m.Base, analyser.Out{Line: store.Events})
 	for _, d := range logstore.ListDays(logDir) {

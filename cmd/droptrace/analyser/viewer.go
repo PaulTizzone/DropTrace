@@ -47,7 +47,6 @@ type ViewerInfo struct {
 	Host     string   `json:"host,omitempty"`
 	Version  string   `json:"version,omitempty"`
 	Edition  string   `json:"edition,omitempty"`
-	Depth    string   `json:"depth"` // full, or basic (the scripts' logs only)
 	Days     int      `json:"days"`
 	Checked  int      `json:"checked,omitempty"`  // files whose SHA-256 matched the manifest
 	Problems []string `json:"problems,omitempty"` // checksums that didn't match, files missing
@@ -303,7 +302,6 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 			return nil, errors.New(msg)
 		}
 	}
-	v.Info.Depth = "full"
 
 	// The settings: the export's own, or what the logs say.
 	started := lastStartedLine(v.LogDir, days)

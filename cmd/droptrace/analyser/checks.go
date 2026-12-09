@@ -30,6 +30,7 @@ func failedText(cs []logstore.Check) []string {
 }
 
 func (a *Analyser) dns(t time.Time, cs []logstore.Check) {
+	a.dnsNow = lastChecks(cs)
 	allFail, sysAll, otherOK, hasSys := true, true, false, false
 	for _, c := range cs {
 		a.dnsAcc.N++
@@ -79,6 +80,7 @@ func (a *Analyser) tcp(t time.Time, cs []logstore.Check, duringDropout bool) {
 	if duringDropout {
 		return
 	}
+	a.tcpNow = lastChecks(cs)
 	for _, c := range cs {
 		a.tcpAcc.N++
 		if c.OK {
@@ -173,7 +175,9 @@ func (a *Analyser) trace(t time.Time, tr logstore.RawTrace) {
 		a.cgnat(t, tr)
 		return
 	}
-	a.event(t, logstore.Rec{Type: "trace", ID: a.newID("trace", t), Reason: tr.Reason, Target: tr.Dst, Hops: tr.Hops, Title: "Traceroute (" + tr.Reason + ")", Detail: tr.Summary})
+	r := logstore.Rec{K: "e", U: t.Unix(), Type: "trace", ID: a.newID("trace", t), Reason: tr.Reason, Target: tr.Dst, Hops: tr.Hops, Title: "Traceroute (" + tr.Reason + ")", Detail: tr.Summary}
+	a.lastTrace = &r
+	a.event(t, r)
 	switch tr.Reason {
 	case "dropout":
 		// The oldest internet dropout still waiting for its traceroute.
@@ -191,6 +195,7 @@ func (a *Analyser) trace(t time.Time, tr logstore.RawTrace) {
 			return
 		}
 		a.watchHops(tr.Hops)
+		a.watching(tr.Hops)
 		if len(tr.Hops) > 0 && tr.Hops[len(tr.Hops)-1].Reached {
 			a.checkRoute(t, tr.Hops)
 		}
@@ -328,5 +333,5 @@ func (a *Analyser) clockLine(t time.Time, synced bool, why string) {
 		a.Eng.Signal(t, config.WatchSystem, config.CondClock, false, true, "the system clock isn't synchronised ("+why+")")
 		a.event(t, logstore.Rec{Type: "clock", Title: "Clock not synchronised", Detail: platform.ClockAdvice(why)})
 	}
-	a.clock = ok
+	a.clock, a.clockWhy = ok, why
 }

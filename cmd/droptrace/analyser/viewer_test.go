@@ -93,7 +93,7 @@ func TestViewerExportRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer src.Close()
-	if src.Info.Kind != "Viewer export" || src.Info.Depth != "full" || len(src.Info.Problems) > 0 || src.Info.Checked < 4 {
+	if src.Info.Kind != "Viewer export" || len(src.Info.Problems) > 0 || src.Info.Checked < 4 {
 		t.Fatalf("info: %+v", src.Info)
 	}
 	rep := BuildReport(src.Cfg, &logstore.Store{Dir: src.LogDir}, from, to, nil)

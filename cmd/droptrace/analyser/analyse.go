@@ -80,8 +80,12 @@ type Analyser struct {
 	PublicIP           string
 	PublicIPAt         time.Time
 	routeSig           []string
-	CGNAT, CGNATDetail string // "yes" or "no", "" when not known; what the check found
-	clock              int    // 1 synchronised, 0 not, -1 not known
+	CGNAT, CGNATDetail string           // "yes" or "no", "" when not known; what the check found
+	clock              int              // 1 synchronised, 0 not, -1 not known
+	clockWhy           string           // why not, when it isn't
+	dnsNow, tcpNow     []logstore.Check // the latest checks (TCP_EVERY's, not a dropout's)
+	lastTrace          *logstore.Rec    // the latest traceroute, but the CGNAT check's
+	hopTrace           []netprobe.Hop   // the traceroute the watched hops came from
 
 	DropoutsTotal    int     // internet dropouts ended since the monitor started
 	DropoutSecsTotal float64 // and how long they lasted
@@ -122,7 +126,8 @@ func (a *Analyser) resetRun(t time.Time) {
 	a.Degraded, a.degWhy, a.degID = false, "", ""
 	a.dnsOut, a.dnsSysOut, a.tcpOut = outage{}, outage{}, outage{}
 	a.tcpHist, a.links, a.linkDown, a.pending = nil, nil, map[string]*linkSpan{}, nil
-	a.CGNAT, a.CGNATDetail, a.clock = "", "", -1
+	a.CGNAT, a.CGNATDetail, a.clock, a.clockWhy = "", "", -1, ""
+	a.dnsNow, a.tcpNow, a.lastTrace, a.hopTrace = nil, nil, nil, nil
 	a.DropoutsTotal, a.DropoutSecsTotal = 0, 0
 	a.Eng = NewRulesEngine(a.cfg, RulesOut{
 		Line:  a.line,
@@ -425,6 +430,9 @@ func (a *Analyser) ping(t time.Time, rs []logstore.Reply) {
 	}
 	ps := a.probesFor(rs)
 	a.wifi.sample()
+	for i, r := range rs {
+		ps[i].now.add(r.Fail == "", r.RTT)
+	}
 
 	anyOK := false
 	for i, r := range rs {
@@ -510,6 +518,9 @@ func (a *Analyser) probesFor(rs []logstore.Reply) []*probe {
 func (a *Analyser) readdress(p *probe, ip net.IP) {
 	had := p.ip != nil
 	p.ip = ip
+	if had {
+		p.now = recent{} // a new address starts a new sparkline
+	}
 	switch p.kind {
 	case "gateway":
 		if had {
@@ -922,6 +933,7 @@ type probe struct {
 	label string
 	ttl   int // hops only
 	st    trigger.Streak
+	now   recent // the latest pings, for the status
 
 	hist  [histLen]int8 // 1 replied, 0 missed
 	histT [histLen]int64

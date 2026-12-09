@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
@@ -179,16 +180,12 @@ func writeMetrics(rw http.ResponseWriter, m *engine.Monitor) {
 	defer m.Mu.RUnlock()
 	var b strings.Builder
 	help := func(name, typ, text string) { fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s %s\n", name, text, name, typ) }
-	lbl := func(p *engine.Probe) string {
-		ip := ""
-		if p.IP != nil {
-			ip = p.IP.String()
-		}
+	lbl := func(p analyser.ProbeLive) string {
 		name := p.Label
 		if p.Kind == "hop" {
 			name = fmt.Sprintf("hop %d", p.TTL)
 		}
-		return fmt.Sprintf(`probe="%s",kind="%s",ip="%s"`, labelEscaper.Replace(name), p.Kind, ip)
+		return fmt.Sprintf(`probe="%s",kind="%s",ip="%s"`, labelEscaper.Replace(name), p.Kind, p.IP)
 	}
 	b01 := func(v bool) int {
 		if v {
@@ -197,33 +194,33 @@ func writeMetrics(rw http.ResponseWriter, m *engine.Monitor) {
 		return 0
 	}
 	help("droptrace_up", "gauge", "1 if the internet is up (at least one target answering), 0 during a dropout.")
-	fmt.Fprintf(&b, "droptrace_up %d\n", b01(!m.Inet.Down()))
+	fmt.Fprintf(&b, "droptrace_up %d\n", b01(!an.Internet.Down))
 	if m.IPv6 {
 		help("droptrace_ipv6_up", "gauge", "1 if IPv6 is up.")
-		fmt.Fprintf(&b, "droptrace_ipv6_up %d\n", b01(!an.IPv6Down))
+		fmt.Fprintf(&b, "droptrace_ipv6_up %d\n", b01(!an.IPv6.Down))
 	}
 	help("droptrace_probe_up", "gauge", "1 if the probe answered its last ping.")
-	for _, p := range m.Probes {
-		if p.IP != nil {
-			fmt.Fprintf(&b, "droptrace_probe_up{%s} %d\n", lbl(p), b01(p.LastOK))
+	for _, p := range an.Probes {
+		if p.IP != "" {
+			fmt.Fprintf(&b, "droptrace_probe_up{%s} %d\n", lbl(p), b01(p.OK))
 		}
 	}
 	help("droptrace_probe_rtt_ms", "gauge", "Last round-trip time in milliseconds.")
-	for _, p := range m.Probes {
-		if p.IP != nil && p.LastOK {
-			fmt.Fprintf(&b, "droptrace_probe_rtt_ms{%s} %g\n", lbl(p), p.LastRTT)
+	for _, p := range an.Probes {
+		if p.IP != "" && p.OK {
+			fmt.Fprintf(&b, "droptrace_probe_rtt_ms{%s} %g\n", lbl(p), p.RTT)
 		}
 	}
 	help("droptrace_probe_pings_total", "counter", "Pings sent since the monitor started.")
-	for _, p := range m.Probes {
-		if p.IP != nil {
-			fmt.Fprintf(&b, "droptrace_probe_pings_total{%s} %d\n", lbl(p), p.SentTotal)
+	for _, p := range an.Probes {
+		if p.IP != "" {
+			fmt.Fprintf(&b, "droptrace_probe_pings_total{%s} %d\n", lbl(p), p.Sent)
 		}
 	}
 	help("droptrace_probe_lost_total", "counter", "Pings lost since the monitor started.")
-	for _, p := range m.Probes {
-		if p.IP != nil {
-			fmt.Fprintf(&b, "droptrace_probe_lost_total{%s} %d\n", lbl(p), p.LostTotal)
+	for _, p := range an.Probes {
+		if p.IP != "" {
+			fmt.Fprintf(&b, "droptrace_probe_lost_total{%s} %d\n", lbl(p), p.Lost)
 		}
 	}
 	help("droptrace_dropouts_total", "counter", "Internet dropouts since the monitor started.")
@@ -232,38 +229,38 @@ func writeMetrics(rw http.ResponseWriter, m *engine.Monitor) {
 	fmt.Fprintf(&b, "droptrace_dropout_seconds_total %g\n", an.DropoutSecs)
 	help("droptrace_degraded", "gauge", "1 while the connection counts as degraded.")
 	fmt.Fprintf(&b, "droptrace_degraded %d\n", b01(an.Degraded))
-	if len(m.LastDNS) > 0 {
+	if len(an.DNS) > 0 {
 		help("droptrace_dns_up", "gauge", "1 if the DNS lookup worked at the last check.")
-		for _, c := range m.LastDNS {
+		for _, c := range an.DNS {
 			fmt.Fprintf(&b, "droptrace_dns_up{check=\"%s\"} %d\n", labelEscaper.Replace(c.Label), b01(c.OK))
 		}
 		help("droptrace_dns_lookup_ms", "gauge", "DNS lookup time at the last check.")
-		for _, c := range m.LastDNS {
+		for _, c := range an.DNS {
 			if c.OK {
 				fmt.Fprintf(&b, "droptrace_dns_lookup_ms{check=\"%s\"} %g\n", labelEscaper.Replace(c.Label), c.Ms)
 			}
 		}
 	}
-	if len(m.LastTCP) > 0 {
+	if len(an.TCP) > 0 {
 		help("droptrace_tcp_up", "gauge", "1 if the TCP connection worked at the last check.")
-		for _, c := range m.LastTCP {
+		for _, c := range an.TCP {
 			fmt.Fprintf(&b, "droptrace_tcp_up{check=\"%s\"} %d\n", labelEscaper.Replace(c.Label), b01(c.OK))
 		}
 		help("droptrace_tcp_connect_ms", "gauge", "TCP connect time at the last check.")
-		for _, c := range m.LastTCP {
+		for _, c := range an.TCP {
 			if c.OK {
 				fmt.Fprintf(&b, "droptrace_tcp_connect_ms{check=\"%s\"} %g\n", labelEscaper.Replace(c.Label), c.Ms)
 			}
 		}
 	}
 	help("droptrace_clock_synced", "gauge", "1 if the system clock is synchronised, 0 if not, -1 if unknown.")
-	fmt.Fprintf(&b, "droptrace_clock_synced %d\n", m.ClockOK)
+	fmt.Fprintf(&b, "droptrace_clock_synced %d\n", an.Clock)
 	help("droptrace_log_bytes", "gauge", "Space used by the logs.")
 	fmt.Fprintf(&b, "droptrace_log_bytes %d\n", m.Cleanup.LogBytes)
 	help("droptrace_disk_free_bytes", "gauge", "Free space on the log disk.")
 	fmt.Fprintf(&b, "droptrace_disk_free_bytes %d\n", m.Cleanup.Free)
 	help("droptrace_info", "gauge", "Version and public IP.")
-	fmt.Fprintf(&b, "droptrace_info{version=\"%s\",public_ip=\"%s\"} 1\n", about.Version, m.PublicIP)
+	fmt.Fprintf(&b, "droptrace_info{version=\"%s\",public_ip=\"%s\"} 1\n", about.Version, an.PublicIP)
 	rw.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	rw.Write([]byte(b.String()))
 }

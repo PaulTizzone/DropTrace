@@ -68,6 +68,6 @@ The files are unpacked into a private temporary folder (only DropTrace's own fil
 
 ## Limits
 
-- The Viewer shows history only: there's no live status, Settings, speed test or Re-measure.
+- The Overview's path and checks show the connection as the logs end, not now. There's no Settings, speed test or Re-measure.
 - The page's clock times use the time zone of the computer you're viewing on; the PDF and other exports use the logs' time zone.
 - An export made by a newer DropTrace may not open in an older Viewer: it says so and asks for the newer one.

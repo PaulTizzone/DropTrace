@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
@@ -27,7 +28,14 @@ func TestServerPageIsReadOnlyAndLive(t *testing.T) {
 	}
 	defer store.Close()
 	m.Store = store
-	targets[0].LastOK, targets[0].LastRTT = true, 12.5
+	// The status is the analyser's reading of the raw log: one round.
+	now := time.Now()
+	store.StartRaw(now.Add(-2*time.Second), logstore.SettingsLine(m.Cfg, false))
+	m.Mu.Lock()
+	m.ProcessRound(now.Add(-time.Second), []engine.PingResult{{P: targets[0], OK: true, RTT: 12.5}, {P: targets[1], OK: true, RTT: 9}})
+	m.Mu.Unlock()
+	m.Live = analyser.StartLive(m.Cfg, nil, analyser.LiveOut{Events: store.Events, System: store.System})
+	defer m.Live.Stop()
 
 	a := NewApp("")
 	a.mon, a.ReadOnly = m, true
@@ -48,7 +56,7 @@ func TestServerPageIsReadOnlyAndLive(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &s) != nil {
 		t.Fatalf("status: %d %s", code, body)
 	}
-	if s.Service != "running" || s.Stale || !s.WebPage || len(s.Probes) != 5 {
+	if s.Service != "running" || s.Stale || !s.WebPage || len(s.Probes) != 2 || s.Probes[0].RTT != 12.5 {
 		t.Errorf("status should come live from the monitor: %+v", s)
 	}
 	if code, _ := get("/app/settings"); code == 200 {
@@ -60,7 +68,7 @@ func TestServerPageIsReadOnlyAndLive(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	writeMetrics(rec, m)
-	if !strings.Contains(rec.Body.String(), `droptrace_probe_rtt_ms{probe="",kind="target",ip="8.8.8.8"} 12.5`) {
+	if !strings.Contains(rec.Body.String(), `droptrace_probe_rtt_ms{probe="Google",kind="target",ip="8.8.8.8"} 12.5`) {
 		t.Errorf("metrics:\n%s", rec.Body.String())
 	}
 }

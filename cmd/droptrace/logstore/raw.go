@@ -140,10 +140,10 @@ func PingLine(rs []Reply) string {
 
 // Check is one DNS lookup or TCP connection in a DNS or TCP line.
 type Check struct {
-	Label string  // "google.com via 1.1.1.1", or "1.1.1.1:443"
-	OK    bool    //
-	Ms    float64 // how long it took, when it worked
-	Err   string  // why it failed
+	Label string  `json:"label"`         // "google.com via 1.1.1.1", or "1.1.1.1:443"
+	OK    bool    `json:"ok"`            //
+	Ms    float64 `json:"ms,omitempty"`  // how long it took, when it worked
+	Err   string  `json:"err,omitempty"` // why it failed
 }
 
 // DuringDropout marks the TCP checks the engine runs every 2 seconds during a

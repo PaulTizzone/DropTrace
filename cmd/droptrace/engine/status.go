@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
-	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -39,26 +37,6 @@ func (m *Monitor) OpenEvents(now time.Time) []logstore.Rec {
 // status file every couple of seconds. History comes from the day files,
 // which the tray app reads directly.
 
-type ProbeLive struct {
-	Key    string    `json:"key"`
-	Name   string    `json:"name"`
-	Kind   string    `json:"kind"`
-	IP     string    `json:"ip,omitempty"`
-	Label  string    `json:"label,omitempty"`
-	TTL    int       `json:"ttl,omitempty"`
-	OK     bool      `json:"ok"`
-	RTT    float64   `json:"rtt"`
-	Down   bool      `json:"down"`
-	Loss60 float64   `json:"loss60"`
-	Avg60  float64   `json:"avg60"`
-	Spark  []float64 `json:"spark"`
-}
-
-type GroupLive struct {
-	Down  bool  `json:"down"`
-	Since int64 `json:"since,omitempty"`
-}
-
 type DaySoFar struct {
 	Dropouts  int     `json:"dropouts"`
 	DownSec   float64 `json:"down_sec"`
@@ -75,10 +53,10 @@ type StatusSnapshot struct {
 	Now           int64                 `json:"now"`
 	Started       int64                 `json:"started"`
 	UptimeSec     int64                 `json:"uptime_sec"`
-	Internet      GroupLive             `json:"internet"`
+	Internet      analyser.GroupLive    `json:"internet"`
 	IPv6On        bool                  `json:"ipv6_on"`
-	IPv6          GroupLive             `json:"ipv6"`
-	Probes        []ProbeLive           `json:"probes"`
+	IPv6          analyser.GroupLive    `json:"ipv6"`
+	Probes        []analyser.ProbeLive  `json:"probes"`
 	Ongoing       []logstore.Rec        `json:"ongoing"`
 	Incidents     []logstore.Rec        `json:"incidents"` // incidents still going
 	Notes         []analyser.Note       `json:"notes"`     // the latest alert notes, for desktop notifications
@@ -88,8 +66,8 @@ type StatusSnapshot struct {
 	BaseSecs      int64                 `json:"baseline_secs,omitempty"`  // measuring: how long it takes in all
 	Recent        []logstore.Rec        `json:"recent"`
 	LastTrace     *logstore.Rec         `json:"last_trace,omitempty"`
-	DNS           []CheckResult         `json:"dns"`
-	TCP           []CheckResult         `json:"tcp"`
+	DNS           []logstore.Check      `json:"dns"`
+	TCP           []logstore.Check      `json:"tcp"`
 	PublicIP      string                `json:"public_ip,omitempty"`
 	PublicIPAt    int64                 `json:"public_ip_at,omitempty"`
 	CGNAT         string                `json:"cgnat,omitempty"`        // "yes" or "no"; empty when not known
@@ -121,8 +99,9 @@ type StatusSnapshot struct {
 	NoAccess bool   `json:"no_access,omitempty"` // this user can't read the logs (LOGS_READABLE_BY=admins)
 }
 
-// Snapshot is the live status: what the engine measures now, and what the
-// analyser has concluded from the raw log.
+// Snapshot is the live status: the connection as the analyser reads it from
+// the raw log, and the monitor's own state, which isn't in it (uptime, sleep,
+// the baseline, cleanup, the network's name and whether it's this profile's).
 func (m *Monitor) Snapshot() StatusSnapshot {
 	now := time.Now()
 	an := m.Analysed(now)
@@ -130,14 +109,12 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	defer m.Mu.RUnlock()
 	host, _ := os.Hostname()
 	s := StatusSnapshot{Version: about.Version, Host: host, Now: now.Unix(), Started: m.Started.Unix(), UptimeSec: int64(now.Sub(m.Started).Seconds()),
-		IPv6On: m.IPv6, PublicIP: m.PublicIP, CGNAT: an.CGNAT, CGNATDetail: an.CGNATDetail, Clock: m.ClockOK, ClockWhy: m.clockWhy, Cleanup: m.Cleanup, Alerts: an.Alerts, Analyser: an.Stopped,
+		IPv6On: m.IPv6, Internet: an.Internet, IPv6: an.IPv6, Probes: an.Probes, DNS: an.DNS, TCP: an.TCP, LastTrace: an.LastTrace,
+		PublicIP: an.PublicIP, PublicIPAt: an.PublicIPAt, CGNAT: an.CGNAT, CGNATDetail: an.CGNATDetail, Clock: an.Clock, ClockWhy: an.ClockWhy, Cleanup: m.Cleanup, Alerts: an.Alerts, Analyser: an.Stopped,
 		Asleep: m.pause.Asleep(), Waking: m.pause.Waiting(), Edition: about.Edition(), OS: runtime.GOOS, Metrics: m.Cfg.Metrics && m.Cfg.WebPort > 0, Profile: m.Cfg.Profile}
 	zone, _ := now.Zone()
 	s.TZ = zone
 	s.Secrets = map[string]bool{"WEBHOOK_URL": m.Cfg.WebhookURL != "", "WEB_PASSWORD_HASH": m.Cfg.WebPassHash != "" || m.Cfg.WebPassPlain != ""}
-	if !m.publicAt.IsZero() {
-		s.PublicIPAt = m.publicAt.Unix()
-	}
 	if m.Wifi.Adapter != "" {
 		w := m.Wifi
 		s.Wifi = &w
@@ -145,47 +122,6 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	if m.Network != nil {
 		n := *m.Network
 		s.Network = &n
-	}
-	s.Internet = GroupLive{Down: m.Inet.Down()}
-	if m.Inet.Down() {
-		s.Internet.Since = m.Inet.Since().Unix()
-	}
-	s.IPv6 = GroupLive{Down: an.IPv6Down, Since: an.IPv6Since}
-	for _, p := range m.Probes {
-		pl := ProbeLive{Key: p.Key, Kind: p.Kind, Label: p.Label, TTL: p.TTL, OK: p.LastOK, RTT: p.LastRTT, Down: an.Down[p.Key]}
-		switch p.Kind {
-		case "hop":
-			pl.Name = fmt.Sprintf("Hop %d", p.TTL)
-		case "gateway":
-			pl.Name = "Your router"
-		default:
-			pl.Name = p.Label
-		}
-		if p.IP != nil {
-			pl.IP = p.IP.String()
-		}
-		if pl.Name == "" {
-			pl.Name = pl.IP
-		}
-		pl.Spark = append([]float64(nil), p.spark...)
-		n, lost, sum, ok := 0, 0, 0.0, 0
-		perMin := max(1, int(math.Ceil(60/m.Cfg.PingEvery.Seconds()))) // the last minute of pings
-		for i := len(p.spark) - 1; i >= 0 && n < perMin; i-- {
-			n++
-			if p.spark[i] < 0 {
-				lost++
-			} else {
-				sum += p.spark[i]
-				ok++
-			}
-		}
-		if n > 0 {
-			pl.Loss60 = human.Round1(human.Pct(lost, n))
-		}
-		if ok > 0 {
-			pl.Avg60 = human.Round1(sum / float64(ok))
-		}
-		s.Probes = append(s.Probes, pl)
 	}
 	s.Ongoing, s.Incidents, s.Notes, s.Recent = an.Open, an.Incidents, an.Notes, an.Recent
 	s.Baseline = m.Base
@@ -197,8 +133,6 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	case m.Base == nil && !m.Cfg.DynamicSetup:
 		s.BaseState = "off"
 	}
-	s.LastTrace = m.lastTrace
-	s.DNS, s.TCP = m.LastDNS, m.LastTCP
 	s.Settings = map[string]string{
 		"drop_after": strconv.Itoa(m.Cfg.DropAfter), "hop_count": m.hopsText(),
 		"trace_every": human.Dur(m.Cfg.TraceEvery), "keep_days": strconv.Itoa(m.Cfg.KeepDays),

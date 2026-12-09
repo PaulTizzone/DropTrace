@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -15,10 +16,12 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 )
 
-// viewerStatus is the dashboard's status for the Viewer: no live data, just
-// where the logs came from.
+// viewerStatus is the dashboard's status for the Viewer: where the logs came
+// from, and the connection as the analyser reads it at their end, worked out
+// once (the logs don't change).
 func (a *App) viewerStatus() *engine.StatusSnapshot {
 	v := a.Viewer
 	info := v.Info
@@ -29,8 +32,13 @@ func (a *App) viewerStatus() *engine.StatusSnapshot {
 		host = "unknown computer"
 	}
 	bl, _ := analyser.LoadBaseline(v.LogDir)
-	return &engine.StatusSnapshot{Version: about.Version, Host: host, Profile: v.Cfg.Profile, Now: v.AsAt.Unix(), TZ: zone, Clock: -1, Stale: true,
-		Settings: map[string]string{}, OS: runtime.GOOS, Edition: "viewer", Service: "viewer", Viewer: &info, Baseline: bl}
+	a.viewerOnce.Do(func() { a.viewerNow = analyser.StateAt(v.Cfg, v.AsAt) })
+	an := a.viewerNow
+	return &engine.StatusSnapshot{Version: about.Version, Host: host, Profile: v.Cfg.Profile, Now: v.AsAt.Unix(), TZ: zone,
+		Internet: an.Internet, IPv6On: slices.ContainsFunc(an.Probes, func(p analyser.ProbeLive) bool { return p.Kind == "target6" }), IPv6: an.IPv6, Probes: an.Probes,
+		Ongoing: an.Open, Incidents: an.Incidents, Recent: an.Recent, LastTrace: an.LastTrace, DNS: an.DNS, TCP: an.TCP,
+		PublicIP: an.PublicIP, PublicIPAt: an.PublicIPAt, CGNAT: an.CGNAT, CGNATDetail: an.CGNATDetail, Clock: an.Clock, ClockWhy: an.ClockWhy,
+		Settings: map[string]string{"ping_every": human.Secs(v.Cfg.PingEvery)}, OS: runtime.GOOS, Edition: "viewer", Service: "viewer", Viewer: &info, Baseline: bl}
 }
 
 // viewerRoutes are the Viewer's only actions: open another file (in a new

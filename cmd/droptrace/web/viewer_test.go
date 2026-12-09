@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 )
 
@@ -74,6 +76,11 @@ func TestViewerPageStatus(t *testing.T) {
 	status, _, body := ServeInProcess(h, "GET", "/api/status", nil)
 	if status != 200 || !bytes.Contains(body, []byte(`"viewer":{`)) || bytes.Contains(body, []byte(`"web_page":true`)) {
 		t.Errorf("status %d %s", status, body)
+	}
+	// The Overview shows the connection as the logs end.
+	var st engine.StatusSnapshot
+	if json.Unmarshal(body, &st) != nil || st.Stale || len(st.Probes) == 0 || st.Probes[len(st.Probes)-1].Spark == nil {
+		t.Errorf("the Viewer's status should have the probes as at the end of the logs: %s", body)
 	}
 	// "24h" is the 24 hours up to the end of the logs, not up to now.
 	status, _, body = ServeInProcess(h, "GET", "/api/report?range=24h", nil)

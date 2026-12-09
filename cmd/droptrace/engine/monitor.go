@@ -22,8 +22,6 @@ import (
 // log, concludes (dev-docs/design/architecture.md). What the engine keeps is
 // for measuring (which hops to ping, when to trace) and for the live status.
 
-const sparkLen = 120 // pings shown in each probe's sparkline
-
 // ---- probes ----
 
 type Probe struct {
@@ -33,11 +31,7 @@ type Probe struct {
 	Label string `json:"-"`
 	TTL   int    `json:"-"` // hops only
 
-	LastOK    bool      `json:"-"`
-	LastRTT   float64   `json:"-"`
-	SentTotal uint64    `json:"-"`
-	LostTotal uint64    `json:"-"`
-	spark     []float64 // the last sparkLen pings, -1 = lost
+	LastOK bool `json:"-"` // it answered its last ping (the wrong-network check)
 }
 
 func (p *Probe) name() string {
@@ -54,23 +48,6 @@ func (p *Probe) name() string {
 		return p.IP.String() + " (" + p.Label + ")"
 	}
 	return p.IP.String()
-}
-
-// record adds one ping, for the status.
-func (p *Probe) record(ok bool, rtt float64) {
-	p.LastOK = ok
-	p.SentTotal++
-	if ok {
-		p.LastRTT = human.Round1(rtt)
-		rtt = human.Round2(rtt)
-	} else {
-		p.LostTotal++
-		rtt = -1
-	}
-	p.spark = append(p.spark, rtt)
-	if len(p.spark) > sparkLen {
-		p.spark = p.spark[len(p.spark)-sparkLen:]
-	}
 }
 
 type Monitor struct {
@@ -96,16 +73,11 @@ type Monitor struct {
 	dropN       int            // dropouts started and ended: a TCP burst runs while it's unchanged
 	Minute      int64          `json:"-"`
 	hopsWatched int            // hops being pinged now (HOP_COUNT, or what "auto" chose)
-	LastDNS     []CheckResult  `json:"-"`
-	LastTCP     []CheckResult  `json:"-"`
 	PublicIP    string         `json:"-"`
-	publicAt    time.Time
-	cgnat       string // what the trace to the public IP last found: "yes", "no", "" (can't tell)
-	cgnatFor    string // the public IP it last ran for
+	cgnat       string         // what the trace to the public IP last found: "yes", "no", "" (can't tell)
+	cgnatFor    string         // the public IP it last ran for
 	cgnatAt     time.Time
-	ClockOK     int `json:"-"` // 1 synced, 0 not, -1 unknown
-	clockWhy    string
-	lastTrace   *logstore.Rec
+	ClockOK     int          `json:"-"` // 1 synced, 0 not, -1 unknown
 	Network     *NetworkLive `json:"-"` // the router's network, once checked (network.go)
 	day         string
 	compressed  string        // the day the files before it were compressed
@@ -205,7 +177,6 @@ func (m *Monitor) refreshGateway(t time.Time) {
 		m.Store.Raw(t, logstore.RouterLine(ip.String(), gp.IP.String()))
 		gp.IP = ip
 		gp.Key = "g:" + ip.String()
-		gp.spark = nil
 	} else {
 		m.Store.Raw(t, logstore.RouterLine(ip.String(), ""))
 		m.Probes = append(m.Probes, &Probe{Key: "g:" + ip.String(), Kind: "gateway", IP: ip, Label: "your router"})
@@ -300,7 +271,6 @@ func (m *Monitor) updateHops(t time.Time, hops []netprobe.Hop) {
 		}
 		hp.IP = ip
 		hp.Key = fmt.Sprintf("h%d:%s", ttl, ip)
-		hp.spark = nil
 		if m.GwIP != nil && ip != nil && ip.Equal(m.GwIP) {
 			hp.Label = "your router"
 		} else if ip != nil && netprobe.IsCGNAT(ip.String()) {
@@ -541,7 +511,7 @@ func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
 		return // asleep, or still reconnecting after waking up: these misses don't count
 	}
 	for _, r := range res {
-		r.P.record(r.OK, r.RTT) // a probe may have been replaced while this round ran
+		r.P.LastOK = r.OK // a probe may have been replaced while this round ran
 	}
 	m.inetRound(t, res)
 	if m.Coll != nil {
@@ -635,7 +605,6 @@ func (m *Monitor) tcpBurst(n int) {
 // It never blocks.
 func (m *Monitor) checkClock(t time.Time) {
 	ok, why := platform.ClockStatus()
-	m.clockWhy = why
 	if ok != -1 && ok != m.ClockOK {
 		m.Store.Raw(t, logstore.ClockLine(ok == 1, why))
 	}
@@ -730,12 +699,11 @@ func (m *Monitor) runTrace(reason string) {
 }
 
 // traceDone takes a finished traceroute (m.Mu held): written to the raw log,
-// kept for the status, and a scheduled one points hop monitoring at its
+// and a scheduled one points hop monitoring at its
 // first hops.
 func (m *Monitor) traceDone(reason string, dst net.IP, started, t time.Time, hops []netprobe.Hop) {
-	traceText, summary := logstore.TraceLine(reason, dst.String(), m.Cfg.TraceMaxHops, hops)
+	traceText, _ := logstore.TraceLine(reason, dst.String(), m.Cfg.TraceMaxHops, hops)
 	m.Store.Raw(started, traceText)
-	m.lastTrace = &logstore.Rec{K: "e", U: started.Unix(), Type: "trace", ID: fmt.Sprintf("trace-%d", started.Unix()), Reason: reason, Target: dst.String(), Hops: hops, Title: "Traceroute (" + reason + ")", Detail: summary}
 	if (reason == "scheduled" || reason == "startup") && !m.Inet.Down() {
 		m.updateHops(t, hops)
 	}
