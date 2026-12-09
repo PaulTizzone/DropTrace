@@ -12,7 +12,20 @@ import (
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
+
+// In Docker /config is read-only, so the certificate is in /data, as it was
+// before Docker had profiles: one for every profile, and an update keeps it.
+func TestDockerCertificateInData(t *testing.T) {
+	old, oldLogs := platform.Packaging, config.DockerLogRoot
+	defer func() { platform.Packaging, config.DockerLogRoot = old, oldLogs }()
+	platform.Packaging, config.DockerLogRoot = "docker", "/data"
+	cert, key := SelfSignedPaths(&config.Config{LogDir: "/data/work"})
+	if cert != filepath.Join("/data", config.CertFileName) || key != filepath.Join("/data", config.KeyFileName) {
+		t.Errorf("certificate %s, key %s", cert, key)
+	}
+}
 
 func TestSelfSignedCertificate(t *testing.T) {
 	c, k, err := makeSelfSigned(time.Now())

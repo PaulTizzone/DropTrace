@@ -10,7 +10,7 @@ DropTrace's programs are one Go program, and each edition builds on the one befo
 | [Viewer](#viewer) | The analyser and the window, without the monitor | A portable `.exe` and an AppImage; `droptrace viewer` in every edition |
 | [Scripts](#scripts) | Their own logger (bash and PowerShell) | Scripts for Linux, macOS and Windows |
 
-`droptrace version` names the edition that's running, and so does the first line of each day's log: `cli` for a command, `server` for the installed monitor, `gui` for the desktop app (when it runs the monitor itself) and `viewer`. The [feature table in the README](../README.md#features-by-edition) compares them side by side. What one packaging can't do (Docker has no profiles yet; the Flatpak can't trace the route) is a limitation of that packaging, not another edition.
+`droptrace version` names the edition that's running, and so does the first line of each day's log: `cli` for a command, `server` for the installed monitor, `gui` for the desktop app (when it runs the monitor itself) and `viewer`. The [feature table in the README](../README.md#features-by-edition) compares them side by side. What one packaging can't do (the Flatpak can't trace the route) is a limitation of that packaging, not another edition.
 
 ## Which one?
 
@@ -50,7 +50,7 @@ The CLI installed as a service (systemd, OpenRC, runit or SysV on Linux; a Windo
 
 The server in a container (`ghcr.io/paultizzone/droptrace`, amd64, arm64 and armv7), on a Linux host with host networking, with the web page on.
 
-- **Does:** what the server does. Settings come from `DT_` environment variables or a `/config` folder; there are no profiles yet.
+- **Does:** what the server does. Settings come from `DT_` environment variables or a read-only `/config` folder; each container monitors one profile (`DT_PROFILE`).
 - **Runs as:** root inside the container, with every capability dropped except the two it needs, no-new-privileges, a read-only filesystem and resource limits ([why](known-limitations.md)).
 - **Doesn't run on:** Docker Desktop (Windows or macOS), which has no real host networking.
 - **Get it:** the repository's `docker-compose.yml`, or one made by the [Configurator](#configurator).

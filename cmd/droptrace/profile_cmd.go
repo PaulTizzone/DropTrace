@@ -10,6 +10,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 )
 
@@ -38,10 +39,14 @@ func cmdProfile(cfgPath string, opts []string) int {
 		sub, opts = opts[0], opts[1:]
 	}
 	if config.CfgExplicit && sub != "list" {
-		fmt.Fprintf(os.Stderr, "%s: profiles aren't used with --config or DT_CONFIG\n", about.Name)
+		fmt.Fprintf(os.Stderr, "%s: profiles aren't used with --config\n", about.Name)
 		return 1
 	}
 	readOnly := sub == "list" || sub == "help" || (sub == "network" && (len(opts) == 0 || opts[0] == "list"))
+	if !readOnly && platform.Docker() {
+		fmt.Fprintln(os.Stderr, about.Name+": "+config.ErrDockerProfiles.Error())
+		return 1
+	}
 	if !readOnly && !system.ProfileAdmin() {
 		fmt.Fprintf(os.Stderr, "%s: changing profiles needs administrator rights. %s\n", about.Name, system.AdminHint())
 		return 1

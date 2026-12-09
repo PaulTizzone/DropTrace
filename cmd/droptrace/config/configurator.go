@@ -341,7 +341,8 @@ func validTarget(t string, v6 bool) bool {
 // Docker Compose ------------------------------------------------------------
 
 // composeSkip are settings the Compose file never carries: Docker's own
-// place for logs, the secrets, and what the file writes itself.
+// place for logs (/data/<profile>), the secrets, and what the file writes
+// itself.
 var composeSkip = map[string]bool{"LOG_DIR": true, "TIMEZONE": true, "WEB_PORT": true, "WEB_REDIRECT_PORT": true, "WEB_USER": true, "WEB_NO_LOGIN": true, "WEB_TLS": true, "WEB_FIREWALL": true, VersionKey: true}
 
 // composeHints are shown, commented out, when they're at their defaults.
@@ -519,10 +520,16 @@ services:
     pids_limit: 200
 
     volumes:
-      # Logs and report data. Keep this so history survives updates.
+      # Logs and report data, a folder for each profile (./data/default/).
+      # Keep this so history survives updates.
       - ./data:/data
-      # Optional: a config file instead of (or as well as) the settings below.
-      # - ./droptrace.conf:/config/droptrace.conf:ro
+      # Optional: config files instead of (or as well as) the settings below,
+      # a folder for each profile (./config/profiles/default/droptrace.conf).
+      # - ./config:/config:ro
 
     environment:
+      # The profile: "default" unless set. Another profile runs as another
+      # container with the same two folders (see docs/docker.md#profiles).
+      # DT_PROFILE: "default"
+
 `

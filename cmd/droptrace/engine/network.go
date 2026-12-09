@@ -27,7 +27,8 @@ import (
 //
 // Only the MAC address decides a match, on every system: Linux can't read
 // the Wi-Fi name yet (#21). On Windows the Wi-Fi name is kept and shown as
-// extra detail. Docker and --config have no profiles, so no check.
+// extra detail. No check with --config (no profiles) or in Docker, whose
+// containers each keep to their profile on a machine that doesn't move.
 
 // knownNetwork is one network a profile has been used on.
 type knownNetwork struct {
@@ -146,7 +147,7 @@ func NetworkText(router, mac, wifi string) string {
 // checkNetwork runs every minute (maintenance): it reads the router's MAC
 // address and compares it with the profile's networks.
 func (m *Monitor) checkNetwork(t time.Time) {
-	if m.Cfg.Profile == "" {
+	if m.Cfg.Profile == "" || platform.Docker() {
 		return
 	}
 	m.Mu.RLock()

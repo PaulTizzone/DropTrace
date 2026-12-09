@@ -236,7 +236,6 @@ func cmdInstall(cfgPath string, opts []string) int {
 	} else {
 		say("Writing the config to %s", filepath.Dir(cfgPath))
 	}
-	os.Setenv(platform.EnvPrefix+"CONFIG", "")
 	notes, err := system.UpgradeAllConfigs(cfgPath)
 	for _, n := range notes {
 		say("%s", n)

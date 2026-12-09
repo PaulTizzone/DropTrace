@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
@@ -34,11 +35,19 @@ const MaxNetworks = 4
 //	Windows   C:\ProgramData\DropTrace\profiles\<name>\     C:\ProgramData\DropTrace\logs\<name>\
 //	macOS     /Library/Application Support/DropTrace/profiles/<name>/   /Library/Logs/DropTrace/<name>/
 //	user mode ~/.config/droptrace/profiles/<name>/          ~/.local/state/droptrace/<name>/
+//	Docker    /config/profiles/<name>/                      /data/<name>/
 //
 // The active profile's name is in a one-line file called "profile" in the
 // config folder. "default" always exists and is used when that file is
-// missing, empty or names a profile that doesn't exist. --config (or
-// DT_CONFIG) bypasses profiles altogether: that's what Docker does.
+// missing, empty or names a profile that doesn't exist. --config bypasses
+// profiles altogether.
+//
+// Docker is different in one way: each container runs the profile DT_PROFILE
+// names ("default" without it), and the "profile" file isn't used, so two
+// containers can share /config and /data. A Docker profile needn't have a
+// config folder (DT_ variables are the usual way to set things there), and
+// /config is read-only, so profiles aren't made, switched or renamed from
+// inside a container.
 
 const (
 	DefaultProfile    = "default"
@@ -47,8 +56,17 @@ const (
 	MaxProfileName    = 32
 )
 
+// The Docker image's roots (tests point them elsewhere).
+var (
+	DockerConfigRoot = "/config"
+	DockerLogRoot    = "/data"
+)
+
 // ConfigRoot is the folder that holds the profiles and the active-profile file.
 func ConfigRoot() string {
+	if platform.Docker() {
+		return DockerConfigRoot
+	}
 	if platform.UserMode() {
 		return platform.UserConfigDir()
 	}
@@ -69,6 +87,9 @@ func SystemConfigRoot() string {
 
 // LogRoot is the folder that holds each profile's log folder.
 func LogRoot() string {
+	if platform.Docker() {
+		return DockerLogRoot
+	}
 	if platform.UserMode() {
 		return platform.UserStateDir()
 	}
@@ -128,7 +149,38 @@ func ReadProfileName(root string) string {
 }
 
 // ActiveProfile is the profile the service monitors.
-func ActiveProfile() string { return ReadProfileName(ConfigRoot()) }
+func ActiveProfile() string {
+	if platform.Docker() {
+		if p := FindProfile(ConfigRoot(), dockerProfileName()); p != "" {
+			return p
+		}
+		return DefaultProfile
+	}
+	return ReadProfileName(ConfigRoot())
+}
+
+// dockerProfileName is DT_PROFILE, or "" when it's unset or not a name
+// (CheckDockerProfile stops the program for that).
+func dockerProfileName() string {
+	name := strings.TrimSpace(os.Getenv(platform.EnvPrefix + "PROFILE"))
+	if ValidProfileName(name) != nil {
+		return ""
+	}
+	return name
+}
+
+// CheckDockerProfile says what's wrong with DT_PROFILE, if anything. Outside
+// the Docker image it isn't read.
+func CheckDockerProfile() error {
+	name := strings.TrimSpace(os.Getenv(platform.EnvPrefix + "PROFILE"))
+	if !platform.Docker() || name == "" {
+		return nil
+	}
+	if err := ValidProfileName(name); err != nil {
+		return fmt.Errorf("DT_PROFILE: %v", err)
+	}
+	return nil
+}
 
 // FindProfile returns the existing profile matching name (ignoring case),
 // spelled as its folder is, or "" if there's none. "default" always exists.
@@ -149,20 +201,35 @@ func ListProfiles() []string { return listProfilesIn(ConfigRoot()) }
 
 func listProfilesIn(root string) []string {
 	out := []string{DefaultProfile}
-	entries, _ := os.ReadDir(ProfilesRoot(root))
 	var names []string
-	for _, e := range entries {
-		n := e.Name()
-		if e.IsDir() && ValidProfileName(n) == nil && !strings.EqualFold(n, DefaultProfile) {
+	seen := map[string]bool{strings.ToLower(DefaultProfile): true}
+	add := func(n string) {
+		if ValidProfileName(n) == nil && !seen[strings.ToLower(n)] {
+			seen[strings.ToLower(n)] = true
 			names = append(names, n)
 		}
+	}
+	dirs := func(dir string) {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if e.IsDir() {
+				add(e.Name())
+			}
+		}
+	}
+	dirs(ProfilesRoot(root))
+	if platform.Docker() && root == DockerConfigRoot {
+		// A Docker profile is any with a config folder, a log folder, or
+		// this container's DT_PROFILE.
+		dirs(DockerLogRoot)
+		add(dockerProfileName())
 	}
 	sort.Slice(names, func(a, b int) bool { return strings.ToLower(names[a]) < strings.ToLower(names[b]) })
 	return append(out, names...)
 }
 
 // ProfileOf names the profile a droptrace.conf belongs to, or "" if it isn't
-// in the profiles folder (a config chosen with --config / DT_CONFIG).
+// in the profiles folder (a config chosen with --config).
 func ProfileOf(cfgPath string) string {
 	if cfgPath == "" {
 		return ""
@@ -195,6 +262,9 @@ func IsActiveConfig(cfgPath string) bool {
 // SetActiveProfile writes the active-profile file. The service reads it when
 // it starts, so a restart is needed to switch.
 func SetActiveProfile(name string) error {
+	if platform.Docker() {
+		return ErrDockerProfiles
+	}
 	if err := os.MkdirAll(ConfigRoot(), 0o755); err != nil {
 		return err
 	}
@@ -205,6 +275,9 @@ func SetActiveProfile(name string) error {
 // profile's three files, or the defaults when from is "". A copied LOG_DIR is
 // dropped, so the new profile gets its own logs.
 func CreateProfile(name, from string) (string, error) {
+	if platform.Docker() {
+		return "", ErrDockerProfiles
+	}
 	if err := ValidProfileName(name); err != nil {
 		return "", err
 	}
@@ -262,6 +335,9 @@ func CreateProfile(name, from string) (string, error) {
 // RenameProfile renames a profile's config and log folders. "default" can't
 // be renamed. The caller restarts the service if it was the active one.
 func RenameProfile(oldName, newName string) error {
+	if platform.Docker() {
+		return ErrDockerProfiles
+	}
 	src := FindProfile(ConfigRoot(), oldName)
 	switch {
 	case src == "":
@@ -293,6 +369,28 @@ func RenameProfile(oldName, newName string) error {
 		return SetActiveProfile(newName)
 	}
 	return nil
+}
+
+// ErrDockerProfiles is why a container doesn't change profiles itself.
+var ErrDockerProfiles = errors.New("in Docker, each container's profile is set with DT_PROFILE, and a profile's settings files go on the host in ./config/profiles/NAME/ (docs/docker.md#profiles)")
+
+// OldDockerFiles names the files a Docker install kept before profiles, at
+// the top of /config and /data, which this version doesn't read: they belong
+// in the profile's folders now. Nothing moves them (before v1.0, releases.md).
+func OldDockerFiles() []string {
+	if !platform.Docker() {
+		return nil
+	}
+	var out []string
+	for _, f := range []string{FileCore, FileEvents, FileReport, FileSecrets} {
+		if p := filepath.Join(DockerConfigRoot, f); human.FileExists(p) {
+			out = append(out, p)
+		}
+	}
+	if logs, _ := filepath.Glob(filepath.Join(DockerLogRoot, "droptrace-*")); len(logs) > 0 {
+		out = append(out, filepath.Join(DockerLogRoot, "droptrace-*"))
+	}
+	return out
 }
 
 // renameFolder renames a folder, going through a temporary name when only the

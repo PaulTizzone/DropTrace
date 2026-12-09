@@ -106,7 +106,7 @@ Each edition builds on the one before it ([details](docs/editions.md)).
 
 ¹ In service mode (a systemd service, a launchd daemon or a SYSTEM task); also on demand, or from sign-in as a normal user.
 ² Read from the logs it opens: verdicts for the programs' logs; the scripts' dropouts are shown but not placed.
-³ Not in Docker yet.
+³ In Docker, one profile for each container (`DT_PROFILE`).
 
 The [Configurator](docs/configurator.md) isn't an edition: it's a web page that writes the config files, for any of them.
 

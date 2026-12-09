@@ -51,7 +51,10 @@ func main() {
 			platform.Die("%v", err)
 		}
 	}
-	// A config outside the profiles folder (--config, DT_CONFIG) means no profiles.
+	if err := config.CheckDockerProfile(); err != nil {
+		platform.Die("%v", err)
+	}
+	// A config outside the profiles folder (--config) means no profiles.
 	config.CfgExplicit = config.ProfileOf(cfgPath) == ""
 	if about.DefaultCommand == "viewer" {
 		// droptrace-viewer is the Viewer and nothing else: no service,

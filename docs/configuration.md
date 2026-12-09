@@ -19,7 +19,7 @@ Each file starts with a `CONFIG_VERSION` line, its format. DropTrace keeps it up
 2. the config files
 3. an environment variable named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEB_PORT` or `DT_EVENT_DROPOUT` (the usual way in Docker, handy for a one-off test, and set by RMM scripts)
 
-Each [profile](#profiles) has its own four files. `DT_CONFIG` (or `--config FILE` on any command) points at a different `droptrace.conf` instead and turns profiles off (Docker does this); the others are read from the same folder. `DT_` variables apply to every profile.
+Each [profile](#profiles) has its own four files. `--config FILE` on any command points at a different `droptrace.conf` instead and turns profiles off; the others are read from the same folder. `DT_` variables apply to every profile.
 
 **Changing settings:**
 
@@ -239,7 +239,7 @@ For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go
 | Program | `/usr/local/bin/droptrace` (and `droptrace-gui`; OpenRC, runit and SysV services run `/usr/local/lib/droptrace/droptrace-service`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) | `/usr/local/bin/droptrace` |
 | Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` | `/Library/LaunchDaemons/io.github.paultizzone.droptrace.plist` |
 | Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` | |
-| Docker (no profiles) | `/config/` (optional), logs and the web page's certificate in `/data` | | |
+| Docker | `/config/profiles/<profile>/` (optional, read-only), logs in `/data/<profile>/`, the web page's certificate in `/data`; `DT_PROFILE` picks the profile ([Docker](docker.md#profiles)) | | |
 | Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | | |
 
 `<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read; never holding secrets), `baseline.json` (the [baseline](#baseline)) `speedtests.json` (the last 200 [speed tests](dashboard.md#speed-test)) and `networks.json` (the networks the profile remembers, for the [wrong-network warning](#profiles)).

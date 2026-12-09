@@ -34,16 +34,18 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
-// version and defaultCommand are set by the build (-ldflags "-X
-// main.version=... -X main.defaultCommand=tray") and handed to the about
-// package before anything runs.
+// version, defaultCommand and packaging are set by the build (-ldflags "-X
+// main.version=... -X main.defaultCommand=tray", and -X main.packaging=docker
+// in the Dockerfile) and handed on before anything runs.
 var (
 	version        = "dev"
 	defaultCommand = ""
+	packaging      = ""
 )
 
 func init() {
 	about.Version, about.DefaultCommand = version, defaultCommand
+	platform.Packaging = packaging
 }
 
 // previewCommand exists only in test builds (-tags preview): see preview.go.
@@ -101,9 +103,9 @@ Usage: %s <command> [options]
 Options for every command:
   --profile NAME      Use this profile's settings and logs (default: the active
                       profile, now %s).
-  --config FILE       Use this droptrace.conf instead of a profile's (or the
-                      DT_CONFIG environment variable). events.conf,
-                      report.conf and secrets.conf are read from the same folder.
+  --config FILE       Use this droptrace.conf instead of a profile's (no
+                      profiles). events.conf, report.conf and secrets.conf are
+                      read from the same folder.
 
 Every setting can also come from an environment variable named DT_<KEY>.
 More: https://github.com/PaulTizzone/droptrace
@@ -200,6 +202,12 @@ func cmdRun(cfgPath string) {
 	}
 	fmt.Printf("%s %s: logging to %s (Ctrl+C stops it)\n", about.Name, about.Version, cfg.LogDir)
 	if w := runWarning(); w != "" {
+		fmt.Println("WARNING: " + w)
+		r.Store.System(time.Now(), "WARNING "+w)
+	}
+	if old := config.OldDockerFiles(); len(old) > 0 {
+		w := "files from before Docker had profiles aren't read: " + strings.Join(old, ", ") +
+			". Move them to /config/profiles/" + config.DefaultProfile + "/ and /data/" + config.DefaultProfile + "/ (docs/docker.md#profiles)."
 		fmt.Println("WARNING: " + w)
 		r.Store.System(time.Now(), "WARNING "+w)
 	}

@@ -23,6 +23,14 @@ func UserMode() bool {
 	return os.Getenv("FLATPAK_ID") != "" || os.Getenv(EnvPrefix+"USER_MODE") == "1"
 }
 
+// Packaging is set by a build whose folders are fixed: "docker" for the
+// Docker image (its Dockerfile builds with -X main.packaging=docker).
+var Packaging string
+
+// Docker is the Docker image's build. Its config root is /config and its log
+// root /data, and DT_PROFILE picks the profile (config/profile.go).
+func Docker() bool { return Packaging == "docker" }
+
 // xdgDir is an XDG base folder: the variable if set, or the fallback in home.
 func xdgDir(env, fallback string) string {
 	if d := os.Getenv(env); d != "" {

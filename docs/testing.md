@@ -62,7 +62,7 @@ Once it's published, before the release counts as done:
 - [ ] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match
 - [ ] The program installing over the scripts carries on their history. (The scripts installing over the program replaces it: a [known limitation](known-limitations.md#the-scripts-cant-share-a-machine-with-a-program) until their rewrite, #20.)
 - [ ] Docker with a Compose file from the Configurator (a few settings changed, a webhook in `.env`): it starts and uses them
-- [ ] Docker with Compose: every capability dropped but two, read-only filesystem, a long PDF and ZIP export within the 256 MB limit, an alpha config in `/config` upgraded at start
+- [ ] Docker with Compose: every capability dropped but two, read-only filesystem, a long PDF and ZIP export within the 256 MB limit, logs in `./data/default/`, a second container with `DT_PROFILE`, and the start-up warning for files from before profiles
 
 ### Red Hat Enterprise Linux 10
 

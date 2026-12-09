@@ -2,10 +2,9 @@
 #
 # DropTrace as a container: the CLI's monitor, plus its read-only web page
 # when DT_WEB_PORT is set (docker-compose.yml sets it: HTTPS on 443, with a
-# self-signed certificate kept in /data, and a redirect on 80). The program is one
-# static file, so
-# the image is just that file plus CA certificates (for HTTPS webhooks and the
-# public IP check): about 8 MB.
+# self-signed certificate kept in /data, and a redirect on 80). The program is
+# one static file, so the image is just that file plus CA certificates (for
+# HTTPS webhooks and the public IP check): about 8 MB.
 #
 # Run it with host networking (see docker-compose.yml), so it sees your real
 # router and route rather than Docker's internal network. It runs as the
@@ -25,7 +24,7 @@ COPY . .
 ARG TARGETOS TARGETARCH TARGETVARIANT
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} \
-    go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/droptrace ./cmd/droptrace \
+    go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X main.packaging=docker" -o /out/droptrace ./cmd/droptrace \
  && mkdir -p /out/data /out/config
 
 FROM scratch
@@ -35,13 +34,14 @@ COPY LICENSE /LICENSE
 COPY --from=build /out/data /data
 COPY --from=build /out/config /config
 
-# Logs and report data go to /data (mount a volume there to keep them).
-# An optional config file can be mounted at /config/droptrace.conf (the same
-# file every DropTrace edition uses), but DT_ environment variables are the
-# usual way to set things in Docker. They win over the file.
-ENV DT_LOG_DIR=/data \
-    DT_CONFIG=/config/droptrace.conf \
-    PATH=/
+# The build above marks this as the Docker image (main.packaging), which uses
+# the same profile layout as every DropTrace edition under two roots: each
+# profile's logs and report data in /data/<profile>/ (mount a volume at /data
+# to keep them), and its optional config files in /config/profiles/<profile>/
+# (mounted read-only). DT_PROFILE picks the profile; without it, "default".
+# DT_ environment variables are the usual way to set things, and win over the
+# files.
+ENV PATH=/
 VOLUME /data
 EXPOSE 443 80
 

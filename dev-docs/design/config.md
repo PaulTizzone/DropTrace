@@ -2,7 +2,7 @@
 
 ## Config files (one folder per profile)
 
-Linux `/etc/droptrace/profiles/<name>/`, Windows `C:\ProgramData\DropTrace\profiles\<name>\`, user mode `$XDG_CONFIG_HOME/droptrace/profiles/<name>/`, Docker `/config/` (no profiles). Each file starts with CONFIG_VERSION (releases.md).
+Linux `/etc/droptrace/profiles/<name>/`, Windows `C:\ProgramData\DropTrace\profiles\<name>\`, user mode `$XDG_CONFIG_HOME/droptrace/profiles/<name>/`, Docker `/config/profiles/<name>/` (read-only; DT_PROFILE picks the profile, architecture.md). Each file starts with CONFIG_VERSION (releases.md).
 
 - `droptrace.conf`: core (targets, timing, thresholds, checks, storage, web page incl. WEB_FIREWALL, updates, DYNAMIC_SETUP).
 - `events.conf`: EVENT_ rules, NOTIFY_SEVERITY, WEBHOOK_SEVERITY, WEBHOOK_FORMAT.
@@ -21,8 +21,8 @@ For roaming devices: each profile has its own config files and its own log folde
 - Names: `[A-Za-z0-9_-]`, 1–32, not starting with `-`, unique ignoring case, no Windows device names. Inputs only accept those characters.
 - `droptrace profile list|new|use|rename|delete`, `--profile NAME` on every command; the desktop app runs the same commands behind its admin prompt. The window can show any profile; the tray follows the monitored one.
 - A new profile copies the active one's settings (not LOG_DIR) unless asked for standard ones. Switching restarts the service and moves the firewall ports. Deleting keeps logs unless asked. Cleanup covers every profile (own KEEP_DAYS; the active profile's size and free-space limits over all).
-- `--config` / `DT_CONFIG` bypass profiles (Docker).
-- Wrong-network warning (#15): each profile remembers up to 4 networks by the router's MAC address in `networks.json` beside its logs (the first learned by itself; more through the banner's **Remember for** or `profile network add`, which reads the service's status; `forget` clears them). Only the MAC counts on every system (Linux has no Wi-Fi name until #21; Windows shows it as detail). Checked once a minute while the router answers; no check with no ARP entry (VPN, PPP) or without profiles (Docker, --config). Warns only with two or more profiles: `EVENT_WRONG_NETWORK` (medium, `router | not this profile's network`) fires once when it stops matching, NETWORK lines in the details log, and a dashboard banner while it doesn't, with **Switch to** a profile that has seen it. Never switches by itself.
+- `--config` bypasses profiles. `DT_CONFIG` is gone (Paul, 2026-12-09): only Docker used it.
+- Wrong-network warning (#15): each profile remembers up to 4 networks by the router's MAC address in `networks.json` beside its logs (the first learned by itself; more through the banner's **Remember for** or `profile network add`, which reads the service's status; `forget` clears them). Only the MAC counts on every system (Linux has no Wi-Fi name until #21; Windows shows it as detail). Checked once a minute while the router answers; no check with no ARP entry (VPN, PPP) without profiles (--config), or in Docker. Warns only with two or more profiles: `EVENT_WRONG_NETWORK` (medium, `router | not this profile's network`) fires once when it stops matching, NETWORK lines in the details log, and a dashboard banner while it doesn't, with **Switch to** a profile that has seen it. Never switches by itself.
 - The tray has a Profiles submenu (radio items; switching asks for an administrator, as `profile use`).
 
 ## Timing and thresholds

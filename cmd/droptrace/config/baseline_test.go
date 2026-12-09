@@ -10,7 +10,6 @@ func TestUserModePaths(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("user mode is for the Linux desktop app")
 	}
-	t.Setenv("DT_CONFIG", "")
 	t.Setenv("DT_USER_MODE", "1")
 	t.Setenv("XDG_CONFIG_HOME", "/home/paul/.config")
 	t.Setenv("XDG_STATE_HOME", "")

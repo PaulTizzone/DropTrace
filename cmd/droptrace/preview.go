@@ -89,7 +89,6 @@ func cmdPreview(_ string, opts []string) int {
 	os.Setenv("DT_USER_MODE", "1")
 	os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 	os.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
-	os.Unsetenv("DT_CONFIG")
 	os.Unsetenv("DT_LOG_DIR")
 	logDir := config.ProfileLogDir(config.DefaultProfile)
 	cfgPath := config.ProfileConfigPath(config.DefaultProfile)

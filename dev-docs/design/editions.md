@@ -35,7 +35,7 @@ The CLI installed as a service: `install.sh` (`--server` turns the web page on),
 - **Runs as root in the container** (Paul's choice): a non-root user would need file capabilities (disabled by no-new-privileges) or ping sockets (no traceroute, so no verdicts). Compose drops every capability except NET_RAW and NET_BIND_SERVICE, sets no-new-privileges and a read-only filesystem, and limits memory 256m, cpus 1, pids 200. In Known limitations.
 - The web password is typed with `read -rsp` into a 0600 `.env` (Compose) or the environment (`docker run -e DT_WEB_PASSWORD`), never on a command line.
 - The build image is pinned by digest (Dependabot refreshes it). Images carry an SBOM, signed provenance and /LICENSE.
-- No profiles (DT_CONFIG / DT_LOG_DIR). Config files in a writable /config are upgraded at start. The firewall is the host's business.
+- Profiles under two roots, /config (mounted read-only) and /data, known from the build (`-X main.packaging=docker`, `platform.Docker()`), not by detecting a container (architecture.md, "Docker profiles"). The firewall is the host's business.
 - **docker-compose.yml is written by the program** (`default-config compose`, the Configurator's `composeText` with the defaults): change the code, not the file.
 - Image tags: the exact version, `X.Y` (not for pre-releases) and `latest` for every `v*` release.
 

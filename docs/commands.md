@@ -50,7 +50,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `default-config [events\|report\|secrets\|scripts\|compose] [--out FILE]` | Prints (or saves) `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` or the scripts' `droptrace-scripts.conf` with every setting and its default (the same files every edition writes), or the server's `docker-compose.yml`. The [Configurator](configurator.md) makes them with your own settings. |
 | `version` | Shows the version, the edition (`cli`, `gui` or `viewer`) and the platform. |
 
-Every command takes `--profile NAME` to use that profile's settings and logs instead of the active one's (`droptrace --profile Work export pdf`), or `--config FILE` to use another config file outside the profiles (or set `DT_CONFIG`).
+Every command takes `--profile NAME` to use that profile's settings and logs instead of the active one's (`droptrace --profile Work export pdf`), or `--config FILE` to use another config file outside the profiles.
 
 ```bash
 sudo droptrace set "TARGETS=1.1.1.1 Cloudflare, 9.9.9.9 Quad9" KEEP_DAYS=180

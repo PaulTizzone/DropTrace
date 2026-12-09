@@ -15,7 +15,7 @@ The settings, log format and data files are the same, so your history carries ov
 | Command and service | `network-trace`, `network-trace-linuxserver`, `network-trace-windows` | `droptrace` everywhere (`droptrace-gui` for the desktop app) |
 | Config | `/etc/network-trace.conf`, `/etc/network-trace-linuxserver.conf`, `C:\ProgramData\network-trace-windows\network-trace-windows.conf` | `/etc/droptrace/profiles/default/droptrace.conf`, `C:\ProgramData\DropTrace\profiles\default\droptrace.conf` |
 | Logs | `network-trace-YYYY-MM-DD.log` in `/var/log/network-trace...` or `C:\ProgramData\network-trace-windows\logs` | `droptrace-YYYY-MM-DD.log` in `/var/log/droptrace/default` or `C:\ProgramData\DropTrace\logs\default` |
-| Environment variables | `NT_TARGETS`, `NT_CONFIG`... | `DT_TARGETS`, `DT_CONFIG`... |
+| Environment variables | `NT_TARGETS`, `NT_WEB_PORT`... | `DT_TARGETS`, `DT_WEB_PORT`... |
 | Docker image | `ghcr.io/paultizzone/network-trace-linuxserver` | `ghcr.io/paultizzone/droptrace` |
 | Scripts' config | `/etc/network-trace.conf` and so on | `droptrace-scripts.conf`, its own small file (`TARGETS`, one address, labelled as in `droptrace.conf`) |
 | `LOG_DIR` default | A fixed path per program | Empty, meaning the standard place for each system |
@@ -34,10 +34,10 @@ curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.
 
 Check the history is there in the web page, then delete `/var/log/network-trace-linuxserver` and `/etc/network-trace-linuxserver.conf`.
 
-**Docker:** in `docker-compose.yml`, change the image to `ghcr.io/paultizzone/droptrace:latest`, rename every `NT_` variable to `DT_`, and (if you mount a config) mount it at `/config/droptrace.conf`. The data folder's files need the same rename:
+**Docker:** in `docker-compose.yml`, change the image to `ghcr.io/paultizzone/droptrace:latest`, rename every `NT_` variable to `DT_`, and (if you mount a config) put it in `./config/profiles/default/` and mount `./config` at `/config` read-only. The data folder's files need the same rename, into the `default` profile's folder:
 
 ```bash
-cd data && for f in network-trace-*; do mv "$f" "droptrace-${f#network-trace-}"; done
+sudo mkdir -p data/default && cd data && for f in network-trace-*; do sudo mv "$f" "default/droptrace-${f#network-trace-}"; done; cd ..
 docker compose up -d
 ```
 

@@ -171,7 +171,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 
 	// Storage
 	{Key: "LOG_DIR", Default: "", Section: "Logs and cleanup",
-		Help: "Where logs and report data go. Empty uses the standard place for this system,\nin a folder named after the profile (e.g. default):\n  Linux:   /var/log/droptrace/<profile>\n  Windows: C:\\ProgramData\\DropTrace\\logs\\<profile>\n  macOS:   /Library/Logs/DropTrace/<profile>\n  Docker:  /data\nLeave it empty if this file is shared between systems or profiles. %VARIABLES%\nwork on Windows."},
+		Help: "Where logs and report data go. Empty uses the standard place for this system,\nin a folder named after the profile (e.g. default):\n  Linux:   /var/log/droptrace/<profile>\n  Windows: C:\\ProgramData\\DropTrace\\logs\\<profile>\n  macOS:   /Library/Logs/DropTrace/<profile>\n  Docker:  /data/<profile>\nLeave it empty if this file is shared between systems or profiles. %VARIABLES%\nwork on Windows."},
 	{Key: "KEEP_DAYS", Default: "90", Section: "Logs and cleanup",
 		Help: "Delete days older than this. 0 keeps logs forever (disk space still applies)."},
 	{Key: "DISK_MIN_FREE", Default: "10%", Section: "Logs and cleanup",
@@ -288,7 +288,7 @@ type Config struct {
 	Sources map[string]string
 	File    string   // droptrace.conf, if it exists
 	Path    string   // the droptrace.conf it was loaded from (whether or not it exists)
-	Profile string   // the profile it belongs to, or "" for --config / DT_CONFIG
+	Profile string   // the profile it belongs to, or "" for --config
 	Files   []string // every config file that was read
 
 	Targets       []Target
@@ -393,7 +393,7 @@ func (s SizeOrPct) String() string {
 
 // Where things live when nothing says otherwise: each profile's folders (see
 // profile.go). events.conf and report.conf sit beside droptrace.conf,
-// wherever that is. DT_CONFIG (or --config) picks another droptrace.conf.
+// wherever that is. --config picks another droptrace.conf.
 
 // DataDir is DropTrace's folder on Windows: C:\ProgramData\DropTrace.
 func DataDir() string {
@@ -404,14 +404,8 @@ func DataDir() string {
 	return filepath.Join(pd, "DropTrace")
 }
 
-// DefaultConfigPath is the active profile's droptrace.conf (see profile.go),
-// unless DT_CONFIG names a file.
-func DefaultConfigPath() string {
-	if p := os.Getenv(platform.EnvPrefix + "CONFIG"); p != "" {
-		return p
-	}
-	return ProfileConfigPath(ActiveProfile())
-}
+// DefaultConfigPath is the active profile's droptrace.conf (see profile.go).
+func DefaultConfigPath() string { return ProfileConfigPath(ActiveProfile()) }
 
 // ConfigPaths gives the three config files that go with this droptrace.conf,
 // keyed by file name. An empty path means no files at all.
@@ -429,7 +423,7 @@ func ConfigPaths(main string) map[string]string {
 }
 
 // DefaultLogDir is where logs go when LOG_DIR is empty and the config isn't one
-// of the profiles (--config / DT_CONFIG).
+// of the profiles (--config).
 func DefaultLogDir() string { return LogRoot() }
 
 // SystemLogDir is where a system service keeps its logs on this platform.
@@ -684,7 +678,7 @@ func BuildConfig(file map[string]string, env bool) (*Config, error) {
 		for _, kv := range os.Environ() {
 			k, v, _ := strings.Cut(kv, "=")
 			k, ok := strings.CutPrefix(strings.ToUpper(k), platform.EnvPrefix) // Windows names ignore case
-			if !ok || k == "CONFIG" || !IsKnownKey(k) {
+			if !ok || !IsKnownKey(k) {
 				continue
 			}
 			c.Raw[k] = v
@@ -1444,7 +1438,7 @@ func parseFinite(s string) (float64, error) {
 }
 
 // CfgExplicit is set when the settings come from a file outside the profiles
-// folder (--config or DT_CONFIG): then there are no profiles to switch.
+// folder (--config): then there are no profiles to switch.
 var CfgExplicit bool
 
 func ApplyTimezone(cfg *Config) {

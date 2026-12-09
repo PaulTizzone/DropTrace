@@ -149,7 +149,7 @@ The Essential Eight is a set of controls for an organisation's own Windows netwo
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | BK1 | Its settings and data back up and restore as ordinary files (ISM-1511, 1810, 1515) | 1 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |
 
-- **BK1:** everything is plain text and JSON files in two documented folders (the config and the logs; `./data` for Docker), with no database, so a file backup taken at any moment restores cleanly. `secrets.conf` holds the webhook URL and the web password's hash, so protect backups that include it. After restoring onto a fresh install, run the installer again to put the folders' permissions back.
+- **BK1:** everything is plain text and JSON files in two documented folders (the config and the logs; `./config` and `./data` for Docker), with no database, so a file backup taken at any moment restores cleanly. `secrets.conf` holds the webhook URL and the web password's hash, so protect backups that include it. After restoring onto a fresh install, run the installer again to put the folders' permissions back.
 - *Your organisation's:* the rest of this strategy.
 
 ### ASD Information Security Manual (ISM)

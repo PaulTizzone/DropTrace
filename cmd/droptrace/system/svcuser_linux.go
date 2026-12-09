@@ -201,7 +201,7 @@ func ActiveLogsAdminOnly() bool {
 // made never stops the service writing. Only DropTrace's own files are
 // touched in a custom LOG_DIR.
 func FixServiceOwnership() {
-	if os.Geteuid() != 0 || platform.UserMode() || config.CfgExplicit {
+	if os.Geteuid() != 0 || platform.UserMode() || platform.Docker() || config.CfgExplicit {
 		return
 	}
 	uid, gid, ok := platform.ServiceIDs()

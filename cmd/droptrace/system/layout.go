@@ -12,7 +12,7 @@ import (
 )
 
 // UpgradeAllConfigs upgrades every profile's config files, or just cfgPath
-// when it's outside the profiles (--config, DT_CONFIG, Docker).
+// when it's outside the profiles (--config).
 func UpgradeAllConfigs(cfgPath string) ([]string, error) {
 	paths := []string{cfgPath}
 	if !config.CfgExplicit && config.ProfileOf(cfgPath) != "" {
@@ -72,7 +72,7 @@ func UpgradeLayout() []string {
 }
 
 // UpgradeAtStart upgrades the config files when the monitor starts, where
-// it may write them (Docker, a foreground run as root). Elsewhere install and
+// it may write them (a foreground run as root; Docker's /config is read-only). Elsewhere install and
 // the MSI have done it, and old files are readable anyway, so not being
 // allowed to write is no problem; a file from a newer version is said once.
 func UpgradeAtStart(cfgPath string) {

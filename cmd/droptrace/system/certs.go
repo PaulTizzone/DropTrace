@@ -31,11 +31,15 @@ import (
 // write it), and never replaced by itself, since every new one brings the
 // browser's warning back. One per machine, not per profile.
 
-// certDir is where the self-signed certificate lives: the config root, or
-// beside the logs when a config is given directly (Docker, whose /config may
-// be read-only).
+// certDir is where the self-signed certificate lives: the config root; in
+// Docker, whose /config is read-only, the log root (/data, one for every
+// profile); and beside the logs in user mode or when a config is given
+// directly.
 func certDir(cfg *config.Config) string {
-	if config.CfgExplicit || platform.UserMode() {
+	switch {
+	case platform.Docker():
+		return config.LogRoot()
+	case config.CfgExplicit || platform.UserMode():
 		return cfg.LogDir
 	}
 	return config.ConfigRoot()

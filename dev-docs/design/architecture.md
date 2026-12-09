@@ -58,4 +58,11 @@ The raw log never holds the router's MAC address, sign-ins or anything else abou
 
 ## Docker profiles
 
-The same profile layout under /config as the other editions. A `default` profile is used when none is set, and `DT_PROFILE` picks another. A second profile runs as a second container using the same volumes. Existing Docker installs aren't moved (before v1.0; releases.md).
+The same profile layout as the other editions, under two roots: config `/config/profiles/<name>/`, logs `/data/<name>/`. A `default` profile is used when none is set, and `DT_PROFILE` picks another. A second profile runs as a second container using the same volumes. Existing Docker installs aren't moved (before v1.0; releases.md).
+
+Decided with Paul (2026-12-09, step 6):
+
+- **The image's build says it's Docker** (`-X main.packaging=docker` in the Dockerfile, `platform.Docker()`), not a container check: it works under Podman and Kubernetes, and the ordinary Linux binary in some other container isn't mistaken for it.
+- **DT_PROFILE is Docker's alone.** It fixes the container's profile; the `profile` file isn't used, so containers sharing /config don't switch together. A Docker profile is any with a config folder, a log folder or the container's DT_PROFILE: settings files are optional. A DT_PROFILE that isn't a valid name stops the program.
+- **/config is read-only.** `profile new/use/rename/delete/network` are refused in a container (`ErrDockerProfiles`); profiles are made on the host. The self-signed certificate stays in /data (one for every profile, where it was before). No wrong-network check in Docker.
+- **DT_CONFIG is removed**; `--config` stays for the CLI. Files left at the top of /config and /data by an install from before profiles are named in a start-up warning (`OldDockerFiles`) and docs/docker.md says how to move them.

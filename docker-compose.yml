@@ -47,12 +47,18 @@ services:
     pids_limit: 200
 
     volumes:
-      # Logs and report data. Keep this so history survives updates.
+      # Logs and report data, a folder for each profile (./data/default/).
+      # Keep this so history survives updates.
       - ./data:/data
-      # Optional: a config file instead of (or as well as) the settings below.
-      # - ./droptrace.conf:/config/droptrace.conf:ro
+      # Optional: config files instead of (or as well as) the settings below,
+      # a folder for each profile (./config/profiles/default/droptrace.conf).
+      # - ./config:/config:ro
 
     environment:
+      # The profile: "default" unless set. Another profile runs as another
+      # container with the same two folders (see docs/docker.md#profiles).
+      # DT_PROFILE: "default"
+
       # Your time zone, so timestamps match your clock.
       TZ: "Australia/Sydney"
 

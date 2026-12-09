@@ -48,12 +48,38 @@ Then open `https://<host's IP>/`. With host networking the page is on the host's
 
 | | |
 |---|---|
-| Settings | Environment variables named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEBHOOK_URL` (every setting in [Configuration](configuration.md)). Or mount a folder at `/config` holding the same `droptrace.conf`, `events.conf`, `report.conf` and `secrets.conf` every edition uses (`-v "$PWD/config:/config:ro"`). Environment variables win over the files. There are no profiles in Docker. |
+| Settings | Environment variables named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEBHOOK_URL` (every setting in [Configuration](configuration.md)). Or mount a folder read-only at `/config` (`-v "$PWD/config:/config:ro"`) holding each profile's `droptrace.conf`, `events.conf`, `report.conf` and `secrets.conf`, the same files every edition uses, in `config/profiles/<profile>/`. Environment variables win over the files. |
 | Time zone | `TZ`, e.g. `TZ=Australia/Sydney`. The image has the time zone data built in. |
-| Logs and data | `/data` (the image sets `DT_LOG_DIR=/data`). Mount a folder or volume there so the history survives updates. They're the same files every edition writes, so you can copy them to or from a server or desktop install. |
+| Logs and data | `/data/<profile>/`, e.g. `./data/default/`. Mount a folder or volume at `/data` so the history survives updates. They're the same files every edition writes, so you can copy a profile's folder to or from a server or desktop install. |
 | Web password | `DT_WEB_PASSWORD` may be the password itself: it's hashed in memory when the container starts and never written down. Or give only its hash, as `DT_WEB_PASSWORD_HASH`, made with `docker run --rm -it ghcr.io/paultizzone/droptrace web-password --print` (it asks for the password and prints the hash), or put it in a mounted `secrets.conf`. |
 | Health | Docker's health check runs `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |
 | Security | The container's root, but with every capability dropped except `NET_RAW` and `NET_BIND_SERVICE`, no way to gain more, a read-only filesystem apart from `/data`, and limits on memory (256 MB), CPU (one core) and processes (all set in `docker-compose.yml`). Why not another user: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside). |
+
+## Profiles
+
+Each container monitors one [profile](configuration.md#profiles): `default`, unless `DT_PROFILE` names another. The folders are the same as on every other install, under `/config` and `/data`:
+
+| | In the container | On the host (Compose) |
+|---|---|---|
+| Settings (optional) | `/config/profiles/<profile>/` | `./config/profiles/<profile>/` |
+| Logs and data | `/data/<profile>/` | `./data/<profile>/` |
+| Web page certificate (one for every profile) | `/data/web-cert.pem`, `web-key.pem` | `./data/` |
+
+A profile needs no settings files: `DT_PROFILE` alone is enough. Profiles aren't made or switched from inside a container, as `/config` is read-only: make a profile's folder on the host instead. `docker exec droptrace droptrace profile list` lists them. There's no [wrong-network warning](configuration.md#profiles) in Docker.
+
+**Another profile at the same time** (for example a second connection on another network card, with `DT_INTERFACE`) is another container using the same two folders. In `docker-compose.yml`, copy the whole `droptrace:` service below itself and rename the copy (`droptrace-work:`, with `container_name: droptrace-work`). In the copy's `environment:`, add `DT_PROFILE: "work"` and give its page other ports (`DT_WEB_PORT: "8443"` and `DT_WEB_REDIRECT_PORT: "0"`), or none (`DT_WEB_PORT: "0"`).
+
+**From before profiles** (v0.3.0-alpha and earlier), the logs were at the top of `./data`, and a mounted config at `/config/droptrace.conf`. They aren't moved or read; the log says so when the container starts. To keep them with the `default` profile:
+
+```bash
+docker compose down
+sudo mkdir -p data/default && sudo mv data/droptrace-* data/*.json data/default/
+mkdir -p config/profiles/default && mv droptrace.conf config/profiles/default/   # only if you mounted one
+```
+
+Then change a config mount in `docker-compose.yml` to `- ./config:/config:ro`, and `docker compose up -d`.
+
+## Commands
 
 ```bash
 docker exec droptrace droptrace status     # what it's doing right now
