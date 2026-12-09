@@ -260,15 +260,42 @@ var removedKeys = map[string]string{
 	"TRACE_PROTOCOL":   "the programs always trace with ICMP; it's the scripts' setting, in droptrace-scripts.conf",
 }
 
-// UnusedKeys says which settings this build has no use for, and why. They're
-// still valid (another edition may use the same file); `check` mentions them.
+// UnusedKeys says which settings this build and packaging have no use for,
+// and why. They're still valid and kept (the same files work in every
+// edition, so they can be swapped); `check` notes the ones that are set.
 func UnusedKeys() map[string]string {
 	out := map[string]string{}
 	if !about.HasGUI {
 		out["UPDATE_CHECK"] = "only the desktop app checks for updates"
 		out["NOTIFY_SEVERITY"] = "only the desktop app shows notifications"
 	}
+	if platform.Docker() {
+		out["WEB_FIREWALL"] = "in Docker the host's firewall is left to you"
+		out["EVENT_WRONG_NETWORK"] = "Docker has no wrong-network check: each container keeps to its own profile"
+	}
+	if platform.UserMode() {
+		noTrace := "in user mode, pings can't trace the route"
+		out["HOP_COUNT"], out["TRACE_EVERY"], out["TRACE_MAX_HOPS"] = noTrace, noTrace, noTrace
+		out["WEB_FIREWALL"] = "in user mode no firewall ports are opened"
+	}
+	if CfgExplicit {
+		out["EVENT_WRONG_NETWORK"] = "the wrong-network check needs profiles, which --config doesn't use"
+	}
 	return out
+}
+
+// Unused are the settings changed from their defaults that this edition has
+// no use for (UnusedKeys), in the order of SettingDefs. (The config files
+// list every setting, so being in a file says nothing.)
+func (c *Config) Unused() []string {
+	unused := UnusedKeys()
+	var keys []string
+	for _, d := range SettingDefs {
+		if _, skip := unused[d.Key]; skip && !strings.EqualFold(strings.TrimSpace(c.Raw[d.Key]), d.Default) {
+			keys = append(keys, d.Key)
+		}
+	}
+	return keys
 }
 
 type Target struct {

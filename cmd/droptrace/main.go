@@ -282,6 +282,22 @@ func cmdStatus(cfgPath string) int {
 	return 0
 }
 
+// editionHere is the edition, with the packaging or mode that limits what
+// it can use: "cli, Docker", "gui, user mode".
+func editionHere() string {
+	e := about.Edition()
+	switch {
+	case platform.Docker():
+		e += ", Docker"
+	case platform.UserMode():
+		e += ", user mode"
+	}
+	if config.CfgExplicit {
+		e += ", --config"
+	}
+	return e
+}
+
 func cmdCheck(cfgPath string) int {
 	cfg, warnings, err := config.LoadConfig(cfgPath)
 	if cfg != nil {
@@ -409,18 +425,13 @@ func cmdCheck(cfgPath string) int {
 			fmt.Println("! WEBHOOK_URL is plain http:// to a server outside your network: alerts (and the URL's secret) cross the internet unencrypted. Use https://")
 		}
 	}
-	// The config is shared by every edition: say which settings this one skips.
-	unused := config.UnusedKeys()
-	var keys []string
-	for _, d := range config.SettingDefs {
-		if _, skip := unused[d.Key]; skip {
-			keys = append(keys, d.Key)
-		}
-	}
-	if len(keys) > 0 {
-		fmt.Printf("- Not used by this edition (%s), kept for the others:\n", about.Edition())
+	// The config is shared by every edition: say which of its settings this
+	// one skips (they're kept, for a swap back).
+	if keys := cfg.Unused(); len(keys) > 0 {
+		unused := config.UnusedKeys()
+		fmt.Printf("- Set, but not used here (%s), and kept for the editions that use them:\n", editionHere())
 		for _, k := range keys {
-			fmt.Printf("    %-15s %s\n", k, unused[k])
+			fmt.Printf("    %-19s %s\n", k, unused[k])
 		}
 	}
 	if ok {

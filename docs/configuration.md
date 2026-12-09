@@ -9,7 +9,7 @@ The programs (CLI, server, Docker and the desktop apps) keep their settings in f
 | [`report.conf`](../report.conf) | Optional service details printed on the ISP report |
 | [`secrets.conf`](../secrets.conf) | `WEBHOOK_URL` and `WEB_PASSWORD_HASH` (the web page's password, hashed). Only root / administrators and the service can read it, so other people using the computer can't see them |
 
-Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another still counts, except that a secret found in a file anyone can read is pointed out by `check` and moved to `secrets.conf` by the next save. A setting an edition has no use for (`UPDATE_CHECK` on the CLI) is skipped there, never an error; `droptrace check` lists what this edition skips, and points out settings removed in v1.0.
+Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another still counts, except that a secret found in a file anyone can read is pointed out by `check` and moved to `secrets.conf` by the next save. A setting an edition has no use for (`UPDATE_CHECK` outside the desktop app; the traceroute settings in user mode; `WEB_FIREWALL` and `EVENT_WRONG_NETWORK` in Docker) is skipped there and kept in the file, never an error, so the same files work after a swap. `droptrace check` lists the ones you've changed from their defaults, and points out settings removed in v1.0.
 
 Each file starts with a `CONFIG_VERSION` line, its format. DropTrace keeps it up to date and upgrades a file an older version wrote: see [Updating](updating.md#what-an-update-changes).
 
