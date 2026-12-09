@@ -5,7 +5,7 @@ The machines behind docs/testing.md's checklists. Every system gets a quick smok
 ## Where they run
 
 - Proxmox host `tiz-pve01`, on a network that exits only through the NBN (networks that fail over to 5G would hide or change real dropouts). A DHCP reservation per guest, so web page addresses and certificates stay put.
-- Reachable from the Arch laptop for the web pages (443, redirect on 80) and copying files.
+- Reachable from the Arch laptop for the web pages (443, redirect on 80) and for copying files to them.
 - Snapshot-capable storage. VMs: q35, VirtIO disk and network, the QEMU guest agent.
 
 ## Machines
