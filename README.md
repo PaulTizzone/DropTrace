@@ -67,41 +67,46 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 
 | Edition | What you get | Linux | Windows | macOS |
 |---|---|:---:|:---:|:---:|
-| **[CLI](docs/commands.md)** | The monitor as a service, run and controlled from the command line, every export included. One file, no dependencies. | ✓ | ✓ | |
-| **[Server](docs/server.md)** | The CLI installed with its read-only **web page** turned on (HTTPS): graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
-| **[Desktop app](docs/gui-linux.md)** | The monitor as a service, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
-| **[Viewer](docs/viewer.md)** | Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or a folder of logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
+| **[CLI](docs/commands.md)** | The `droptrace` command: the monitor and its analysis in one file with no dependencies, part of every install. Runs the monitor in a window, changes settings and makes every export. | ✓ | ✓ | |
+| **[Server](docs/server.md)** | The CLI installed as a service, recording from boot, with webhook alerts and, when you turn it on, a read-only **web page** (HTTPS): graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
+| **[Desktop app](docs/gui-linux.md)** | The server, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
+| **[Viewer](docs/viewer.md)** | The analysis and window without the monitor. Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or a folder of logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
 | **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar. **On hold:** both will be completely rewritten to match the programs, and aren't in releases after v0.2.0-alpha ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)). | ✓ | ✓ | ✓ |
 
 macOS has the scripts for now; [the programs are to come](docs/testing.md#macos). [Editions](docs/editions.md) describes each one in more detail.
 
 ### Features by edition
 
-| | Scripts | CLI | Server | Docker | Desktop app | Viewer |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Runs all the time, from boot | ✓¹ | ✓ | ✓ | ✓ | ✓ | |
-| Internet targets pinged | 1 | Several | Several | Several | Several | |
-| Router and ISP hops pinged | | ✓ | ✓ | ✓ | ✓ | |
-| Traceroutes (scheduled, and at each dropout and recovery) | ✓ | ✓ | ✓ | ✓ | ✓ | |
-| IPv6, DNS, TCP and public IP checks; CGNAT check | | ✓ | ✓ | ✓ | ✓ | |
-| Network adapter and Wi-Fi monitoring | | Windows | Windows | | Windows | |
-| Baseline of your connection | | ✓ | ✓ | ✓ | ✓ | |
-| Event rules, incidents and verdicts (where it broke) | | ✓ | ✓ | ✓ | ✓ | Shows them² |
-| Alerts by webhook | | ✓ | ✓ | ✓ | ✓ | |
-| Desktop notifications and tray icon | | | | | ✓ | |
-| Dashboard | | | Web page | Web page | Window | Window or browser |
-| Settings page and welcome wizard | | | | | ✓ | |
-| Speed test | | ✓ | ✓ | ✓ | ✓ | |
-| Profiles (one set of settings and logs per network) | | ✓ | ✓ | | ✓ | |
-| Shared daily logs | ✓ | ✓ | ✓ | ✓ | ✓ | Reads them |
-| ISP fault report (PDF), evidence ZIP, CSV | | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Viewer export | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Opens a network port | | | ✓ (HTTPS) | ✓ (HTTPS) | Only if you turn on the web page | Linux: this computer only, while open |
-| Needs root / administrator to install | Service mode only | ✓ | ✓ | Docker | ✓ | |
-| Linux · Windows · macOS | ✓ · ✓ · ✓ | ✓ · ✓ · | ✓ · ✓ · | ✓ · · | ✓ · ✓ · | ✓ · ✓ · |
+Each edition builds on the one before it ([details](docs/editions.md)).
+
+| | Scripts | CLI | Server | Desktop app | Viewer |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Built from | Their own logger | Monitor + analyser | CLI as a service, with alerts and web page | Server + window and tray | Analyser + window, no monitor |
+| Packaged as | bash, PowerShell | One portable file, in every install | Linux service, Windows service, Docker | Windows MSI, Linux desktop install | Portable `.exe`, AppImage |
+| Records all the time, from boot | ✓¹ | While `droptrace run` is open | ✓ | ✓ | |
+| Internet targets pinged | 1 | Several | Several | Several | |
+| Router and ISP hops pinged | | ✓ | ✓ | ✓ | |
+| Traceroutes (scheduled, and at each dropout and recovery) | ✓ | ✓ | ✓ | ✓ | |
+| IPv6, DNS, TCP and public IP checks; CGNAT check | | ✓ | ✓ | ✓ | |
+| Network adapter and Wi-Fi monitoring | | Windows | Windows | Windows | |
+| Baseline of your connection | | ✓ | ✓ | ✓ | |
+| Event rules, incidents and verdicts (where it broke) | | ✓ | ✓ | ✓ | Shows them² |
+| Alerts by webhook | | While it runs | ✓ | ✓ | |
+| Desktop notifications and tray icon | | | | ✓ | |
+| Dashboard | | | Web page, when it's on | Window | Window or browser |
+| Settings page and welcome wizard | | | | ✓ | |
+| Speed test | | ✓ | ✓ | ✓ | |
+| Profiles (one set of settings and logs per network) | | ✓ | ✓³ | ✓ | |
+| Shared daily logs | ✓ | ✓ | ✓ | ✓ | Reads them |
+| ISP fault report (PDF), evidence ZIP, CSV | | ✓ | ✓ | ✓ | ✓ |
+| Viewer export | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Opens a network port | | | Only with the web page on (HTTPS; on in Docker) | Only if you turn on the web page | Linux: this computer only, while open |
+| Needs root / administrator to install | Service mode only | Nothing to install | ✓ (Docker: Docker) | ✓ | |
+| Linux · Windows · macOS | ✓ · ✓ · ✓ | ✓ · ✓ · | ✓ · ✓ · | ✓ · ✓ · | ✓ · ✓ · |
 
 ¹ In service mode (a systemd service, a launchd daemon or a SYSTEM task); also on demand, or from sign-in as a normal user.
 ² Read from the logs it opens: verdicts for the programs' logs; the scripts' dropouts are shown but not placed.
+³ Not in Docker yet.
 
 The [Configurator](docs/configurator.md) isn't an edition: it's a web page that writes the config files, for any of them.
 
@@ -121,7 +126,7 @@ read -rsp 'Password for the web page: ' p && printf "DROPTRACE_PASSWORD='%s'\n" 
 docker compose up -d
 ```
 
-**Linux desktop**: the same installer with `--gui` instead of `--server`. **CLI only**: leave the option off.
+**Linux desktop**: the same installer with `--gui` instead of `--server`. **Server without the web page**: leave the option off.
 
 **Windows**: run the MSI from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest) (`DropTrace-vX.Y.Z-x64.msi`), or as administrator:
 
@@ -153,9 +158,9 @@ On GNOME the tray icon also needs the AppIndicator extension ([details](docs/gui
 
 Each edition's page has the full steps, every installer option, and how to install without the one-liner:
 
-- **Linux CLI or server**: [Server install](docs/server.md#install); settings at install time are `KEY=value` options to `install.sh`.
+- **Linux server**: [Server install](docs/server.md#install); settings at install time are `KEY=value` options to `install.sh`.
 - **Linux desktop app**: [Desktop app (Linux)](docs/gui-linux.md#install).
-- **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), or the CLI-only `.exe`. (The [RMM script](docs/windows.md#rmm-script-ninjaone-and-others) is suspended for now: see [Known limitations](docs/known-limitations.md#the-rmm-scripts-are-suspended).)
+- **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), or the CLI's portable `.exe` (`droptrace install --no-tray` installs it as the server). (The [RMM script](docs/windows.md#rmm-script-ninjaone-and-others) is suspended for now: see [Known limitations](docs/known-limitations.md#the-rmm-scripts-are-suspended).)
 - **Managed fleets** (RMM, EDR, application control): [Hardened and managed installs](docs/hardening.md).
 - **Docker**: [Docker](docs/docker.md).
 - **Scripts**: on hold for a complete rewrite ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)); [Scripts](docs/scripts.md#install) installs v0.2.0-alpha's.
@@ -174,7 +179,7 @@ winget install GoLang.Go Git.Git                              # Windows
 
 git clone https://github.com/PaulTizzone/droptrace.git && cd droptrace
 ./build.sh                                   # the CLI -> dist/droptrace
-sudo ./install.sh --from-source --server     # build and install (or --gui, or neither for the CLI)
+sudo ./install.sh --from-source --server     # build and install (or --gui, or neither for the server without its web page)
 ```
 
 ## Documentation

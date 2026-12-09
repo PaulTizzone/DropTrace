@@ -25,8 +25,8 @@ import (
 // (WEB_USER and WEB_PASSWORD_HASH) unless WEB_NO_LOGIN is yes; without one it
 // leaves the service details out of its reports. HTTPS unless WEB_TLS is off;
 // for a trusted network only either way.
-// Every build has it; it's off until WEB_PORT is set ("server" is just an
-// install option that sets it).
+// Every build has it; it's off until WEB_PORT is set (the server's install
+// sets it with --server).
 
 // StartWebServer serves the page while the monitor runs. It returns a func
 // that shuts it down, or nil when WEB_PORT is 0.

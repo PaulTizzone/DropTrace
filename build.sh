@@ -7,9 +7,9 @@
 #                          -> dist/droptrace-<os>-<arch>[.exe] + SHA256SUMS
 #
 # The CLI is a single static program with no dependencies (copy it anywhere);
-# it includes the web page, which WEB_PORT turns on ("server" is just an
-# install option). gui (the Linux desktop app) is built with cgo against GTK 3,
-# WebKitGTK 4.1 and Ayatana AppIndicator, so it needs their development
+# installed as a service it's the server edition, and its web page is built in,
+# off until WEB_PORT is set. gui (the Linux desktop app) is built with cgo
+# against GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator, so it needs their development
 # packages (see docs/building.md), and is built for the machine it's built on.
 # The Windows desktop app and MSI are built by packaging/windows/build.ps1.
 

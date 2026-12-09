@@ -35,15 +35,16 @@ The design as agreed with Paul. Ask before deviating. When a decision changes, e
 
 ## Editions (details in editions.md)
 
-| Edition | What it is |
-|---|---|
-| CLI | Full functionality, command driven, every export |
-| Server | The same program with its web page on (`install --server`, MSI `WEB_PORT=443`) |
-| Desktop app | Tray and window, Windows (Win32 + WebView2) and Linux (GTK3, WebKitGTK 4.1, Ayatana) |
-| Docker | The CLI packaged, web page on |
-| Viewer | Portable, read-only dashboard for logs from elsewhere (viewer.md) |
-| Configurator | GitHub Pages page making config files (configurator.md) |
-| Flatpak | The desktop app, standalone user mode (manifest later, #23) |
-| Scripts, RMM scripts | On hold for a rewrite (#20) |
+Each edition builds on the one before it (architecture.md).
+
+| Edition | Built from | Packaged as |
+|---|---|---|
+| CLI | Engine + analyser: the `droptrace` command, every export, `run` in the foreground | Portable binary; in every install |
+| Server | The CLI as a service, with webhooks and the web page (off until `WEB_PORT`) | Linux service, Windows service, Docker |
+| Desktop app (GUI) | The server + window, tray, notifications: Windows (Win32 + WebView2), Linux (GTK3, WebKitGTK 4.1, Ayatana) | MSI, Linux desktop install; Flatpak in user mode (#23) |
+| Viewer | Analyser + window, no engine: read-only dashboard for logs from elsewhere (viewer-and-configurator.md) | Portable exe, AppImage; `droptrace viewer` in every edition |
+| Scripts, RMM scripts | Their own engine; on hold for a rewrite (#20) | bash, PowerShell, RMM |
+
+The Configurator isn't an edition: a GitHub Pages page making config files (viewer-and-configurator.md).
 
 docs/editions.md and the README's "Features by edition" table describe them for users: keep both in step when an edition gains or loses a feature.

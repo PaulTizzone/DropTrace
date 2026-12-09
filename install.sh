@@ -5,11 +5,11 @@
 #   curl -fsSL .../install.sh | sudo sh -s -- --server WEB_PORT=8443 "TARGETS=1.1.1.1 Cloudflare"
 #   curl -fsSL .../install.sh | sudo sh -s -- --gui
 #
-#   --cli      the command-line program and service (the default)
-#   --server   the CLI with its read-only web page turned on (HTTPS on 443 with a
+#   --cli      the server: the droptrace command installed as a service (the default)
+#   --server   the server with its read-only web page turned on (HTTPS on 443 with a
 #              self-signed certificate, unless WEB_PORT is given)
 #   --http     the same, but plain HTTP on port 80 (no certificate)
-#   --gui      the CLI service plus the desktop app (tray icon, dashboard, settings)
+#   --gui      the server plus the desktop app (tray icon, dashboard, settings)
 #   --no-dynamic-setup  don't measure the connection on first start
 #   --no-firewall       don't open the web page's ports in firewalld or ufw
 #   --from-source       build the chosen edition with Go instead of downloading it

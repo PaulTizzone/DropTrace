@@ -1,8 +1,43 @@
 # Editions
 
+One program, one binary per front end. Each edition builds on the one before it (architecture.md): CLI (engine + analyser), Server (the CLI as a service, with webhooks and the web page), GUI (the server + window, tray and notifications), Viewer (analyser + window, no engine). Docker and Flatpak are packagings of the server and the GUI; what one can't do is a limitation, not an edition.
+
+`about.Edition()` names what's running, in `version`, the status and the raw log's header: `viewer` (the Viewer build), `gui` (`droptrace-gui`, `defaultCommand=tray`), `server` (the `service` command, which every service definition and Docker start) and `cli` (anything else, including `run`). No build tags split the CLI from the server (Paul, 2026-12-09): the web page and webhooks are in the one binary, off until set.
+
 ## CLI
 
-Full functionality, everything command driven, including every export: `droptrace export pdf|zip|csv|txt|log|viewer [--days N | --from D [--to D]] [--table T] [--out FILE|-]`, plus `setup`, `speedtest`, `set`, `web-password`, `profile`, `cert`, `viewer`, `default-config [events|report|secrets|scripts|compose]`.
+The `droptrace` command: the engine and the analyser, one static file, in every install. `run` is the monitor in the foreground; everything else is command driven, including every export: `droptrace export pdf|zip|csv|txt|log|viewer [--days N | --from D [--to D]] [--table T] [--out FILE|-]`, plus `setup`, `speedtest`, `set`, `web-password`, `profile`, `cert`, `viewer`, `default-config [events|report|secrets|scripts|compose]`.
+
+## Server
+
+The CLI installed as a service: `install.sh` (`--server` turns the web page on), the MSI with `TRAY=0`, `droptrace install`, Docker. Webhooks always; the web page when `WEB_PORT` is set.
+
+### Linux service
+
+- Runs as its own `droptrace` system user with only CAP_NET_RAW and CAP_NET_BIND_SERVICE. systemd: ambient capabilities plus sandboxing (NoNewPrivileges, ProtectSystem=full, PrivateTmp, PrivateDevices, kernel and namespace protections, RestrictAddressFamilies incl. AF_NETLINK, MemoryDenyWriteExecute, UMask 0027; no ProtectClock or ProtectHome). OpenRC, runit and SysV run `/usr/local/lib/droptrace/droptrace-service` (root:droptrace 0750, file capabilities). Falls back to root if the user can't be made.
+- Groups: only the service's user is in `droptrace`; people who read the logs are in `droptrace-logs` (desktop-install adds SUDO_USER).
+- Permissions: logs 0750/0640 owned droptrace:droptrace-logs; secrets.conf and the web key owned by droptrace, 0600; other config root's, world-readable. With `LOGS_READABLE_BY="admins"` (default `users`): logs 0700/0600, profile configs root:droptrace 0640, and the desktop user isn't added.
+- Root commands that write logs hand them back through O_NOFOLLOW handles (`setOwnerMode`; links left alone), and do it before restarting the service.
+- Under `admins` a standard user's tray and window say "Only administrators can read DropTrace's logs on this machine" (status `no_access`, grey icon, no notifications); pair it with TRAY=0. `check` warns when the tray still starts at sign-in.
+- In an LXC container the unit's sandboxing needs nesting=1 (`status=226/NAMESPACE` otherwise), and the clock's sync state is the host's.
+- No adapter or Wi-Fi watching on Linux yet (#21).
+
+### Windows service
+
+- Runs as its own virtual account `NT SERVICE\droptrace` (MSI `SERVICE_ACCOUNT` = `Service`, the default; `LocalService` and `LocalSystem` remain choices). SID type unrestricted, so the service SID (`serviceSID`) is in its token whatever the account; every SDDL grants that SID. `droptrace install` changes an existing service's account and path.
+- Users read the logs unless `LOGS_READABLE_BY=admins`. A custom LOG_DIR gets the same protected ACL and must hold only DropTrace's files.
+- Secret files are created with their SDDL already applied (CreateFile with SECURITY_ATTRIBUTES; elsewhere O_EXCL 0600).
+- A non-MSI uninstall removes in-use files at the next restart (MoveFileEx). System32 tools and the non-KnownDLLs (wintrust, crypt32, iphlpapi, wlanapi) by full path.
+
+### Docker
+
+- The server packaged. Compose turns the web page on: HTTPS 443, redirect 80, a login whose password must be given.
+- **Runs as root in the container** (Paul's choice): a non-root user would need file capabilities (disabled by no-new-privileges) or ping sockets (no traceroute, so no verdicts). Compose drops every capability except NET_RAW and NET_BIND_SERVICE, sets no-new-privileges and a read-only filesystem, and limits memory 256m, cpus 1, pids 200. In Known limitations.
+- The web password is typed with `read -rsp` into a 0600 `.env` (Compose) or the environment (`docker run -e DT_WEB_PASSWORD`), never on a command line.
+- The build image is pinned by digest (Dependabot refreshes it). Images carry an SBOM, signed provenance and /LICENSE.
+- No profiles (DT_CONFIG / DT_LOG_DIR). Config files in a writable /config are upgraded at start. The firewall is the host's business.
+- **docker-compose.yml is written by the program** (`default-config compose`, the Configurator's `composeText` with the defaults): change the code, not the file.
+- Image tags: the exact version, `X.Y` (not for pre-releases) and `latest` for every `v*` release.
 
 ## Desktop app (GUI)
 
@@ -15,34 +50,7 @@ Full functionality, everything command driven, including every export: `droptrac
 - Dashboard features: an Events section in Settings (rules by severity, on/off switches, an edit dialog with dropdowns, Add rule); an Overview incident banner and baseline strip; Details insights and incidents list; the Welcome Wizard on first launch (welcome, service details, measure or standard settings, alerts; reopenable from Settings and offered for a new profile); Settings "Your service" (report.conf); Re-measure (old vs new, one admin prompt on Save); a speed test card and a Speed tests table; a profile button and dialog in the header; the Export tab with a Viewer export card.
 - The route view shows private hops before the first ISP address as "Your side", the rest as "ISP router".
 
-## Docker
-
-- The CLI packaged. Compose turns the web page on: HTTPS 443, redirect 80, a login whose password must be given.
-- **Runs as root in the container** (Paul's choice): a non-root user would need file capabilities (disabled by no-new-privileges) or ping sockets (no traceroute, so no verdicts). Compose drops every capability except NET_RAW and NET_BIND_SERVICE, sets no-new-privileges and a read-only filesystem, and limits memory 256m, cpus 1, pids 200. In Known limitations.
-- The web password is typed with `read -rsp` into a 0600 `.env` (Compose) or the environment (`docker run -e DT_WEB_PASSWORD`), never on a command line.
-- The build image is pinned by digest (Dependabot refreshes it). Images carry an SBOM, signed provenance and /LICENSE.
-- No profiles (DT_CONFIG / DT_LOG_DIR). Config files in a writable /config are upgraded at start. The firewall is the host's business.
-- **docker-compose.yml is written by the program** (`default-config compose`, the Configurator's `composeText` with the defaults): change the code, not the file.
-- Image tags: the exact version, `X.Y` (not for pre-releases) and `latest` for every `v*` release.
-
-## Linux service
-
-- Runs as its own `droptrace` system user with only CAP_NET_RAW and CAP_NET_BIND_SERVICE. systemd: ambient capabilities plus sandboxing (NoNewPrivileges, ProtectSystem=full, PrivateTmp, PrivateDevices, kernel and namespace protections, RestrictAddressFamilies incl. AF_NETLINK, MemoryDenyWriteExecute, UMask 0027; no ProtectClock or ProtectHome). OpenRC, runit and SysV run `/usr/local/lib/droptrace/droptrace-service` (root:droptrace 0750, file capabilities). Falls back to root if the user can't be made.
-- Groups: only the service's user is in `droptrace`; people who read the logs are in `droptrace-logs` (desktop-install adds SUDO_USER).
-- Permissions: logs 0750/0640 owned droptrace:droptrace-logs; secrets.conf and the web key owned by droptrace, 0600; other config root's, world-readable. With `LOGS_READABLE_BY="admins"` (default `users`): logs 0700/0600, profile configs root:droptrace 0640, and the desktop user isn't added.
-- Root commands that write logs hand them back through O_NOFOLLOW handles (`setOwnerMode`; links left alone), and do it before restarting the service.
-- Under `admins` a standard user's tray and window say "Only administrators can read DropTrace's logs on this machine" (status `no_access`, grey icon, no notifications); pair it with TRAY=0. `check` warns when the tray still starts at sign-in.
-- In an LXC container the unit's sandboxing needs nesting=1 (`status=226/NAMESPACE` otherwise), and the clock's sync state is the host's.
-- No adapter or Wi-Fi watching on Linux yet (#21).
-
-## Windows service
-
-- Runs as its own virtual account `NT SERVICE\droptrace` (MSI `SERVICE_ACCOUNT` = `Service`, the default; `LocalService` and `LocalSystem` remain choices). SID type unrestricted, so the service SID (`serviceSID`) is in its token whatever the account; every SDDL grants that SID. `droptrace install` changes an existing service's account and path.
-- Users read the logs unless `LOGS_READABLE_BY=admins`. A custom LOG_DIR gets the same protected ACL and must hold only DropTrace's files.
-- Secret files are created with their SDDL already applied (CreateFile with SECURITY_ATTRIBUTES; elsewhere O_EXCL 0600).
-- A non-MSI uninstall removes in-use files at the next restart (MoveFileEx). System32 tools and the non-KnownDLLs (wintrust, crypt32, iphlpapi, wlanapi) by full path.
-
-## Flatpak (user mode built; packaging is #23)
+### Flatpak (user mode built; packaging is #23)
 
 The desktop app standalone: the monitor runs inside the app as the user. Config `~/.config/droptrace/profiles/<profile>`, logs `~/.local/state/droptrace/<profile>`. Autostart via the portal. Unprivileged ICMP (SOCK_DGRAM; needs net.ipv4.ping_group_range). No pkexec or service control. Acts as a viewer if a system service is found. No traceroute, hop features or CGNAT check (ping sockets can't see time-exceeded replies). App ID io.github.paultizzone.DropTrace. User mode: FLATPAK_ID or DT_USER_MODE=1.
 
