@@ -33,6 +33,8 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 
 - Australian spelling.
 - Walk him through design decisions before big changes; small fixes just go ahead. Every decision in dev-docs was agreed with him: ask before deviating.
+- Inside an agreed design, restructure code freely (layout, packages, renames, refactors) and report what was done. Changes to what the program does or writes (formats, evidence, behaviour) still get walked through first.
+- Testing and use are on VMs, LXC and Docker (dev-docs/testing-machines.md). Never say "real hardware" or "bare metal": say "the test machines" in dev-docs and issues, "installed systems" in user docs.
 - Commit as you go, one logical change per commit, with docs in the same commit: README, the affected docs/ pages and the config help text (in `config/config.go`, then regenerate). Keep docs short and current: replace outdated text, don't append history.
 - Track work in GitHub issues: new bugs and requests become issues (labels bug, enhancement, task, security, documentation); commits say `Fixes #N` where they do.
 - Paul tests on five systems (docs/testing.md, dev-docs/testing-machines.md) and does the releases. He's new to Git and editors: explain any step he has to do himself.
@@ -41,6 +43,7 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 
 ```bash
 go test ./... && go test -tags web ./...            # every change
+gofmt -l cmd/                                        # every Go change: must print nothing (CI fails on it; tests and vet don't notice)
 GOOS=windows go vet ./cmd/droptrace                  # Windows code touched
 GOOS=js GOARCH=wasm go vet ./cmd/droptrace           # shared or settings code touched
 scripts/tools/build-scripts.sh --check               # config help or defaults touched
@@ -54,6 +57,10 @@ Run the tests that cover the change, not every check every time. Builds and the 
 - Push to main (CI runs on every push). Don't wait in the session polling CI: say it's running; check it at the start of the next task if it matters.
 - Edit, don't rewrite: change only the lines of `dev-docs/status.md` that are now wrong (where we are, next), and the design file if a design decision changed. History lives in git and issues, not in dev-docs.
 - Comment on or close the issues the work touched.
+
+## CodeQL alerts
+
+CodeQL (default setup) tracks dismissals by file and line, so moving code re-raises alerts already dismissed (the #31 split re-raised 31, dismissed again on 2026-12-09). Check each site against the current code, especially root writes into folders the service's user owns (#30's class), then ask Paul before dismissing with the earlier reason. Don't turn rules off or reshape working code to satisfy it. The standing reasons: `go/path-injection` false positive (profile names via ValidProfileName/FindProfile, the owner's own config, the OpenableFolder allow-list); `go/weak-sensitive-data-hashing` in web/login.go false positive (SHA-256 only for constant-time comparison and an in-memory cache; stored passwords use the slow hash); `go/request-forgery` won't fix (the owner's own WEBHOOK_URL / PUBLIC_IP_URLS, https only); `go/cookie-secure-not-set` in web/viewer.go won't fix (the Viewer is plain http on 127.0.0.1).
 
 ## Environment notes
 

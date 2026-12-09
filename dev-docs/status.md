@@ -4,16 +4,16 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Where we are
 
-- **Released:** v0.3.0-alpha (latest, immutable; the first with signed SHA256SUMS). v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
-- **In main, not released (v0.4.0-alpha is skipped; these ship in v0.4.0-beta):** Linux `uninstall --purge` leaves nothing behind (#27); the install asks for the web login at a terminal (#28); the wrong-network warning and the tray's Profiles menu (#15); the desktop Settings' Web page section with its login (#29).
-- **Focus:** v0.4.0-beta (#31): the code rebuilt as engine, analyser and front ends, with a new log format (dev-docs/design/architecture.md). Before v1.0 formats change freely (releases.md). The scripts and RMM scripts are on hold for a rewrite (#20).
+- **Released:** v0.4.0-beta (latest, 2026-12-09; #31's rebuild and the new log format, with Docker and the Configurator). v0.3.0-alpha is the last release that reads log format 2. v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
+- **In main, not released:** nothing.
+- **Focus:** step 9 of #31, Paul's test pass of the released v0.4.0-beta: the code rebuilt as engine, analyser and front ends, with a new log format (dev-docs/design/architecture.md). Before v1.0 formats change freely (releases.md). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.3.0-alpha passed on the five machines (#14): installers, the MSI and tray updates from v0.2.0-alpha, Docker `latest`, the RHEL firewalld ports. The Full speed test retest (#10) is on hold until Paul says his connection is stable: don't check it or bring it up.
 
 ## Next
 
-1. #31, v0.4.0-beta: the steps in the issue, in order. Steps 1 (the package split), 2 (the raw log, format 3, with the events and system logs), 3 (the analyser, live in the backend and a day at a time over files, with its cache), 4 (the front ends on the analyser; the Viewer's Overview as the logs end), 5 (the editions: one binary, the installed monitor named `server`; docs by edition), 6 (Docker profiles: `/config/profiles/<name>`, `/data/<name>`, `DT_PROFILE`; `DT_CONFIG` gone), 7 (swapping: `check` notes unused settings; `droptrace import`; reports name each computer from the logs) and 8 (the pre-1.0 cleanup: no upgrade code; config, state, export and layout files in another format are refused) are done; next is step 9, Paul's test pass on the test machines. The desktop Import… button is #32, for later. The new build and its cleanup land together.
+1. #31, v0.4.0-beta: the steps in the issue, in order. Steps 1 (the package split), 2 (the raw log, format 3, with the events and system logs), 3 (the analyser, live in the backend and a day at a time over files, with its cache), 4 (the front ends on the analyser; the Viewer's Overview as the logs end), 5 (the editions: one binary, the installed monitor named `server`; docs by edition), 6 (Docker profiles: `/config/profiles/<name>`, `/data/<name>`, `DT_PROFILE`; `DT_CONFIG` gone), 7 (swapping: `check` notes unused settings; `droptrace import`; reports name each computer from the logs) and 8 (the pre-1.0 cleanup: no upgrade code; config, state, export and layout files in another format are refused) are done; next is step 9, Paul's test pass of the released v0.4.0-beta on the test machines; fixes ship as v0.4.0-beta.1, .2 and so on (each sorts above the last, so update checks offer it). The desktop Import… button is #32, for later.
 2. #30 (root writes in the log folder follow planted links): later, before a production release; the handover is in the issue's comment.
-3. Before the beta's release: Paul's test pass on the test machines (dev-docs/testing-machines.md: VMs, containers and the laptop), including "Untested on the test machines" below.
+3. The test pass (dev-docs/testing-machines.md: VMs, containers and the laptop) covers "Untested on the test machines" below: start with updating each v0.3.0-alpha install.
 4. Then: #17 code signing, #20 the scripts' rewrite (writing the new raw log), v1.0.0. #10 is on hold (label `on hold`): wait for Paul.
 
 All open work: `gh issue list`.

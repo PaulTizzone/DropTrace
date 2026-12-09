@@ -47,3 +47,12 @@ Notes:
 - Local network: `qm set <id> --net0 <same settings>,link_down=1` (VM) or `pct set <id> --net0 <same settings>,link_down=1` (container), then back to 0.
 - Past the router: a router rule dropping the guest's outbound internet traffic for a minute.
 - Pings only: the same rule for ICMP only, so the TCP checks keep working.
+
+## Development container
+
+Not a test machine: where Claude works on DropTrace from (Remote Control, SSH with tmux, or VS Code Remote-SSH), so sessions and tools live in one place. Paul doesn't edit code himself.
+
+- LXC on the same Proxmox host: unprivileged Debian 13, nesting=1, hostname `droptrace-dev`, static address, 4 vCPU / 4 GB / 40 GB, starts at boot. User `paul` with sudo; Australian time zone and en_AU locale.
+- Go 1.27.4 from the go.dev tarball, matching the releases (Debian's golang is older).
+- Setup, in order: SSH keys, base tools, Go and `gh`, Claude Code and its login, the repo cloned to `/home/paul/Projects/droptrace` with `gh auth` and the git identity, Tailscale, then Remote Control as a tmux or systemd service. Done by 2026-12-09: the container made, Debian updated, SSH by password.
+- Pings in an unprivileged container may need permissions added before a test that pings.
