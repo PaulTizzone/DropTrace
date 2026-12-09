@@ -600,11 +600,14 @@ func (m *Monitor) tcpBurst(n int) {
 
 // ---- every minute ----
 
+// clockStatus is the system's clock state (tests pin it).
+var clockStatus = platform.ClockStatus
+
 // checkClock asks the system (Windows Time, or the kernel's NTP state on
 // Linux) whether the clock is synchronised, and writes it when that changes.
 // It never blocks.
 func (m *Monitor) checkClock(t time.Time) {
-	ok, why := platform.ClockStatus()
+	ok, why := clockStatus()
 	if ok != -1 && ok != m.ClockOK {
 		m.Store.Raw(t, logstore.ClockLine(ok == 1, why))
 	}

@@ -30,6 +30,9 @@ func TestReadBack(t *testing.T) {
 	// Times are written and read in one time zone, wherever the test runs.
 	defer func(l *time.Location) { time.Local = l }(time.Local)
 	time.Local = time.FixedZone("AEDT", 11*3600)
+	// And the clock is synchronised, whatever this machine's is.
+	defer func(f func() (int, string)) { clockStatus = f }(clockStatus)
+	clockStatus = func() (int, string) { return 1, "" }
 	m, gw, _, tgts := FakeMonitor(t)
 	m.Store, _ = logstore.NewStore(m.Cfg.LogDir)
 	m.Pinger = nil
