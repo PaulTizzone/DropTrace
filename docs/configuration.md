@@ -226,6 +226,23 @@ sudo droptrace profile network add            # remember the network the service
 sudo droptrace profile network forget Work    # forget them: it learns the next one it's used on
 ```
 
+### Moving to another computer
+
+Every edition uses the same settings files and folders, so a profile moves to another computer, or another edition, with its history. On the old computer, make a [Viewer export](viewer.md#make-a-viewer-export) covering the days to keep (`droptrace export viewer --days 90`). On the new one:
+
+```bash
+sudo droptrace import droptrace-viewer.zip    # a new profile named after the old computer (--name NAME for another)
+droptrace --profile office-pc check           # its settings, and any this edition doesn't use
+sudo droptrace profile use office-pc          # carry on monitoring it here
+```
+
+- Its logs are copied byte for byte, and every file must match the export's manifest (SHA-256), or nothing is imported. The manifest is kept beside them as `imported.json`, and the system log notes the import.
+- Its settings come too, except what a Viewer export never holds: the web page's settings and login, the webhook and `LOG_DIR`. Set those again on the new computer. If the old computer was in another time zone, `TIMEZONE` is set to it, so the times show as they were recorded.
+- Settings this edition can't use are kept, and `check` lists them.
+- Its own `KEEP_DAYS` applies from now, as it did on the old computer.
+- Reports name each computer that recorded the period, from the logs: "office-pc until 4 Dec 2026 09:12, then laptop".
+- In Docker, unzip the export on the host instead ([Docker profiles](docker.md#profiles)).
+
 ## Where files go
 
 For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go)):

@@ -49,6 +49,38 @@ func ProfileNew(name, from string) (string, error) {
 	return path, nil
 }
 
+// ProfileImport makes a profile from an import (`droptrace import`): it's
+// made with the standard settings, fill writes its settings and logs (given
+// its droptrace.conf and its log folder), then its folders are readied as
+// for any new profile. If fill fails, nothing is left behind.
+func ProfileImport(name string, fill func(cfgPath, logDir string) error) (string, error) {
+	logDir := config.ProfileLogDir(name)
+	if entries, err := os.ReadDir(logDir); err == nil && len(entries) > 0 {
+		return "", fmt.Errorf("there's already a log folder %s (from a profile deleted without its logs?): pick another name", logDir)
+	}
+	path, err := config.CreateProfile(name, "")
+	if err != nil {
+		return "", err
+	}
+	if cfg, _, err := config.LoadConfig(path); err == nil {
+		logDir = cfg.LogDir
+	}
+	_, statErr := os.Stat(logDir)
+	if err := fill(path, logDir); err != nil {
+		os.RemoveAll(filepath.Dir(path))
+		if os.IsNotExist(statErr) {
+			os.RemoveAll(logDir)
+		}
+		return "", err
+	}
+	if cfg, _, err := config.LoadConfig(path); err == nil {
+		if err := prepareProfile(cfg); err != nil {
+			platform.LogWarn(err.Error())
+		}
+	}
+	return path, nil
+}
+
 // ProfileUse makes a profile the active one and restarts the service, if
 // it's running, so it monitors that profile. It refuses a profile whose
 // settings have problems, as the service couldn't start with them.

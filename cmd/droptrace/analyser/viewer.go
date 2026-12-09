@@ -289,18 +289,8 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 		}
 	}
 
-	// The analyser reads the current log format only.
-	for _, d := range days {
-		if f, by := logFormat(v.LogDir, d.Day); f != 0 && f != config.LogFormat {
-			if f > config.LogFormat {
-				return nil, fmt.Errorf("its logs were written by a newer DropTrace (%s, log format %d); get the newest Viewer to open them", by, f)
-			}
-			msg := fmt.Sprintf("its logs are in log format %d (%s), and this Viewer reads log format %d only", f, by, config.LogFormat)
-			if f == 2 {
-				msg += "; the v0.3.0-alpha Viewer reads format 2"
-			}
-			return nil, errors.New(msg)
-		}
+	if err := checkLogFormats(v.LogDir, days, "Viewer"); err != nil {
+		return nil, err
 	}
 
 	// The settings: the export's own, or what the logs say.
@@ -361,6 +351,24 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 	v.AsAt = end
 	ok = true
 	return v, nil
+}
+
+// checkLogFormats refuses logs in another format: the analyser reads the
+// current one only. what is what's reading them ("Viewer", "DropTrace").
+func checkLogFormats(logDir string, days []logstore.DayFile, what string) error {
+	for _, d := range days {
+		if f, by := logFormat(logDir, d.Day); f != 0 && f != config.LogFormat {
+			if f > config.LogFormat {
+				return fmt.Errorf("its logs were written by a newer DropTrace (%s, log format %d); get the newest %s to read them", by, f, what)
+			}
+			msg := fmt.Sprintf("its logs are in log format %d (%s), and this %s reads log format %d only", f, by, what, config.LogFormat)
+			if f == 2 {
+				msg += "; the v0.3.0-alpha Viewer reads format 2"
+			}
+			return errors.New(msg)
+		}
+	}
+	return nil
 }
 
 // checkManifest compares every file kept with the manifest's SHA-256.

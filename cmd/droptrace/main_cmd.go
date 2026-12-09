@@ -105,6 +105,8 @@ func main() {
 		exitAfter(cmdExport(cfgPath, opts))
 	case "viewer":
 		exitAfter(cmdViewer(opts))
+	case "import":
+		exitAfter(cmdImport(opts))
 	case "cert":
 		exitAfter(cmdCert(cfgPath, opts))
 	case "web-password":

@@ -53,8 +53,15 @@ The raw log never holds the router's MAC address, sign-ins or anything else abou
 ## Swapping between editions and machines
 
 - The same config format, and the same folder layout below the root, in every edition (Docker included).
-- Settings an edition can't use are kept, and `check` notes them.
-- A Viewer export is the move format: `droptrace import` puts it into a new profile named after the original host, keeping its origin (host, edition, version).
+- Settings an edition can't use are kept, and `check` notes the ones changed from their defaults (`config.UnusedKeys`: desktop-only outside the desktop app, Docker, user mode, `--config`).
+- A Viewer export is the move format: `droptrace import FILE [--name NAME]` (`analyser/import.go`, `system.ProfileImport`) makes a new profile named after the original host (made a valid name). The origin lives in the logs themselves: each run's `DROPTRACE` line names its computer, version and time zone.
+
+Decided with Paul (2026-12-09, step 7):
+
+- **Viewer exports only**, and every file must match the manifest, or nothing is imported (the Viewer only shows a mismatch; an import goes into the evidence folder). Never into an existing profile, or a log folder with files in it. The logs are copied byte for byte, the manifest kept as `imported.json` beside them, and the system log gets a `NOTE`. The active profile doesn't change. Needs profile admin rights; refused in Docker (`/config` is read-only: unzip on the host) and with `--config`.
+- **Reports name the computers from the logs:** the engine writes a `DROPTRACE` line before each `START` in a file that already has lines, the batch analysis collects them per day (`DayResult.Hosts`), and `Records` returns those in the period: "office-pc until 4 Dec 2026 09:12, then laptop". Without one, the Viewer's origin or this computer.
+- **Time zone:** when the export's settings leave `TIMEZONE` empty and its zone isn't this computer's, the import sets `TIMEZONE` to it.
+- **Command line only** for now; a desktop "Import…" button is for later.
 
 ## Docker profiles
 

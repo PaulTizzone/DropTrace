@@ -38,6 +38,8 @@ What's in it:
 
 From the web page with no login, the service details are left out, as they are from its other exports.
 
+A Viewer export also moves a profile to another computer: `droptrace import` makes a profile from it, with its settings and logs ([Moving to another computer](configuration.md#moving-to-another-computer)).
+
 ## Open a file
 
 ```bash

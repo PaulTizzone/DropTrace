@@ -83,6 +83,10 @@ Usage: %s <command> [options]
   viewer [FILE] [--browser]
                       Open a Viewer export, evidence ZIP or folder of logs from
                       another computer in a read-only dashboard.
+  import FILE [--name NAME]
+                      Make a new profile from a Viewer export: its settings and
+                      logs, named after the computer it came from (or NAME).
+                      Root/administrator. Moves the history to this computer.
   collect [--days N] [--out FILE.zip]
                       Save the last N days (default 7) as a ZIP: PDF report,
                       tables and logs. The same as the ZIP export on the dashboard.

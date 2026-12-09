@@ -65,7 +65,7 @@ Each container monitors one [profile](configuration.md#profiles): `default`, unl
 | Logs and data | `/data/<profile>/` | `./data/<profile>/` |
 | Web page certificate (one for every profile) | `/data/web-cert.pem`, `web-key.pem` | `./data/` |
 
-A profile needs no settings files: `DT_PROFILE` alone is enough. Profiles aren't made or switched from inside a container, as `/config` is read-only: make a profile's folder on the host instead. `docker exec droptrace droptrace profile list` lists them. There's no [wrong-network warning](configuration.md#profiles) in Docker.
+A profile needs no settings files: `DT_PROFILE` alone is enough. Profiles aren't made or switched from inside a container, as `/config` is read-only: make a profile's folder on the host instead. `droptrace import` doesn't work in a container either: to bring in a [Viewer export](viewer.md#make-a-viewer-export) from another computer, unzip it on the host, its `config/` files into `./config/profiles/<profile>/` and its `logs/` files into `./data/<profile>/`, then start a container with that `DT_PROFILE`. `docker exec droptrace droptrace profile list` lists them. There's no [wrong-network warning](configuration.md#profiles) in Docker.
 
 **Another profile at the same time** (for example a second connection on another network card, with `DT_INTERFACE`) is another container using the same two folders. In `docker-compose.yml`, copy the whole `droptrace:` service below itself and rename the copy (`droptrace-work:`, with `container_name: droptrace-work`). In the copy's `environment:`, add `DT_PROFILE: "work"` and give its page other ports (`DT_WEB_PORT: "8443"` and `DT_WEB_REDIRECT_PORT: "0"`), or none (`DT_WEB_PORT: "0"`).
 

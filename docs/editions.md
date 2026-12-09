@@ -1,6 +1,6 @@
 # Editions
 
-DropTrace's programs are one Go program, and each edition builds on the one before it: the **CLI** is the monitor and the analyser, the **server** is the CLI installed as a service (with alerts, and the web page if you want it), the **desktop app** is the server plus a window, tray icon and notifications, and the **Viewer** is the analyser and window without the monitor. So they all measure, work out verdicts, write logs and make reports with exactly the same code. The scripts are separate and deliberately basic. Every edition writes the same [daily log files](log-format.md), so you can move from one to another without losing the history.
+DropTrace's programs are one Go program, and each edition builds on the one before it: the **CLI** is the monitor and the analyser, the **server** is the CLI installed as a service (with alerts, and the web page if you want it), the **desktop app** is the server plus a window, tray icon and notifications, and the **Viewer** is the analyser and window without the monitor. So they all measure, work out verdicts, write logs and make reports with exactly the same code. The scripts are separate and deliberately basic. Every edition writes the same [daily log files](log-format.md) and reads the same settings, so you can move from one to another without losing the history, and a Viewer export moves a profile to another computer (`droptrace import`; [Moving to another computer](configuration.md#moving-to-another-computer)).
 
 | Edition | Built from | Packaged as |
 |---|---|---|
