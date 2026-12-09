@@ -1,10 +1,10 @@
 # The `droptrace` command
 
-Every program edition (CLI, server and desktop app, on Linux and Windows) is the same `droptrace` command; a server install turns on the web page and the desktop app adds the window. On Windows it's on the PATH after installing. The [scripts](scripts.md#commands) have their own, similar commands.
+Every program edition (CLI, server and desktop app, on Linux and Windows) is the same `droptrace` command: the server is it installed as a service, and the desktop app adds the window. On Windows it's on the PATH after installing. The [scripts](scripts.md#commands) have their own, similar commands.
 
 ## The CLI edition
 
-The CLI edition is just this command and the service, with no window: one file with no dependencies. Its web page is off unless `WEB_PORT` is set (a [server install](server.md) sets it).
+The CLI edition is just this command: one file with no dependencies. `droptrace run` runs the monitor in the window; the installer below sets it up as the [server](server.md) (the service), with its web page off unless `WEB_PORT` is set (`--server` sets it).
 
 ```bash
 # Linux (any distro, as root)
@@ -42,12 +42,13 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `test-webhook` | Sends a test alert to `WEBHOOK_URL` (as root / administrator, since it's in `secrets.conf`). |
 | `healthcheck` | Exits 0 if the monitor is running and recording (Docker uses this). |
 | `run` | Runs the monitor in this window instead of as a service. Ctrl+C stops it. |
+| `service` | Runs the monitor as the installed service: what the service starts (systemd, OpenRC, runit, SysV, Docker; on Windows only the service manager can start it). Its log says `server` where `run`'s says `cli`. |
 | `install [KEY=value ...]` | Installs as a service (what the installers run). Linux: copies the program to `/usr/local/bin/droptrace`, writes the config if there isn't one, and sets up systemd, OpenRC, runit or SysV; `--no-start` skips starting it. Windows: without the MSI; `--no-tray` leaves out the tray icon. Settings given here are saved into the config. `--server` turns on the web page (HTTPS on 443 unless `WEB_PORT` is given; `--http` for plain HTTP on 80); when the page would have no login and someone's at a terminal, it asks for one as `web-password` does (Enter skips it); `--no-dynamic-setup` skips measuring the connection; `--no-firewall` leaves the firewall alone (`WEB_FIREWALL=off`; otherwise the web page's ports are opened in Windows Firewall, firewalld or ufw). |
 | `uninstall [--purge]` | Removes what install did. `--purge` also deletes the config and logs (from a custom `LOG_DIR`, only the files DropTrace wrote) and, on Linux, the `droptrace` user and `droptrace-logs` group. Firewall ports you opened yourself stay open. |
 | `desktop-install`, `desktop-uninstall` | Linux: adds or removes the desktop app's menu entry, autostart and admin prompt (`install.sh --gui` runs it). |
 | `tray` | Opens the desktop app (`droptrace-gui` does this by itself). |
 | `default-config [events\|report\|secrets\|scripts\|compose] [--out FILE]` | Prints (or saves) `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` or the scripts' `droptrace-scripts.conf` with every setting and its default (the same files every edition writes), or the server's `docker-compose.yml`. The [Configurator](configurator.md) makes them with your own settings. |
-| `version` | Shows the version, the edition (`cli` or `gui`) and the platform. |
+| `version` | Shows the version, the edition (`cli`, `gui` or `viewer`) and the platform. |
 
 Every command takes `--profile NAME` to use that profile's settings and logs instead of the active one's (`droptrace --profile Work export pdf`), or `--config FILE` to use another config file outside the profiles (or set `DT_CONFIG`).
 

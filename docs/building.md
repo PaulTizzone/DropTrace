@@ -4,16 +4,15 @@ DropTrace is one Go program (standard library only, no outside packages), a web 
 
 ## One program, several editions
 
-The editions are the same code in `cmd/droptrace`, built with different options:
+The editions are the same code in `cmd/droptrace`, and each builds on the one before it ([Editions](editions.md)). Three builds make them all:
 
-| Edition | Build | Notes |
+| Build | Command | Makes |
 |---|---|---|
-| CLI | `go build ./cmd/droptrace` | Any OS. Static, no cgo. Includes the read-only web page and `/metrics`, off until `WEB_PORT` is set ("server" is an install option, not a build). |
-| Linux desktop app | `CGO_ENABLED=1 go build -tags gui -ldflags "-X main.defaultCommand=tray" ./cmd/droptrace` | Needs GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator development packages (below). |
-| Windows | `GOOS=windows go build ./cmd/droptrace` | Every Windows build includes the tray and window (plain Win32 calls, no cgo). Built with `-H=windowsgui -X main.defaultCommand=tray` it's `droptrace-gui.exe`, the tray app. |
-| [Viewer](viewer.md) | `go build -ldflags "-X main.defaultCommand=viewer" ./cmd/droptrace` | The CLI that only opens the Viewer (every edition also has `droptrace viewer`). Released portable: `droptrace-viewer.exe` (with `-H=windowsgui`) and an AppImage (`packaging/linux/build-appimage.sh`). |
+| `droptrace` | `go build ./cmd/droptrace` | The **CLI** (any OS; static, no cgo), and the **server**: the same file installed as a service, which starts it with `droptrace service`. Its web page and `/metrics` are built in, off until `WEB_PORT` is set. On Windows it includes the tray and window too (plain Win32 calls, no cgo). |
+| `droptrace-gui` | Linux: `CGO_ENABLED=1 go build -tags gui -ldflags "-X main.defaultCommand=tray" ./cmd/droptrace`. Windows: `-H=windowsgui -X main.defaultCommand=tray` | The **desktop app**'s tray and window, beside the server. The Linux build needs GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator development packages (below). |
+| [Viewer](viewer.md) | `go build -ldflags "-X main.defaultCommand=viewer" ./cmd/droptrace` | The **Viewer**: the program that only opens the Viewer, so the monitor never runs (every edition also has `droptrace viewer`). Released portable: `droptrace-viewer.exe` (with `-H=windowsgui`) and an AppImage (`packaging/linux/build-appimage.sh`). |
 
-So every edition reads the config, pings, works out verdicts, writes logs and makes reports with exactly the same code. Only the front end differs.
+`about.Edition()` names what's running, in `droptrace version`, the dashboard and each log's first line: `viewer` and `gui` from the build, `server` for `droptrace service`, and `cli` otherwise. So every edition reads the config, pings, works out verdicts, writes logs and makes reports with exactly the same code. Only the front end differs.
 
 ## Build prerequisites
 
@@ -51,7 +50,7 @@ go test ./...           # the tests (CI also runs them with -race)
 go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated data, at http://127.0.0.1:8765 (testing only)
 ```
 
-**Installing what you built** on Linux: `sudo ./install.sh --from-source` (the CLI), `--server` (the CLI with the web page on) or `--gui` (the desktop app too). It builds with `build.sh`, then installs exactly as the release installer does.
+**Installing what you built** on Linux: `sudo ./install.sh --from-source` (the server), `--server` (the server with its web page on) or `--gui` (the desktop app too). It builds with `build.sh`, then installs exactly as the release installer does.
 
 **The Windows MSI** is built on Windows (prerequisites above). `build.ps1` downloads the pinned WebView2 SDK from NuGet and checks its loader's Microsoft signature:
 
@@ -113,7 +112,7 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` | The default config files, with every setting explained (written by the program) |
 | `install.sh` | The Linux installer for every edition (downloads a release, or `--from-source`) |
 | `build.sh` | Builds the programs |
-| `Dockerfile`, `docker-compose.yml` | The Docker image (the CLI packaged), and a ready-to-use Compose file (written by the program) |
+| `Dockerfile`, `docker-compose.yml` | The Docker image (the server packaged), and a ready-to-use Compose file (written by the program) |
 | `configurator/` | The [Configurator](configurator.md)'s page, its build script and its Node smoke test |
 | `cmd/droptrace/` | The program (all editions) |
 | `cmd/droptrace/web/` | The dashboard page and its Go package, shared by the web page, both desktop apps and the Viewer |
@@ -127,7 +126,7 @@ Inside `cmd/droptrace/`, one Go package per folder. Each one uses only the packa
 
 | Package | What it does |
 |---|---|
-| `about/` | The program's name, version and edition |
+| `about/` | The program's name, version and edition (which edition is running) |
 | `human/` | Numbers, durations and sizes for people, and small shared helpers |
 | `platform/` | The operating system's side, without the settings: the system log, secret files and permissions, user mode (the Flatpak), the service's state, terminals, Windows calls |
 | `netprobe/` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows; the router and its MAC address |

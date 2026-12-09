@@ -212,7 +212,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 	}
 	initSys := platform.DetectInit()
 	if initSys == "container" {
-		fmt.Printf("This is a container, so there's nothing to install: the container runs \"%s run\" itself.\n", about.Name)
+		fmt.Printf("This is a container, so there's nothing to install: the container runs \"%s service\" itself.\n", about.Name)
 		fmt.Println("Change settings with DT_ environment variables (or a config file mounted at /config) and restart the container.")
 		return 0
 	}
@@ -324,7 +324,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 name="%[1]s"
 description="DropTrace: internet dropout monitor"
 command="%[2]s"
-command_args="run%[3]s"%[5]s
+command_args="service%[3]s"%[5]s
 supervisor="supervise-daemon"
 respawn_delay=5
 respawn_max=0
@@ -345,9 +345,9 @@ depend() {
 	case "runit":
 		say("Setting up the runit service")
 		must(os.MkdirAll(platform.RunitDir, 0o755))
-		run := fmt.Sprintf("#!/bin/sh\nexec 2>&1\nexec %s run%s\n", daemon, cfgArg)
+		run := fmt.Sprintf("#!/bin/sh\nexec 2>&1\nexec %s service%s\n", daemon, cfgArg)
 		if asUser {
-			run = fmt.Sprintf("#!/bin/sh\nexec 2>&1\nexec chpst -u %s:%s %s run%s\n", platform.SvcUser, platform.SvcUser, daemon, cfgArg)
+			run = fmt.Sprintf("#!/bin/sh\nexec 2>&1\nexec chpst -u %s:%s %s service%s\n", platform.SvcUser, platform.SvcUser, daemon, cfgArg)
 		}
 		must(os.WriteFile(filepath.Join(platform.RunitDir, "run"), []byte(run), 0o755))
 		link := runitServiceDir()
@@ -379,7 +379,7 @@ depend() {
 		}
 	default:
 		say("No supported init system found, so no service was set up.")
-		fmt.Printf("Start it with \"%s run\" from your own startup script or supervisor.\n", about.Name)
+		fmt.Printf("Start it with \"%s service\" from your own startup script or supervisor.\n", about.Name)
 		return 0
 	}
 	fmt.Println()
@@ -412,13 +412,13 @@ func runitServiceDir() string {
 }
 
 func sysvScriptText(daemon, cfgArg string, asUser bool) string {
-	start := `"$DAEMON" run` + cfgArg
+	start := `"$DAEMON" service` + cfgArg
 	if asUser {
 		// Run as the droptrace user: setpriv (util-linux) where there is one, else su.
 		if p := system.RunAsServiceUser(); p != "" {
-			start = p + ` "$DAEMON" run` + cfgArg
+			start = p + ` "$DAEMON" service` + cfgArg
 		} else {
-			start = `su -s /bin/sh -c 'exec "$0" run` + cfgArg + `' ` + platform.SvcUser + ` "$DAEMON"`
+			start = `su -s /bin/sh -c 'exec "$0" service` + cfgArg + `' ` + platform.SvcUser + ` "$DAEMON"`
 		}
 	}
 	return fmt.Sprintf(`#!/bin/sh
@@ -501,7 +501,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=%s run%s
+ExecStart=%s service%s
 Restart=always
 RestartSec=5
 %s

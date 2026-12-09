@@ -13,13 +13,23 @@ var Version = "dev"
 // the Viewer with "viewer".
 var DefaultCommand = ""
 
-// Edition names this build, as shown by `version` and on the dashboard.
+// Service is set when the monitor runs as an installed service (the
+// `service` command: systemd, OpenRC, runit, SysV, the Windows service
+// manager or Docker), which makes it the server edition.
+var Service bool
+
+// Edition names what is running, as shown by `version`, on the dashboard and
+// in the log's header: the editions are one program, told apart by how it
+// was started. The Viewer and the desktop app are their own builds; the
+// installed monitor is the server; anything else is the CLI.
 func Edition() string {
-	if DefaultCommand == "viewer" {
+	switch {
+	case DefaultCommand == "viewer":
 		return "viewer"
-	}
-	if HasGUI && DefaultCommand == "tray" {
+	case HasGUI && DefaultCommand == "tray":
 		return "gui"
+	case Service:
+		return "server"
 	}
 	return "cli"
 }

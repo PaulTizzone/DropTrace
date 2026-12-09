@@ -1,6 +1,6 @@
 # Server install (Linux)
 
-A server install is the CLI with its read-only web page turned on (`WEB_PORT`), over HTTPS. It sits on its own small server (a Proxmox container, a VM, a Raspberry Pi or any Linux machine) and runs all the time. Instead of reading log files, you open the server's address in any browser: a dashboard with graphs, every dropout with a verdict on **where** it happened, and one-click downloads of a PDF report, the logs or a ZIP of everything.
+The server edition is the CLI installed as a service, with webhook alerts and, here, its read-only web page turned on (`WEB_PORT`), over HTTPS. It sits on its own small server (a Proxmox container, a VM, a Raspberry Pi or any Linux machine) and runs all the time. Instead of reading log files, you open the server's address in any browser: a dashboard with graphs, every dropout with a verdict on **where** it happened, and one-click downloads of a PDF report, the logs or a ZIP of everything.
 
 It's one program with no dependencies (no `ping`, `traceroute` or libraries), so the same file runs on any distro. It's also a [Docker image](docker.md). On Windows, the MSI with `WEB_PORT=443` does the same (see [Windows: installer options](windows.md#installer-options)).
 
@@ -144,7 +144,7 @@ The installer sets it up with whichever init system the machine uses:
 
 **Tested on** Debian 13, Arch Linux and RHEL 10 (with SELinux enforcing), all systemd, x64. The other distros, init systems and CPUs should work but aren't tested: see [Testing status](testing.md).
 
-Anything else can run `droptrace run` from its own startup scripts, or use [Docker](docker.md). **Proxmox LXC containers** (privileged or unprivileged) and **VMs** should work as they are.
+Anything else can run `droptrace service` from its own startup scripts, or use [Docker](docker.md). **Proxmox LXC containers** (privileged or unprivileged) and **VMs** should work as they are.
 
 ## Troubleshooting
 

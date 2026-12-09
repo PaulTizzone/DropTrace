@@ -58,9 +58,9 @@ func ClockStatus() (int, string) {
 //   OpenRC   (Alpine, Gentoo, Artix-OpenRC)
 //   runit    (Void, Artix-runit)
 //   SysV     (Devuan, Slackware and other /etc/init.d systems)
-// Anything else (or a Docker container) can just run "droptrace run".
+// Anything else (or a Docker container) runs "droptrace service" itself.
 //
-// Whichever edition installs it (CLI, server or the desktop app's installer),
+// Whichever installer sets it up (the server's or the desktop app's),
 // the service is called "droptrace" and runs /usr/local/bin/droptrace, so
 // scripts and the desktop app always know where to find it.
 

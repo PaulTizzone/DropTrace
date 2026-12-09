@@ -75,6 +75,7 @@ func main() {
 		}
 	}
 	cmd, opts := rest[0], rest[1:]
+	about.Service = cmd == "service"
 	useAnalysisCache(cmd)
 	if cmd == "preview" && previewCommand != nil {
 		exitAfter(previewCommand(cfgPath, opts))
@@ -83,7 +84,7 @@ func main() {
 		exitAfter(fn(cfgPath, opts))
 	}
 	switch cmd {
-	case "run":
+	case "run", "service": // service: the installed monitor (Windows has its own)
 		cmdRun(cfgPath)
 	case "status":
 		exitAfter(cmdStatus(cfgPath))
