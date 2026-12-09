@@ -11,9 +11,9 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Next
 
-1. #31, v0.4.0-beta: the steps in the issue, in order. Steps 1 (the package split), 2 (the raw log, format 3, with the events and system logs), 3 (the analyser, live in the backend and a day at a time over files, with its cache), 4 (the front ends on the analyser; the Viewer's Overview as the logs end), 5 (the editions: one binary, the installed monitor named `server`; docs by edition), 6 (Docker profiles: `/config/profiles/<name>`, `/data/<name>`, `DT_PROFILE`; `DT_CONFIG` gone), 7 (swapping: `check` notes unused settings; `droptrace import`; reports name each computer from the logs) and 8 (the pre-1.0 cleanup: no upgrade code; config, state, export and layout files in another format are refused) are done; next is step 9, Paul's test pass. The desktop Import… button is #32, for later. The new build and its cleanup land together.
+1. #31, v0.4.0-beta: the steps in the issue, in order. Steps 1 (the package split), 2 (the raw log, format 3, with the events and system logs), 3 (the analyser, live in the backend and a day at a time over files, with its cache), 4 (the front ends on the analyser; the Viewer's Overview as the logs end), 5 (the editions: one binary, the installed monitor named `server`; docs by edition), 6 (Docker profiles: `/config/profiles/<name>`, `/data/<name>`, `DT_PROFILE`; `DT_CONFIG` gone), 7 (swapping: `check` notes unused settings; `droptrace import`; reports name each computer from the logs) and 8 (the pre-1.0 cleanup: no upgrade code; config, state, export and layout files in another format are refused) are done; next is step 9, Paul's test pass on the test machines. The desktop Import… button is #32, for later. The new build and its cleanup land together.
 2. #30 (root writes in the log folder follow planted links): later, before a production release; the handover is in the issue's comment.
-3. Before the beta's release: Paul's test pass on real hardware, including "Untested on real hardware" below.
+3. Before the beta's release: Paul's test pass on the test machines (dev-docs/testing-machines.md: VMs, containers and the laptop), including "Untested on the test machines" below.
 4. Then: #17 code signing, #20 the scripts' rewrite (writing the new raw log), v1.0.0. #10 is on hold (label `on hold`): wait for Paul.
 
 All open work: `gh issue list`.
@@ -22,7 +22,7 @@ All open work: `gh issue list`.
 
 - None.
 
-## Untested on real hardware (try first)
+## Untested on the test machines (try first)
 
 - Windows 11 Pro: Check for updates now (tray menu, and Check now in Settings → Updates; with UPDATE_CHECK off and on).
 - Arch laptop: the same on the Linux desktop app.

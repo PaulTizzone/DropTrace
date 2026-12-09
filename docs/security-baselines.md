@@ -5,7 +5,7 @@ How DropTrace measures up against common cybersecurity baselines, edition by edi
 DropTrace is free and built at no cost (see the notice in the [README](../README.md)), so it doesn't meet every control a baseline expects: some need money (a code-signing certificate, an independent audit, a professional code review) or more people than one maintainer. This page says which controls apply, which editions meet them, which don't, and the workaround where there is one. The [summary](#summary) at the end lists every gap in one table.
 
 > [!IMPORTANT]
-> **Nothing here has been tested on real hardware yet** ([Testing status](testing.md)). The marks come from the code, the CI checks and the documentation of the current main branch (ahead of the next release), not from a lab or an audit. Check them yourself before you rely on them, and pilot DropTrace on lab machines first.
+> **Nothing here has been tested on installed systems yet** ([Testing status](testing.md)). The marks come from the code, the CI checks and the documentation of the current main branch (ahead of the next release), not from a lab or an audit. Check them yourself before you rely on them, and pilot DropTrace on lab machines first.
 
 ## How to read this page
 
@@ -217,7 +217,7 @@ How DropTrace is developed, which is the same for every edition.
 - **SD5:** only Go's standard library and the platform's own libraries (WebView2, GTK, WebKitGTK).
 - **SD6:** secure defaults are a design rule (IS1). Notable choices: secrets never on command lines, PBKDF2-SHA256 for the web password, links never followed when cleaning up or locking down folders, every system tool by full path.
 - **SD7:** static analysis on every change (IS6), and several AI reviews, but no person has reviewed it. Workaround as IS5.
-- **SD8:** unit tests run on Linux and Windows for every change, but nothing has run on real hardware yet, and testing will cover only five systems: Debian 13, Arch Linux, RHEL 10, Windows 11 Pro and Windows Server 2022 ([Testing status](testing.md)). Workaround: pilot it on your own lab machines, on your own OS builds.
+- **SD8:** unit tests run on Linux and Windows for every change, but nothing has been tested on installed systems yet, and testing will cover only five systems: Debian 13, Arch Linux, RHEL 10, Windows 11 Pro and Windows Server 2022 ([Testing status](testing.md)). Workaround: pilot it on your own lab machines, on your own OS builds.
 - **SD9:** govulncheck on every change, Dependabot alerts and security updates for the build's actions and image, and a [reporting policy](../SECURITY.md) with private reporting (but see PA3).
 
 ### OWASP ASVS (the web page)
@@ -335,7 +335,7 @@ Every control that isn't met, with its workaround. Details are in the notes unde
 | IS5, SD7, CS9, VW7 Human review, independent testing | All | 🟡 | Review it yourselves, or commission a review or penetration test |
 | SD1 Separation of duties in development | All | 🟡 | Weigh it with IS5 |
 | SD2, SC7 Second reviewer | All | 🟡 | Pin the release or commit you reviewed |
-| SD8 Tested on real hardware | All | 🟡 | Pilot on your own lab machines |
+| SD8 Tested on installed systems | All | 🟡 | Pilot on your own lab machines |
 | SC2b SLSA Build L3 | All | 🟡 | Build from the tagged source yourself |
 | WA7 Sessions and logout | Server, Docker | 🟡 | A reverse proxy with its own sessions |
 | DB1 Container runs as non-root | Docker | 🔴 | No workaround in Docker; the server edition on the host runs as its own user |
