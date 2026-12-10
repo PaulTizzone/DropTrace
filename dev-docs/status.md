@@ -20,7 +20,7 @@ All open work: `gh issue list`.
 
 ## Open questions for Paul
 
-- None.
+- #40: files the Linux service creates may be unreadable by `droptrace-logs` (worked out from the code). Check on the Arch laptop; the fix (setgid log folders) needs Paul's OK.
 
 ## Untested on the test machines (try first)
 
