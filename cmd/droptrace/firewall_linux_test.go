@@ -92,7 +92,7 @@ func TestFirewallOff(t *testing.T) {
 	if len(system.ReadFirewallState()) != 0 || !strings.Contains(calls(), "--remove-port=80/tcp") {
 		t.Fatalf("WEB_FIREWALL=off should close its ports: %v\n%s", system.ReadFirewallState(), calls())
 	}
-	// Installed with --no-firewall: nothing touched at all.
+	// Off from the start (the default): nothing touched at all.
 	before := calls()
 	system.SyncFirewall(cfg)
 	if calls() != before {
@@ -100,10 +100,16 @@ func TestFirewallOff(t *testing.T) {
 	}
 }
 
-func TestNoFirewallFlag(t *testing.T) {
+func TestFirewallFlag(t *testing.T) {
 	o := map[string]string{}
-	installFlags(filepath.Join(t.TempDir(), "droptrace.conf"), []string{"--server", "--no-firewall"}, o)
-	if o["WEB_FIREWALL"] != "off" || o["WEB_PORT"] != "443" {
+	installFlags(filepath.Join(t.TempDir(), "droptrace.conf"), []string{"--server", "--firewall"}, o)
+	if o["WEB_FIREWALL"] != "on" || o["WEB_PORT"] != "443" {
 		t.Fatalf("got %v", o)
+	}
+	// Without --firewall, --server leaves the firewall alone.
+	o = map[string]string{}
+	installFlags(filepath.Join(t.TempDir(), "droptrace.conf"), []string{"--server"}, o)
+	if _, set := o["WEB_FIREWALL"]; set {
+		t.Fatalf("--server alone set WEB_FIREWALL: %v", o)
 	}
 }

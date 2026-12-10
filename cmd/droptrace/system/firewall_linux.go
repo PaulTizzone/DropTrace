@@ -13,7 +13,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
-// The web page's ports in a Linux firewall. With WEB_FIREWALL on (the
+// The web page's ports in a Linux firewall. With WEB_FIREWALL on (off by
 // default), install, `set`, the desktop app's Settings and `profile use` open
 // WEB_PORT (and WEB_REDIRECT_PORT with HTTPS) in firewalld, or in ufw when it's
 // active, and close them again when the page moves or goes off; uninstall

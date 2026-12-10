@@ -38,7 +38,7 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"apply-config":    cmdApplyConfig,
 }
 
-const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--no-firewall] [--no-start]
+const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--firewall] [--no-start]
                       Install as a service that starts at boot (as root): copies
                       this program to /usr/local/bin/droptrace, writes the config
                       if there isn't one, and sets up systemd, OpenRC, runit or
@@ -47,7 +47,8 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
                       --server turns on the web page (HTTPS on 443 unless WEB_PORT
                       is given; --http for plain HTTP on 80 instead);
                       --no-dynamic-setup skips measuring the connection;
-                      --no-firewall leaves firewalld or ufw alone (WEB_FIREWALL=off).
+                      --firewall opens the web page's ports in firewalld or ufw
+                      (WEB_FIREWALL=on; off unless given).
   uninstall [--purge] Remove what install did. --purge also deletes the config and
                       logs (from a custom LOG_DIR, only DropTrace's own files),
                       the droptrace user and the droptrace-logs group.

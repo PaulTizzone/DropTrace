@@ -463,8 +463,8 @@ func installFlags(cfgPath string, opts []string, overrides map[string]string) []
 			server, plain = true, true
 		case "--no-dynamic-setup":
 			overrides["DYNAMIC_SETUP"] = "off"
-		case "--no-firewall":
-			overrides["WEB_FIREWALL"] = "off"
+		case "--firewall":
+			overrides["WEB_FIREWALL"] = "on"
 		default:
 			rest = append(rest, o)
 		}

@@ -15,7 +15,7 @@ import (
 // WEB_REDIRECT_PORT with HTTPS), on
 // private and domain networks (never public ones). It
 // follows WEB_PORT: install, the MSI and every settings change put it in step,
-// and uninstall removes it. WEB_FIREWALL=off removes it and adds none.
+// and uninstall removes it. WEB_FIREWALL=off (the default) removes it and adds none.
 
 const firewallRule = "DropTrace-web-page"
 

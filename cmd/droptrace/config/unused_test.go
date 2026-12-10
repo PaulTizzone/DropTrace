@@ -16,7 +16,7 @@ func TestUnusedSettings(t *testing.T) {
 	}
 	vals := map[string]string{
 		"UPDATE_CHECK": "on", "NOTIFY_SEVERITY": "medium", // changed / left at its default
-		"TRACE_EVERY": "600", "HOP_COUNT": "AUTO", "WEB_FIREWALL": "off",
+		"TRACE_EVERY": "600", "HOP_COUNT": "AUTO", "WEB_FIREWALL": "on",
 		"EVENT_WRONG_NETWORK": "low | router | not this profile's network",
 	}
 	unused := func() []string {

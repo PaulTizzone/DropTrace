@@ -27,7 +27,7 @@ Near the end it asks for the page's login: a user name, then the password twice 
 sudo droptrace web-password --user paul
 ```
 
-It doesn't ask when a login is already set (a reinstall or update) or when there's no one at a terminal (RMM, cloud-init, Ansible): set it with `web-password` afterwards. Then open **`https://<server's IP>/`**. When firewalld (RHEL, Fedora, Rocky, Alma) is running or ufw (Ubuntu) is on, the install opens the page's ports in it (see [Firewall](#firewall)); other firewalls you open yourself. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
+It doesn't ask when a login is already set (a reinstall or update) or when there's no one at a terminal (RMM, cloud-init, Ansible): set it with `web-password` afterwards. Then open **`https://<server's IP>/`**. The firewall is left alone unless you add `--firewall` (see [Firewall](#firewall)): open the page's ports yourself, or let DropTrace do it in firewalld or ufw. Your browser warns about the certificate the first time, because it's self-signed (made by the server for itself): see [HTTPS](#https). It's running (the monitor records whether or not the page is up), and it starts by itself at boot.
 
 **Plain HTTP instead** (simpler, nothing to accept in the browser, but logins and pages cross your network readable): `--http` in place of `--server`, then open `http://<server's IP>/`.
 
@@ -50,9 +50,9 @@ cd droptrace && sudo ./install.sh --from-source --server
 
 ### Firewall
 
-With the web page on, `install`, `set`, `profile use` and the desktop app's Settings open its ports (`WEB_PORT`, and `WEB_REDIRECT_PORT` with HTTPS) in **firewalld** when it's running, or **ufw** when it's active, and move them when they change; `uninstall` closes them. DropTrace lists the ports it opened in `/etc/droptrace/firewall` and only ever closes those, so a port that was already open stays open. Plain nftables or iptables rules are left to you.
+DropTrace leaves the firewall alone unless asked. With `--firewall` at install (or `WEB_FIREWALL=on`) and the web page on, `install`, `set`, `profile use` and the desktop app's Settings open its ports (`WEB_PORT`, and `WEB_REDIRECT_PORT` with HTTPS) in **firewalld** when it's running, or **ufw** when it's active, and move them when they change; `uninstall` closes them. DropTrace lists the ports it opened in `/etc/droptrace/firewall` and only ever closes those, so a port that was already open stays open. Plain nftables or iptables rules are left to you.
 
-To manage the firewall yourself, install with `--no-firewall` (or set `WEB_FIREWALL=off`, which closes what DropTrace opened). Then open the ports by hand, e.g. `sudo firewall-cmd --permanent --add-service=https --add-service=http && sudo firewall-cmd --reload`, or `sudo ufw allow 443/tcp && sudo ufw allow 80/tcp`.
+Without it (or after `set WEB_FIREWALL=off`, which closes what DropTrace opened), open the ports by hand, e.g. `sudo firewall-cmd --permanent --add-service=https --add-service=http && sudo firewall-cmd --reload`, or `sudo ufw allow 443/tcp && sudo ufw allow 80/tcp`.
 
 ## What it checks
 
@@ -150,7 +150,7 @@ Anything else can run `droptrace service` from its own startup scripts, or use [
 
 **"can't open a raw ICMP socket".** It needs `CAP_NET_RAW` to send pings: the service has it; if you run it by hand, use `sudo`. A service that started this way after an upgrade needs `sudo droptrace install` once more, which sets up the user and capabilities.
 
-**The page doesn't load.** Run `droptrace status` and `droptrace check` (it shows the page's address). If something else already uses port 443 or 80, set `WEB_PORT` (e.g. `8443`) or `WEB_REDIRECT_PORT` to another port and restart. Check the firewall allows them: DropTrace opens them only in firewalld and ufw (see [Firewall](#firewall)). A browser that says the connection isn't private is the self-signed certificate: see [HTTPS](#https).
+**The page doesn't load.** Run `droptrace status` and `droptrace check` (it shows the page's address). If something else already uses port 443 or 80, set `WEB_PORT` (e.g. `8443`) or `WEB_REDIRECT_PORT` to another port and restart. Check the firewall allows them: DropTrace opens them only with `WEB_FIREWALL=on`, and only in firewalld and ufw (see [Firewall](#firewall)). A browser that says the connection isn't private is the self-signed certificate: see [HTTPS](#https).
 
 **"Too many wrong logins from this address."** It's locked out for `WEB_LOGIN_LOCKOUT`. `sudo droptrace restart` clears it straight away.
 

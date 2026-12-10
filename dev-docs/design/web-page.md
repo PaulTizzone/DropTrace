@@ -19,9 +19,9 @@
 - Sign-ins are logged: every wrong one with why (wrong user name or password, never what was typed), every lockout, and a right one once per address an hour (or after a failure). Details log (`WEB LOGIN`, `WEB LOGIN FAILED`, `WEB LOGIN LOCKED OUT`) and the system log (journal; Windows Application log, event IDs 10, 11, 12).
 - Without a login (WEB_NO_LOGIN=yes) reports and downloads leave out report.conf's service details. METRICS is behind the login.
 
-## Firewall (`WEB_FIREWALL="on"` by default)
+## Firewall (`WEB_FIREWALL="off"` by default, #38)
 
 - Windows: one named rule `DropTrace-web-page` (the service's exe, the page and redirect ports, private and domain networks only).
 - Linux: opens the same ports in firewalld when it's running, or ufw when it's active (permanent and runtime, no reload). Plain nftables/iptables are left alone. The ports it opened are recorded in `<config root>/firewall`, and only those are ever closed (a port already open isn't recorded).
 - Synced by install, the MSI, `set` / desktop Settings (active profile) and `profile use`; uninstall closes them.
-- `install --no-firewall`, MSI `WEB_FIREWALL=off` or `set WEB_FIREWALL=off` (which closes what DropTrace opened) leave the firewall to the administrator. Not in Docker (`composeSkip`) or user mode.
+- Opened only when asked (Paul, 2026-12-10): `install --firewall`, MSI `WEB_FIREWALL=on`, or `set` / Settings. Off (the default; `set WEB_FIREWALL=off` closes what DropTrace opened) leaves the firewall to the administrator. Not in Docker (`composeSkip`) or user mode.

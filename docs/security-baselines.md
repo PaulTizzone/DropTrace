@@ -165,7 +165,7 @@ The Essential Eight rows above give the ISM controls they map to. Beyond those, 
 | IS5 | Code reviewed by people, and independent security testing | 🟡 |
 | IS6 | Static analysis and vulnerability checks in development | 🟢 |
 
-- **IS1:** the web page is off unless turned on and needs a login when it is (it then opens only its own ports in the firewall, or none with `WEB_FIREWALL=off`), the services run with least privilege (except the scripts and Docker: see RA1), secrets stay off command lines, and every locked-down option is in [Hardened and managed installs](hardening.md).
+- **IS1:** the web page is off unless turned on and needs a login when it is (it opens no firewall ports unless `WEB_FIREWALL=on`, and then only its own), the services run with least privilege (except the scripts and Docker: see RA1), secrets stay off command lines, and every locked-down option is in [Hardened and managed installs](hardening.md).
 - **IS2:** [SECURITY.md](../SECURITY.md) is the policy, and reports go privately through GitHub's private vulnerability reporting, which is turned on.
 - **IS3:** every release file, and the Docker image, carries build provenance signed with Sigstore, which proves it was built by this repository's release workflow from the tagged source: `gh attestation verify FILE --repo PaulTizzone/droptrace` ([more](SIGNING.md)). That isn't code signing, which Windows and application control need (AC1).
 - **IS4:** each release has an SPDX SBOM (`droptrace-vX.Y.Z.spdx.json`), and the Docker image carries one. It's short: the programs use only Go's standard library (no outside packages; the GTK and WebView2 libraries come from the system).
@@ -190,7 +190,7 @@ The [CIS Controls](https://www.cisecurity.org/controls) v8 safeguards that touch
 
 - **CS1, CS2, CS3:** as PA1 and AC1.
 - **CS4:** [Hardened and managed installs](hardening.md) lists every setting for a locked-down install, and everything DropTrace connects to and leaves on a machine.
-- **CS5:** nothing listens unless the web page is turned on, update checks are off, and uninstalling removes the service and shortcuts. With the web page on, DropTrace opens only the page's ports (Windows Firewall on private and domain networks; firewalld or ufw on Linux), moves them when they change and closes them on uninstall; on Linux it only ever closes ports it opened itself. `WEB_FIREWALL=off` leaves the firewall entirely to you, for centrally managed firewalls ([hardening](hardening.md)).
+- **CS5:** nothing listens unless the web page is turned on, update checks are off, and uninstalling removes the service and shortcuts. With the web page and `WEB_FIREWALL` on, DropTrace opens only the page's ports (Windows Firewall on private and domain networks; firewalld or ufw on Linux), moves them when they change and closes them on uninstall; on Linux it only ever closes ports it opened itself. `WEB_FIREWALL` is off by default, which leaves the firewall entirely to you ([hardening](hardening.md)).
 - **CS6:** Windows and systemd record the service starting and stopping, DropTrace reports its own failures (such as logs it couldn't write) to the Application event log or the system journal, and it keeps detailed logs of its own. The web page's sign-ins go there too (MF4).
 - **CS7:** no outside Go packages; the GitHub Actions used to build it are pinned and kept current by Dependabot; Go is pinned per release.
 - **CS8:** as IS6. **CS9:** as IS5.
