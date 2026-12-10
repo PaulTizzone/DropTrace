@@ -122,7 +122,7 @@
   async function askSpeed(mode) {
     try {
       speed.job = await NT.post("/app/speedtest", { mode });
-    } catch (e) { toast(e.message, "bad"); return; }
+    } catch (e) { toast(capFirst(e.message) + ".", "bad"); return; }
     renderSpeed();
     pollSpeed();
   }

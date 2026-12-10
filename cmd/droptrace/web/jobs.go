@@ -182,18 +182,18 @@ func (a *App) askSpeedTest(test string) error {
 		return nil
 	}
 	if a.RequestsDir == "" {
-		return errors.New("Speed tests run in the monitor, which this app can't ask from here. In a terminal: droptrace speedtest")
+		return errors.New("speed tests run in the monitor, which this app can't ask from here. In a terminal: droptrace speedtest")
 	}
 	cfg, _ := a.Config()
 	if cfg == nil {
-		return errors.New("The settings can't be read.")
+		return errors.New("the settings can't be read")
 	}
 	if test != "stop" {
 		if !a.Fixed && !config.IsActiveConfig(a.Path()) {
-			return fmt.Errorf("Speed tests are recorded in the profile being monitored, %s: show that profile to run one.", config.ActiveProfile())
+			return fmt.Errorf("speed tests are recorded in the profile being monitored, %s: show that profile to run one", config.ActiveProfile())
 		}
 		if _, fresh := engine.ReadStatus(cfg.LogDir); !fresh {
-			return errors.New("The monitor isn't running, so it can't run a speed test. Start it first.")
+			return errors.New("the monitor isn't running, so it can't run a speed test: start it first")
 		}
 	}
 	id, err := engine.RequestSpeedTest(a.RequestsDir, test, "cloudflare")
@@ -203,11 +203,11 @@ func (a *App) askSpeedTest(test string) error {
 		if runtime.GOOS == "linux" {
 			who = "the " + platform.LogGroupName + " group (log out and back in after being added to it)"
 		}
-		return fmt.Errorf("You can't ask the monitor for a speed test: only people who may read the logs can (%s), and nobody but administrators when LOGS_READABLE_BY is admins.", who)
+		return fmt.Errorf("you can't ask the monitor for a speed test: only people who may read the logs can (%s), and nobody but administrators when LOGS_READABLE_BY is admins", who)
 	case errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("The requests folder %s is missing: install DropTrace again to make it.", a.RequestsDir)
+		return fmt.Errorf("the requests folder %s is missing: install DropTrace again to make it", a.RequestsDir)
 	case err != nil:
-		return fmt.Errorf("Couldn't ask the monitor for a speed test: %v", err)
+		return fmt.Errorf("couldn't ask the monitor for a speed test: %v", err)
 	}
 	if test != "stop" {
 		a.Mu.Lock()
