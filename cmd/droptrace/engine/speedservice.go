@@ -28,7 +28,7 @@ import (
 //
 // A request says only which test (quick, full or stop) and the provider by
 // name: never a server address, which comes from the program and the config
-// alone. Anyone who may read the logs may ask (the folder's permissions,
+// alone (Cloudflare's is built in; LibreSpeed's is SPEEDTEST_SERVER, #39). Anyone who may read the logs may ask (the folder's permissions,
 // system/requests_*.go). One test runs at a time; another soon after the last
 // isn't refused (the app warns first, SpeedSoon).
 //
@@ -44,7 +44,7 @@ const SpeedSoon = 5 * time.Minute
 var SpeedTestRunner = RunSpeedTest
 
 // SpeedProviders are the providers a request may name, by the name it uses.
-var SpeedProviders = map[string]string{"cloudflare": "Cloudflare"}
+var SpeedProviders = map[string]string{"cloudflare": "Cloudflare", "librespeed": "LibreSpeed"}
 
 const (
 	requestMaxAge  = time.Minute // older requests are deleted unread: the service wasn't running
@@ -69,14 +69,11 @@ func ParseSpeedRequest(b []byte) (SpeedRequest, error) {
 		return r, errors.New("the request can't be read")
 	}
 	r.Test = strings.ToLower(strings.TrimSpace(r.Test))
-	r.Provider = strings.ToLower(strings.TrimSpace(r.Provider))
-	if r.Provider == "" {
-		r.Provider = "cloudflare"
-	}
+	r.Provider = strings.ToLower(strings.TrimSpace(r.Provider)) // empty: SPEEDTEST_PROVIDER
 	if r.Test != "quick" && r.Test != "full" && r.Test != "stop" {
 		return r, errors.New("the request asks for an unknown test")
 	}
-	if SpeedProviders[r.Provider] == "" {
+	if r.Provider != "" && SpeedProviders[r.Provider] == "" {
 		return r, errors.New("the request names an unknown speed test provider")
 	}
 	return r, nil
@@ -133,13 +130,14 @@ type SpeedTests struct {
 	st     SpeedStatus
 	cancel context.CancelFunc
 	done   chan struct{}
-	iface  string
+	cfg    *config.Config
 	record func(r *logstore.SpeedResult) error
 }
 
-// NewSpeedTests runs tests on iface, and record keeps each result.
-func NewSpeedTests(iface string, record func(r *logstore.SpeedResult) error) *SpeedTests {
-	return &SpeedTests{iface: iface, record: record, st: SpeedStatus{State: "idle"}}
+// NewSpeedTests runs tests with cfg's interface and speed test settings, and
+// record keeps each result.
+func NewSpeedTests(cfg *config.Config, record func(r *logstore.SpeedResult) error) *SpeedTests {
+	return &SpeedTests{cfg: cfg, record: record, st: SpeedStatus{State: "idle"}}
 }
 
 // Status is the test running now, or the last one.
@@ -151,7 +149,8 @@ func (s *SpeedTests) Status() SpeedStatus {
 	return st
 }
 
-// Start begins a test, unless one is running (false).
+// Start begins a test, unless one is running (false). An empty provider is
+// SPEEDTEST_PROVIDER's.
 func (s *SpeedTests) Start(id, test, provider string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -165,7 +164,8 @@ func (s *SpeedTests) Start(id, test, provider string) bool {
 	go func() {
 		defer close(done)
 		defer cancel()
-		r, err := SpeedTestRunner(ctx, test == "quick", s.iface, func(p SpeedProgress) {
+		opts := SpeedOptionsFor(s.cfg, test == "quick", provider)
+		r, err := SpeedTestRunner(ctx, opts, func(p SpeedProgress) {
 			s.mu.Lock()
 			if s.st.ID == id && s.st.State == "running" {
 				s.st.Phase, s.st.Mbps, s.st.Frac = p.Phase, p.Mbps, p.Frac
@@ -174,7 +174,9 @@ func (s *SpeedTests) Start(id, test, provider string) bool {
 		})
 		var saveErr error
 		if err == nil {
-			r.Provider = SpeedProviders[provider]
+			if r.Provider == "" {
+				r.Provider = SpeedProviderName(opts.Provider)
+			}
 			saveErr = s.record(r)
 		}
 		s.mu.Lock()

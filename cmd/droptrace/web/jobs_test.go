@@ -82,7 +82,7 @@ func TestSpeedTestAsksTheService(t *testing.T) {
 	os.Mkdir(reqs, 0o700)
 	old := engine.SpeedTestRunner
 	defer func() { engine.SpeedTestRunner = old }()
-	engine.SpeedTestRunner = func(ctx context.Context, quick bool, _ string, progress func(engine.SpeedProgress)) (*logstore.SpeedResult, error) {
+	engine.SpeedTestRunner = func(ctx context.Context, o engine.SpeedOptions, progress func(engine.SpeedProgress)) (*logstore.SpeedResult, error) {
 		progress(engine.SpeedProgress{Phase: "download", Mbps: 40, Frac: 0.5})
 		time.Sleep(300 * time.Millisecond)
 		return &logstore.SpeedResult{At: time.Now().Unix(), Mode: "quick", DownMbps: 95}, nil
@@ -124,7 +124,7 @@ func TestSpeedTestAsksTheService(t *testing.T) {
 
 	// It does.
 	var saved int
-	s := engine.NewSpeedTests("", func(*logstore.SpeedResult) error { saved++; return nil })
+	s := engine.NewSpeedTests(&config.Config{SpeedProvider: "cloudflare"}, func(*logstore.SpeedResult) error { saved++; return nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go engine.WatchSpeedRequests(ctx, s, reqs, logDir)
@@ -141,5 +141,53 @@ func TestSpeedTestAsksTheService(t *testing.T) {
 	}
 	if m := get(); m["state"] != "idle" {
 		t.Errorf("an ended test is shown once: %v", m)
+	}
+}
+
+// The card offers LibreSpeed only with SPEEDTEST_SERVER set, and a request
+// names the provider, never the server (#39).
+func TestSpeedTestProviders(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "droptrace.conf")
+	logDir := filepath.Join(dir, "logs")
+	config.SaveConfigSet(cfgPath, map[string]string{"LOG_DIR": logDir}, true)
+	os.MkdirAll(logDir, 0o750)
+	reqs := filepath.Join(dir, "requests")
+	os.Mkdir(reqs, 0o700)
+	engine.WriteStatus(engine.StatusPath(logDir), engine.StatusSnapshot{Now: time.Now().Unix()})
+	a := NewApp(cfgPath)
+	a.RequestsDir = reqs
+	h := a.Routes()
+	providers := func() speedChoice {
+		_, _, b := ServeInProcess(h, "GET", "/app/speedtest/providers", nil)
+		var c speedChoice
+		json.Unmarshal(b, &c)
+		return c
+	}
+	if c := providers(); len(c.Providers) != 1 || c.Default != "cloudflare" {
+		t.Errorf("without a server: %+v", c)
+	}
+	if code, _, _ := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"librespeed"}`)); code != 409 {
+		t.Errorf("LibreSpeed without a server: %d", code)
+	}
+	if code, _, _ := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"ookla"}`)); code != 409 {
+		t.Errorf("an unknown provider: %d", code)
+	}
+
+	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_SERVER": "https://speed.example.com/backend/", "SPEEDTEST_PROVIDER": "librespeed"}, false)
+	time.Sleep(10 * time.Millisecond) // a new modification time
+	if c := providers(); len(c.Providers) != 2 || c.Providers[1].Server != "speed.example.com" || c.Default != "librespeed" {
+		t.Errorf("with a server: %+v", c)
+	}
+	if code, _, b := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"librespeed"}`)); code != 200 {
+		t.Fatalf("asking for LibreSpeed: %d %s", code, b)
+	}
+	entries, _ := os.ReadDir(reqs)
+	if len(entries) != 1 {
+		t.Fatalf("requests: %v", entries)
+	}
+	b, _ := os.ReadFile(filepath.Join(reqs, entries[0].Name()))
+	if string(b) != `{"test":"quick","provider":"librespeed"}` {
+		t.Errorf("request: %s", b)
 	}
 }

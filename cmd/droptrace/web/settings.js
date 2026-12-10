@@ -46,6 +46,13 @@
         { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
         { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
       ] },
+    { id: "speed", title: "Speed test", intro: "Speed tests only run when you ask: the Overview's card, or droptrace speedtest. A second provider, on another network, shows whether a slowdown is on the line or with one provider.",
+      fields: [
+        { key: "SPEEDTEST_SERVER", label: "LibreSpeed server", type: "text", placeholder: "https://speed.example.com/backend/",
+          note: "Your own LibreSpeed server, or one you trust: the address of the folder holding garbage.php and empty.php. Set, the speed test card offers LibreSpeed beside Cloudflare. Over http:// anything on the way could change the result: https:// is better." },
+        { key: "SPEEDTEST_PROVIDER", label: "Default provider", type: "seg", options: [["cloudflare", "Cloudflare"], ["librespeed", "LibreSpeed"]],
+          showIf: v => (v.SPEEDTEST_SERVER || "").trim() !== "" || v.SPEEDTEST_PROVIDER === "librespeed" },
+      ] },
     { id: "timing", title: "Timing & thresholds", intro: "How often everything is pinged, and what counts as slow or unsteady. Automatic latency and jitter limits come from measuring your connection when it's healthy.",
       fields: [
         { key: "PING_EVERY", label: "Ping every", type: "number", min: 0.5, max: 60, step: 0.5, unit: "seconds" },
@@ -319,6 +326,7 @@
           : "Saved. The service restarted with the new settings."), r.warning ? "bad" : "good");
         S.saving = false;
         await load(true);
+        if (window.loadSpeedTests) window.loadSpeedTests(); // SPEEDTEST_SERVER decides what the card offers
         setTimeout(refreshStatus, 2500);
       }
     } catch (e) {

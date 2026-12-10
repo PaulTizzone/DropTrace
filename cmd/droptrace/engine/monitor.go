@@ -108,7 +108,7 @@ func NewMonitor(cfg *config.Config, store *logstore.Store, pinger *netprobe.Ping
 	m := &Monitor{Cfg: cfg, Store: store, Pinger: pinger, ClockOK: -1, linkDown: map[string]bool{}}
 	m.Inet = trigger.Streak{After: cfg.DropAfter}
 	m.pause.Every = cfg.PingEvery
-	m.Speed = NewSpeedTests(cfg.Interface, func(r *logstore.SpeedResult) error {
+	m.Speed = NewSpeedTests(cfg, func(r *logstore.SpeedResult) error {
 		if m.Store == nil {
 			return errors.New("the monitor has no logs")
 		}

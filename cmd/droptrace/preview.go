@@ -58,7 +58,7 @@ func previewMeasure(ctx context.Context, cfg *config.Config, old *analyser.Basel
 }
 
 // previewSpeed pretends to run a speed test of about 95 down and 38 up.
-func previewSpeed(ctx context.Context, quick bool, _ string, progress func(engine.SpeedProgress)) (*logstore.SpeedResult, error) {
+func previewSpeed(ctx context.Context, o engine.SpeedOptions, progress func(engine.SpeedProgress)) (*logstore.SpeedResult, error) {
 	progress(engine.SpeedProgress{Phase: "latency"})
 	time.Sleep(600 * time.Millisecond)
 	for _, ph := range []struct {
@@ -75,11 +75,15 @@ func previewSpeed(ctx context.Context, quick bool, _ string, progress func(engin
 		}
 	}
 	mode := "full"
-	if quick {
+	if o.Quick {
 		mode = "quick"
 	}
+	provider, server := "Cloudflare", "SYD"
+	if o.Provider == "librespeed" {
+		provider, server = "LibreSpeed", "speed.example.com"
+	}
 	return &logstore.SpeedResult{At: time.Now().Unix(), Mode: mode, DownMbps: 94.8, UpMbps: 38.2, DownMB: 71, UpMB: 29,
-		IdleMs: 11, DownLoadMs: 42, UpLoadMs: 61, Connection: "wired", Server: "SYD", DownCapped: quick}, nil
+		IdleMs: 11, DownLoadMs: 42, UpLoadMs: 61, Connection: "wired", Provider: provider, Server: server, DownCapped: o.Quick}, nil
 }
 
 func cmdPreview(_ string, opts []string) int {

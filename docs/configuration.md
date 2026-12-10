@@ -82,6 +82,13 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `PUBLIC_IP_URLS` | `https://api.ipify.org, https://icanhazip.com` | Services to ask, in order, over HTTPS (`https://` only). Each must reply with just the IP. |
 | `PUBLIC_IP_EVERY` | `300` | Seconds between checks. |
 
+**Speed test** *(only when someone runs one)*
+
+| Setting | Default | What it does |
+|---|---|---|
+| `SPEEDTEST_SERVER` | empty | A [LibreSpeed](https://github.com/librespeed/speedtest) server, your own or one you trust: the address of the folder holding `garbage.php` and `empty.php`, e.g. `https://speed.example.com/backend/`. Set, the speed test card offers LibreSpeed beside Cloudflare. `http://` works, but `check` warns that anything on the way could change the result. |
+| `SPEEDTEST_PROVIDER` | `cloudflare` | Whose servers a test uses unless another is picked: `cloudflare` or `librespeed` (needs `SPEEDTEST_SERVER`). |
+
 **Web page** *(every edition; off unless installed as a server)*
 
 | Setting | Default | What it does |

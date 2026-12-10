@@ -125,7 +125,7 @@ Either way, keep it on your own network:
 - Set `WEB_BIND` to one IP to limit it to one network, or put it behind a reverse proxy (above) if you need it from elsewhere.
 - It only answers `GET` and `HEAD` requests, makes at most two downloads at once, and sends the usual browser security headers (no framing, no sniffing, a content security policy).
 
-Outgoing connections: the public IP check (api.ipify.org or icanhazip.com; `PUBLIC_IP_CHECK="off"` stops it), your webhook if you set one, and Cloudflare's speed test (`speed.cloudflare.com`) only when someone runs one (`droptrace speedtest`, or the desktop app asking the service).
+Outgoing connections: the public IP check (api.ipify.org or icanhazip.com; `PUBLIC_IP_CHECK="off"` stops it), your webhook if you set one, and the speed test (`speed.cloudflare.com`, or your `SPEEDTEST_SERVER`) only when someone runs one (`droptrace speedtest`, or the desktop app asking the service).
 
 ## Supported systems
 

@@ -2,9 +2,11 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -140,6 +142,12 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "PUBLIC_IP_URLS", Default: "https://api.ipify.org, https://icanhazip.com", Section: "Public IP",
 		Help: "Services to ask, tried in order, over HTTPS. Each must return just the IP as plain text."},
 	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks."},
+
+	// Speed test (only when someone runs one)
+	{Key: "SPEEDTEST_PROVIDER", Default: "cloudflare", Section: "Speed test",
+		Help: "Whose servers a speed test uses unless another is picked: cloudflare (their public\nservers, no account) or librespeed (the LibreSpeed server in SPEEDTEST_SERVER)."},
+	{Key: "SPEEDTEST_SERVER", Default: "", Section: "Speed test",
+		Help: "A LibreSpeed server, your own or one you trust: the address of the folder holding\ngarbage.php and empty.php, e.g. https://speed.example.com/backend/. Set, the\napp offers LibreSpeed beside Cloudflare. A result from a second network shows\nwhether a slowdown is on the line or with one provider."},
 
 	// Web page
 	{Key: "WEB_PORT", Default: "0", Section: "Web page",
@@ -340,6 +348,8 @@ type Config struct {
 	PublicIP      bool
 	PublicIPURLs  []string
 	PublicIPEvery time.Duration
+	SpeedProvider string // cloudflare or librespeed: the speed test's default
+	SpeedServer   string // the LibreSpeed server, or ""
 	WebPort       int
 	WebBind       string
 	WebTLS        bool
@@ -917,6 +927,18 @@ func (c *Config) parse() []string {
 		bad("PUBLIC_IP_URLS", "needs at least one URL while PUBLIC_IP_CHECK is on")
 	}
 	c.PublicIPEvery = secs("PUBLIC_IP_EVERY", 60, 86400)
+	c.SpeedProvider = strings.ToLower(strings.TrimSpace(c.Raw["SPEEDTEST_PROVIDER"]))
+	if c.SpeedProvider != "cloudflare" && c.SpeedProvider != "librespeed" {
+		bad("SPEEDTEST_PROVIDER", "must be cloudflare or librespeed")
+	}
+	c.SpeedServer = strings.TrimSpace(c.Raw["SPEEDTEST_SERVER"])
+	if c.SpeedServer != "" {
+		if err := checkSpeedServer(c.SpeedServer); err != nil {
+			bad("SPEEDTEST_SERVER", err.Error())
+		}
+	} else if c.SpeedProvider == "librespeed" {
+		bad("SPEEDTEST_SERVER", "needs a LibreSpeed server's address while SPEEDTEST_PROVIDER is librespeed")
+	}
 	c.WebhookURL = strings.TrimSpace(c.Raw["WEBHOOK_URL"])
 	if c.WebhookURL != "" && !strings.HasPrefix(c.WebhookURL, "http://") && !strings.HasPrefix(c.WebhookURL, "https://") {
 		bad("WEBHOOK_URL", "must start with http:// or https://")
@@ -1502,4 +1524,20 @@ type ExportOrigin struct {
 	Version string // the DropTrace that wrote the logs, when known
 	Edition string // the edition that wrote them
 	Partial bool   // the settings came from the logs' SETTINGS line: the rest weren't recorded
+}
+
+// checkSpeedServer checks SPEEDTEST_SERVER: an http or https address with a
+// host, and no user name, password, query or fragment (secrets live only in
+// secrets.conf).
+func checkSpeedServer(s string) error {
+	u, err := url.Parse(s)
+	switch {
+	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "":
+		return fmt.Errorf("%q must be an address starting with https:// (or http://)", s)
+	case u.User != nil:
+		return errors.New("can't hold a user name or password")
+	case u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(strings.ToLower(u.Path), ".php"):
+		return errors.New("is the folder that holds garbage.php and empty.php, e.g. https://speed.example.com/backend/, with nothing after it")
+	}
+	return nil
 }

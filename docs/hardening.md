@@ -73,6 +73,7 @@ The service's account can change its log folders, so what an administrator saves
 | HTTPS | `PUBLIC_IP_URLS` (default `api.ipify.org`, `icanhazip.com`) | Every 5 minutes | `PUBLIC_IP_CHECK=off` |
 | HTTPS | Your `WEBHOOK_URL` | When an alert is sent | Leave it empty |
 | HTTPS | `speed.cloudflare.com` | Only when someone runs a speed test: the service, when someone asks from the desktop app, or `droptrace speedtest` | Don't run one; `LOGS_READABLE_BY=admins` lets only administrators ask |
+| HTTPS or HTTP | `SPEEDTEST_SERVER`, a LibreSpeed server (empty by default) | The same, when LibreSpeed is picked. Requests from the app name only the provider: the address comes from the settings | Leave it empty; prefer `https://` (`check` warns on `http://`) |
 | HTTPS | `api.github.com`, `github.com` releases | Desktop app, every six hours with `UPDATE_CHECK=on`, or once when someone chooses **Check for updates now** | Off by default |
 
 Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT` 80); with `WEB_FIREWALL=on`, the firewall rule `DropTrace-web-page` then allows those ports on private and domain networks only, and on Linux they're opened in firewalld or ufw.

@@ -9,7 +9,9 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,14 +19,18 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
 // The speed test uses Cloudflare's public speed test endpoints (no account):
-// GET /__down?bytes=N sends N bytes, POST /__up takes them. It only runs when
-// asked (`droptrace speedtest`, or the buttons in the app), never on a schedule.
+// GET /__down?bytes=N sends N bytes, POST /__up takes them. Or a LibreSpeed
+// server named in SPEEDTEST_SERVER (#39): GET garbage.php?ckSize=N sends N
+// MiB, POST empty.php takes anything, GET empty.php answers at once. It only
+// runs when asked (`droptrace speedtest`, or the buttons in the app), never
+// on a schedule.
 //
 // Both modes are adaptive. Six connections ask for growing amounts of data,
 // and the speed is measured in one-second slices. It stops when two slices in
@@ -61,8 +67,67 @@ type SpeedProgress struct {
 	Frac  float64 `json:"frac"`  // 0-1 through this phase (time or cap, whichever is further)
 }
 
+// speedAPI is how one provider's server is asked.
+type speedAPI struct {
+	name     string                      // as the logs name it: one word
+	down     func(n int64) string        // a download of at least n bytes
+	up       func(n int64) string        // where n bytes are uploaded
+	ping     func() string               // an empty answer, for latency
+	firstReq int64                       // each connection's first request
+	location func(*http.Response) string // where the answer came from, or ""
+	server   string                      // the server, when it's fixed
+}
+
+// cloudflareAPI is Cloudflare's speed test, at base.
+func cloudflareAPI(base string) speedAPI {
+	base = strings.TrimRight(base, "/")
+	return speedAPI{
+		name:     "Cloudflare",
+		down:     func(n int64) string { return fmt.Sprintf("%s/__down?bytes=%d", base, n) },
+		up:       func(n int64) string { return fmt.Sprintf("%s/__up?bytes=%d", base, n) },
+		ping:     func() string { return base + "/__down?bytes=0" },
+		firstReq: speedFirstReq,
+		// The Cloudflare location, from the CF-Ray header ("…-SYD").
+		location: func(resp *http.Response) string {
+			ray := resp.Header.Get("Cf-Ray")
+			if i := strings.LastIndexByte(ray, '-'); i > 0 && i < len(ray)-1 {
+				return ray[i+1:]
+			}
+			return ""
+		},
+	}
+}
+
+// libreSpeedAPI is a LibreSpeed server: base is the folder holding
+// garbage.php and empty.php. Downloads come in whole MiB.
+func libreSpeedAPI(base string) (speedAPI, error) {
+	u, err := url.Parse(strings.TrimSpace(base))
+	if base == "" || err != nil || u.Host == "" {
+		return speedAPI{}, errors.New("LibreSpeed needs a server: set SPEEDTEST_SERVER to its address (the folder holding garbage.php and empty.php)")
+	}
+	b := strings.TrimRight(u.String(), "/") + "/"
+	// A fresh query each time, so nothing on the way answers from a cache.
+	var seq atomic.Int64
+	fresh := func() string { return strconv.FormatInt(time.Now().UnixNano()+seq.Add(1), 36) }
+	return speedAPI{
+		name: "LibreSpeed",
+		down: func(n int64) string {
+			return b + "garbage.php?ckSize=" + strconv.FormatInt((n+1<<20-1)>>20, 10) + "&r=" + fresh()
+		},
+		up:       func(int64) string { return b + "empty.php?r=" + fresh() },
+		ping:     func() string { return b + "empty.php?r=" + fresh() },
+		firstReq: 1 << 20,
+		location: func(*http.Response) string { return "" },
+		server:   u.Host,
+	}, nil
+}
+
+// SpeedProviderName is the provider a request or setting names, as the logs
+// name it ("Cloudflare"), or "" for one there isn't.
+func SpeedProviderName(id string) string { return SpeedProviders[strings.ToLower(id)] }
+
 type speedTester struct {
-	base     string
+	api      speedAPI
 	capBytes int64
 	client   *http.Client // the transfers: plain HTTP/1.1, one TCP connection per request stream
 	pinger   *http.Client // latency probes, on a connection of their own
@@ -94,7 +159,7 @@ func (t *speedTester) note(p SpeedProgress) {
 	t.progress(p)
 }
 
-func newSpeedTester(base string, capMB int, progress func(SpeedProgress)) *speedTester {
+func newSpeedTester(api speedAPI, capMB int, progress func(SpeedProgress)) *speedTester {
 	tr := func(n int) *http.Transport {
 		return &http.Transport{
 			Proxy:               nil, // a proxy would measure itself
@@ -111,7 +176,8 @@ func newSpeedTester(base string, capMB int, progress func(SpeedProgress)) *speed
 		progress = func(SpeedProgress) {}
 	}
 	return &speedTester{
-		base:     strings.TrimRight(base, "/"),
+		api:      api,
+		server:   api.server,
 		capBytes: int64(capMB) << 20,
 		client:   &http.Client{Transport: tr(speedConns)},
 		pinger:   &http.Client{Transport: tr(1), Timeout: 5 * time.Second},
@@ -119,17 +185,46 @@ func newSpeedTester(base string, capMB int, progress func(SpeedProgress)) *speed
 	}
 }
 
+// SpeedOptions say which test to run, and with whom.
+type SpeedOptions struct {
+	Quick    bool   // 50 MB, not 250 MB
+	Iface    string // INTERFACE, to say whether the test was wired or Wi-Fi
+	Provider string // cloudflare (or empty) or librespeed
+	Server   string // the LibreSpeed server (SPEEDTEST_SERVER)
+}
+
+// SpeedOptionsFor are the options cfg gives, with provider in place of its
+// SPEEDTEST_PROVIDER unless empty.
+func SpeedOptionsFor(cfg *config.Config, quick bool, provider string) SpeedOptions {
+	if provider == "" {
+		provider = cfg.SpeedProvider
+	}
+	return SpeedOptions{Quick: quick, Iface: cfg.Interface, Provider: provider, Server: cfg.SpeedServer}
+}
+
 // RunSpeedTest runs a whole test: latency, download, then upload.
-func RunSpeedTest(ctx context.Context, quick bool, iface string, progress func(SpeedProgress)) (*logstore.SpeedResult, error) {
+func RunSpeedTest(ctx context.Context, o SpeedOptions, progress func(SpeedProgress)) (*logstore.SpeedResult, error) {
 	capMB, mode := SpeedFullCapMB, "full"
-	if quick {
+	if o.Quick {
 		capMB, mode = SpeedQuickCapMB, "quick"
 	}
-	base := speedBase
-	if b := os.Getenv("DT_SPEEDTEST_URL"); b != "" { // tests and mirrors
-		base = b
+	var api speedAPI
+	switch strings.ToLower(o.Provider) {
+	case "", "cloudflare":
+		base := speedBase
+		if b := os.Getenv("DT_SPEEDTEST_URL"); b != "" { // tests and mirrors
+			base = b
+		}
+		api = cloudflareAPI(base)
+	case "librespeed":
+		var err error
+		if api, err = libreSpeedAPI(o.Server); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("there's no speed test provider called %q (cloudflare or librespeed)", o.Provider)
 	}
-	t := newSpeedTester(base, capMB, progress)
+	t := newSpeedTester(api, capMB, progress)
 	// The desktop app keeps running afterwards: don't leave seven connections open.
 	defer t.client.CloseIdleConnections()
 	defer t.pinger.CloseIdleConnections()
@@ -137,8 +232,8 @@ func RunSpeedTest(ctx context.Context, quick bool, iface string, progress func(S
 	if err != nil {
 		return nil, fmt.Errorf("the %s test (up to %d MB) %w", mode, capMB, err)
 	}
-	res.Mode, res.Provider = mode, "Cloudflare"
-	res.Connection = connectionKind(iface, WifiLive{})
+	res.Mode, res.Provider = mode, api.name
+	res.Connection = connectionKind(o.Iface, WifiLive{})
 	return res, nil
 }
 
@@ -151,7 +246,11 @@ func (t *speedTester) run(ctx context.Context) (*logstore.SpeedResult, error) {
 		if ms, err := t.latency(ctx); err == nil {
 			idle = append(idle, ms)
 		} else if i == 0 {
-			return nil, fmt.Errorf("couldn't reach the speed test server: %w", err)
+			where := "the speed test server"
+			if t.api.server != "" {
+				where = t.api.name + " server " + t.api.server
+			}
+			return nil, fmt.Errorf("couldn't reach %s: %w", where, err)
 		}
 	}
 	res.IdleMs = human.Median(idle)
@@ -185,7 +284,7 @@ func (t *speedTester) stopped(err error) error {
 
 // latency times an empty download: one round trip on a warm connection.
 func (t *speedTester) latency(ctx context.Context) (float64, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", t.base+"/__down?bytes=0", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", t.api.ping(), nil)
 	if err != nil {
 		return 0, err
 	}
@@ -205,12 +304,11 @@ func (t *speedTester) latency(ctx context.Context) (float64, error) {
 	return ms, nil
 }
 
-// noteServer keeps the Cloudflare location from the CF-Ray header ("…-SYD").
+// noteServer keeps where an answer came from (Cloudflare's location).
 func (t *speedTester) noteServer(resp *http.Response) {
-	ray := resp.Header.Get("Cf-Ray")
-	if i := strings.LastIndexByte(ray, '-'); i > 0 && i < len(ray)-1 {
+	if s := t.api.location(resp); s != "" {
 		t.mu.Lock()
-		t.server = ray[i+1:]
+		t.server = s
 		t.mu.Unlock()
 	}
 }
@@ -247,7 +345,7 @@ func (t *speedTester) measure(parent context.Context, phase string, budget int64
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			size := int64(speedFirstReq)
+			size := t.api.firstReq
 			for ctx.Err() == nil {
 				before := reserved.Add(size) - size
 				if before >= budget { // the budget is spent
@@ -368,7 +466,7 @@ func agree(a, b float64) bool {
 }
 
 func (t *speedTester) download(ctx context.Context, n int64, moved *atomic.Int64) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/__down?bytes=%d", t.base, n), nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", t.api.down(n), nil)
 	if err != nil {
 		return err
 	}
@@ -382,9 +480,11 @@ func (t *speedTester) download(ctx context.Context, n int64, moved *atomic.Int64
 		return &speedStatusError{resp.StatusCode, resp.Status}
 	}
 	t.noteServer(resp)
+	// No more than asked for: LibreSpeed sends whole MiB.
+	body := io.LimitReader(resp.Body, n)
 	buf := make([]byte, 64<<10)
 	for {
-		k, err := resp.Body.Read(buf)
+		k, err := body.Read(buf)
 		moved.Add(int64(k))
 		if err == io.EOF {
 			return nil
@@ -431,7 +531,7 @@ func (p *payloadReader) Read(b []byte) (int, error) {
 
 func (t *speedTester) upload(ctx context.Context, n int64, moved *atomic.Int64) error {
 	body := &payloadReader{left: n, moved: moved}
-	req, err := http.NewRequestWithContext(ctx, "POST", fmt.Sprintf("%s/__up?bytes=%d", t.base, n), body)
+	req, err := http.NewRequestWithContext(ctx, "POST", t.api.up(n), body)
 	if err != nil {
 		return err
 	}

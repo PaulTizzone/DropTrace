@@ -15,7 +15,9 @@
     gauge: '<svg viewBox="0 0 24 24"><path d="M4 16a8 8 0 1 1 16 0M12 16l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     sliders: '<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/></svg>',
   };
-  const speed = { list: null, job: null, timer: 0 };
+  // providers: what the card offers (Cloudflare, and LibreSpeed when
+  // SPEEDTEST_SERVER is set); pick: the one the next test uses.
+  const speed = { list: null, job: null, timer: 0, providers: null, pick: "" };
   const SPEED_SOON = 5 * 60; // seconds: another test this soon after the last asks first (engine.SpeedSoon)
 
   /* ---------- a modal dialog ---------- */
@@ -41,6 +43,13 @@
   window.loadSpeedTests = () => loadSpeedTests();
   async function loadSpeedTests() {
     try { speed.list = await api("/api/speedtests"); } catch (e) { speed.list = speed.list || []; }
+    if (inApp()) {
+      try {
+        const c = await NT.get("/app/speedtest/providers");
+        speed.providers = c.providers || null;
+        if (!speed.providers || !speed.providers.some(p => p.id === speed.pick)) speed.pick = c.provider || "";
+      } catch (e) { /* the card offers what it did */ }
+    }
     renderSpeed();
   }
 
@@ -83,6 +92,13 @@
     }
     if (j && j.state === "failed") kids.push(el("div", { class: "note bad small", text: "The speed test didn't finish: " + j.error }));
     const btns = el("div", { class: "speed-btns" });
+    const several = speed.providers && speed.providers.length > 1;
+    if (inApp() && several && !running) {
+      kids.push(el("div", { class: "seg speed-pick", role: "group", "aria-label": "Speed test provider" }, speed.providers.map(p =>
+        el("button", { class: p.id === speed.pick ? "active" : null, "aria-pressed": p.id === speed.pick ? "true" : "false",
+          title: p.server ? p.name + " server " + p.server : p.name + "'s public servers",
+          onclick: () => { speed.pick = p.id; renderSpeed(); } }, p.name))));
+    }
     if (inApp()) {
       if (running) btns.append(el("button", { class: "btn small-btn", onclick: stopSpeed }, "Stop"));
       else btns.append(
@@ -93,7 +109,7 @@
     kids.push(btns);
     body.replaceChildren(...kids);
     const note = $("#speed-note");
-    if (note) note.textContent = !running && last ? (via(last) ? via(last) + " · " : "") + fmtWhen(last.at) : running ? "running" : "Cloudflare, on demand";
+    if (note) note.textContent = !running && last ? (via(last) ? via(last) + " · " : "") + fmtWhen(last.at) : running ? "running" : several ? "Cloudflare or LibreSpeed, on demand" : "Cloudflare, on demand";
   }
 
   // via is the provider and server, e.g. "Cloudflare SYD".
@@ -121,7 +137,7 @@
 
   async function askSpeed(mode) {
     try {
-      speed.job = await NT.post("/app/speedtest", { mode });
+      speed.job = await NT.post("/app/speedtest", { mode, provider: speed.pick });
     } catch (e) { toast(capFirst(e.message) + ".", "bad"); return; }
     renderSpeed();
     pollSpeed();

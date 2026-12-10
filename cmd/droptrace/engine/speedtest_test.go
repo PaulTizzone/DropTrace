@@ -87,7 +87,7 @@ func TestSpeedTestRefusedPartway(t *testing.T) {
 	}
 	srv := refusingSpeedServer(1<<20, http.StatusTooManyRequests, 1500*time.Millisecond)
 	defer srv.Close()
-	r, err := newSpeedTester(srv.URL, 250, nil).run(context.Background())
+	r, err := newSpeedTester(cloudflareAPI(srv.URL), 250, nil).run(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestSpeedTestRefusedAtOnce(t *testing.T) {
 	srv := refusingSpeedServer(1<<20, http.StatusForbidden, 0)
 	defer srv.Close()
 	t.Setenv("DT_SPEEDTEST_URL", srv.URL)
-	_, err := RunSpeedTest(context.Background(), true, "", nil)
+	_, err := RunSpeedTest(context.Background(), SpeedOptions{Quick: true}, nil)
 	if err == nil {
 		t.Fatal("a refused download was accepted")
 	}
@@ -124,7 +124,7 @@ func TestSpeedTestSettles(t *testing.T) {
 	srv := fakeSpeedServer(1 << 20) // ~1 MB/s per connection, ~50 Mbps for six
 	defer srv.Close()
 	var phases []string
-	st := newSpeedTester(srv.URL, 250, func(p SpeedProgress) {
+	st := newSpeedTester(cloudflareAPI(srv.URL), 250, func(p SpeedProgress) {
 		if len(phases) == 0 || phases[len(phases)-1] != p.Phase {
 			phases = append(phases, p.Phase)
 		}
@@ -150,7 +150,7 @@ func TestSpeedTestSettles(t *testing.T) {
 func TestSpeedTestCapped(t *testing.T) {
 	srv := fakeSpeedServer(4 << 20)
 	defer srv.Close()
-	st := newSpeedTester(srv.URL, 2, nil) // 2 MB: used up within the first second
+	st := newSpeedTester(cloudflareAPI(srv.URL), 2, nil) // 2 MB: used up within the first second
 	r, err := st.run(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -226,5 +226,92 @@ func TestSaveSpeedTestRefusesLinks(t *testing.T) {
 	}
 	if len(analyser.LoadSpeedTests(plain)) != 1 {
 		t.Fatal("speedtests.json not written")
+	}
+}
+
+// fakeLibreSpeed answers like a LibreSpeed server's backend folder:
+// garbage.php sends ckSize MiB, empty.php takes anything (#39).
+func fakeLibreSpeed(t *testing.T, gotSizes *[]string) *httptest.Server {
+	const rate = 4 << 20 // bytes a second per connection
+	chunk := rate / 50
+	var mu sync.Mutex
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("r") == "" {
+			t.Errorf("%s has no cache-busting r=", r.URL)
+		}
+		switch r.URL.Path {
+		case "/backend/garbage.php":
+			ck := r.URL.Query().Get("ckSize")
+			mu.Lock()
+			*gotSizes = append(*gotSizes, ck)
+			mu.Unlock()
+			mib, _ := strconv.Atoi(ck)
+			n := mib << 20
+			buf := make([]byte, chunk)
+			for n > 0 {
+				k := min(n, chunk)
+				if _, err := w.Write(buf[:k]); err != nil {
+					return
+				}
+				w.(http.Flusher).Flush()
+				n -= k
+				time.Sleep(20 * time.Millisecond)
+			}
+		case "/backend/empty.php":
+			io.Copy(io.Discard, r.Body)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+}
+
+func TestLibreSpeed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes a few seconds")
+	}
+	var sizes []string
+	srv := fakeLibreSpeed(t, &sizes)
+	defer srv.Close()
+	r, err := RunSpeedTest(context.Background(), SpeedOptions{Quick: true, Provider: "librespeed", Server: srv.URL + "/backend"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := strings.TrimPrefix(srv.URL, "http://")
+	if r.Provider != "LibreSpeed" || r.Server != host || r.DownMbps <= 0 || r.UpMbps <= 0 {
+		t.Errorf("result: %+v", r)
+	}
+	if r.DownMB+r.UpMB > SpeedQuickCapMB {
+		t.Errorf("used %.1f MB down and %.1f MB up, over the quick test's %d MB", r.DownMB, r.UpMB, SpeedQuickCapMB)
+	}
+	for _, s := range sizes {
+		if n, err := strconv.Atoi(s); err != nil || n < 1 || n > 8 {
+			t.Errorf("asked for ckSize=%s: whole MiB, 1 to 8", s)
+		}
+	}
+	// The SPEEDTEST line names it, and reads back the same.
+	line := logstore.SpeedTestLine(r)
+	if !strings.HasSuffix(line, "; server LibreSpeed "+host) {
+		t.Errorf("line: %s", line)
+	}
+}
+
+func TestLibreSpeedNeedsAServer(t *testing.T) {
+	_, err := RunSpeedTest(context.Background(), SpeedOptions{Provider: "librespeed"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "SPEEDTEST_SERVER") {
+		t.Errorf("no server: %v", err)
+	}
+	if _, err := RunSpeedTest(context.Background(), SpeedOptions{Provider: "ookla"}, nil); err == nil {
+		t.Error("an unknown provider ran")
+	}
+	// Nothing answers: the message names the server.
+	_, err = RunSpeedTest(context.Background(), SpeedOptions{Provider: "librespeed", Server: "http://127.0.0.1:1/backend/"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "LibreSpeed server 127.0.0.1:1") {
+		t.Errorf("unreachable: %v", err)
+	}
+	api, _ := libreSpeedAPI("https://speed.example.com/backend")
+	for n, want := range map[int64]string{1: "ckSize=1&", 1 << 20: "ckSize=1&", 1<<20 + 1: "ckSize=2&", 8 << 20: "ckSize=8&"} {
+		if u := api.down(n); !strings.HasPrefix(u, "https://speed.example.com/backend/garbage.php?"+want) {
+			t.Errorf("down(%d) = %s", n, u)
+		}
 	}
 }

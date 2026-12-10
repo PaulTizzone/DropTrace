@@ -16,11 +16,12 @@ import (
 
 func TestParseSpeedRequest(t *testing.T) {
 	for in, want := range map[string]SpeedRequest{
-		`{"test":"quick"}`:                        {Test: "quick", Provider: "cloudflare"},
+		`{"test":"quick"}`:                        {Test: "quick"}, // SPEEDTEST_PROVIDER's
 		`{"test":"Full","provider":"Cloudflare"}`: {Test: "full", Provider: "cloudflare"},
-		`{"test":"stop"}`:                         {Test: "stop", Provider: "cloudflare"},
+		`{"test":"stop"}`:                         {Test: "stop"},
 		// A server address, or anything else, is never taken from a request.
-		`{"test":"full","server":"https://example.net","url":"x"}`: {Test: "full", Provider: "cloudflare"},
+		`{"test":"full","server":"https://example.net","url":"x"}`: {Test: "full"},
+		`{"test":"full","provider":"librespeed"}`:                  {Test: "full", Provider: "librespeed"},
 	} {
 		if got, err := ParseSpeedRequest([]byte(in)); err != nil || got != want {
 			t.Errorf("%s: %+v %v", in, got, err)
@@ -37,7 +38,7 @@ func TestParseSpeedRequest(t *testing.T) {
 func fakeSpeed(t *testing.T) (release chan struct{}) {
 	release = make(chan struct{})
 	old := SpeedTestRunner
-	SpeedTestRunner = func(ctx context.Context, quick bool, _ string, progress func(SpeedProgress)) (*logstore.SpeedResult, error) {
+	SpeedTestRunner = func(ctx context.Context, o SpeedOptions, progress func(SpeedProgress)) (*logstore.SpeedResult, error) {
 		progress(SpeedProgress{Phase: "download", Mbps: 50, Frac: 0.5})
 		select {
 		case <-ctx.Done():
@@ -45,7 +46,7 @@ func fakeSpeed(t *testing.T) (release chan struct{}) {
 		case <-release:
 		}
 		mode := "full"
-		if quick {
+		if o.Quick {
 			mode = "quick"
 		}
 		return &logstore.SpeedResult{At: time.Now().Unix(), Mode: mode, DownMbps: 95, UpMbps: 38, Server: "SYD"}, nil
@@ -77,7 +78,7 @@ func TestSpeedRequests(t *testing.T) {
 	release := fakeSpeed(t)
 	var mu sync.Mutex
 	var saved []*logstore.SpeedResult
-	s := NewSpeedTests("", func(r *logstore.SpeedResult) error {
+	s := NewSpeedTests(&config.Config{SpeedProvider: "cloudflare"}, func(r *logstore.SpeedResult) error {
 		mu.Lock()
 		saved = append(saved, r)
 		mu.Unlock()

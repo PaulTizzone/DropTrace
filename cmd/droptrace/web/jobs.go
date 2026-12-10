@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,7 +36,8 @@ import (
 //
 //	GET  /app/wizard          {show}         POST /app/wizard {done:true}
 //	GET  /app/remeasure       job state      POST /app/remeasure  starts one
-//	GET  /app/speedtest       test state     POST /app/speedtest {mode} or {stop:true}
+//	GET  /app/speedtest       test state     POST /app/speedtest {mode, provider} or {stop:true}
+//	GET  /app/speedtest/providers   what the card offers (#39)
 //	GET  /api/speedtests      saved results, newest last (every edition)
 
 // Exit codes from apply-config and the save commands, which the desktop
@@ -147,8 +149,9 @@ func (a *App) jobRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/app/speedtest", func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
 			var in struct {
-				Mode string `json:"mode"`
-				Stop bool   `json:"stop"`
+				Mode     string `json:"mode"`
+				Stop     bool   `json:"stop"`
+				Provider string `json:"provider"`
 			}
 			json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
 			test := "full"
@@ -158,13 +161,42 @@ func (a *App) jobRoutes(mux *http.ServeMux) {
 			case in.Mode == "quick":
 				test = "quick"
 			}
-			if err := a.askSpeedTest(test); err != nil {
+			if err := a.askSpeedTest(test, strings.ToLower(in.Provider)); err != nil {
 				http.Error(rw, err.Error(), http.StatusConflict)
 				return
 			}
 		}
 		WriteJSON(rw, a.speedTestStatus())
 	})
+	mux.HandleFunc("/app/speedtest/providers", func(rw http.ResponseWriter, r *http.Request) {
+		WriteJSON(rw, a.speedProviders())
+	})
+}
+
+// speedChoice is what the speed test card offers (#39).
+type speedChoice struct {
+	Providers []speedProvider `json:"providers"` // Cloudflare, then LibreSpeed when SPEEDTEST_SERVER is set
+	Default   string          `json:"provider"`  // SPEEDTEST_PROVIDER
+}
+
+type speedProvider struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Server string `json:"server,omitempty"` // LibreSpeed's host
+}
+
+// speedProviders are the providers this profile's settings offer.
+func (a *App) speedProviders() speedChoice {
+	out := speedChoice{Providers: []speedProvider{{ID: "cloudflare", Name: "Cloudflare"}}, Default: "cloudflare"}
+	cfg, _ := a.Config()
+	if cfg == nil {
+		return out
+	}
+	if u, err := url.Parse(cfg.SpeedServer); err == nil && cfg.SpeedServer != "" {
+		out.Providers = append(out.Providers, speedProvider{ID: "librespeed", Name: "LibreSpeed", Server: u.Host})
+		out.Default = cfg.SpeedProvider
+	}
+	return out
 }
 
 // speedAskWait is how long the service has to take up a request.
@@ -172,12 +204,20 @@ var speedAskWait = 15 * time.Second
 
 // askSpeedTest starts or stops a speed test: in this app's own monitor (user
 // mode), or by asking the service (engine/speedservice.go).
-func (a *App) askSpeedTest(test string) error {
+func (a *App) askSpeedTest(test, provider string) error {
+	if provider != "" && engine.SpeedProviderName(provider) == "" {
+		return fmt.Errorf("there's no speed test provider called %q", provider)
+	}
+	if provider == "librespeed" && test != "stop" {
+		if cfg, _ := a.Config(); cfg == nil || cfg.SpeedServer == "" {
+			return errors.New("LibreSpeed needs a server: set one in Settings, Speed test (SPEEDTEST_SERVER)")
+		}
+	}
 	if mon := a.monitor(); mon != nil {
 		if test == "stop" {
 			mon.Speed.Stop()
 		} else {
-			mon.Speed.Start(strconv.FormatInt(time.Now().UnixNano(), 16), test, "cloudflare")
+			mon.Speed.Start(strconv.FormatInt(time.Now().UnixNano(), 16), test, provider)
 		}
 		return nil
 	}
@@ -196,7 +236,7 @@ func (a *App) askSpeedTest(test string) error {
 			return errors.New("the monitor isn't running, so it can't run a speed test: start it first")
 		}
 	}
-	id, err := engine.RequestSpeedTest(a.RequestsDir, test, "cloudflare")
+	id, err := engine.RequestSpeedTest(a.RequestsDir, test, provider)
 	switch {
 	case errors.Is(err, fs.ErrPermission):
 		who := "every user"

@@ -379,6 +379,9 @@ func cmdCheck(cfgPath string) int {
 	if w := utcWarning(cfg); w != "" {
 		fmt.Println("warning: " + w)
 	}
+	if cfg != nil && strings.HasPrefix(strings.ToLower(cfg.SpeedServer), "http://") {
+		fmt.Println("warning: SPEEDTEST_SERVER uses plain http://, so anything on the way could change a speed test's result. Use https:// if the server has it.")
+	}
 	if err != nil {
 		fmt.Printf("Problems:\n%s\n", human.Indent(err.Error()))
 		return 1
