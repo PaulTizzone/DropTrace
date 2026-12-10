@@ -28,6 +28,8 @@ When it finishes, the dashboard opens. The service is running and starts by itse
 irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1 | iex
 ```
 
+It prints each step as it goes: the release's signature and checksum, where the WebView2 installer came from (with its version, signature, switches and result), and the exact `msiexec` command it runs. Secrets are named but their values are never shown.
+
 **Silently, with your own settings** (any setting from [Configuration](configuration.md), plus the [installer options](#installer-options)):
 
 ```powershell

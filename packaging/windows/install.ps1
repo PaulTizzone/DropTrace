@@ -128,31 +128,46 @@ try {
         }
         if (-not $pv) {
             Write-Host 'Installing the Microsoft Edge WebView2 Runtime (the dashboard window uses it)...'
+            $wvUrl = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
             $wv = Join-Path $work 'MicrosoftEdgeWebview2Setup.exe'
-            Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $wv
+            Write-Host "  Source: Microsoft's Evergreen bootstrapper, $wvUrl"
+            Invoke-WebRequest -UseBasicParsing -Uri $wvUrl -OutFile $wv
+            $wvVer = (Get-Item -LiteralPath $wv).VersionInfo.FileVersion
+            $wvSig = Get-AuthenticodeSignature -LiteralPath $wv
+            Write-Host "  Bootstrapper version: $(if ($wvVer) { $wvVer } else { 'not stated' })"
+            Write-Host "  Signature: $($wvSig.Status)$(if ($wvSig.SignerCertificate) { ', ' + $wvSig.SignerCertificate.Subject })"
             if (-not (Test-MicrosoftSigned $wv)) {
                 Write-Warning 'The WebView2 installer is not signed by Microsoft, so it was not run. DropTrace works without it; only the dashboard window needs it.'
             } else {
-                $wp = Start-Process -FilePath $wv -ArgumentList '/silent', '/install' -Wait -PassThru
+                $wvArgs = @('/silent', '/install')
+                Write-Host "  Running: MicrosoftEdgeWebview2Setup.exe $($wvArgs -join ' ')"
+                $wp = Start-Process -FilePath $wv -ArgumentList $wvArgs -Wait -PassThru
                 if ($wp.ExitCode -ne 0) { Write-Warning "The WebView2 installer returned $($wp.ExitCode). DropTrace works without it; only the dashboard window needs it." }
+                else { Write-Host '  Result: installed (exit code 0).' }
             }
+        } else {
+            Write-Host "Microsoft Edge WebView2 Runtime $pv is already installed."
         }
     }
 
     $msiArgs = @('/i', "`"$msi`"", '/passive', '/norestart', "TRAY=$(if ($NoTray) { '0' } else { '1' })")
-    # Secrets (WEBHOOK_URL, WEB_PASSWORD) never go on msiexec's command line,
-    # which EDR tools and process auditing record: they're piped to
-    # `droptrace set --stdin` after the install instead.
+    # Secrets (WEBHOOK_URL, WEB_PASSWORD, WEB_PASSWORD_HASH) never go on
+    # msiexec's command line, which EDR tools and process auditing record, or
+    # on the console: they're piped to `droptrace set --stdin` after the
+    # install instead.
     $secrets = @()
     foreach ($k in $Settings.Keys) {
         $key = ([string]$k).ToUpper().Trim(); $val = [string]$Settings[$k]
         if ($val.Contains('"')) { throw "The value of $key contains a double quote (`"), which settings can't hold." }
-        if (@('WEBHOOK_URL', 'WEB_PASSWORD') -contains $key) { $secrets += "$key=$val"; continue }
+        if (@('WEBHOOK_URL', 'WEB_PASSWORD', 'WEB_PASSWORD_HASH') -contains $key) { $secrets += "$key=$val"; continue }
         $msiArgs += "$key=`"$val`""
     }
     Write-Host "Installing DropTrace $($rel.tag_name)..."
+    Write-Host "  Running: msiexec.exe $($msiArgs -join ' ')"
+    if ($secrets) { Write-Host "  Then: droptrace set --stdin, for $(($secrets | ForEach-Object { ($_ -split '=', 2)[0] }) -join ', ') (values not shown)" }
     $p = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $msiArgs -Wait -PassThru
     if ($p.ExitCode -notin 0, 3010) { throw "The installer failed (msiexec exit code $($p.ExitCode))." }
+    Write-Host "  Result: installed (exit code $($p.ExitCode)$(if ($p.ExitCode -eq 3010) { ', a restart finishes it' }))."
     $exe = "$env:ProgramFiles\DropTrace\droptrace.exe"
     if ($secrets) {
         $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
