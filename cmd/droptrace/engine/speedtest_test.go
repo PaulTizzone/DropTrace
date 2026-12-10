@@ -168,7 +168,7 @@ func TestSpeedTestCapped(t *testing.T) {
 
 func TestSaveSpeedTest(t *testing.T) {
 	dir := t.TempDir()
-	r := &logstore.SpeedResult{At: time.Now().Unix(), Mode: "quick", DownMbps: 95.2, UpMbps: 38.4, IdleMs: 9, DownLoadMs: 40, UpLoadMs: 60, Server: "SYD"}
+	r := &logstore.SpeedResult{At: time.Now().Unix(), Mode: "quick", DownMbps: 95.2, UpMbps: 38.4, IdleMs: 9, DownLoadMs: 40, UpLoadMs: 60, Provider: "Cloudflare", Server: "SYD"}
 	if err := SaveSpeedTest(dir, r); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestSaveSpeedTest(t *testing.T) {
 	}
 }
 
-// A speed test saved by an administrator (save-speedtest, as root) never
+// A speed test saved by an administrator (`sudo droptrace speedtest`) never
 // writes through a link the service's user planted in its logs folder (#30).
 func TestSaveSpeedTestRefusesLinks(t *testing.T) {
 	dir := t.TempDir()

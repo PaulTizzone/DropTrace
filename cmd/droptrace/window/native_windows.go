@@ -303,7 +303,7 @@ func nativeHandler() http.Handler {
 				out["error"] = fmt.Sprintf("Saving failed (code %d). The Application event log (source droptrace) has the details.", code)
 			}
 			out["changed"] = len(changes)
-		case "save-baseline", "save-speedtest":
+		case "save-baseline":
 			out = web.SaveRecordNative(what, in, tray.app.Path(), false, false, func(args ...string) (int, error) {
 				// args are the command and its base64 payload: send it as a file.
 				if len(args) == 2 {

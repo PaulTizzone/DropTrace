@@ -136,6 +136,7 @@ func ActiveLogsAdminOnly() bool {
 // (unless LOGS_READABLE_BY is admins). With admins, the profiles' config
 // files become root:droptrace 0640 too, so only root and the service read
 // them; with users they're root's and readable by everyone.
+// It also makes the requests folder (requests_linux.go).
 // Run as root after anything that writes there (install, cleanup, saving a
 // baseline or speed test, a profile change, a foreground run), so a file root
 // made never stops the service writing. Only DropTrace's own files are
@@ -148,13 +149,12 @@ func FixServiceOwnership() {
 	if !ok {
 		return
 	}
-	// set gives p its owner and mode, never following a link. A failure is
-	// reported (once, with a count), not ignored: it can leave a file the
-	// service can't write, or one more readable than it should be.
+	// A failure is reported (once, with a count), not ignored: it can leave
+	// a file the service can't write, or one more readable than it should be.
 	var failN int
 	var firstFail error
-	set := func(p string, uid, gid int, mode os.FileMode) {
-		if err := setOwnerMode(p, uid, gid, mode); err != nil {
+	fail := func(err error) {
+		if err != nil {
 			if failN == 0 {
 				firstFail = err
 			}
@@ -172,6 +172,13 @@ func FixServiceOwnership() {
 	if g, ok := LogGroupID(); ok {
 		logGID = g
 	}
+	// set gives p its owner and mode, never following a link.
+	set := func(p string, uid, gid int, mode os.FileMode) {
+		if err := setOwnerMode(p, uid, gid, mode); err != nil {
+			fail(err)
+		}
+	}
+	fail(prepareRequests(uid, logGID, gid, adminOnly))
 	confGID, confMode := 0, os.FileMode(0o644)
 	if adminOnly {
 		confGID, confMode = gid, 0o640

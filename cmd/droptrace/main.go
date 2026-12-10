@@ -121,7 +121,7 @@ More: https://github.com/PaulTizzone/droptrace
 // does only these, and only on a profile's config in the system's config
 // folder: a program running as the person can't use the admin prompt to do
 // anything else as root (write other files, read another config).
-var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "save-speedtest": true, "profile": true, "test-webhook": true}
+var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "profile": true, "test-webhook": true}
 
 func pkexecAllowed(cfgPath string, rest []string) error {
 	if len(rest) == 0 || !pkexecCommands[rest[0]] {

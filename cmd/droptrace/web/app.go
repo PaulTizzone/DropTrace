@@ -54,7 +54,12 @@ type App struct {
 	Native http.Handler `json:"-"` // things only the desktop app can do: dialogs, elevation, service control
 
 	measureJob job // Re-measure in the app
-	speedJob   job // a speed test run from the app
+
+	// The speed test: run by the service (or this app's own monitor in user
+	// mode), never by the window itself (#36).
+	RequestsDir string    `json:"-"` // where the service takes requests (config.RequestsDir)
+	speedFollow string    // the test this window is showing: its request, or one seen running
+	speedAsked  time.Time // when this window asked, until the service takes it up
 
 	mon         *engine.Monitor // the running monitor, when this process runs it (the service, or the app in user mode)
 	ReadOnly    bool            `json:"-"` // no Settings page at all (the server's web page)
@@ -100,7 +105,7 @@ func (a *App) SetMonitor(m *engine.Monitor) {
 }
 
 func NewApp(cfgPath string) *App {
-	return &App{cfgPath: cfgPath, Fixed: true, cache: map[string]cachedReport{}}
+	return &App{cfgPath: cfgPath, Fixed: true, cache: map[string]cachedReport{}, RequestsDir: config.RequestsDir()}
 }
 
 // Path is the droptrace.conf the window shows: the profile picked in it, or

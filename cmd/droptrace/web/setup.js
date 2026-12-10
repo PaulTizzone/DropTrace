@@ -1,7 +1,9 @@
 /* DropTrace: the Welcome Wizard, Re-measure and the speed test.
-   The measuring and testing run in the desktop app itself (as you); saving
-   into the service's files asks for an administrator on a system install.
-   The server's read-only web page only shows saved speed tests. */
+   Re-measure runs in the desktop app itself (as you); saving into the
+   service's files asks for an administrator on a system install. The speed
+   test is run and saved by the service, which the app asks (no administrator
+   needed), or by the app's own monitor in user mode. The server's read-only
+   web page only shows saved speed tests. */
 "use strict";
 
 (function () {
@@ -13,7 +15,8 @@
     gauge: '<svg viewBox="0 0 24 24"><path d="M4 16a8 8 0 1 1 16 0M12 16l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     sliders: '<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/></svg>',
   };
-  const speed = { list: null, job: null, unsaved: null, timer: 0 };
+  const speed = { list: null, job: null, timer: 0 };
+  const SPEED_SOON = 5 * 60; // seconds: another test this soon after the last asks first (engine.SpeedSoon)
 
   /* ---------- a modal dialog ---------- */
 
@@ -63,7 +66,7 @@
     if (!body) return;
     const j = speed.job;
     const running = j && j.state === "running";
-    const last = speed.unsaved || (speed.list && speed.list[speed.list.length - 1]);
+    const last = speed.list && speed.list[speed.list.length - 1];
     const kids = [];
     if (running) {
       const phase = { latency: "Measuring latency", download: "Download", upload: "Upload" }[j.phase] || "Starting";
@@ -75,7 +78,6 @@
       kids.push(el("div", { class: "speed-grid" }, speedStat(DOWN, "Download", last.down_mbps, last.down_capped), speedStat(UP, "Upload", last.up_mbps, last.up_capped)),
         el("div", { class: "muted small", text: speedMeta(last) }));
       if (last.down_capped || last.up_capped) kids.push(el("div", { class: "note warn small", text: "Capped: it stopped before the speed settled (at the data limit, or the server refused more), so the real speed may be higher." }));
-      if (speed.unsaved) kids.push(el("div", { class: "note small" }, "Not saved to the report. ", el("button", { class: "link-btn", onclick: () => saveSpeed(speed.unsaved) }, "Save it")));
     } else {
       kids.push(el("div", { class: "empty-note", text: state.status && state.status.viewer ? "No speed tests in this file." : inApp() ? "No speed tests yet. They only run when you ask, and are kept in the report." : "No speed tests yet. Run one from the desktop app or with: droptrace speedtest" }));
     }
@@ -91,14 +93,37 @@
     kids.push(btns);
     body.replaceChildren(...kids);
     const note = $("#speed-note");
-    if (note) note.textContent = !running && last ? (last.server ? "Cloudflare " + last.server + " · " : "") + fmtWhen(last.at) : running ? "running" : "Cloudflare, on demand";
+    if (note) note.textContent = !running && last ? (via(last) ? via(last) + " · " : "") + fmtWhen(last.at) : running ? "running" : "Cloudflare, on demand";
   }
 
-  async function startSpeed(mode) {
-    speed.unsaved = null;
+  // via is the provider and server, e.g. "Cloudflare SYD".
+  const via = r => [r.provider, r.server].filter(Boolean).join(" ");
+
+  // startSpeed asks for a test, first checking with the person when the last
+  // one was only minutes ago: it isn't refused, but it uses data again and
+  // two so close together say little more than one.
+  function startSpeed(mode) {
+    const last = speed.list && speed.list[speed.list.length - 1];
+    const ago = last ? Date.now() / 1000 - last.at : Infinity;
+    if (ago >= 0 && ago < SPEED_SOON) {
+      const mins = Math.max(1, Math.round(ago / 60));
+      const m = modal("dlg-narrow");
+      m.box.append(el("div", { class: "card-head" }, el("h2", { text: "Run another speed test?" })),
+        el("div", { class: "dlg-body" }, el("p", { text: "The last speed test was " + (mins === 1 ? "a minute" : mins + " minutes") + " ago. Another this soon uses up to " + (mode === "quick" ? "50" : "250") + " MB more, and both go in the report." })),
+        el("div", { class: "dlg-btns" },
+          el("button", { class: "btn", onclick: () => m.close() }, "Cancel"),
+          el("button", { class: "btn primary", onclick: () => { m.close(); askSpeed(mode); } }, "Run it")));
+      m.box.querySelector("button.primary").focus();
+      return;
+    }
+    askSpeed(mode);
+  }
+
+  async function askSpeed(mode) {
     try {
       speed.job = await NT.post("/app/speedtest", { mode });
     } catch (e) { toast(e.message, "bad"); return; }
+    renderSpeed();
     pollSpeed();
   }
 
@@ -107,35 +132,23 @@
     renderSpeed();
   }
 
+  // pollSpeed follows a test while it runs. The monitor saves it to the
+  // report itself; this only says so, once, when one this window saw running
+  // ends.
   async function pollSpeed() {
     clearTimeout(speed.timer);
     let j;
     try { j = await NT.get("/app/speedtest"); } catch (e) { return; }
+    const was = speed.job && speed.job.state === "running";
     if (speed.job && speed.job.phase === "download" && j.phase === "upload") j.down = speed.job.mbps;
     else if (speed.job && speed.job.down) j.down = speed.job.down;
     speed.job = j;
-    renderSpeed();
-    if (j.state === "running") { speed.timer = setTimeout(pollSpeed, 400); return; }
-    if (j.state === "done" && j.result) {
-      speed.job = null;
-      speed.unsaved = j.result;
-      renderSpeed();
-      saveSpeed(j.result);
-    }
-  }
-
-  async function saveSpeed(result) {
-    let r;
-    try { r = await NT.native("save-speedtest", { data: result }); } catch (e) { r = { error: e.message }; }
-    if (r.ok) {
-      speed.unsaved = null;
-      toast("Speed test saved to the report", "good");
-      await loadSpeedTests();
-    } else {
-      if (r.error) toast("Not saved: " + r.error, "bad");
-      else if (r.cancelled) toast("Not saved to the report", "");
-      renderSpeed();
-    }
+    if (j.state === "running") { renderSpeed(); speed.timer = setTimeout(pollSpeed, 400); return; }
+    if (!was) { speed.job = null; renderSpeed(); return; } // an old result: the list shows it
+    if (j.state === "done" && j.saved) toast("Speed test saved to the report", "good");
+    else if (j.state === "done") toast("The speed test ran, but " + (j.error || "it wasn't saved to the report"), "bad");
+    if (j.state !== "failed") speed.job = null;
+    await loadSpeedTests();
   }
 
   // Details: the speed tests in the selected period, from the report.
@@ -148,7 +161,7 @@
     $("#dt-speed").replaceChildren(table(["When", "Download", "Upload", "Latency idle / loaded", "Via", "Test"], list.map(x => [
       fmtWhen(x.at), num(fmtMbps(x.down_mbps) + (x.down_capped ? "+" : "") + " Mbps"), num(fmtMbps(x.up_mbps) + (x.up_capped ? "+" : "") + " Mbps"),
       num(fmtMs(x.idle_ms) + " / " + fmtMs(Math.max(x.down_load_ms, x.up_load_ms)) + " ms"),
-      [x.connection, x.server && "Cloudflare " + x.server].filter(Boolean).join(" · "), x.mode])));
+      [x.connection, via(x)].filter(Boolean).join(" · "), x.mode])));
   };
 
   /* ---------- Re-measure ---------- */
@@ -372,7 +385,7 @@
 
   document.addEventListener("nt-status", renderSpeed);
   window.addEventListener("load", () => {
-    const wait = () => (state.status ? (maybeWelcome(), loadSpeedTests()) : setTimeout(wait, 300));
+    const wait = () => (state.status ? (maybeWelcome(), loadSpeedTests(), inApp() && pollSpeed()) : setTimeout(wait, 300));
     wait();
   });
 })();

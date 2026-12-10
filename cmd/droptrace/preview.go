@@ -26,7 +26,7 @@ import (
 
 func init() {
 	previewCommand, web.PreviewService = cmdPreview, "running"
-	web.MeasureRunner, web.SpeedRunner = previewMeasure, previewSpeed
+	web.MeasureRunner, engine.SpeedTestRunner = previewMeasure, previewSpeed
 }
 
 // previewMeasure pretends to measure for 8 seconds, a little slower than before.
@@ -254,9 +254,13 @@ func cmdPreview(_ string, opts []string) int {
 		}
 	}()
 	engine.SaveSpeedTest(logDir, &logstore.SpeedResult{At: now.Add(-26 * time.Hour).Unix(), Mode: "full", DownMbps: 91.3, UpMbps: 36.9, DownMB: 88, UpMB: 32,
-		IdleMs: 12, DownLoadMs: 48, UpLoadMs: 66, Connection: "wired", Server: "SYD"})
+		IdleMs: 12, DownLoadMs: 48, UpLoadMs: 66, Connection: "wired", Provider: "Cloudflare", Server: "SYD"})
 	a := web.NewApp(cfgPath)
 	a.Fixed = false
+	// The speed test goes through a requests folder, as with the service.
+	a.RequestsDir = filepath.Join(dir, "requests")
+	os.MkdirAll(a.RequestsDir, 0o700)
+	go engine.WatchSpeedRequests(context.Background(), m.Speed, a.RequestsDir, logDir)
 	web.PreviewWebPage = true
 	a.Native = previewNative(a)
 	addr := "127.0.0.1:8765"
@@ -300,7 +304,7 @@ func previewNative(a *web.App) http.Handler {
 				return
 			}
 			web.WriteJSON(rw, map[string]any{"ok": true, "changed": len(ch)})
-		case "save-baseline", "save-speedtest":
+		case "save-baseline":
 			var in map[string]any
 			decodeJSON(r, &in)
 			web.WriteJSON(rw, web.SaveRecordNative(what, in, cfgPath, true, false, nil))

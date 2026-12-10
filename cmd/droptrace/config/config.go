@@ -180,7 +180,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "TIMEZONE", Default: "", Section: "Logs and cleanup",
 		Help: "Time zone for timestamps, e.g. Australia/Sydney. Empty uses the system's."},
 	{Key: "LOGS_READABLE_BY", Default: "users", Section: "Logs and cleanup",
-		Help: "Who can read the logs, the live status and the settings (they hold your public\nIP, router, route and Wi-Fi name). users: on Windows every local user, on Linux\nthe droptrace-logs group (desktop app users are added to it). admins: only\nadministrators (root) and the service, for shared or managed machines; the\ntray app and dashboard window then only say so (pair it with TRAY=0)."},
+		Help: "Who can read the logs, the live status and the settings (they hold your public\nIP, router, route and Wi-Fi name), and ask the service for a speed test.\nusers: on Windows every local user, on Linux the droptrace-logs group (desktop\napp users are added to it). admins: only administrators (root) and the\nservice, for shared or managed machines; the tray app and dashboard window\nthen only say so (pair it with TRAY=0)."},
 
 	// Updates
 	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",
@@ -461,6 +461,22 @@ func SystemLogDir() string {
 		return "/Library/Logs/DropTrace"
 	}
 	return "/var/log/droptrace"
+}
+
+// RequestsDir is where the desktop app asks the service to run a speed test
+// (engine/speedservice.go): "" where there's no system service to ask
+// (Docker, user mode, macOS).
+func RequestsDir() string {
+	if platform.Docker() || platform.UserMode() {
+		return ""
+	}
+	switch runtime.GOOS {
+	case "windows":
+		return filepath.Join(DataDir(), "requests")
+	case "linux":
+		return "/var/lib/droptrace/requests"
+	}
+	return ""
 }
 
 // decodeText turns a config file's bytes into text, whatever Notepad saved it

@@ -2,6 +2,7 @@ package logstore
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 )
@@ -20,7 +21,8 @@ type SpeedResult struct {
 	DownLoadMs float64 `json:"down_load_ms"`         // latency while downloading
 	UpLoadMs   float64 `json:"up_load_ms"`           // latency while uploading
 	Connection string  `json:"connection,omitempty"` // wired, or Wi-Fi (adapter)
-	Server     string  `json:"server,omitempty"`     // Cloudflare location, e.g. SYD
+	Provider   string  `json:"provider,omitempty"`   // whose speed test servers: Cloudflare
+	Server     string  `json:"server,omitempty"`     // the provider's server, e.g. SYD (Cloudflare's location)
 }
 
 // Summary is the one-line form used in logs, notifications and the CLI.
@@ -30,12 +32,17 @@ func (r *SpeedResult) Summary() string {
 	if r.Connection != "" {
 		s += ", " + r.Connection
 	}
-	if r.Server != "" {
-		s += ", Cloudflare " + r.Server
+	if v := r.Via(); v != "" {
+		s += ", " + v
 	}
 	s += fmt.Sprintf("); latency %s idle, %s downloading, %s uploading", human.MsShort(r.IdleMs), human.MsShort(r.DownLoadMs), human.MsShort(r.UpLoadMs))
 	if r.DownCapped || r.UpCapped {
 		s += "; capped: real speed may be higher"
 	}
 	return s
+}
+
+// Via is the provider and server, e.g. "Cloudflare SYD".
+func (r *SpeedResult) Via() string {
+	return strings.TrimSpace(r.Provider + " " + r.Server)
 }

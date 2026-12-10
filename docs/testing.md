@@ -33,9 +33,9 @@ Once it's published, before the release counts as done:
 
 ### Arch Linux / CachyOS
 
-- [ ] Install from a release (`install.sh --gui`) and from source (`--from-source --gui`); uninstall with `--purge` leaves no `/etc/droptrace` or `droptrace-logs` group
+- [ ] Install from a release (`install.sh --gui`) and from source (`--from-source --gui`); uninstall with `--purge` leaves no `/etc/droptrace`, `/var/lib/droptrace` or `droptrace-logs` group
 - [ ] The systemd service as the `droptrace` user, with its sandboxing and two capabilities
-- [ ] Desktop app on KDE: tray icon and notifications, the window, welcome wizard, Re-measure, speed test card (Quick and Full, against Cloudflare)
+- [ ] Desktop app on KDE: tray icon and notifications, the window, welcome wizard, Re-measure, speed test card (Quick and Full, against Cloudflare, with no password prompt: the service runs it; Stop; a second test within 5 minutes asks first; a user not in `droptrace-logs` is told they can't ask)
 - [ ] Saving settings through pkexec (a password every time; only the app's own commands); `secrets.conf` shown as set / not set; **Test the saved one**
 - [ ] Profiles: new, switch with the service running (also from the tray's **Profiles** menu), rename, delete
 - [ ] Wrong-network warning with two profiles: on a second network (a phone hotspot) the banner and `EVENT_WRONG_NETWORK` appear within a minute or two; **Remember for** clears it; **Switch to** a profile that knows the network; `profile network list/add/forget`
@@ -74,7 +74,7 @@ Once it's published, before the release counts as done:
 
 - [ ] MSI: install, upgrade from the previous release's MSI by double-clicking it, repair, uninstall, uninstall with `PURGE=1` (upgrades from v0.1.0-alpha aren't supported: #13)
 - [ ] The service as `NT SERVICE\droptrace`; folder permissions by its SID; `secrets.conf` and the web key locked down
-- [ ] The window (WebView2) opens and works (test this early: its handlers answer only their own interfaces); tray icon, notifications, the welcome wizard, speed test
+- [ ] The window (WebView2) opens and works (test this early: its handlers answer only their own interfaces); tray icon, notifications, the welcome wizard, the speed test with no UAC prompt (the service runs it, through `ProgramData\DropTrace\requests\`), as a standard user too
 - [ ] Saving settings through UAC, with the settings passed through `ProgramData\DropTrace\pending\`, as a standard user and as an administrator
 - [ ] Profiles, including the firewall rule following the profile switched to, and switching from the tray's **Profiles** menu
 - [ ] Wrong-network warning with two profiles (the Wi-Fi name shown), **Remember for** and **Switch to** through UAC

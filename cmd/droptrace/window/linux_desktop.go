@@ -268,7 +268,7 @@ func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
 	// Settings go through standard input, not the command line, which any
 	// user on the machine can read.
 	var input string
-	if len(args) == 2 && (args[0] == "apply-config" || args[0] == "save-baseline" || args[0] == "save-speedtest") {
+	if len(args) == 2 && (args[0] == "apply-config" || args[0] == "save-baseline") {
 		input, args = args[1], []string{args[0], "-"} // #nosec G602 -- len(args) == 2 is checked on the line above
 	}
 	full := append([]string{self, "--config", d.app.Path()}, args...)
@@ -402,7 +402,7 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["error"] = fmt.Sprintf("Saving failed (code %d).", code)
 			}
 			out["changed"] = len(changes)
-		case "save-baseline", "save-speedtest":
+		case "save-baseline":
 			out = web.SaveRecordNative(what, in, d.app.Path(), platform.UserMode(), d.viewer, d.asAdmin)
 		case "profile":
 			if platform.UserMode() && d.viewer {

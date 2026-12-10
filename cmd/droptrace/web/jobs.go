@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,20 +21,21 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 )
 
-// The things the desktop app runs itself, for its window: Re-measure, the
-// speed test and the Welcome Wizard's "shown already" marker. They run inside
-// the app as the person using it (no admin needed to measure); saving the
-// result into the service's files goes through the admin prompt (UAC or
-// pkexec) on a system install, or straight to the files in user mode.
+// The things the desktop app does for its window: Re-measure, the speed test
+// and the Welcome Wizard's "shown already" marker. Re-measure runs inside the
+// app as the person using it (no admin needed to measure); saving the result
+// into the service's files goes through the admin prompt (UAC or pkexec) on
+// a system install, or straight to the files in user mode. The speed test is
+// run by the service, which the app asks with a request file (#36,
+// engine/speedservice.go), or by the app's own monitor in user mode.
 //
 //	GET  /app/wizard          {show}         POST /app/wizard {done:true}
 //	GET  /app/remeasure       job state      POST /app/remeasure  starts one
-//	GET  /app/speedtest       job state      POST /app/speedtest {mode}
+//	GET  /app/speedtest       test state     POST /app/speedtest {mode} or {stop:true}
 //	GET  /api/speedtests      saved results, newest last (every edition)
 
 // Exit codes from apply-config and the save commands, which the desktop
@@ -116,11 +119,9 @@ func (j *job) stop() {
 	j.mu.Unlock()
 }
 
-// Stand-ins for the preview build, which has no network to measure.
-var (
-	MeasureRunner = engine.MeasureBaseline
-	SpeedRunner   = engine.RunSpeedTest
-)
+// MeasureRunner is a stand-in for the preview build, which has no network to
+// measure (its speed test is engine.SpeedTestRunner).
+var MeasureRunner = engine.MeasureBaseline
 
 func (a *App) jobRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/app/wizard", func(rw http.ResponseWriter, r *http.Request) {
@@ -150,20 +151,101 @@ func (a *App) jobRoutes(mux *http.ServeMux) {
 				Stop bool   `json:"stop"`
 			}
 			json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
-			if in.Stop {
-				a.speedJob.stop()
-			} else {
-				quick := in.Mode == "quick"
-				a.speedJob.begin(func(ctx context.Context, j *job) (any, error) {
-					cfg, _ := a.Config()
-					return SpeedRunner(ctx, quick, cfg.Interface, func(p engine.SpeedProgress) {
-						j.set(func(j *job) { j.Phase, j.Mbps, j.Frac = p.Phase, p.Mbps, p.Frac })
-					})
-				})
+			test := "full"
+			switch {
+			case in.Stop:
+				test = "stop"
+			case in.Mode == "quick":
+				test = "quick"
+			}
+			if err := a.askSpeedTest(test); err != nil {
+				http.Error(rw, err.Error(), http.StatusConflict)
+				return
 			}
 		}
-		WriteJSON(rw, a.speedJob.snapshot())
+		WriteJSON(rw, a.speedTestStatus())
 	})
+}
+
+// speedAskWait is how long the service has to take up a request.
+var speedAskWait = 15 * time.Second
+
+// askSpeedTest starts or stops a speed test: in this app's own monitor (user
+// mode), or by asking the service (engine/speedservice.go).
+func (a *App) askSpeedTest(test string) error {
+	if mon := a.monitor(); mon != nil {
+		if test == "stop" {
+			mon.Speed.Stop()
+		} else {
+			mon.Speed.Start(strconv.FormatInt(time.Now().UnixNano(), 16), test, "cloudflare")
+		}
+		return nil
+	}
+	if a.RequestsDir == "" {
+		return errors.New("Speed tests run in the monitor, which this app can't ask from here. In a terminal: droptrace speedtest")
+	}
+	cfg, _ := a.Config()
+	if cfg == nil {
+		return errors.New("The settings can't be read.")
+	}
+	if test != "stop" {
+		if !a.Fixed && !config.IsActiveConfig(a.Path()) {
+			return fmt.Errorf("Speed tests are recorded in the profile being monitored, %s: show that profile to run one.", config.ActiveProfile())
+		}
+		if _, fresh := engine.ReadStatus(cfg.LogDir); !fresh {
+			return errors.New("The monitor isn't running, so it can't run a speed test. Start it first.")
+		}
+	}
+	id, err := engine.RequestSpeedTest(a.RequestsDir, test, "cloudflare")
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		who := "every user"
+		if runtime.GOOS == "linux" {
+			who = "the " + platform.LogGroupName + " group (log out and back in after being added to it)"
+		}
+		return fmt.Errorf("You can't ask the monitor for a speed test: only people who may read the logs can (%s), and nobody but administrators when LOGS_READABLE_BY is admins.", who)
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("The requests folder %s is missing: install DropTrace again to make it.", a.RequestsDir)
+	case err != nil:
+		return fmt.Errorf("Couldn't ask the monitor for a speed test: %v", err)
+	}
+	if test != "stop" {
+		a.Mu.Lock()
+		a.speedFollow, a.speedAsked = id, time.Now()
+		a.Mu.Unlock()
+	}
+	return nil
+}
+
+// speedTestStatus is the test this window asked for, or one running now.
+func (a *App) speedTestStatus() engine.SpeedStatus {
+	if mon := a.monitor(); mon != nil {
+		return mon.Speed.Status()
+	}
+	st := engine.SpeedStatus{State: "idle"}
+	if cfg, _ := a.Config(); cfg != nil {
+		if s, err := engine.ReadSpeedStatus(cfg.LogDir); err == nil {
+			st = *s
+		}
+	}
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	switch {
+	case st.State == "running": // this window's, or someone else's (a request while it runs is ignored)
+		a.speedFollow, a.speedAsked = st.ID, time.Time{}
+		return st
+	case a.speedFollow != "" && st.ID == a.speedFollow: // it ended: shown once
+		a.speedFollow = ""
+		return st
+	case a.speedFollow != "" && !a.speedAsked.IsZero():
+		if time.Since(a.speedAsked) < speedAskWait {
+			return engine.SpeedStatus{State: "running", ID: a.speedFollow} // waiting for the service
+		}
+		a.speedFollow = ""
+		return engine.SpeedStatus{State: "failed", Error: "the monitor didn't take up the request. Is the service running?"}
+	}
+	a.speedFollow = ""
+	return engine.SpeedStatus{State: "idle"}
 }
 
 func (a *App) runMeasure(ctx context.Context, j *job) (any, error) {
@@ -214,8 +296,8 @@ func PayloadArg(arg string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(arg)
 }
 
-// CmdSaveRecord is `save-baseline B64` and `save-speedtest B64`, which the
-// desktop app runs through the admin prompt. The JSON comes as payloadArg
+// CmdSaveRecord is `save-baseline B64`, which the desktop app runs through
+// the admin prompt. The JSON comes as payloadArg
 // reads it. Exit codes as apply-config.
 func CmdSaveRecord(cfgPath, what string, opts []string) int {
 	if len(opts) != 1 {
@@ -241,23 +323,14 @@ func CmdSaveRecord(cfgPath, what string, opts []string) int {
 			fmt.Fprintln(os.Stderr, about.Name+":", err)
 			return ApplyWriteFailed
 		}
-	case "save-speedtest":
-		var r logstore.SpeedResult
-		if json.Unmarshal(b, &r) != nil || r.At == 0 {
-			return ApplyInvalid
-		}
-		if err := engine.SaveSpeedTest(cfg.LogDir, &r); err != nil {
-			fmt.Fprintln(os.Stderr, about.Name+":", err)
-			return ApplyWriteFailed
-		}
 	default:
 		return ApplyInvalid
 	}
 	return ApplyOK
 }
 
-// SaveRecordNative answers the page's native "save-baseline" and
-// "save-speedtest": directly in user mode, otherwise through asAdmin (one
+// SaveRecordNative answers the page's native "save-baseline": directly in
+// user mode, otherwise through asAdmin (one
 // prompt). viewer is true when the app is only showing a system service.
 func SaveRecordNative(what string, in map[string]any, cfgPath string, direct, viewer bool, asAdmin func(args ...string) (int, error)) map[string]any {
 	out := map[string]any{}

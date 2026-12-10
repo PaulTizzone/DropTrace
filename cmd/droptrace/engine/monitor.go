@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -91,6 +92,8 @@ type Monitor struct {
 	baseMod   time.Time          // baseline.json's time, to notice `droptrace setup` changing it
 	Coll      *collector         `json:"-"` // measuring the baseline
 	collRetry time.Time          // when to try measuring again
+
+	Speed *SpeedTests `json:"-"` // speed tests people ask for (speedservice.go)
 }
 
 // WifiLive is what the dashboard shows about Wi-Fi.
@@ -105,6 +108,12 @@ func NewMonitor(cfg *config.Config, store *logstore.Store, pinger *netprobe.Ping
 	m := &Monitor{Cfg: cfg, Store: store, Pinger: pinger, ClockOK: -1, linkDown: map[string]bool{}}
 	m.Inet = trigger.Streak{After: cfg.DropAfter}
 	m.pause.Every = cfg.PingEvery
+	m.Speed = NewSpeedTests(cfg.Interface, func(r *logstore.SpeedResult) error {
+		if m.Store == nil {
+			return errors.New("the monitor has no logs")
+		}
+		return RecordSpeedTest(m.Store, cfg.LogDir, r)
+	})
 	for _, t := range cfg.Targets {
 		m.Probes = append(m.Probes, &Probe{Key: "t:" + t.IP.String(), Kind: "target", IP: t.IP, Label: t.Label})
 	}

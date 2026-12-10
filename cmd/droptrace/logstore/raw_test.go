@@ -118,12 +118,17 @@ func TestRawLinesReadBack(t *testing.T) {
 		}
 	}
 	for _, r := range []*SpeedResult{
-		{Mode: "full", DownMbps: 95.2, UpMbps: 38.1, DownCapped: true, IdleMs: 9.5, DownLoadMs: 30.1, UpLoadMs: 51.0, DownMB: 120.4, UpMB: 40.2, Connection: "Wi-Fi (Wi-Fi 2)", Server: "SYD"},
-		{Mode: "quick", DownMbps: 12, UpMbps: 1.5, UpCapped: true},
+		{Mode: "full", DownMbps: 95.2, UpMbps: 38.1, DownCapped: true, IdleMs: 9.5, DownLoadMs: 30.1, UpLoadMs: 51.0, DownMB: 120.4, UpMB: 40.2, Connection: "Wi-Fi (Wi-Fi 2)", Provider: "Cloudflare", Server: "SYD"},
+		{Mode: "quick", DownMbps: 12, UpMbps: 1.5, UpCapped: true, Provider: "Cloudflare"},
+		{Mode: "quick", DownMbps: 12, UpMbps: 1.5},
 	} {
 		if got, err := ParseSpeedTest(entry(SpeedTestLine(r)).Text); err != nil || !reflect.DeepEqual(got, r) {
 			t.Errorf("SPEEDTEST reads back as %+v (%v)", got, err)
 		}
+	}
+	// The line names the provider and its server (docs/log-format.md).
+	if s := SpeedTestLine(&SpeedResult{Mode: "full", Provider: "Cloudflare", Server: "SYD"}); !strings.HasSuffix(s, "; server Cloudflare SYD") {
+		t.Errorf("SPEEDTEST line: %s", s)
 	}
 	if ran, err := ParseStop(entry(StopLine(3*time.Hour + 5*time.Minute)).Text); ran != "3h 5m" || err != nil {
 		t.Errorf("STOP reads back as %q %v", ran, err)
@@ -172,6 +177,7 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] DROPTRACE log format 3; DropTrace v0.4.0-beta (cli); host pc; time zone Australia/Sydney (AEDT)",
 		"[2026-12-08 21:22:41 +1100] START DropTrace v0.4.0-beta (cli), log format 3",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST full test: 95.2 Mbps down (capped), 38.1 Mbps up; latency 9.5 ms idle, 30.1 ms downloading, 51.0 ms uploading; used 120.4 MB down, 40.2 MB up; connection wired; server Cloudflare SYD",
+		"[2026-12-08 21:22:41 +1100] SPEEDTEST quick test: 12.0 Mbps down, 1.5 Mbps up (capped); latency 0.0 ms idle, 0.0 ms downloading, 0.0 ms uploading; used 0.0 MB down, 0.0 MB up; server Cloudflare",
 		"[2026-12-08 21:22:41 +1100] ADAPTER Ethernet 2 down (cable unplugged)",
 		"[2026-12-08 21:22:41 +1100] WIFI Wi-Fi signal 78%",
 		"[2026-12-08 21:22:41 +1100] ROUTER 192.168.1.1 (was 10.0.0.138)",

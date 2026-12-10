@@ -1,0 +1,332 @@
+package engine
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+)
+
+// Speed tests on request (#36). The desktop app doesn't run the test or ask
+// for an administrator: it drops a request file in the requests folder
+// (config.RequestsDir), and the service runs the test and records the result
+// itself. Only the service's own measurements go into the evidence; the app
+// never hands it a result.
+//
+// A request says only which test (quick, full or stop) and the provider by
+// name: never a server address, which comes from the program and the config
+// alone. Anyone who may read the logs may ask (the folder's permissions,
+// system/requests_*.go). One test runs at a time; another soon after the last
+// isn't refused (the app warns first, SpeedSoon).
+//
+// The service reads a request without following links and reads only its
+// first few bytes, then deletes it. Its progress goes in the speed test's
+// status file (config.SpeedStatus) in the log folder, beside the live status,
+// which the app reads.
+
+// SpeedSoon is how soon after the last test the app warns before another.
+const SpeedSoon = 5 * time.Minute
+
+// SpeedTestRunner runs a test (the preview build's stands in).
+var SpeedTestRunner = RunSpeedTest
+
+// SpeedProviders are the providers a request may name, by the name it uses.
+var SpeedProviders = map[string]string{"cloudflare": "Cloudflare"}
+
+const (
+	requestMaxAge  = time.Minute // older requests are deleted unread: the service wasn't running
+	requestMaxRead = 256         // bytes read from a request
+	speedStale     = 15 * time.Second
+)
+
+var requestName = regexp.MustCompile(`^[0-9a-f]{32}\.json$`)
+
+// SpeedRequest is what a request file says.
+type SpeedRequest struct {
+	ID       string `json:"-"`    // from the file's name
+	Test     string `json:"test"` // quick, full or stop
+	Provider string `json:"provider,omitempty"`
+}
+
+// ParseSpeedRequest reads a request. Anything but the test and a provider is
+// ignored; a request that asks for anything else is refused.
+func ParseSpeedRequest(b []byte) (SpeedRequest, error) {
+	var r SpeedRequest
+	if err := json.Unmarshal(b, &r); err != nil {
+		return r, errors.New("the request can't be read")
+	}
+	r.Test = strings.ToLower(strings.TrimSpace(r.Test))
+	r.Provider = strings.ToLower(strings.TrimSpace(r.Provider))
+	if r.Provider == "" {
+		r.Provider = "cloudflare"
+	}
+	if r.Test != "quick" && r.Test != "full" && r.Test != "stop" {
+		return r, errors.New("the request asks for an unknown test")
+	}
+	if SpeedProviders[r.Provider] == "" {
+		return r, errors.New("the request names an unknown speed test provider")
+	}
+	return r, nil
+}
+
+// RequestSpeedTest is the app's side: a new request file in dir. It returns
+// the request's ID, which the status file names once the service takes it.
+func RequestSpeedTest(dir, test, provider string) (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	id := hex.EncodeToString(b[:])
+	body, _ := json.Marshal(SpeedRequest{Test: test, Provider: provider})
+	path := filepath.Join(dir, id+".json")
+	// The service's user reads it (on Linux, as "others", whatever this
+	// person's umask): the folder can't be listed, and the name can't be guessed.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return "", err
+	}
+	f.Chmod(0o644)
+	_, err = f.Write(body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+		return "", err
+	}
+	return id, nil
+}
+
+// SpeedStatus is the speed test's status file.
+type SpeedStatus struct {
+	ID     string                `json:"id,omitempty"` // the request it's for
+	State  string                `json:"state"`        // idle, running, done, failed, stopped
+	Test   string                `json:"test,omitempty"`
+	Phase  string                `json:"phase,omitempty"`
+	Mbps   float64               `json:"mbps,omitempty"`
+	Frac   float64               `json:"frac"`
+	Error  string                `json:"error,omitempty"`
+	Result *logstore.SpeedResult `json:"result,omitempty"`
+	Saved  bool                  `json:"saved,omitempty"` // the result is in the logs
+	Start  int64                 `json:"start,omitempty"`
+	End    int64                 `json:"end,omitempty"`
+	Now    int64                 `json:"now"` // when the service wrote it
+}
+
+// SpeedTests runs the tests people ask for, one at a time, for the service
+// (WatchSpeedRequests) or the desktop app running the monitor itself.
+type SpeedTests struct {
+	mu     sync.Mutex
+	st     SpeedStatus
+	cancel context.CancelFunc
+	done   chan struct{}
+	iface  string
+	record func(r *logstore.SpeedResult) error
+}
+
+// NewSpeedTests runs tests on iface, and record keeps each result.
+func NewSpeedTests(iface string, record func(r *logstore.SpeedResult) error) *SpeedTests {
+	return &SpeedTests{iface: iface, record: record, st: SpeedStatus{State: "idle"}}
+}
+
+// Status is the test running now, or the last one.
+func (s *SpeedTests) Status() SpeedStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.st
+	st.Now = time.Now().Unix()
+	return st
+}
+
+// Start begins a test, unless one is running (false).
+func (s *SpeedTests) Start(id, test, provider string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.st.State == "running" {
+		return false
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	s.cancel, s.done = cancel, done
+	s.st = SpeedStatus{ID: id, State: "running", Test: test, Start: time.Now().Unix()}
+	go func() {
+		defer close(done)
+		defer cancel()
+		r, err := SpeedTestRunner(ctx, test == "quick", s.iface, func(p SpeedProgress) {
+			s.mu.Lock()
+			if s.st.ID == id && s.st.State == "running" {
+				s.st.Phase, s.st.Mbps, s.st.Frac = p.Phase, p.Mbps, p.Frac
+			}
+			s.mu.Unlock()
+		})
+		var saveErr error
+		if err == nil {
+			r.Provider = SpeedProviders[provider]
+			saveErr = s.record(r)
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.st.End = time.Now().Unix()
+		switch {
+		case errors.Is(err, context.Canceled):
+			s.st.State = "stopped"
+		case err != nil:
+			s.st.State, s.st.Error = "failed", err.Error()
+		default:
+			s.st.State, s.st.Result, s.st.Frac, s.st.Saved = "done", r, 1, saveErr == nil
+			if saveErr != nil {
+				s.st.Error = "it wasn't saved to the logs: " + saveErr.Error()
+			}
+		}
+	}()
+	return true
+}
+
+// Stop ends the running test, if there is one, and waits for it.
+func (s *SpeedTests) Stop() {
+	s.mu.Lock()
+	cancel, done := s.cancel, s.done
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
+}
+
+// RecordSpeedTest writes a result into the logs through st: a SPEEDTEST line
+// in the raw log (the analyser makes the report's record from it), an info
+// line in the events log, and speedtests.json.
+func RecordSpeedTest(st *logstore.Store, logDir string, r *logstore.SpeedResult) error {
+	t := time.Unix(r.At, 0)
+	st.Raw(t, logstore.SpeedTestLine(r))
+	st.Events(t, "EVENT info Speed test: "+r.Summary())
+	return analyser.AppendSpeedTest(logDir, r)
+}
+
+// WatchSpeedRequests is the service's side: it takes requests from dir and
+// keeps the status file in logDir up to date, until ctx ends.
+func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string) {
+	path := filepath.Join(logDir, config.SpeedStatus)
+	var last SpeedStatus
+	write := func() {
+		st := s.Status()
+		same := st
+		same.Now = last.Now
+		// Unchanged isn't written again, except now and then while a test
+		// runs, to show it's still going (ReadSpeedStatus).
+		if same == last && (st.State != "running" || st.Now-last.Now < 5) {
+			return
+		}
+		if b, err := json.Marshal(st); err == nil && platform.WriteNewThenReplace(path, b, 0o640) == nil {
+			last = st
+		}
+	}
+	write()
+	seen := map[string]bool{} // requests that couldn't be deleted: not read again
+	tk := time.NewTicker(500 * time.Millisecond)
+	defer tk.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			s.Stop()
+			write()
+			return
+		case <-tk.C:
+		}
+		for _, req := range takeRequests(dir, time.Now(), seen) {
+			if req.Test == "stop" {
+				s.Stop()
+			} else {
+				s.Start(req.ID, req.Test, req.Provider) // ignored while one runs
+			}
+		}
+		write()
+	}
+}
+
+// takeRequests reads and deletes the requests in dir. One that can't be
+// read is deleted unread.
+func takeRequests(dir string, now time.Time, seen map[string]bool) []SpeedRequest {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []SpeedRequest
+	here := map[string]bool{}
+	for _, e := range entries {
+		name := e.Name()
+		here[name] = true
+		if seen[name] {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		req, ok := readRequest(path, name, now)
+		if os.Remove(path) != nil {
+			seen[name] = true
+		}
+		if ok {
+			out = append(out, req)
+		}
+	}
+	for name := range seen {
+		if !here[name] {
+			delete(seen, name)
+		}
+	}
+	return out
+}
+
+func readRequest(path, name string, now time.Time) (SpeedRequest, bool) {
+	if !requestName.MatchString(name) {
+		return SpeedRequest{}, false
+	}
+	f, err := platform.OpenNoFollow(path, os.O_RDONLY, 0)
+	if err != nil {
+		return SpeedRequest{}, false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return SpeedRequest{}, false
+	}
+	if age := now.Sub(fi.ModTime()); age > requestMaxAge || age < -time.Minute {
+		return SpeedRequest{}, false
+	}
+	b, err := io.ReadAll(io.LimitReader(f, requestMaxRead))
+	if err != nil {
+		return SpeedRequest{}, false
+	}
+	req, err := ParseSpeedRequest(b)
+	req.ID = strings.TrimSuffix(name, ".json")
+	return req, err == nil
+}
+
+// ReadSpeedStatus reads the service's status file. A test it says is running
+// that hasn't been heard of for a while ended with the service.
+func ReadSpeedStatus(logDir string) (*SpeedStatus, error) {
+	b, err := os.ReadFile(filepath.Join(logDir, config.SpeedStatus))
+	if err != nil {
+		return nil, err
+	}
+	var st SpeedStatus
+	if err := json.Unmarshal(b, &st); err != nil {
+		return nil, err
+	}
+	if st.State == "running" && time.Since(time.Unix(st.Now, 0)) > speedStale {
+		st.State, st.Error = "failed", "the monitor stopped during the test"
+	}
+	return &st, nil
+}

@@ -157,6 +157,9 @@ func PrepareFolders(cfg *config.Config) error {
 	if err := preparePending(); err != nil {
 		return err
 	}
+	if err := prepareRequests(adminOnly); err != nil {
+		return err
+	}
 	if cfg == nil {
 		return nil
 	}

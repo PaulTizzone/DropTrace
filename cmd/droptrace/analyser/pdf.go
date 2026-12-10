@@ -792,7 +792,7 @@ func RenderPDF(rep *Report) []byte {
 				}
 				return human.Mbps(v, false)
 			}
-			via := strings.Trim(s.Connection+", Cloudflare "+s.Server, ", ")
+			via := strings.Trim(s.Connection+", "+s.Via(), ", ")
 			rows = append(rows, []string{time.Unix(s.At, 0).Format("2006-01-02 15:04"), mb(s.DownMbps, s.DownCapped), mb(s.UpMbps, s.UpCapped),
 				human.MsShort(s.IdleMs) + " / " + human.MsShort(math.Max(s.DownLoadMs, s.UpLoadMs)), via + " · " + s.Mode})
 		}

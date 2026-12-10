@@ -19,6 +19,7 @@ const (
 	SpeedFile      = "speedtests.json" // saved speed tests
 	NetworksFile   = "networks.json"   // the networks this profile is used on (engine/network.go)
 	StatusFileName = ".status.json"    // the running monitor's live status (engine/status.go)
+	SpeedStatus    = ".speedtest.json" // the service's speed test, as it runs (engine/speedservice.go)
 )
 
 // MaxNetworks is how many networks a profile remembers.

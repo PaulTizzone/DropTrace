@@ -255,7 +255,8 @@ func WifiSignalLine(name string, quality int) string {
 	return fmt.Sprintf("WIFI %s signal %d%%", clean(name), quality)
 }
 
-// SpeedTestLine is a speed test's result.
+// SpeedTestLine is a speed test's result. It ends with the provider and its
+// server: "server Cloudflare SYD" (the provider is one word).
 func SpeedTestLine(r *SpeedResult) string {
 	f := func(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) }
 	capped := func(c bool) string {
@@ -269,8 +270,11 @@ func SpeedTestLine(r *SpeedResult) string {
 	if r.Connection != "" {
 		s += "; connection " + clean(r.Connection)
 	}
-	if r.Server != "" {
-		s += "; server Cloudflare " + clean(r.Server)
+	if r.Provider != "" {
+		s += "; server " + strings.ReplaceAll(clean(r.Provider), " ", "")
+		if r.Server != "" {
+			s += " " + clean(r.Server)
+		}
 	}
 	return s
 }

@@ -137,7 +137,7 @@ func RunSpeedTest(ctx context.Context, quick bool, iface string, progress func(S
 	if err != nil {
 		return nil, fmt.Errorf("the %s test (up to %d MB) %w", mode, capMB, err)
 	}
-	res.Mode = mode
+	res.Mode, res.Provider = mode, "Cloudflare"
 	res.Connection = connectionKind(iface, WifiLive{})
 	return res, nil
 }

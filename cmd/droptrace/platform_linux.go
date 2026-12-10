@@ -576,6 +576,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 		say("Removed the desktop app")
 	}
 	os.Remove(platform.ServiceLog)
+	system.RemoveRequests()
 	if purge {
 		say("Deleting the config and logs")
 		config.RemoveConfigs(cfgPath)

@@ -68,8 +68,8 @@ func cmdSpeedtest(cfgPath string, opts []string) int {
 		fmt.Printf("  Download  %s   (%.0f MB used)\n", human.Mbps(r.DownMbps, r.DownCapped), r.DownMB)
 		fmt.Printf("  Upload    %s   (%.0f MB used)\n", human.Mbps(r.UpMbps, r.UpCapped), r.UpMB)
 		fmt.Printf("  Latency   %s idle, %s while downloading, %s while uploading\n", human.MsShort(r.IdleMs), human.MsShort(r.DownLoadMs), human.MsShort(r.UpLoadMs))
-		if r.Connection != "" || r.Server != "" {
-			fmt.Printf("  Via       %s\n", strings.Trim(r.Connection+", Cloudflare "+r.Server, ", "))
+		if v := strings.Trim(r.Connection+", "+r.Via(), ", "); v != "" {
+			fmt.Printf("  Via       %s\n", v)
 		}
 		if r.DownCapped || r.UpCapped {
 			fmt.Println("  Capped: it stopped before the speed settled (at the data limit, or the server refused more), so the real speed may be higher.")
