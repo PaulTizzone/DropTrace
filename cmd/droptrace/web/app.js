@@ -451,8 +451,8 @@ function renderStatus() {
   $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
   const server = !!s.web_page;
   $("#foot-note").textContent = s.viewer ? "DropTrace Viewer: shows " + s.viewer.file + " read-only. Nothing is installed, changed or uploaded."
-    : server ? (s.web_login ? "Read-only page with a login, over plain HTTP: keep it on your own network." : "Read-only page with no login: keep it on your own network.")
-    : "Reads this computer's logs directly: nothing is served on the network or uploaded.";
+    : server ? "Read-only page " + (s.web_login ? "with a login" : "with no login") + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ": keep it on your own network."
+    : "Reads this computer's logs directly: nothing is served on the network, and the logs aren't uploaded.";
   const setTab = document.querySelector('[data-tab="settings"]');
   if (setTab) setTab.hidden = server || !!s.viewer;
   if ((server || s.viewer) && currentTab() === "settings") location.hash = "overview";
