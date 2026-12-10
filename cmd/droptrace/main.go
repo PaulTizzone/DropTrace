@@ -197,6 +197,24 @@ func mustConfig(path string) *config.Config {
 	return cfg
 }
 
+// utcWarning is the warning when the logs and reports will be in UTC only
+// because nothing chose a zone (#41), with how to set one here; or "".
+func utcWarning(cfg *config.Config) string {
+	if cfg == nil || !config.DefaultsToUTC(cfg) {
+		return ""
+	}
+	how := "sudo " + about.Name + " set TIMEZONE=Australia/Sydney (it restarts the service)"
+	switch {
+	case platform.Docker():
+		how = "set TZ for the container, e.g. TZ: \"Australia/Sydney\" in docker-compose.yml, then docker compose up -d"
+	case runtime.GOOS == "windows":
+		how = about.Name + " set TIMEZONE=Australia/Sydney in a terminal run as administrator (it restarts the service)"
+	case platform.UserMode() || config.CfgExplicit:
+		how = about.Name + " set TIMEZONE=Australia/Sydney"
+	}
+	return config.UTCZoneWarning(how)
+}
+
 func cmdRun(cfgPath string) {
 	cfg := mustConfig(cfgPath)
 	r, err := backend.StartMonitor(cfg)
@@ -204,6 +222,9 @@ func cmdRun(cfgPath string) {
 		platform.Die("%v", err)
 	}
 	fmt.Printf("%s %s: logging to %s (Ctrl+C stops it)\n", about.Name, about.Version, cfg.LogDir)
+	if w := utcWarning(cfg); w != "" {
+		fmt.Println("WARNING: " + w)
+	}
 	if w := runWarning(); w != "" {
 		fmt.Println("WARNING: " + w)
 		r.Store.System(time.Now(), "WARNING "+w)
@@ -285,6 +306,9 @@ func cmdStatus(cfgPath string) int {
 	if st.Analyser != "" {
 		fmt.Printf("Analyser:  STOPPED: %s\n", st.Analyser)
 	}
+	if w := utcWarning(cfg); w != "" {
+		fmt.Printf("Time zone: UTC: %s\n", w)
+	}
 	return 0
 }
 
@@ -350,6 +374,9 @@ func cmdCheck(cfgPath string) int {
 		}
 	}
 	for _, w := range warnings {
+		fmt.Println("warning: " + w)
+	}
+	if w := utcWarning(cfg); w != "" {
 		fmt.Println("warning: " + w)
 	}
 	if err != nil {

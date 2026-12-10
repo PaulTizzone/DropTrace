@@ -946,9 +946,19 @@
       try { zones = Intl.supportedValuesOf("timeZone"); } catch (e) { /* older engines */ }
       const id = "tz-list";
       const i = h("input", { type: "text", value: v, list: id, placeholder: "Use the system's time zone", class: "wide" });
-      i.addEventListener("input", () => set(f.key, i.value.trim()));
+      const sys = S.data.system_zone; // not in the Configurator
+      const now = h("div");
+      const showNow = () => {
+        const utc = sys === "UTC" && !i.value.trim();
+        now.className = utc ? "note warn small" : "small muted";
+        now.textContent = !sys ? "" : i.value.trim() ? "The system's is " + sys + "." :
+          utc ? "Now: UTC (the system's), so the logs and reports show UTC times. Reports go to your ISP: choose the time zone where the service is." :
+          "Now: " + sys + " (the system's).";
+      };
+      i.addEventListener("input", () => { set(f.key, i.value.trim()); showNow(); });
+      showNow();
       return h("div", null, i, h("datalist", { id }, zones.map(z => h("option", { value: z }))),
-        h("div", { class: "small muted", text: "Leave empty to use the system's own time zone. Names look like Australia/Sydney." }));
+        now, h("div", { class: "small muted", text: "Leave empty to use the system's own time zone. Names look like Australia/Sydney." }));
     },
   };
 

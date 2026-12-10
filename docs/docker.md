@@ -49,7 +49,7 @@ Then open `https://<host's IP>/`. With host networking the page is on the host's
 | | |
 |---|---|
 | Settings | Environment variables named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEBHOOK_URL` (every setting in [Configuration](configuration.md)). Or mount a folder read-only at `/config` (`-v "$PWD/config:/config:ro"`) holding each profile's `droptrace.conf`, `events.conf`, `report.conf` and `secrets.conf`, the same files every edition uses, in `config/profiles/<profile>/`. Environment variables win over the files. |
-| Time zone | `TZ`, e.g. `TZ=Australia/Sydney`. The image has the time zone data built in. |
+| Time zone | `TZ`, e.g. `TZ=Australia/Sydney`. The image has the time zone data built in. Without `TZ` (or `DT_TIMEZONE`) the container is UTC, and it warns at start ([Time zone](configuration.md#time-zone)). |
 | Logs and data | `/data/<profile>/`, e.g. `./data/default/`. Mount a folder or volume at `/data` so the history survives updates. They're the same files every edition writes, so you can copy a profile's folder to or from a server or desktop install. |
 | Web password | `DT_WEB_PASSWORD` may be the password itself: it's hashed in memory when the container starts and never written down. Or give only its hash, as `DT_WEB_PASSWORD_HASH`, made with `docker run --rm -it ghcr.io/paultizzone/droptrace web-password --print` (it asks for the password and prints the hash), or put it in a mounted `secrets.conf`. |
 | Health | Docker's health check runs `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |

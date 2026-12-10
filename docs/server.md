@@ -162,6 +162,6 @@ Anything else can run `droptrace service` from its own startup scripts, or use [
 
 **A hop shows lots of loss but the internet is fine.** Many ISP routers give pings aimed at themselves a low priority. That's normal when the hops after it are fine, and the verdicts ignore such hops.
 
-**Timestamps are in the wrong time zone.** Set `TIMEZONE`, e.g. `TIMEZONE="Australia/Sydney"`, then restart.
+**Timestamps are in the wrong time zone.** `sudo droptrace set TIMEZONE=Australia/Sydney` (it restarts the service). See [Time zone](configuration.md#time-zone).
 
 **DNS checks always fail.** Your network may block DNS to outside servers. Set `DNS_SERVERS="system"`.

@@ -356,6 +356,11 @@ func cmdInstall(cfgPath string, opts []string) int {
 		return 1
 	}
 	fmt.Println("Installed and running. Open \"DropTrace\" from the Start menu to see the dashboard.")
+	if cfg, _, _ := config.LoadConfig(cfgPath); cfg != nil {
+		if w := utcWarning(cfg); w != "" {
+			fmt.Println("\nWarning: " + w)
+		}
+	}
 	return 0
 }
 

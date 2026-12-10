@@ -13,6 +13,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
@@ -58,6 +59,9 @@ type SettingsPayload struct {
 	WebState string `json:"web_state"`
 	WebURL   string `json:"web_url,omitempty"`
 	UserMode bool   `json:"user_mode,omitempty"`
+	// The system's time zone (#41), shown beside TIMEZONE: "Australia/Sydney
+	// (AEDT, UTC+11:00)" or "UTC". Not in the Configurator.
+	SystemZone string `json:"system_zone,omitempty"`
 }
 
 func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
@@ -70,7 +74,7 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		Help: map[string]string{}, Errors: map[string]string{}, Version: about.Version, CanSave: a.Native != nil, Severities: append([]string{"off"}, config.SeverityNames...),
 		Files: config.ConfigPaths(path), FileOf: map[string]string{},
 		Rules: map[string]config.RuleInfo{}, Watches: config.WatchKinds, Conditions: config.RuleConditions(),
-		OS: runtime.GOOS, LogDirAuto: logAuto}
+		OS: runtime.GOOS, LogDirAuto: logAuto, SystemZone: systemZone()}
 	if p.Profile = config.ProfileOf(path); p.Profile != "" {
 		p.Active = config.ActiveProfile()
 	}
@@ -218,4 +222,13 @@ func (a *App) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 		out.Format = analyser.DetectWebhookFormat(u)
 	}
 	WriteJSON(rw, out)
+}
+
+// systemZone names the system's time zone for the Settings page.
+func systemZone() string {
+	text := config.SystemZoneText()
+	if name := logstore.ZoneIANA(nil); name != "" && text != "UTC" {
+		return name + " (" + text + ")"
+	}
+	return text
 }

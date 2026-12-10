@@ -107,7 +107,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `KEEP_DAYS` | `90` | Delete days older than this. `0` keeps them forever. |
 | `DISK_MIN_FREE` | `10%` | Delete the oldest days when the disk's free space drops below this: a percentage (`10%`) or a size (`500M`, `2G`). `0` turns it off. |
 | `MAX_LOG_SIZE` | `0` | The most space the logs may use, e.g. `1G`. `0` means no limit. |
-| `TIMEZONE` | *(empty)* | Time zone for timestamps, e.g. `Australia/Sydney`. Empty uses the system's. Handy in containers, which are often UTC. |
+| `TIMEZONE` | *(empty)* | Time zone for timestamps, e.g. `Australia/Sydney`. Empty uses the system's. See [Time zone](#time-zone). |
 | `LOGS_READABLE_BY` | `users` | Who can read the logs, the live status and the settings (they hold your public IP, router, route and Wi-Fi name). `users`: on Windows every local user, on Linux the `droptrace-logs` group (desktop app users are added to it). `admins`: only administrators (root) and the service, for shared or managed machines. The tray app and dashboard window then only say that administrators can read the logs, so pair it with `TRAY=0`; `check` warns when the tray app still starts at sign-in. The scripts have it too (`droptrace-scripts.conf`). |
 
 **Updates** *(desktop apps only)*
@@ -115,6 +115,16 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | Setting | Default | What it does |
 |---|---|---|
 | `UPDATE_CHECK` | `off` | `on`: the desktop app asks GitHub once a day for a new release and offers it. The service never goes online for this. See [Updating](updating.md). |
+
+## Time zone
+
+Every time in the logs and reports carries its UTC offset, in the zone the service uses: `TIMEZONE`, or the system's when it's empty (`TZ` in Docker). Reports go to your ISP, so use the time zone where the service is. When the zone is UTC only because nothing chose one, `droptrace check`, `status`, the install and the container's start warn, and the Settings page says so beside **Time zone for logs**. Containers and cloud servers are often UTC.
+
+- Linux: `sudo droptrace set TIMEZONE=Australia/Sydney` (it restarts the service).
+- Windows: `droptrace set TIMEZONE=Australia/Sydney` in a terminal run as administrator, or the Settings page.
+- Docker: `TZ: "Australia/Sydney"` in `docker-compose.yml`, then `docker compose up -d` ([Docker](docker.md)).
+
+Lines already written keep their times and offsets: logs are never rewritten. Reports and the dashboard read across the change, since each line says its offset.
 
 ## Baseline
 

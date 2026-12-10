@@ -389,6 +389,9 @@ depend() {
 	}
 	fmt.Printf("Settings:    %s   (then: %s restart)\n", cfgPath, about.Name)
 	fmt.Printf("Logs:        %s\n", cfg.LogDir)
+	if w := utcWarning(cfg); w != "" {
+		fmt.Println("\nWarning: " + w)
+	}
 	return 0
 }
 

@@ -178,7 +178,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "MAX_LOG_SIZE", Default: "0", Section: "Logs and cleanup",
 		Help: "Most space the logs may use, e.g. \"1G\". Oldest days go first. 0 means no limit."},
 	{Key: "TIMEZONE", Default: "", Section: "Logs and cleanup",
-		Help: "Time zone for timestamps, e.g. Australia/Sydney. Empty uses the system's."},
+		Help: "Time zone for timestamps, e.g. Australia/Sydney. Empty uses the system's; check\nwarns when that's UTC (reports go to your ISP, so use the service's location)."},
 	{Key: "LOGS_READABLE_BY", Default: "users", Section: "Logs and cleanup",
 		Help: "Who can read the logs, the live status and the settings (they hold your public\nIP, router, route and Wi-Fi name), and ask the service for a speed test.\nusers: on Windows every local user, on Linux the droptrace-logs group (desktop\napp users are added to it). admins: only administrators (root) and the\nservice, for shared or managed machines; the tray app and dashboard window\nthen only say so (pair it with TRAY=0)."},
 
@@ -1484,15 +1484,6 @@ func parseFinite(s string) (float64, error) {
 // CfgExplicit is set when the settings come from a file outside the profiles
 // folder (--config): then there are no profiles to switch.
 var CfgExplicit bool
-
-func ApplyTimezone(cfg *Config) {
-	if cfg.Timezone == "" {
-		return
-	}
-	if loc, err := time.LoadLocation(cfg.Timezone); err == nil {
-		time.Local = loc
-	}
-}
 
 func LatencyText(v, fallback float64) string {
 	if v > 0 {
