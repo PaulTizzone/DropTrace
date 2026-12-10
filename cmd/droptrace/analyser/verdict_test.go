@@ -278,3 +278,43 @@ func TestDropoutNeedsAllTargets(t *testing.T) {
 		t.Errorf("no dropout record lasting 3 s: %+v", recs)
 	}
 }
+
+// A deciding hop that answered some pings, or one further along that kept
+// answering, is flagged in the evidence: random loss can make a hop look down.
+func TestVerdictLossFlags(t *testing.T) {
+	a, gw, hops, tgts := fakeAnalyser(t)
+	for _, p := range a.order {
+		fill(p, vBase, vStart, true)
+	}
+	fill(gw, vStart, vEnd, true)
+	for s := vStart; s < vEnd; s++ {
+		hops[0].record(s, (s-vStart)%4 == 0) // hop 2: a quarter answered
+	}
+	fill(hops[1], vStart, vEnd, true) // hop 3 kept answering
+	for _, p := range tgts {
+		fill(p, vStart, vEnd, false)
+	}
+	v := a.dropoutVerdict(vStart, vEnd)
+	if v.Layer != "line" || !strings.Contains(v.Text, "appear to have stopped") {
+		t.Fatalf("got %s (%s)", v.Layer, v.Text)
+	}
+	if !strings.Contains(v.Evidence, "hop 2 partly answering: could be packet loss, not an outage") ||
+		!strings.Contains(v.Evidence, "hop 3 further along kept answering") {
+		t.Errorf("evidence missing the loss flags: %s", v.Evidence)
+	}
+
+	// A clean break (no replies, nothing further answering) has no flag.
+	a, gw, hops, tgts = fakeAnalyser(t)
+	for _, p := range a.order {
+		fill(p, vBase, vStart, true)
+	}
+	fill(gw, vStart, vEnd, true)
+	fill(hops[0], vStart, vEnd, false)
+	fill(hops[1], vStart, vEnd, false)
+	for _, p := range tgts {
+		fill(p, vStart, vEnd, false)
+	}
+	if v := a.dropoutVerdict(vStart, vEnd); strings.Contains(v.Evidence, "could be") {
+		t.Errorf("clean break flagged: %s", v.Evidence)
+	}
+}

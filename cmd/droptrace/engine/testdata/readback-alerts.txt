@@ -6,7 +6,7 @@
 {Seq:0 T:1796336001 Key:EVENT_DROPOUT|internet|1796336001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
 {Seq:0 T:1796336005 Key:EVENT_DNS_OUTAGE|dns|1796336005 Rule:EVENT_DNS_OUTAGE Sev:high Title:DNS outage Detail:every DNS lookup failed on every server (during an internet dropout) End:false Alert: Side:true}
 {Seq:0 T:1796336005 Key:EVENT_TCP_FAILING|tcp|1796336005 Rule:EVENT_TCP_FAILING Sev:medium Title:TCP failing Detail:1 of 1 connections failed: 1.1.1.1:443 (timed out) End:false Alert: Side:true}
-{Seq:0 T:1796336060 Key:EVENT_DROPOUT|internet|1796336001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 1m 0s, verdict: inside the isp or beyond End:true Alert: Side:false}
+{Seq:0 T:1796336060 Key:EVENT_DROPOUT|internet|1796336001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 1m 0s, pings stopped: inside the isp or beyond End:true Alert: Side:false}
 {Seq:0 T:1796336070 Key:EVENT_DNS_OUTAGE|dns|1796336005 Rule:EVENT_DNS_OUTAGE Sev:high Title:DNS outage Detail:dns outage ended (lasted 1m 5s) End:true Alert: Side:false}
 {Seq:0 T:1796336070 Key:EVENT_TCP_FAILING|tcp|1796336005 Rule:EVENT_TCP_FAILING Sev:medium Title:TCP failing Detail:TCP connections working again (lasted 1m 5s) End:true Alert: Side:false}
 {Seq:0 T:1796336102 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796336102 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, 3 lost in a row (3s) End:false Alert: Side:false}
@@ -14,13 +14,13 @@
 {Seq:0 T:1796336300 Key:EVENT_PACKET_LOST|t:8.8.8.8|1796336300 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:8.8.8.8 (Google), 1 ping lost End:false Alert: Side:false}
 {Seq:0 T:1796336300 Key:EVENT_PACKET_LOST|t:1.1.1.1|1796336300 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:1.1.1.1 (Cloudflare), 1 ping lost End:false Alert: Side:false}
 {Seq:0 T:1796336301 Key:EVENT_DROPOUT|internet|1796336301 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
-{Seq:0 T:1796336330 Key:EVENT_DROPOUT|internet|1796336301 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 30s, verdict: local network End:true Alert: Side:false}
+{Seq:0 T:1796336330 Key:EVENT_DROPOUT|internet|1796336301 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 30s, pings stopped: local network End:true Alert: Side:false}
 {Seq:0 T:1796337200 Key:EVENT_PACKET_LOST|t:8.8.8.8|1796337200 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:8.8.8.8 (Google), 1 ping lost End:false Alert: Side:false}
 {Seq:0 T:1796337200 Key:EVENT_PACKET_LOST|t:1.1.1.1|1796337200 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:1.1.1.1 (Cloudflare), 1 ping lost End:false Alert: Side:false}
 {Seq:0 T:1796337201 Key:EVENT_DROPOUT|internet|1796337201 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
 {Seq:0 T:1796337201 Key:EVENT_REPEATED_DROPOUTS|internet|1796337201 Rule:EVENT_REPEATED_DROPOUTS Sev:critical Title:Repeated dropouts Detail:3 dropouts within 1h End:false Alert: Side:false}
 {Seq:0 T:1796337202 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796337202 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, 3 lost in a row (3s) End:false Alert: Side:false}
-{Seq:0 T:1796337360 Key:EVENT_DROPOUT|internet|1796337201 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 2m 40s, verdict: local network End:true Alert: Side:false}
+{Seq:0 T:1796337360 Key:EVENT_DROPOUT|internet|1796337201 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 2m 40s, pings stopped: local network End:true Alert: Side:false}
 {Seq:0 T:1796337360 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796337202 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, back to normal after 0 lost (106751d 23h) End:true Alert: Side:false}
 {Seq:0 T:1796337400 Key:EVENT_PUBLIC_IP_CHANGED|public ip|1796337400 Rule:EVENT_PUBLIC_IP_CHANGED Sev:medium Title:Public IP changed Detail:from 203.0.113.7 to 203.0.113.9 End:false Alert: Side:false}
 {Seq:0 T:1796337500 Key:EVENT_ROUTE_CHANGED|route|1796337500 Rule:EVENT_ROUTE_CHANGED Sev:info Title:Route changed Detail:hop 2 100.64.1.1 → 100.64.1.2 End:false Alert: Side:false}
@@ -37,7 +37,7 @@
 {Seq:0 T:1796338001 Key:EVENT_REPEATED_DROPOUTS|internet|1796338001 Rule:EVENT_REPEATED_DROPOUTS Sev:critical Title:Repeated dropouts Detail:4 dropouts within 1h End:false Alert: Side:false}
 {Seq:0 T:1796338002 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796338002 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, 3 lost in a row (3s) End:false Alert: Side:false}
 {Seq:0 T:1796338010 Key:EVENT_ADAPTER_DOWN|adapter|1796338001 Rule:EVENT_ADAPTER_DOWN Sev:medium Title:Adapter down Detail:Ethernet connected again (lasted 9s) End:true Alert: Side:false}
-{Seq:0 T:1796338015 Key:EVENT_DROPOUT|internet|1796338001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 15s, verdict: local network End:true Alert: Side:false}
+{Seq:0 T:1796338015 Key:EVENT_DROPOUT|internet|1796338001 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 15s, pings stopped: local network End:true Alert: Side:false}
 {Seq:0 T:1796338015 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796338002 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, back to normal after 15 lost (15s) End:true Alert: Side:false}
 {Seq:0 T:1796338200 Key:EVENT_DNS_OUTAGE|dns|1796338200 Rule:EVENT_DNS_OUTAGE Sev:high Title:DNS outage Detail:every DNS lookup failed on every server End:false Alert: Side:false}
 {Seq:0 T:1796338290 Key:EVENT_DNS_OUTAGE|dns|1796338200 Rule:EVENT_DNS_OUTAGE Sev:high Title:DNS outage Detail:dns outage ended (lasted 1m 30s) End:true Alert: Side:false}
@@ -47,7 +47,7 @@
 {Seq:0 T:1796338400 Key:EVENT_PACKET_LOST|t:1.1.1.1|1796338400 Rule:EVENT_PACKET_LOST Sev:low Title:Packet lost Detail:1.1.1.1 (Cloudflare), 1 ping lost End:false Alert: Side:false}
 {Seq:0 T:1796338401 Key:EVENT_DROPOUT|internet|1796338401 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:none of the internet targets answered (2 lost in a row) End:false Alert: Side:false}
 {Seq:0 T:1796338401 Key:EVENT_REPEATED_DROPOUTS|internet|1796338401 Rule:EVENT_REPEATED_DROPOUTS Sev:critical Title:Repeated dropouts Detail:5 dropouts within 1h End:false Alert: Side:false}
-{Seq:0 T:1796338430 Key:EVENT_DROPOUT|internet|1796338401 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 30s, verdict: pings only End:true Alert: Side:false}
+{Seq:0 T:1796338430 Key:EVENT_DROPOUT|internet|1796338401 Rule:EVENT_DROPOUT Sev:high Title:Dropout Detail:down for 30s, pings stopped: pings only End:true Alert: Side:false}
 {Seq:0 T:1796338502 Key:EVENT_ROUTER_UNREACHABLE|g:192.168.1.1|1796338502 Rule:EVENT_ROUTER_UNREACHABLE Sev:high Title:Router unreachable Detail:gateway 192.168.1.1, 3 lost in a row (3s) End:false Alert: Side:false}
 {Seq:0 T:1796338560 Key:EVENT_EXTENDED_OUTAGE|internet|1796338560 Rule:EVENT_EXTENDED_OUTAGE Sev:critical Title:Extended outage Detail:internet, down for 1m 0s End:false Alert: Side:false}
 {Seq:0 T:1796338600 Key:EVENT_EXTENDED_OUTAGE|internet|1796338560 Rule:EVENT_EXTENDED_OUTAGE Sev:critical Title:Extended outage Detail:internet, the monitor stopped End:true Alert: Side:false}

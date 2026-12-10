@@ -6,7 +6,7 @@
 The desktop app is the [Windows desktop app](windows.md) for Linux:
 
 - **The `droptrace` service** does the monitoring, all the time, from boot, whether anyone's signed in or not. It's the same service the [CLI](commands.md) and [server](server.md) editions install.
-- **A tray icon** shows how the connection is doing at a glance, and opens the **dashboard**: graphs, every dropout with a verdict on where it happened, the logs, and exports. It's the server's web page, in its own window.
+- **A tray icon** shows how the connection is doing at a glance, and opens the **dashboard**: graphs, every dropout with a verdict on where the pings stopped, the logs, and exports. It's the server's web page, in its own window.
 - **A Settings page** changes everything in `/etc/droptrace/`, and [profiles](configuration.md#profiles) keep a laptop's networks apart. Saving asks for an administrator's password through your desktop's usual prompt (polkit).
 - **No web server, no open ports** unless you turn the [web page](server.md) on: Settings → **Web page**, or `install.sh --gui --server`, or `WEB_PORT`. The window reads the logs on this computer directly.
 

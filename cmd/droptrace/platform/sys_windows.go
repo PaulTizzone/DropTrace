@@ -97,7 +97,7 @@ func ParseW32TimeStatus(out string, err error) (int, string) {
 const (
 	SvcName        = about.Name
 	SvcDisplayName = "DropTrace"
-	SvcDescription = "Logs internet dropouts as evidence for your ISP: pings internet targets, your router and the ISP's routers every few seconds and works out where each dropout happened. https://github.com/PaulTizzone/droptrace"
+	SvcDescription = "Logs internet dropouts as evidence for your ISP: pings internet targets, your router and the ISP's routers every few seconds and works out where the pings stopped during each dropout. https://github.com/PaulTizzone/droptrace"
 )
 
 type ServiceStatus struct {

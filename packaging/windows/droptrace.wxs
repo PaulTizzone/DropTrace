@@ -105,7 +105,7 @@
           <File Id="NtExe" Source="$(BinDir)\droptrace.exe" KeyPath="yes" />
           <ServiceInstall Name="droptrace" DisplayName="DropTrace" Type="ownProcess" Start="auto" ErrorControl="normal"
                           Account="[SVCACCOUNT]" Arguments="service" Vital="yes"
-                          Description="Logs internet dropouts as evidence for your ISP: pings internet targets, your router and the ISP's routers every second and works out where each dropout happened. https://github.com/PaulTizzone/droptrace">
+                          Description="Logs internet dropouts as evidence for your ISP: pings internet targets, your router and the ISP's routers every second and works out where the pings stopped during each dropout. https://github.com/PaulTizzone/droptrace">
             <ServiceDependency Id="Tcpip" />
           </ServiceInstall>
           <!-- Started by the Configure action once the config is in place. -->

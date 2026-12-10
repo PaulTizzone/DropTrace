@@ -120,7 +120,7 @@ func TestDropoutEscalates(t *testing.T) {
 	te.round(20, 20)
 	te.DropoutEnd(te.t, te.t.Sub(start), "router to isp")
 	if te.count("EVENT high Dropout:") != 1 || te.count("EVENT critical Extended outage: internet, down for 1m 0s") != 1 ||
-		te.count("EVENT END high Dropout: down for 1m 6s, verdict: router to isp") != 1 {
+		te.count("EVENT END high Dropout: down for 1m 6s, pings stopped: router to isp") != 1 {
 		t.Errorf("lines:\n%s", strings.Join(te.lines, "\n"))
 	}
 	in := te.Open()

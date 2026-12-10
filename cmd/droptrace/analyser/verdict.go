@@ -98,6 +98,22 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 		ok, n := p.tally(from, to)
 		return fmt.Sprintf("%d of %d", ok, n)
 	}
+	// stopped is a verdict placed at probe p, which answered under half its
+	// pings. Each probe gets its own packets, so random loss can make one look
+	// down while traffic still passed it: the evidence says so when p answered
+	// some pings, or when a probe further along kept answering.
+	stopped := func(layer, text, name string, p *probe, further []*probe) verdict {
+		if ok, _ := p.tally(from, to); ok > 0 {
+			ev = append(ev, name+" partly answering: could be packet loss, not an outage")
+		}
+		for _, f := range further {
+			if f.ttl > p.ttl && reliable(f) && answered(f) {
+				ev = append(ev, fmt.Sprintf("hop %d further along kept answering: could be packet loss or %s limiting pings, not an outage", f.ttl, name))
+				break
+			}
+		}
+		return v(layer, text)
+	}
 
 	if lk := a.linkDuring(start, end); lk != nil {
 		what := "network adapter " + lk.name + " went down"
@@ -113,7 +129,7 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 		return v("icmp", fmt.Sprintf("Pings to every target failed, but %d of the %d TCP connection checks during this time worked: traffic other than pings was getting through.", tcpOK, tcpN))
 	}
 	if gp != nil && reliable(gp) && !answered(gp) {
-		return v("lan", fmt.Sprintf("Your router (%s) answered %s pings during the dropout, after answering reliably for the 10 minutes before. The pings stopped at or before your router.", gp.ip, got(gp)))
+		return stopped("lan", fmt.Sprintf("Your router (%s) answered %s pings during the dropout, after answering reliably for the 10 minutes before. The pings appear to have stopped at or before your router.", gp.ip, got(gp)), "your router", gp, append(append([]*probe{}, home...), isp...))
 	}
 	gwOK := gp != nil && reliable(gp) && answered(gp)
 	// Hops with private addresses past your router, before the first ISP
@@ -125,13 +141,13 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 	}
 	for _, h := range home {
 		if !answered(h) {
-			return v("lan", fmt.Sprintf("Your router kept answering, but hop %d (%s), a private address before the ISP's first public address, answered %s pings. The pings stopped at that device on your side of the line (for example a modem or second router) or the cable to it.", h.ttl, h.ip, got(h)))
+			return stopped("lan", fmt.Sprintf("Your router kept answering, but hop %d (%s), a private address before the ISP's first public address, answered %s pings. The pings appear to have stopped at that device on your side of the line (for example a modem or second router) or the cable to it.", h.ttl, h.ip, got(h)), fmt.Sprintf("hop %d", h.ttl), h, append(append([]*probe{}, home...), isp...))
 		}
 		side = fmt.Sprintf("hop %d (%s, the last device on your side)", h.ttl, h.ip)
 	}
 	if len(isp) == 0 {
 		if side != "" {
-			return v("beyond", fmt.Sprintf("%s kept answering, but none of the internet targets did, so the pings stopped past your network. No ISP hop had answered pings reliably beforehand, so it can't be placed more precisely (between your premises and the ISP, or inside the ISP).", human.CapFirst(side)))
+			return v("beyond", fmt.Sprintf("%s kept answering, but none of the internet targets did, so the pings appear to have stopped past your network. No ISP hop had answered pings reliably beforehand, so it can't be placed more precisely (between your premises and the ISP, or inside the ISP).", human.CapFirst(side)))
 		}
 		if gp == nil {
 			return v("unknown", "Router monitoring is off, so there's no reading to place the dropout.")
@@ -148,11 +164,11 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 			continue
 		}
 		if lastOK == nil {
-			return v("line", fmt.Sprintf("%s kept answering, but the ISP's first hop (hop %d, %s) answered %s pings. The pings stopped between your premises and that hop.", human.CapFirst(side), h.ttl, h.ip, got(h)))
+			return stopped("line", fmt.Sprintf("%s kept answering, but the ISP's first hop (hop %d, %s) answered %s pings. The pings appear to have stopped between your premises and that hop.", human.CapFirst(side), h.ttl, h.ip, got(h)), fmt.Sprintf("hop %d", h.ttl), h, isp)
 		}
-		return v("isp", fmt.Sprintf("ISP hops answered up to hop %d (%s), but hop %d (%s) answered %s pings. The pings stopped inside the ISP's network, after hop %d.", lastOK.ttl, lastOK.ip, h.ttl, h.ip, got(h), lastOK.ttl))
+		return stopped("isp", fmt.Sprintf("ISP hops answered up to hop %d (%s), but hop %d (%s) answered %s pings. The pings appear to have stopped inside the ISP's network, after hop %d.", lastOK.ttl, lastOK.ip, h.ttl, h.ip, got(h), lastOK.ttl), fmt.Sprintf("hop %d", h.ttl), h, isp)
 	}
-	return v("isp", fmt.Sprintf("Your router and the ISP's hops up to hop %d (%s) kept answering, but none of the internet targets did. The pings stopped after hop %d. (A hop answering pings shows it's up, not that traffic was passing through it.)", lastOK.ttl, lastOK.ip, lastOK.ttl))
+	return v("isp", fmt.Sprintf("Your router and the ISP's hops up to hop %d (%s) kept answering, but none of the internet targets did. The pings appear to have stopped after hop %d. (A hop answering pings shows it's up, not that traffic was passing through it.)", lastOK.ttl, lastOK.ip, lastOK.ttl))
 }
 
 // linkDuring finds an adapter or Wi-Fi outage that overlapped a dropout

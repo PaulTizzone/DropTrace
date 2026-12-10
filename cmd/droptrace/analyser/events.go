@@ -433,7 +433,7 @@ func (e *RulesEngine) DropoutEnd(t time.Time, d time.Duration, verdict string) {
 			if st := e.state(r, s); st.active {
 				detail := "down for " + human.Dur(d)
 				if verdict != "" {
-					detail += ", verdict: " + verdict
+					detail += ", pings stopped: " + verdict
 				}
 				e.end(t, r, s, st, detail)
 			}

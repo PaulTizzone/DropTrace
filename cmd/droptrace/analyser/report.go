@@ -23,6 +23,11 @@ var LayerNames = map[string]string{
 	"unknown": "Unknown",
 }
 
+// PingNote goes under "Where the pings stopped" in the reports (the
+// dashboard has its own copy, PING_NOTE in app.js): each probe's pings are
+// separate packets, so random loss can make one hop look down.
+const PingNote = "Each hop is pinged separately, and routers answer pings to themselves at low priority, so random packet loss can make one hop look down while traffic still passed it. Read this as where the pings stopped, with each incident's evidence."
+
 // A Report is everything the web page and the exports show for a time range,
 // built from what the analyser concludes from the raw logs (Records).
 

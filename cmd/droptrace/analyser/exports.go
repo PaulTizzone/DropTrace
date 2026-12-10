@@ -205,7 +205,7 @@ func SummaryText(rep *Report) string {
 	fmt.Fprintf(&b, "Public IP changes:      %d\n", tt.IPChanges)
 	fmt.Fprintf(&b, "Router stopped answering: %d times\n", tt.GatewayDowns)
 	if len(tt.Verdicts) > 0 {
-		fmt.Fprintf(&b, "\nWHERE THE DROPOUTS HAPPENED\n---------------------------\n")
+		fmt.Fprintf(&b, "\nWHERE THE PINGS STOPPED\n-----------------------\n")
 		for _, k := range []string{"lan", "line", "isp", "beyond", "icmp", "unknown", "ongoing"} {
 			if n := tt.Verdicts[k]; n > 0 {
 				name := LayerNames[k]
@@ -215,6 +215,7 @@ func SummaryText(rep *Report) string {
 				fmt.Fprintf(&b, "%-26s %d\n", name+":", n)
 			}
 		}
+		fmt.Fprintf(&b, "%s\n", wrap(PingNote, 72, ""))
 	}
 	if len(rep.Days) > 1 {
 		fmt.Fprintf(&b, "\nBY DAY\n------\n%-12s %8s %10s %9s %8s %7s %7s\n", "Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter")

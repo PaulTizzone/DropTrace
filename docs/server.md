@@ -89,6 +89,8 @@ Each dropout gets a verdict on where the pings stopped, from what was still answ
 
 Each verdict comes with its **evidence**, the numbers it's based on: how many pings the router and each hop answered during the dropout (e.g. `router 192.168.1.1 8/8, hop 3 100.66.12.1 0/8, TCP 0/4 worked`). It's in the dashboard, the PDF and the CSVs, so an ISP technician can check it. A verdict says where the pings stopped; a router answering pings shows it's up, not that traffic passes through it.
 
+Each probe's pings are separate packets, and routers answer pings to themselves at low priority, so random packet loss can make one hop look down while traffic still passed it. The evidence says so when it might have: `hop 2 partly answering` (the hop that placed the dropout answered some of its pings) or `hop 3 further along kept answering` (a later hop answered while an earlier one didn't). Read those as possible packet loss, not an outage at that hop.
+
 Hops that never answer pings (many ISP routers ignore them) are left out of the verdict, so they can't cause a false result. A hop whose address changes between traceroutes (load-balanced routers) keeps its history.
 
 ## The web page

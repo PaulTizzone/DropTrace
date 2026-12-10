@@ -69,6 +69,8 @@ const LAYERS = {
   unknown: { name: "Unknown", color: "var(--layer-unknown)", text: "Not enough data to place it." },
   ongoing: { name: "Still going", color: "var(--bad)", text: "" },
 };
+// Under "Where the pings stopped": each probe's pings are separate packets.
+const PING_NOTE = "Each hop is pinged separately, and routers answer pings to themselves at low priority, so random packet loss can make one hop look down while traffic still passed it. Read this as where the pings stopped, with each incident's evidence.";
 
 /* ---------- data ---------- */
 
@@ -980,7 +982,7 @@ function renderDetails() {
     }
     const explain = el("div", { class: "vexplain" });
     for (const k of ["lan", "line", "isp", "beyond", "icmp"]) if (t.verdicts[k]) explain.append(el("div", null, el("b", { text: LAYERS[k].name + ": " }), LAYERS[k].text));
-    $("#verdicts").replaceChildren(bar, leg, explain);
+    $("#verdicts").replaceChildren(bar, leg, explain, el("p", { class: "muted small vnote", text: PING_NOTE }));
   }
 
   const times = r.series.map(p => p.t);
