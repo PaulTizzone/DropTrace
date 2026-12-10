@@ -65,7 +65,7 @@ func (a *Analyser) dns(t time.Time, cs []logstore.Check) {
 		"Pings kept working, but every DNS lookup failed on every DNS server asked.")
 	a.trackOutage(t, &a.dnsSysOut, hasSys && sysAll && otherOK, inetUp, "dns_system", "SYSTEM DNS FAILING", "Your usual DNS server failing",
 		"lookups through this machine's normal DNS server failed, but public DNS servers answered",
-		"This machine's own DNS server stopped answering lookups, while the public DNS servers asked at the same time answered.")
+		"Lookups through this machine's own DNS server failed, while the public DNS servers asked at the same time answered.")
 }
 
 // tcp is a set of TCP checks. Those during a dropout (every 2 seconds) only
