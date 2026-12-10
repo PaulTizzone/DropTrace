@@ -26,7 +26,7 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 - Formats (config, state, log, Viewer export, install layout): **before v1.0** they change freely, with no upgrade steps, no readers for old formats and no docs/updating.md rows; each file keeps its format version so another version is refused with a clear message. **From v1.0** every change needs a version bump, an upgrade step, a sample in testdata, a test and a row in docs/updating.md, and every reader keeps reading every earlier format (dev-docs/design/releases.md, "Versions and upgrades").
 - Everything the program says about the connection states what was measured, never a guessed cause ("most likely", "usually the NBN").
 - Generated files: don't hand-edit. `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf`: `go run ./cmd/droptrace default-config [events|report|secrets|scripts] --out FILE`. `docker-compose.yml`: `default-config compose`. Scripts and RMM copies: `scripts/tools/build-scripts.sh`. Tests check they match.
-- The scripts and RMM scripts are on hold for a rewrite (#20): don't change them. If a program change breaks their tests, ask Paul.
+- Two kinds of scripts. The **install scripts** (`install.sh`, `packaging/windows/install.ps1`) install the programs: change them freely. The **standalone scripts** (`scripts/`: the bash/PowerShell engines that monitor without the programs, their installers and the RMM scripts) are on hold for a rewrite (#20): don't change them. If a program change breaks their tests, ask Paul.
 - SECURITY.md makes no promise of a reply time. Don't add one.
 
 ## Working with Paul

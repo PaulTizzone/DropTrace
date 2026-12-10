@@ -56,7 +56,7 @@ The desktop app standalone: the monitor runs inside the app as the user. Config 
 
 ## Scripts and RMM scripts (on hold, #20)
 
-Not changed until the rewrite; not in releases after v0.2.0-alpha (their one-line installers fetch v0.2.0-alpha's engine via `SCRIPTS_RELEASE` / `$ScriptsRelease`). They stay in the repo and CI checks them. Notices in README, scripts.md, editions.md and Known limitations #1. At the rewrite: match the programs, put them back in release.yml and the installers back on "latest".
+The standalone scripts (`scripts/`: engines, their installers, RMM scripts), not the programs' install scripts (`install.sh`, `packaging/windows/install.ps1`), which change freely. Not changed until the rewrite; not in releases after v0.2.0-alpha (their one-line installers fetch v0.2.0-alpha's engine via `SCRIPTS_RELEASE` / `$ScriptsRelease`). They stay in the repo and CI checks them. Notices in README, scripts.md, editions.md and Known limitations #1. At the rewrite: match the programs, put them back in release.yml and the installers back on "latest".
 
 What v0.2.0-alpha's scripts do (for reference until the rewrite):
 - bash and PowerShell, logging only, own config `droptrace-scripts.conf` (written by `default-config scripts`) with the programs' keys, syntax and defaults: TARGETS (they use the last entry; IPv4 or IPv6), PING_EVERY, PING_TIMEOUT (≤ PING_EVERY), TRACE_EVERY, TRACE_MAX_HOPS, INTERFACE, LOG_DIR, KEEP_DAYS, MAX_LOG_SIZE, DISK_MIN_FREE, LOGS_READABLE_BY, TRACE_PROTOCOL (scripts only), CONFIG_VERSION.
