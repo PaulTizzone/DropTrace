@@ -21,9 +21,10 @@ PDF sections:
 1. Service details (report.conf; left out of web-page reports without a login).
 2. Test method: targets, interval, timeout, wired/Wi-Fi, time zone, clock sync, monitored vs unmonitored time. From logs without their settings (the Viewer), the unknown parts say "not recorded in these logs" (`ReportMethod.Partial`).
 3. Baseline vs observed: latency, jitter and loss per target, router, ISP hop.
-4. Fault summary: counts by severity and fault location (LAN, router to ISP, inside ISP, past your network), total downtime, longest outage, time-of-day pattern.
-5. Every incident: start, end, duration, severity, verdict and evidence, failing probes, traceroute.
-6. Supporting evidence: public IP changes, route changes, DNS/TCP failures, speed tests.
-7. Appendix: per-hop stats, per-day table.
+4. Fault summary: counts by severity and where the pings stopped (LAN, router to ISP, inside ISP, past your network), total downtime, longest outage, time-of-day pattern.
+5. What was measured (#44): each dropout and event with its times and what was measured (a dropout's evidence, the numbers only), no verdicts, layers or causes (`Report.Facts`, `facts.go`). The dashboard's Details tab and the text report have the same list.
+6. Every incident: start, end, duration, severity, verdict and evidence, failing probes, traceroute.
+7. Supporting evidence: public IP changes, route changes, DNS/TCP failures, speed tests.
+8. Appendix: per-hop stats, per-day table.
 
 The evidence ZIP adds CSVs in tables/ (incidents, events, per-minute stats, speed tests) plus every log file. CSV text cells starting with = + - @ (also after leading spaces or a newline) get a leading '. PDF text drops control characters. Dashboard and PDF insights: severity breakdown, time-of-day heatmap, worst periods. Exports cover one profile. `droptrace export` makes every export from the command line.

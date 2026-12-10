@@ -166,6 +166,11 @@
     <div id="insights"></div>
   </div>
   <div class="card">
+    <div class="card-head"><h2>What was measured</h2><span class="muted small">newest first</span></div>
+    <p class="muted small facts-note" id="dt-facts-note"></p>
+    <div class="table-wrap" id="dt-facts"></div>
+  </div>
+  <div class="card">
     <div class="card-head">
       <h2>Incidents</h2>
       <select id="inc-filter" aria-label="Filter incidents">
@@ -263,7 +268,7 @@
     <div class="export-grid">
       <a class="export" id="ex-pdf" href="#">
         <span class="ex-icon pdf">PDF</span>
-        <span><b>Fault report (PDF)</b><br><span class="muted small">Your service details, how it was tested, normal vs seen, every incident and where the pings stopped. Best for sending to your ISP.</span></span>
+        <span><b>Fault report (PDF)</b><br><span class="muted small">Your service details, how it was tested, normal vs seen, what was measured, every incident and where the pings stopped. Best for sending to your ISP.</span></span>
       </a>
       <a class="export" id="ex-zip" href="#">
         <span class="ex-icon zip">ZIP</span>

@@ -215,7 +215,7 @@ func SummaryText(rep *Report) string {
 				fmt.Fprintf(&b, "%-26s %d\n", name+":", n)
 			}
 		}
-		fmt.Fprintf(&b, "%s\n", wrap(PingNote, 72, ""))
+		fmt.Fprintf(&b, "\n%s\n", wrap(PingNote, 72, ""))
 	}
 	if len(rep.Days) > 1 {
 		fmt.Fprintf(&b, "\nBY DAY\n------\n%-12s %8s %10s %9s %8s %7s %7s\n", "Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter")
@@ -259,6 +259,20 @@ func SummaryText(rep *Report) string {
 		for _, st := range rep.SpeedTests {
 			fmt.Fprintf(&b, "%s  %s\n", time.Unix(st.At, 0).Format("2006-01-02 15:04"), st.Summary())
 		}
+	}
+	fmt.Fprintf(&b, "\nWHAT WAS MEASURED\n-----------------\n%s\n\n", wrap(FactsNote, 72, ""))
+	for _, f := range rep.Facts {
+		fmt.Fprintf(&b, "%s  %s", time.Unix(f.Start, 0).Format("2006-01-02 15:04:05"), f.What)
+		if f.Lasted != "" {
+			fmt.Fprintf(&b, " (%s)", f.Lasted)
+		}
+		if f.Measured != "" {
+			fmt.Fprintf(&b, "\n    %s", wrap(f.Measured, 68, "    "))
+		}
+		b.WriteString("\n")
+	}
+	if len(rep.Facts) == 0 {
+		fmt.Fprintf(&b, "Nothing in this period.\n")
 	}
 	fmt.Fprintf(&b, "\nDROPOUTS\n--------\n")
 	n := 0
@@ -329,8 +343,8 @@ func SummaryText(rep *Report) string {
 	fmt.Fprintf(&b, "\nHow it's measured: every target is pinged every %s (reply within %s).\n"+
 		"A dropout is declared when ALL internet targets miss %d pings in a row, and\n"+
 		"ends at the first reply.\n"+
-		"Your router and the first ISP hops are pinged too, which is how each dropout is\n"+
-		"placed: in your home network, between your router and the ISP, or inside the ISP.\n",
+		"Your router and the first ISP hops are pinged too, which shows where the pings\n"+
+		"stopped: in your home network, between your router and the ISP, or inside the ISP.\n",
 		human.Secs(time.Duration(rep.Method.PingEvery*float64(time.Second))), human.Secs(time.Duration(rep.Method.PingTimeout*float64(time.Second))), rep.Method.DropAfter)
 	return b.String()
 }

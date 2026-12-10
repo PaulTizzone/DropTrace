@@ -695,8 +695,26 @@ func RenderPDF(rep *Report) []byte {
 		p.chart(rep, "DNS lookup and TCP connect time", "ms", []chartSeries{dns, tcp}, down, 0, 70)
 	}
 
-	// 5 Every incident
-	p.heading(fmt.Sprintf("5  Every incident (%d)", len(incs)))
+	// 5 What was measured
+	p.heading("5  What was measured")
+	p.para(margin, pageW-2*margin, 8, "F1", cMuted, FactsNote)
+	p.y += 4
+	if len(rep.Facts) == 0 {
+		p.para(margin, pageW-2*margin, 9, "F1", cInk, "Nothing in this period.")
+	} else {
+		var frows [][]string
+		for i := len(rep.Facts) - 1; i >= 0 && len(frows) < 400; i-- { // newest first
+			f := rep.Facts[i]
+			frows = append(frows, []string{time.Unix(f.Start, 0).Format("2006-01-02 15:04:05"), f.Lasted, f.What, f.Measured})
+		}
+		p.table([]string{"When", "Lasted", "What happened", "Measured"}, []float64{.17, .11, .24, .48}, frows, nil)
+		if len(rep.Facts) > 400 {
+			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d are listed; the rest are in events.csv in the evidence pack.", len(rep.Facts)))
+		}
+	}
+
+	// 6 Every incident
+	p.heading(fmt.Sprintf("6  Every incident (%d)", len(incs)))
 	var rows [][]string
 	var colors []rgb
 	for i := len(incs) - 1; i >= 0 && len(rows) < 400; i-- { // newest first
@@ -749,8 +767,8 @@ func RenderPDF(rep *Report) []byte {
 		}
 	}
 
-	// 6 Supporting evidence
-	p.heading("6  Supporting evidence")
+	// 7 Supporting evidence
+	p.heading("7  Supporting evidence")
 	rows = nil
 	for _, e := range rep.Events {
 		switch e.Type {
@@ -801,8 +819,8 @@ func RenderPDF(rep *Report) []byte {
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Tested against Cloudflare's speed test servers over six connections. \"Capped\" means the test reached its data limit before the speed settled, so the real speed may be higher.")
 	}
 
-	// 7 Appendix
-	p.heading("7  Appendix")
+	// 8 Appendix
+	p.heading("8  Appendix")
 	if len(rep.Probes) > 0 {
 		p.subhead("Each target, your router and the route hops")
 		rows = nil

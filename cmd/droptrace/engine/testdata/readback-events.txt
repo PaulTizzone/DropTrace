@@ -42,7 +42,7 @@
 [2026-12-04 09:13:25 +1100] EVENT high DNS outage: every DNS lookup failed on every server (during an internet dropout)
 [2026-12-04 09:13:25 +1100] EVENT medium TCP failing: 1 of 1 connections failed: 1.1.1.1:443 (timed out)
 [2026-12-04 09:13:25 +1100] *** TCP FAILING *** every TCP connection check failed (during an internet dropout)
-[2026-12-04 09:14:20 +1100] VERDICT internet dropout from 09:13:20, down for 1m 0s: ISP hops answered up to hop 2 (100.64.1.1), but hop 3 (203.0.113.1) answered 0 of 60 pings. The pings appear to have stopped inside the ISP's network, after hop 2. (evidence: router 192.168.1.1 60/60, hop 2 100.64.1.1 60/60, hop 3 203.0.113.1 0/60, TCP 0/5 worked, replies counted over 60s)
+[2026-12-04 09:14:20 +1100] VERDICT internet dropout from 09:13:20, down for 1m 0s: ISP hops answered up to hop 2 (100.64.1.1), but hop 3 (203.0.113.1) answered 0 of 60 pings. The pings appear to have stopped inside the ISP's network, after hop 2. (evidence: router 192.168.1.1 60/60, hop 2 100.64.1.1 60/60, hop 3 203.0.113.1 0/60, internet targets 0/120, TCP 0/5 worked, replies counted over 60s)
 [2026-12-04 09:14:20 +1100] EVENT END high Dropout: down for 1m 0s, pings stopped: inside the isp or beyond
 [2026-12-04 09:14:30 +1100] DNS OUTAGE ENDED (lasted 1m 5s)
 [2026-12-04 09:14:30 +1100] EVENT END high DNS outage: dns outage ended (lasted 1m 5s)
@@ -58,7 +58,7 @@
 [2026-12-04 09:18:21 +1100] EVENT high Dropout: none of the internet targets answered (2 lost in a row)
 [2026-12-04 09:18:21 +1100] *** GATEWAY DOWN *** gateway 192.168.1.1 stopped answering (2 missed in a row)
 [2026-12-04 09:18:22 +1100] EVENT high Router unreachable: gateway 192.168.1.1, 3 lost in a row (3s)
-[2026-12-04 09:18:50 +1100] VERDICT internet dropout from 09:18:20, down for 30s: Your router (192.168.1.1) answered 0 of 30 pings during the dropout, after answering reliably for the 10 minutes before. The pings appear to have stopped at or before your router. (evidence: router 192.168.1.1 0/30, hop 2 100.64.1.1 0/30, hop 3 203.0.113.1 0/30, replies counted over 30s)
+[2026-12-04 09:18:50 +1100] VERDICT internet dropout from 09:18:20, down for 30s: Your router (192.168.1.1) answered 0 of 30 pings during the dropout, after answering reliably for the 10 minutes before. The pings appear to have stopped at or before your router. (evidence: router 192.168.1.1 0/30, hop 2 100.64.1.1 0/30, hop 3 203.0.113.1 0/30, internet targets 0/60, replies counted over 30s)
 [2026-12-04 09:18:50 +1100] EVENT END high Dropout: down for 30s, pings stopped: local network
 [2026-12-04 09:18:50 +1100] GATEWAY UP gateway 192.168.1.1 (down for 30s)
 [2026-12-04 09:18:50 +1100] EVENT END high Router unreachable: gateway 192.168.1.1, back to normal after 30 lost (30s)
@@ -71,7 +71,7 @@
 [2026-12-04 09:33:21 +1100] *** GATEWAY DOWN *** gateway 192.168.1.1 stopped answering (2 missed in a row)
 [2026-12-04 09:33:22 +1100] EVENT high Router unreachable: gateway 192.168.1.1, 3 lost in a row (3s)
 [2026-12-04 09:36:00 +1100] Network back after waking up
-[2026-12-04 09:36:00 +1100] VERDICT internet dropout from 09:33:20, down for 2m 40s: Your router (192.168.1.1) answered 0 of 10 pings during the dropout, after answering reliably for the 10 minutes before. The pings appear to have stopped at or before your router. (evidence: router 192.168.1.1 0/10, hop 2 100.64.1.1 0/10, hop 3 203.0.113.1 0/10, replies counted over 160s)
+[2026-12-04 09:36:00 +1100] VERDICT internet dropout from 09:33:20, down for 2m 40s: Your router (192.168.1.1) answered 0 of 10 pings during the dropout, after answering reliably for the 10 minutes before. The pings appear to have stopped at or before your router. (evidence: router 192.168.1.1 0/10, hop 2 100.64.1.1 0/10, hop 3 203.0.113.1 0/10, internet targets 0/20, replies counted over 160s)
 [2026-12-04 09:36:00 +1100] EVENT END high Dropout: down for 2m 40s, pings stopped: local network
 [2026-12-04 09:36:00 +1100] GATEWAY UP gateway 192.168.1.1 (down for 2m 40s)
 [2026-12-04 09:36:00 +1100] EVENT END high Router unreachable: gateway 192.168.1.1, back to normal after 0 lost (106751d 23h)
@@ -693,7 +693,7 @@
 [2026-12-04 09:46:41 +1100] *** GATEWAY DOWN *** gateway 192.168.1.1 stopped answering (2 missed in a row)
 [2026-12-04 09:46:42 +1100] EVENT high Router unreachable: gateway 192.168.1.1, 3 lost in a row (3s)
 [2026-12-04 09:46:50 +1100] EVENT END medium Adapter down: Ethernet connected again (lasted 9s)
-[2026-12-04 09:46:55 +1100] VERDICT internet dropout from 09:46:40, down for 15s: This computer's network adapter Ethernet went down during the dropout. (evidence: network adapter Ethernet went down, router 192.168.1.1 0/15, hop 2 100.64.1.2 0/15, hop 3 203.0.113.1 0/15, replies counted over 15s)
+[2026-12-04 09:46:55 +1100] VERDICT internet dropout from 09:46:40, down for 15s: This computer's network adapter Ethernet went down during the dropout. (evidence: network adapter Ethernet went down, router 192.168.1.1 0/15, hop 2 100.64.1.2 0/15, hop 3 203.0.113.1 0/15, internet targets 0/30, replies counted over 15s)
 [2026-12-04 09:46:55 +1100] EVENT END high Dropout: down for 15s, pings stopped: local network
 [2026-12-04 09:46:55 +1100] GATEWAY UP gateway 192.168.1.1 (down for 15s)
 [2026-12-04 09:46:55 +1100] EVENT END high Router unreachable: gateway 192.168.1.1, back to normal after 15 lost (15s)
@@ -716,7 +716,7 @@
 [2026-12-04 09:53:21 +1100] EVENT high Dropout: none of the internet targets answered (2 lost in a row)
 [2026-12-04 09:53:21 +1100] EVENT critical Repeated dropouts: 5 dropouts within 1h
 [2026-12-04 09:53:40 +1100] INCIDENT medium TCP failing: 2 events from 09:51:40 to 09:52:40 (1m 0s)
-[2026-12-04 09:53:50 +1100] VERDICT internet dropout from 09:53:20, down for 30s: Pings to every target failed, but 3 of the 3 TCP connection checks during this time worked: TCP connections got through while pings didn't. (evidence: router 192.168.1.1 30/30, hop 2 100.64.1.2 30/30, hop 3 203.0.113.1 30/30, TCP 3/3 worked, replies counted over 30s)
+[2026-12-04 09:53:50 +1100] VERDICT internet dropout from 09:53:20, down for 30s: Pings to every target failed, but 3 of the 3 TCP connection checks during this time worked: TCP connections got through while pings didn't. (evidence: router 192.168.1.1 30/30, hop 2 100.64.1.2 30/30, hop 3 203.0.113.1 30/30, internet targets 0/60, TCP 3/3 worked, replies counted over 30s)
 [2026-12-04 09:53:50 +1100] EVENT END high Dropout: down for 30s, pings stopped: pings only
 [2026-12-04 09:54:50 +1100] INCIDENT critical Repeated dropouts: 5 events from 09:53:20 to 09:53:50 (30s)
 [2026-12-04 09:55:00 +1100] EVENT low Packet lost: 8.8.8.8 (Google), 1 ping lost
@@ -726,7 +726,7 @@
 [2026-12-04 09:55:01 +1100] *** GATEWAY DOWN *** gateway 192.168.1.1 stopped answering (2 missed in a row)
 [2026-12-04 09:55:02 +1100] EVENT high Router unreachable: gateway 192.168.1.1, 3 lost in a row (3s)
 [2026-12-04 09:56:00 +1100] EVENT critical Extended outage: internet, down for 1m 0s
-[2026-12-04 09:56:40 +1100] VERDICT internet dropout from 09:55:00, down for 1m 40s (the monitor stopped while it was down): Your router (192.168.1.1) answered 0 of 100 pings during the dropout, after answering reliably for the 10 minutes before. The pings appear to have stopped at or before your router. (evidence: router 192.168.1.1 0/100, hop 2 100.64.1.2 0/100, hop 3 203.0.113.1 0/100, replies counted over 100s)
+[2026-12-04 09:56:40 +1100] VERDICT internet dropout from 09:55:00, down for 1m 40s (the monitor stopped while it was down): Your router (192.168.1.1) answered 0 of 100 pings during the dropout, after answering reliably for the 10 minutes before. The pings appear to have stopped at or before your router. (evidence: router 192.168.1.1 0/100, hop 2 100.64.1.2 0/100, hop 3 203.0.113.1 0/100, internet targets 0/200, replies counted over 100s)
 [2026-12-04 09:56:40 +1100] EVENT END high Dropout: down for 1m 40s, pings stopped: local network
 [2026-12-04 09:56:40 +1100] GATEWAY UP gateway 192.168.1.1 (down for 1m 40s)
 [2026-12-04 09:56:40 +1100] EVENT END critical Extended outage: internet, the monitor stopped

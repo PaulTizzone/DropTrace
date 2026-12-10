@@ -16,7 +16,7 @@ What the events log adds for that dropout:
 
 ```
 [2026-12-08 21:22:42 +1100] EVENT high Dropout: none of the internet targets answered (2 lost in a row)
-[2026-12-08 21:22:49 +1100] VERDICT internet dropout from 21:22:41, down for 8s: Your router (192.168.1.1) kept answering, but the ISP's first hop (hop 2, 100.66.12.1) answered 0 of 8 pings. The pings appear to have stopped between your premises and that hop. (evidence: router 192.168.1.1 8/8, hop 2 100.66.12.1 0/8, hop 3 203.0.113.1 0/8, TCP 0/4 worked, replies counted over 8s)
+[2026-12-08 21:22:49 +1100] VERDICT internet dropout from 21:22:41, down for 8s: Your router (192.168.1.1) kept answering, but the ISP's first hop (hop 2, 100.66.12.1) answered 0 of 8 pings. The pings appear to have stopped between your premises and that hop. (evidence: router 192.168.1.1 8/8, hop 2 100.66.12.1 0/8, hop 3 203.0.113.1 0/8, internet targets 0/24, TCP 0/4 worked, replies counted over 8s)
 [2026-12-08 21:22:49 +1100] EVENT END high Dropout: down for 8s, pings stopped: router to isp
 ```
 

@@ -87,6 +87,20 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 			}
 		}
 	}
+	tk := "target"
+	if evType == "ipv6" {
+		tk = "target6"
+	}
+	tOK, tN := 0, 0
+	for _, p := range a.order {
+		if p.kind == tk {
+			ok, n := p.tally(from, to)
+			tOK, tN = tOK+ok, tN+n
+		}
+	}
+	if tN > 0 {
+		ev = append(ev, fmt.Sprintf("internet targets %d/%d", tOK, tN))
+	}
 	if tcpN > 0 {
 		ev = append(ev, fmt.Sprintf("TCP %d/%d worked", tcpOK, tcpN))
 	}
@@ -100,15 +114,16 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 	}
 	// stopped is a verdict placed at probe p, which answered under half its
 	// pings. Each probe gets its own packets, so random loss can make one look
-	// down while traffic still passed it: the evidence says so when p answered
-	// some pings, or when a probe further along kept answering.
+	// down while traffic still passed it: the text says so when p answered
+	// some pings, or when a probe further along kept answering. The evidence
+	// stays numbers only (it's what "What was measured" shows).
 	stopped := func(layer, text, name string, p *probe, further []*probe) verdict {
 		if ok, _ := p.tally(from, to); ok > 0 {
-			ev = append(ev, name+" partly answering: could be packet loss, not an outage")
+			text += " " + human.CapFirst(name) + " answered some of its pings, so this could be packet loss rather than an outage there."
 		}
 		for _, f := range further {
 			if f.ttl > p.ttl && reliable(f) && answered(f) {
-				ev = append(ev, fmt.Sprintf("hop %d further along kept answering: could be packet loss or %s limiting pings, not an outage", f.ttl, name))
+				text += fmt.Sprintf(" Hop %d, further along, kept answering, so this could be packet loss or %s limiting pings rather than an outage.", f.ttl, name)
 				break
 			}
 		}

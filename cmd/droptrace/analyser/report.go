@@ -160,6 +160,8 @@ type Report struct {
 	Probes        []ProbeInfo             `json:"probes"`
 	ProbeData     map[string][]ProbePoint `json:"probe_series"`
 	Events        []logstore.Rec          `json:"events"`
+	Facts         []Fact                  `json:"facts"` // what was measured, with no verdicts (#44)
+	FactsNote     string                  `json:"facts_note"`
 	Traces        []logstore.Rec          `json:"traces"`
 	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"` // oldest first
 	Service       config.ServiceDetails   `json:"service"`
@@ -551,6 +553,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		}
 		rep.Events = append(rep.Events, e)
 	}
+	rep.Facts, rep.FactsNote = facts(rep.Events), FactsNote
 	if len(rep.Traces) > 200 {
 		rep.Traces = rep.Traces[len(rep.Traces)-200:]
 	}

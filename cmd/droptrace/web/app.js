@@ -1024,6 +1024,7 @@ function renderDetails() {
       d.monitored_sec ? [d.day, num(d.dropouts), num(fmtDur(d.down_sec)), num(d.uptime_pct.toFixed(3) + "%"), num(fmtMs(d.avg_latency) + " ms"), num(fmtPct(d.loss)), num(fmtMs(d.jitter) + " ms"), num(d.degraded_min + " min")]
         : [d.day, num("no data"), "", "", "", "", "", ""])));
   }
+  renderFacts();
   renderDetailEvents();
   if (window.renderSpeedDetails) renderSpeedDetails(r);
   renderInsights();
@@ -1049,9 +1050,22 @@ function table(head, rows) {
   const t = el("table");
   t.append(el("thead", null, el("tr", null, head.map((h, i) => el("th", { class: rows[0] && rows[0][i] && rows[0][i].num ? "num" : null, text: h })))));
   const tb = el("tbody");
-  for (const r of rows) tb.append(el("tr", null, r.map(c => (c && c.num ? el("td", { class: "num", text: c.v }) : el("td", { text: c === undefined ? "" : String(c) })))));
+  for (const r of rows) tb.append(el("tr", null, r.map(c => (c && c.num ? el("td", { class: "num", text: c.v }) : c && c.wrap ? el("td", { class: "wrap", text: c.v }) : el("td", { text: c === undefined ? "" : String(c) })))));
   t.append(tb);
   return t;
+}
+
+function wrapCell(v) { return { wrap: true, v: String(v) }; }
+
+// What was measured (#44): the facts the backend lists, with no verdicts.
+function renderFacts() {
+  const r = state.dtReport;
+  const fs = (r.facts || []).slice().reverse();
+  $("#dt-facts-note").textContent = r.facts_note || "";
+  const shown = fs.slice(0, 300);
+  if (!shown.length) { $("#dt-facts").replaceChildren(el("div", { class: "empty-note", text: "Nothing in this period." })); return; }
+  $("#dt-facts").replaceChildren(table(["When", "Lasted", "What happened", "Measured"], shown.map(f => [fmtWhen(f.start), f.lasted || "", wrapCell(f.what), wrapCell(f.measured)])));
+  if (fs.length > shown.length) $("#dt-facts").append(el("div", { class: "empty-note", text: `Showing the newest 300 of ${fs.length}. events.csv in the evidence ZIP has them all.` }));
 }
 
 function renderDetailEvents() {
