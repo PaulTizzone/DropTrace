@@ -22,6 +22,6 @@
 ## Firewall (`WEB_FIREWALL="off"` by default, #38)
 
 - Windows: one named rule `DropTrace-web-page` (the service's exe, the page and redirect ports, private and domain networks only).
-- Linux: opens the same ports in firewalld when it's running, or ufw when it's active (permanent and runtime, no reload). Plain nftables/iptables are left alone. The ports it opened are recorded in `<config root>/firewall`, and only those are ever closed (a port already open isn't recorded).
+- Linux: opens the same ports in firewalld when it's running, or ufw when it's active (permanent and runtime, no reload). Plain nftables/iptables are never changed (their rules don't survive a restart without the distro's own save): with `WEB_FIREWALL=on` and neither firewalld nor ufw, install, `set` and `profile use` print the exact `nft insert rule` (the first chain hooked to input) or `iptables`/`ip6tables -I INPUT` commands, and how that system keeps them after a restart (Paul, 2026-12-10, #38). The ports it opened are recorded in `<config root>/firewall`, and only those are ever closed (a port already open isn't recorded).
 - Synced by install, the MSI, `set` / desktop Settings (active profile) and `profile use`; uninstall closes them.
 - Opened only when asked (Paul, 2026-12-10): `install --firewall`, MSI `WEB_FIREWALL=on`, or `set` / Settings. Off (the default; `set WEB_FIREWALL=off` closes what DropTrace opened) leaves the firewall to the administrator. Not in Docker (`composeSkip`) or user mode.

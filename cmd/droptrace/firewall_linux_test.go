@@ -113,3 +113,61 @@ func TestFirewallFlag(t *testing.T) {
 		t.Fatalf("--server alone set WEB_FIREWALL: %v", o)
 	}
 }
+
+// fakeTools puts the given scripts on PATH (and nothing else from the
+// system's firewalls) for SyncFirewall, as root.
+func fakeTools(t *testing.T, scripts map[string]string) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range scripts {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	state := filepath.Join(t.TempDir(), "firewall")
+	oldPath, oldAllowed := system.FirewallStatePath, system.FirewallAllowed
+	system.FirewallStatePath = func() string { return state }
+	system.FirewallAllowed = func() bool { return true }
+	t.Cleanup(func() { system.FirewallStatePath, system.FirewallAllowed = oldPath, oldAllowed })
+}
+
+// With nftables or iptables only, DropTrace changes nothing and prints the
+// exact commands (#38).
+func TestFirewallPrintsNftablesAndIptablesCommands(t *testing.T) {
+	cfg := &config.Config{WebPort: 443, WebTLS: true, WebRedirect: 80, WebFirewall: true}
+
+	fakeTools(t, map[string]string{"nft": `[ "$1 $2 $3" = "-j list chains" ] || { echo "changed: $*" >&2; exit 9; }
+echo '{"nftables": [{"metainfo": {"json_schema_version": 1}}, {"chain": {"family": "inet", "table": "filter", "name": "forward", "hook": "forward", "type": "filter"}}, {"chain": {"family": "inet", "table": "filter", "name": "input", "hook": "input", "type": "filter", "policy": "drop"}}]}'
+`})
+	did, err := system.SyncFirewall(cfg)
+	text := strings.Join(did, "\n")
+	if err != nil || !strings.Contains(text, "nft insert rule inet filter input tcp dport { 443, 80 } accept") {
+		t.Fatalf("nftables: %v\n%s", err, text)
+	}
+	if len(system.ReadFirewallState()) != 0 {
+		t.Fatalf("recorded ports it didn't open: %v", system.ReadFirewallState())
+	}
+
+	fakeTools(t, map[string]string{"iptables": `[ "$1 $2" = "-S INPUT" ] || exit 9
+echo "-P INPUT DROP"
+echo "-A INPUT -i lo -j ACCEPT"
+`, "ip6tables": "exit 9\n"})
+	did, _ = system.SyncFirewall(cfg)
+	text = strings.Join(did, "\n")
+	if !strings.Contains(text, "iptables -I INPUT -p tcp -m multiport --dports 443,80 -j ACCEPT") || !strings.Contains(text, "ip6tables -I INPUT") {
+		t.Fatalf("iptables:\n%s", text)
+	}
+
+	fakeTools(t, map[string]string{"iptables": `echo "-P INPUT ACCEPT"
+`})
+	did, _ = system.SyncFirewall(cfg)
+	if text = strings.Join(did, "\n"); !strings.Contains(text, "No firewalld, ufw, nftables or iptables rules were found") {
+		t.Fatalf("no rules:\n%s", text)
+	}
+
+	cfg.WebFirewall = false // off: nothing said at all
+	if did, _ = system.SyncFirewall(cfg); len(did) != 0 {
+		t.Fatalf("WEB_FIREWALL=off said %v", did)
+	}
+}

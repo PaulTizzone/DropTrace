@@ -50,7 +50,7 @@ cd droptrace && sudo ./install.sh --from-source --server
 
 ### Firewall
 
-DropTrace leaves the firewall alone unless asked. With `--firewall` at install (or `WEB_FIREWALL=on`) and the web page on, `install`, `set`, `profile use` and the desktop app's Settings open its ports (`WEB_PORT`, and `WEB_REDIRECT_PORT` with HTTPS) in **firewalld** when it's running, or **ufw** when it's active, and move them when they change; `uninstall` closes them. DropTrace lists the ports it opened in `/etc/droptrace/firewall` and only ever closes those, so a port that was already open stays open. Plain nftables or iptables rules are left to you.
+DropTrace leaves the firewall alone unless asked. With `--firewall` at install (or `WEB_FIREWALL=on`) and the web page on, `install`, `set`, `profile use` and the desktop app's Settings open its ports (`WEB_PORT`, and `WEB_REDIRECT_PORT` with HTTPS) in **firewalld** when it's running, or **ufw** when it's active, and move them when they change; `uninstall` closes them. DropTrace lists the ports it opened in `/etc/droptrace/firewall` and only ever closes those, so a port that was already open stays open. With only **nftables** or **iptables** (no firewalld or ufw), DropTrace changes nothing but prints the exact commands to run: the rule for the input chain it found, and how to keep it after a restart on that system (`/etc/nftables.conf`, `netfilter-persistent save`, `/etc/sysconfig/iptables` and so on).
 
 Without it (or after `set WEB_FIREWALL=off`, which closes what DropTrace opened), open the ports by hand, e.g. `sudo firewall-cmd --permanent --add-service=https --add-service=http && sudo firewall-cmd --reload`, or `sudo ufw allow 443/tcp && sudo ufw allow 80/tcp`.
 

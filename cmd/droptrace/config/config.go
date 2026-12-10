@@ -152,7 +152,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "WEB_REDIRECT_PORT", Default: "80", Section: "Web page",
 		Help: "With WEB_TLS on, a plain HTTP port that only sends browsers on to the HTTPS\npage, so typing the address without https:// still works. 0 turns it off."},
 	{Key: "WEB_FIREWALL", Default: "off", Section: "Web page",
-		Help: "on or off. Off (the default) leaves the firewall to you. On opens the page's\nports (WEB_PORT, and WEB_REDIRECT_PORT with HTTPS) in the firewall: Windows\nFirewall (private and domain networks only), or firewalld, or ufw when it's\nactive, on Linux. Changes to the ports move them, and off or uninstall closes\nthem. On Linux only ports DropTrace opened are ever closed. Turn it on with\ninstall --firewall, the MSI's WEB_FIREWALL=on or the Settings page."},
+		Help: "on or off. Off (the default) leaves the firewall to you. On opens the page's\nports (WEB_PORT, and WEB_REDIRECT_PORT with HTTPS) in the firewall: Windows\nFirewall (private and domain networks only), or firewalld, or ufw when it's\nactive, on Linux (with only nftables or iptables, it prints the commands to\nrun). Changes to the ports move them, and off or uninstall closes them. On\nLinux only ports DropTrace opened are ever closed. Turn it on with\ninstall --firewall, the MSI's WEB_FIREWALL=on or the Settings page."},
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
 	{Key: "WEB_USER", Default: "", Section: "Web page",

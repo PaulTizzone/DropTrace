@@ -1,6 +1,7 @@
 package system
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,7 +18,9 @@ import (
 // default), install, `set`, the desktop app's Settings and `profile use` open
 // WEB_PORT (and WEB_REDIRECT_PORT with HTTPS) in firewalld, or in ufw when it's
 // active, and close them again when the page moves or goes off; uninstall
-// closes them. Other firewalls (plain nftables or iptables) are left alone.
+// closes them. Plain nftables or iptables are never changed: their rules
+// don't survive a restart without a distro's own way of saving them, so
+// DropTrace prints the exact commands instead (manualFirewall, #38).
 //
 // Unlike Windows, these firewalls can't label a rule as DropTrace's, so the
 // ports DropTrace opened are listed in <config root>/firewall ("firewalld
@@ -203,6 +206,9 @@ func SyncFirewall(cfg *config.Config) ([]string, error) {
 			did = append(did, "Opened port "+port+" in "+tool+" for the web page")
 		}
 	}
+	if tool == "" && len(want) > 0 {
+		did = append(did, manualFirewall(want)...)
+	}
 	if err := writeFirewallState(state); err != nil {
 		failed = append(failed, "saving "+FirewallStatePath()+": "+err.Error())
 	}
@@ -211,3 +217,108 @@ func SyncFirewall(cfg *config.Config) ([]string, error) {
 	}
 	return did, nil
 }
+
+// manualFirewall is what to tell the administrator when neither firewalld nor
+// ufw is running: the exact commands for the nftables or iptables rules
+// found, or that no rules were found. ports are "443/tcp" and so on.
+func manualFirewall(ports []string) []string {
+	var nums []string
+	for _, p := range ports {
+		nums = append(nums, strings.TrimSuffix(p, "/tcp"))
+	}
+	list := strings.Join(nums, ", ")
+	if family, table, chain, ok := nftInputChain(); ok {
+		out := []string{
+			"No firewalld or ufw here, but nftables has an input chain (" + family + " " + table + " " + chain + "), and DropTrace doesn't change nftables. To let the web page in, run as root:",
+			"  nft insert rule " + family + " " + table + " " + chain + " tcp dport { " + list + " } accept",
+		}
+		return append(out, nftSaveHint())
+	}
+	if iptablesFilters() {
+		ports := strings.Join(nums, ",")
+		out := []string{
+			"No firewalld or ufw here, but iptables has INPUT rules, and DropTrace doesn't change iptables. To let the web page in, run as root:",
+			"  iptables -I INPUT -p tcp -m multiport --dports " + ports + " -j ACCEPT",
+		}
+		if _, err := exec.LookPath("ip6tables"); err == nil {
+			out = append(out, "  ip6tables -I INPUT -p tcp -m multiport --dports "+ports+" -j ACCEPT")
+		}
+		return append(out, iptablesSaveHint())
+	}
+	return []string{"No firewalld, ufw, nftables or iptables rules were found, so nothing here blocks the web page's ports (" + list + "/tcp). A firewall elsewhere (the router, a cloud provider) may still need them opened."}
+}
+
+// nftInputChain finds the first nftables chain hooked to input, from
+// `nft -j list chains`.
+func nftInputChain() (family, table, chain string, ok bool) {
+	p, err := exec.LookPath("nft")
+	if err != nil {
+		return
+	}
+	b, err := exec.Command(p, "-j", "list", "chains").Output()
+	if err != nil {
+		return
+	}
+	var doc struct {
+		Nftables []map[string]json.RawMessage `json:"nftables"`
+	}
+	if json.Unmarshal(b, &doc) != nil {
+		return
+	}
+	for _, item := range doc.Nftables {
+		raw, found := item["chain"]
+		if !found {
+			continue
+		}
+		var c struct{ Family, Table, Name, Hook, Type string }
+		if json.Unmarshal(raw, &c) == nil && c.Hook == "input" && (c.Type == "" || c.Type == "filter") {
+			return c.Family, c.Table, c.Name, true
+		}
+	}
+	return
+}
+
+// iptablesFilters says whether iptables' INPUT chain does anything: a rule,
+// or a policy other than ACCEPT.
+func iptablesFilters() bool {
+	p, err := exec.LookPath("iptables")
+	if err != nil {
+		return false
+	}
+	b, err := exec.Command(p, "-S", "INPUT").Output()
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if l != "" && l != "-P INPUT ACCEPT" {
+			return true
+		}
+	}
+	return false
+}
+
+func nftSaveHint() string {
+	for _, f := range []string{"/etc/sysconfig/nftables.conf", "/etc/nftables.conf", "/etc/nftables.nft"} {
+		if _, err := os.Stat(f); err == nil {
+			return "That lasts until a restart. To keep it, add the same rule to the chain in " + f + " (loaded at boot by nftables.service), or save everything with: nft list ruleset > " + f
+		}
+	}
+	return "That lasts until a restart. To keep it, add it to the file your system loads its nftables rules from at boot."
+}
+
+func iptablesSaveHint() string {
+	has := func(name string) bool { _, err := exec.LookPath(name); return err == nil }
+	switch {
+	case has("netfilter-persistent"):
+		return "That lasts until a restart. To keep it: netfilter-persistent save"
+	case fileExists("/etc/sysconfig/iptables"):
+		return "That lasts until a restart. To keep it: iptables-save > /etc/sysconfig/iptables (and ip6tables-save > /etc/sysconfig/ip6tables)"
+	case fileExists("/etc/init.d/iptables") && has("rc-service"):
+		return "That lasts until a restart. To keep it: rc-service iptables save (and rc-service ip6tables save)"
+	case fileExists("/etc/iptables"):
+		return "That lasts until a restart. To keep it: iptables-save > /etc/iptables/rules.v4 (and ip6tables-save > /etc/iptables/rules.v6)"
+	}
+	return "That lasts until a restart. To keep it, save the rules the way your distribution does (for example the iptables-persistent package on Debian and Ubuntu, or iptables-services on RHEL)."
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
