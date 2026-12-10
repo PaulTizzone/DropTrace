@@ -5,7 +5,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Where we are
 
 - **Released:** v0.4.0-beta (latest, 2026-12-09; #31's rebuild and the new log format, with Docker and the Configurator). v0.3.0-alpha is the last release that reads log format 2. v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
-- **In main, not released:** #30 (root and administrator saves never write through a link in a log folder); #38 (the web page's firewall is opened only when asked: `WEB_FIREWALL` off by default, `install --firewall`; with only nftables or iptables, the commands are printed); install.ps1 prints the msiexec command and the WebView2 steps (#34, #35); #36 (the desktop app's speed test runs in the service, asked through a requests folder: no UAC or pkexec prompt).
+- **In main, not released:** #30 (root and administrator saves never write through a link in a log folder); #38 (the web page's firewall is opened only when asked: `WEB_FIREWALL` off by default, `install --firewall`; with only nftables or iptables, the commands are printed); install.ps1 prints the msiexec command and the WebView2 steps (#34, #35); #36 (the desktop app's speed test runs in the service, asked through a requests folder: no UAC or pkexec prompt); #40 (Linux log folders setgid, so files the service makes later stay readable by `droptrace-logs`).
 - **Focus:** step 9 of #31, Paul's test pass of the released v0.4.0-beta: the code rebuilt as engine, analyser and front ends, with a new log format (dev-docs/design/architecture.md). Before v1.0 formats change freely (releases.md). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.3.0-alpha passed on the five machines (#14): installers, the MSI and tray updates from v0.2.0-alpha, Docker `latest`, the RHEL firewalld ports.
 
@@ -20,7 +20,7 @@ All open work: `gh issue list`.
 
 ## Open questions for Paul
 
-- #40: files the Linux service creates may be unreadable by `droptrace-logs` (worked out from the code). Check on the Arch laptop; the fix (setgid log folders) needs Paul's OK.
+- None.
 
 ## Untested on the test machines (try first)
 
@@ -32,6 +32,7 @@ All open work: `gh issue list`.
 - The install's login prompt (#28) at a real terminal, and its silence without one (only the prompt logic is tested, with a pipe).
 - The wrong-network check (#15) on real networks: the router's MAC from the ARP table on Linux and Windows; the tray Profiles menu on KDE and Windows (built, never clicked).
 - The speed test from the window (#36) on Windows 11 Pro (a standard user too, and `LOGS_READABLE_BY=admins` refusing it) and the Arch laptop: no prompt, progress, Stop, the 5-minute warning, the result in the report; `C:\ProgramData\DropTrace\requests` and `/var/lib/droptrace/requests` made by the install, with the permissions in docs/hardening.md.
+- #40 on the Arch laptop: after updating, `/var/log/droptrace` and each profile's folder show `drwxr-s---` and group `droptrace-logs`; `.status.json` and the next day's logs have group `droptrace-logs`, and the desktop app's dashboard stays live past midnight.
 - Settings → Web page (#29) saving through pkexec and UAC (only the Settings API and the save are tested); the firewall switch now off by default (#38).
 - #30 on Windows: saving a baseline and a speed test from the window still works (the no-follow open is vetted, not run); on Linux, a `LOG_DIR` that's root's own link still works.
 - The server edition (#31, step 5): after reinstalling, each init system (systemd on the three Linux machines; OpenRC, runit and SysV untested) and Docker start the monitor with `service`, and the log's first line says `(server)`; the Windows service says the same.
