@@ -53,8 +53,5 @@ func AppendSpeedTest(logDir string, r *logstore.SpeedResult) error {
 		list = list[len(list)-200:]
 	}
 	b, _ := json.MarshalIndent(SpeedFileData{Format: config.StateFormat, Tests: list}, "", " ")
-	if err := os.WriteFile(p+".new", b, 0o640); err != nil {
-		return err
-	}
-	return platform.ReplaceFile(p+".new", p)
+	return platform.WriteNewThenReplace(p, b, 0o640)
 }

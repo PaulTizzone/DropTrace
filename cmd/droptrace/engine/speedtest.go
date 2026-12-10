@@ -19,6 +19,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
 // The speed test uses Cloudflare's public speed test endpoints (no account):
@@ -456,13 +457,20 @@ func SaveSpeedTest(logDir string, r *logstore.SpeedResult) error {
 	if err := os.MkdirAll(logDir, 0o750); err != nil {
 		return err
 	}
+	// This can run as root or an administrator, in a folder the service's
+	// user can change: no write follows a link (platform/nofollow.go, #30).
+	if err := platform.CheckLogFolder(logDir); err != nil {
+		return err
+	}
 	// Check it can be written before writing anything: the Store doesn't say.
-	f, err := os.OpenFile(logDir+string(os.PathSeparator)+".droptrace-write-test", os.O_CREATE|os.O_WRONLY, 0o600)
+	test := logDir + string(os.PathSeparator) + ".droptrace-write-test"
+	os.Remove(test)
+	f, err := os.OpenFile(test, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	f.Close()
-	os.Remove(f.Name())
+	os.Remove(test)
 	st, err := logstore.NewStore(logDir)
 	if err != nil {
 		return err
@@ -471,5 +479,8 @@ func SaveSpeedTest(logDir string, r *logstore.SpeedResult) error {
 	t := time.Unix(r.At, 0)
 	st.Raw(t, logstore.SpeedTestLine(r))
 	st.Events(t, "EVENT info Speed test: "+r.Summary())
+	if n, err := st.TakeWriteErr(); n > 0 {
+		return err // the raw log is the record: without it, nothing is saved
+	}
 	return analyser.AppendSpeedTest(logDir, r)
 }

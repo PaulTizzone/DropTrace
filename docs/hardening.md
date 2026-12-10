@@ -59,6 +59,8 @@ On Linux: `sudo ./install.sh DNS_SERVERS=system LOGS_READABLE_BY=admins`.
 
 A custom `LOG_DIR` gets the same locked-down permissions as the standard one (on Windows: SYSTEM and Administrators full control, the service can write, users can read unless `LOGS_READABLE_BY=admins`). So it must be empty or hold only DropTrace's files; `droptrace check` says if it can't be locked down. Cleanup and compression never follow links, junctions or other reparse points.
 
+The service's account can change its log folders, so what an administrator saves there (a baseline, a speed test, `profile network add`, which run as root or with UAC) never writes through a link: replaced files are written new and renamed into place, log files are opened only if they're plain files with one hard link, and the log folder itself mustn't be a link. On Linux a link made by root is allowed (so `LOG_DIR` can point through one); on Windows the log folder can't be a symbolic link or junction at all: set `LOG_DIR` to the real folder.
+
 ## Outbound connections
 
 | What | Where | When | Turn off with |

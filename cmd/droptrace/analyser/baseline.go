@@ -119,11 +119,12 @@ func SaveBaseline(logDir string, bl *Baseline) error {
 	if err != nil {
 		return err
 	}
-	p := BaselinePath(logDir)
-	if err := os.WriteFile(p+".new", append(b, '\n'), 0o640); err != nil {
+	// This can run as root or an administrator, in a folder the service's
+	// user can change: no write follows a link (platform/nofollow.go, #30).
+	if err := platform.CheckLogFolder(logDir); err != nil {
 		return err
 	}
-	return platform.ReplaceFile(p+".new", p)
+	return platform.WriteNewThenReplace(BaselinePath(logDir), append(b, '\n'), 0o640)
 }
 
 // limit is the baseline's high or severe latency for a subject, or 0.

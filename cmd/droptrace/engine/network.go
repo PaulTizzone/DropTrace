@@ -97,31 +97,7 @@ func saveNetworks(logDir string, nets []knownNetwork) error {
 		nets = nets[len(nets)-config.MaxNetworks:]
 	}
 	b, _ := json.MarshalIndent(networksState{Format: config.StateFormat, Networks: nets}, "", "  ")
-	return writeNewThenReplace(filepath.Join(logDir, config.NetworksFile), append(b, '\n'), 0o640)
-}
-
-// writeNewThenReplace writes path through a temporary file that must not
-// exist yet (O_EXCL, which also refuses a link), then renames it over path
-// (which replaces a link rather than following it). `profile network add`
-// runs as root in a folder the service's user owns: a link planted there
-// must never make root write somewhere else.
-func writeNewThenReplace(path string, b []byte, perm os.FileMode) error {
-	tmp := path + ".tmp"
-	os.Remove(tmp) // a leftover, or a link: removing a link removes only the link
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return platform.ReplaceFile(tmp, path)
+	return platform.WriteNewThenReplace(filepath.Join(logDir, config.NetworksFile), append(b, '\n'), 0o640)
 }
 
 func hasNetwork(nets []knownNetwork, mac string) bool {

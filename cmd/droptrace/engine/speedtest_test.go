@@ -183,3 +183,48 @@ func TestSaveSpeedTest(t *testing.T) {
 		t.Errorf("report speed tests: %+v", rep.SpeedTests)
 	}
 }
+
+// A speed test saved by an administrator (save-speedtest, as root) never
+// writes through a link the service's user planted in its logs folder (#30).
+func TestSaveSpeedTestRefusesLinks(t *testing.T) {
+	dir := t.TempDir()
+	victim := dir + "/victim"
+	os.WriteFile(victim, []byte("keep"), 0o600)
+	logs := dir + "/logs"
+	os.Mkdir(logs, 0o750)
+	r := &logstore.SpeedResult{At: time.Now().Unix(), Mode: "quick", DownMbps: 50, UpMbps: 20}
+	day := time.Now().Format(human.DayFormat)
+	if err := os.Symlink(victim, logs+"/"+logstore.FilePrefix+day+logstore.RawExt); err != nil {
+		t.Skip("no symlinks here")
+	}
+	os.Symlink(victim, logs+"/"+config.SpeedFile+".tmp")
+	if err := SaveSpeedTest(logs, r); err == nil {
+		t.Error("saved through a linked day file")
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Fatalf("a link was followed: %q", b)
+	}
+
+	// The folder itself swapped for a link (not root's).
+	real := dir + "/real"
+	os.Mkdir(real, 0o750)
+	os.Symlink(real, dir+"/linked")
+	err := SaveSpeedTest(dir+"/linked", r)
+	if os.Geteuid() != 0 && err == nil {
+		t.Error("saved into a linked logs folder")
+	}
+
+	// A plain folder works, with a leftover link at the temporary file.
+	plain := dir + "/plain"
+	os.Mkdir(plain, 0o750)
+	os.Symlink(victim, plain+"/"+config.SpeedFile+".tmp")
+	if err := SaveSpeedTest(plain, r); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Fatalf("a link was followed: %q", b)
+	}
+	if len(analyser.LoadSpeedTests(plain)) != 1 {
+		t.Fatal("speedtests.json not written")
+	}
+}

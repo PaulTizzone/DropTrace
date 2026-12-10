@@ -205,7 +205,8 @@ func (s *Store) file(t time.Time, ext string) (*os.File, error) {
 	if f := s.files[ext]; f != nil {
 		return f, nil
 	}
-	f, err := os.OpenFile(filepath.Join(s.Dir, FilePrefix+day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	// Never through a link: an administrator's save writes here too (#30).
+	f, err := platform.OpenNoFollow(filepath.Join(s.Dir, FilePrefix+day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 	if err != nil {
 		return nil, err
 	}

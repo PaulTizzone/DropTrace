@@ -1,6 +1,7 @@
 package analyser
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -38,5 +39,33 @@ func TestBaselineFile(t *testing.T) {
 	got, err := LoadBaseline(dir)
 	if err != nil || got.Probes["internet"].High != 29 || !strings.Contains(got.Describe(), "internet") {
 		t.Errorf("%+v %v", got, err)
+	}
+}
+
+// A baseline saved by an administrator (save-baseline, as root) never writes
+// through a link the service's user planted in its logs folder (#30).
+func TestSaveBaselineRefusesLinks(t *testing.T) {
+	dir := t.TempDir()
+	victim := dir + "/victim"
+	os.WriteFile(victim, []byte("keep"), 0o600)
+	logs := dir + "/logs"
+	os.Mkdir(logs, 0o750)
+	if err := os.Symlink(victim, BaselinePath(logs)+".tmp"); err != nil {
+		t.Skip("no symlinks here")
+	}
+	os.Symlink(victim, BaselinePath(logs))
+	if err := SaveBaseline(logs, &Baseline{}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Fatalf("a link was followed: %q", b)
+	}
+	if bl, err := LoadBaseline(logs); err != nil || bl == nil {
+		t.Fatalf("baseline not written: %v", err)
+	}
+	os.Mkdir(dir+"/real", 0o750)
+	os.Symlink(dir+"/real", dir+"/linked")
+	if err := SaveBaseline(dir+"/linked", &Baseline{}); os.Geteuid() != 0 && err == nil {
+		t.Error("saved into a linked logs folder")
 	}
 }
