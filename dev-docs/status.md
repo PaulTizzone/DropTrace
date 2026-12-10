@@ -12,7 +12,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Next
 
 1. #31, v0.4.0-beta: the steps in the issue, in order. Steps 1 (the package split), 2 (the raw log, format 3, with the events and system logs), 3 (the analyser, live in the backend and a day at a time over files, with its cache), 4 (the front ends on the analyser; the Viewer's Overview as the logs end), 5 (the editions: one binary, the installed monitor named `server`; docs by edition), 6 (Docker profiles: `/config/profiles/<name>`, `/data/<name>`, `DT_PROFILE`; `DT_CONFIG` gone), 7 (swapping: `check` notes unused settings; `droptrace import`; reports name each computer from the logs) and 8 (the pre-1.0 cleanup: no upgrade code; config, state, export and layout files in another format are refused) are done; next is step 9, Paul's test pass of the released v0.4.0-beta on the test machines; fixes ship as v0.4.0-beta.1, .2 and so on (each sorts above the last, so update checks offer it). The desktop Import… button is #32, for later.
-2. #39 (LibreSpeed as a second provider), later: it adds a provider to `engine.SpeedProviders` and the request (#36).
+2. #41 (warn when the machine's zone is UTC and `TIMEZONE` is empty): small, any time. #39 (LibreSpeed as a second provider), later: it adds a provider to `engine.SpeedProviders` and the request (#36).
 3. The test pass (dev-docs/testing-machines.md: VMs, containers and the laptop) covers "Untested on the test machines" below: start with updating each v0.3.0-alpha install.
 4. Then: #17 code signing, #20 the scripts' rewrite (writing the new raw log), v1.0.0.
 
