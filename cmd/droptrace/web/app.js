@@ -396,6 +396,17 @@ function hopsTable(hops) {
   return g;
 }
 
+// The live refreshes redraw the lists these are in, every 5 seconds on the
+// Overview and every minute on Details. Each one that's open is remembered by
+// what it shows, so it's still open when its list is drawn again (#45).
+const openDetails = new Set();
+function disclosure(key, attrs, summary, ...kids) {
+  const d = el("details", attrs, summary, ...kids);
+  if (openDetails.has(key)) d.open = true;
+  d.addEventListener("toggle", () => { if (d.open) openDetails.add(key); else openDetails.delete(key); });
+  return d;
+}
+
 function eventRow(e, nowSec) {
   const live = !e.end && e.type !== "monitor" && e.start;
   const start = e.start || e.u;
@@ -409,8 +420,8 @@ function eventRow(e, nowSec) {
   if (e.verdict && e.reason !== "during-dropout") body.append(el("div", { class: "ev-verdict", text: e.verdict }));
   if (e.evidence && e.reason !== "during-dropout") body.append(el("div", { class: "ev-meta mono small", text: "Evidence: " + e.evidence }));
   if (e.hops && e.hops.length) {
-    const d = el("details", null, el("summary", { text: e.type === "dropout" ? "Traceroute taken during the dropout" : "Traceroute" }), hopsTable(e.hops));
-    body.append(d);
+    body.append(disclosure("event-trace " + (e.id || e.type + " " + start), null,
+      el("summary", { text: e.type === "dropout" ? "Traceroute taken during the dropout" : "Traceroute" }), hopsTable(e.hops)));
   }
   const side = el("div", { class: "ev-side" });
   if (e.start) side.append(el("b", { text: fmtDur(dur) }), live ? "so far" : "long");
@@ -656,8 +667,9 @@ function incidentRow(inc, drops, nowSec) {
     el("span", { class: "mono small", text: fmtClockS(x.t) }), el("span", { class: "sev-dot sev-" + x.sev }),
     el("span", null, el("b", { text: (x.end ? "Ended: " : "") + x.title }), x.detail ? " · " + x.detail : "", x.repeats ? el("span", { class: "muted", text: " (+" + x.repeats + " repeats)" }) : null))));
   if (inc.detail) list.append(el("div", { class: "muted small", text: inc.detail }));
-  body.append(el("details", null, el("summary", { text: steps.length + (steps.length === 1 ? " event" : " events") }), list));
-  if (drop && drop.hops && drop.hops.length) body.append(el("details", null, el("summary", { text: "Traceroute taken during the dropout" }), hopsTable(drop.hops)));
+  const key = inc.id || inc.start;
+  body.append(disclosure("incident-steps " + key, null, el("summary", { text: steps.length + (steps.length === 1 ? " event" : " events") }), list));
+  if (drop && drop.hops && drop.hops.length) body.append(disclosure("incident-trace " + key, null, el("summary", { text: "Traceroute taken during the dropout" }), hopsTable(drop.hops)));
   return el("div", { class: "ev" }, el("div", { class: "ev-bar", style: "background:" + SEV_COLOR[inc.sev] }), body,
     el("div", { class: "ev-side" }, el("b", { text: fmtDur(open ? nowSec - inc.start : (inc.dur || end - inc.start)) }), open ? "so far" : "long"));
 }
@@ -1037,7 +1049,7 @@ function renderDetails() {
   const traces = (r.traces || []).slice().reverse().slice(0, 60);
   if (!traces.length) tr.append(el("div", { class: "empty-note", text: "No traceroutes in this period." }));
   for (const x of traces) {
-    tr.append(el("details", { class: "trace" },
+    tr.append(disclosure("trace " + x.u + " " + x.target, { class: "trace" },
       el("summary", null, el("b", { text: fmtWhen(x.u) }), el("span", { class: "badge", text: x.reason }), el("span", { class: "muted small", text: "to " + x.target + " · " + x.detail })),
       hopsTable(x.hops || [])));
   }
