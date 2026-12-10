@@ -1,0 +1,59 @@
+//go:build linux
+
+package system
+
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+)
+
+// The log folders are setgid, so a file the service makes later takes the
+// folder's group (droptrace-logs), not its own (#40). Tried with another group
+// this user is in, standing in for droptrace-logs.
+func TestLogFolderGroupIsInherited(t *testing.T) {
+	if dir, _ := logModes(false); dir&os.ModeSetgid == 0 || dir.Perm() != 0o750 {
+		t.Errorf("log folder mode %v", dir)
+	}
+	if dir, _ := logModes(true); dir != 0o700 {
+		t.Errorf("admins log folder mode %v", dir)
+	}
+	groups, _ := os.Getgroups()
+	other := -1
+	for _, g := range groups {
+		if g != os.Getegid() {
+			other = g
+			break
+		}
+	}
+	if other < 0 {
+		t.Skip("this user is in no other group to try it with")
+	}
+	dir := t.TempDir()
+	mode, _ := logModes(false)
+	if err := setOwnerMode(dir, os.Getuid(), other, mode); err != nil {
+		t.Fatal(err)
+	}
+	fi, _ := os.Stat(dir)
+	if fi.Mode()&os.ModeSetgid == 0 || fi.Mode().Perm() != 0o750 {
+		t.Fatalf("folder mode %v", fi.Mode())
+	}
+	f := filepath.Join(dir, ".status.json")
+	os.WriteFile(f, []byte("{}"), 0o640)
+	sub := filepath.Join(dir, "work")
+	os.Mkdir(sub, 0o750)
+	for _, p := range []string{f, sub} {
+		fi, _ := os.Stat(p)
+		if gid := int(fi.Sys().(*syscall.Stat_t).Gid); gid != other {
+			t.Errorf("%s has group %d, not the folder's %d", filepath.Base(p), gid, other)
+		}
+	}
+	// A file is never made setgid.
+	if err := setOwnerMode(f, os.Getuid(), other, mode); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(f); fi.Mode()&os.ModeSetgid != 0 {
+		t.Errorf("file mode %v", fi.Mode())
+	}
+}

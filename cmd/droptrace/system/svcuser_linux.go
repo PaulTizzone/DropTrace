@@ -31,7 +31,8 @@ import (
 // Who can read what:
 //   - the logs (each profile's log folder): the service writes them; the
 //     droptrace-logs group reads them (the desktop app's users are added to
-//     it); root reads everything. Folders 0750, files 0640. People are never
+//     it); root reads everything. Folders 2750 (setgid: what the service
+//     makes there takes the group), files 0640. People are never
 //     put in the droptrace group itself: that would let them run the copy
 //     with the capabilities.
 //   - secrets.conf and the web page's key: owned by the droptrace user, 0600,
@@ -106,11 +107,14 @@ func LogGroupID() (int, bool) {
 
 // logModes are the log folders' and files' modes: the droptrace-logs group reads
 // them, unless LOGS_READABLE_BY is admins (then only the service and root).
+// The folders are setgid, so a file the service makes later (each day's logs,
+// the status files, a new profile's folder) takes the folder's group,
+// droptrace-logs, not the service's own (#40).
 func logModes(adminOnly bool) (dir, file os.FileMode) {
 	if adminOnly {
 		return 0o700, 0o600
 	}
-	return 0o750, 0o640
+	return os.ModeSetgid | 0o750, 0o640
 }
 
 // RestrictLogUmask makes the service create its files 0600 (folders 0700)
@@ -232,8 +236,8 @@ func FixServiceOwnership() {
 	}
 }
 
-// setOwnerMode sets a file's or folder's owner and mode through a handle
-// opened without following links: the service's user can change these
+// setOwnerMode sets a file's or folder's owner and mode (with setgid, for a
+// folder, when mode has it) through a handle opened without following links: the service's user can change these
 // folders, so between finding a file and setting it, it could be swapped for
 // a link to something of root's. A link is left alone.
 func setOwnerMode(p string, uid, gid int, mode os.FileMode) error {
@@ -255,7 +259,11 @@ func setOwnerMode(p string, uid, gid int, mode os.FileMode) error {
 	if err := syscall.Fchown(fd, uid, gid); err != nil {
 		return &os.PathError{Op: "chown", Path: p, Err: err}
 	}
-	if err := syscall.Fchmod(fd, uint32(mode.Perm())); err != nil {
+	bits := uint32(mode.Perm())
+	if mode&os.ModeSetgid != 0 && st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
+		bits |= syscall.S_ISGID
+	}
+	if err := syscall.Fchmod(fd, bits); err != nil {
 		return &os.PathError{Op: "chmod", Path: p, Err: err}
 	}
 	return nil
