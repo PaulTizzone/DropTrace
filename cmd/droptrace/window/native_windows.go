@@ -324,6 +324,12 @@ func nativeHandler() http.Handler {
 			out = web.ProfileNative(tray.app, in, false, func(args ...string) (int, error) {
 				return runElevated(trayExePath(), args, false)
 			}, nil)
+		case "import-pick": // Import…: pick a Viewer export for a new profile (#32)
+			if f, ok := PickImportFile(); ok {
+				out = tray.app.ImportPick(f)
+			} else {
+				out["cancelled"] = true
+			}
 		case "service":
 			action := str("action")
 			if action != "start" && action != "stop" && action != "restart" {

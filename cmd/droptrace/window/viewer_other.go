@@ -34,6 +34,16 @@ func dialogTool() string {
 func ViewerCanPick() bool { return dialogTool() != "" }
 
 func PickViewerFile() (string, bool) {
+	return pickFile("Open DropTrace logs", "DropTrace exports", "*.zip *.tar.gz *.tgz")
+}
+
+// PickImportFile is the Open box for the desktop app's Import… (#32): a
+// Viewer export is a ZIP.
+func PickImportFile() (string, bool) {
+	return pickFile("Import a Viewer export", "Viewer exports", "*.zip")
+}
+
+func pickFile(title, kind, patterns string) (string, bool) {
 	tool := dialogTool()
 	if tool == "" {
 		return "", false
@@ -41,9 +51,9 @@ func PickViewerFile() (string, bool) {
 	home, _ := os.UserHomeDir()
 	var cmd *exec.Cmd
 	if strings.HasSuffix(tool, "kdialog") {
-		cmd = exec.Command(tool, "--title", "Open DropTrace logs", "--getopenfilename", home, "DropTrace exports (*.zip *.tar.gz *.tgz)") // #nosec G204 -- fixed arguments
+		cmd = exec.Command(tool, "--title", title, "--getopenfilename", home, kind+" ("+patterns+")") // #nosec G204 -- fixed arguments
 	} else {
-		cmd = exec.Command(tool, "--file-selection", "--title=Open DropTrace logs", "--file-filter=DropTrace exports | *.zip *.tar.gz *.tgz", "--file-filter=All files | *") // #nosec G204 -- fixed arguments
+		cmd = exec.Command(tool, "--file-selection", "--title="+title, "--file-filter="+kind+" | "+patterns, "--file-filter=All files | *") // #nosec G204 -- fixed arguments
 	}
 	out, err := cmd.Output()
 	file := strings.TrimRight(string(out), "\r\n")

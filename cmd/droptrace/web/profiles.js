@@ -151,6 +151,7 @@
       el("div", { class: "muted small", text: "Each profile has its own settings and logs, so a laptop used on several networks keeps each network's evidence apart. One is monitored at a time." }),
       list), [
       el("button", { class: "btn", onclick: () => { d.close(); openNew(); } }, "New profile"),
+      el("button", { class: "btn", title: "A new profile from a Viewer export: another computer's settings and logs", onclick: () => { d.close(); openImport(); } }, "Import…"),
       el("button", { class: "btn primary", onclick: () => d.close() }, "Close")]);
     for (const p of profiles()) {
       const isActive = p === active(), isShown = p === shown();
@@ -210,6 +211,50 @@
       el("button", { class: "btn", onclick: () => d.close() }, "Later"),
       el("button", { class: "btn", onclick: () => { d.close(); confirmUse(name); } }, "Monitor it now"),
       window.openWizard ? el("button", { class: "btn primary", onclick: () => { d.close(); window.openWizard(); } }, "Welcome wizard") : null]);
+  }
+
+  /* Import…: a Viewer export (from another computer, or this one before a
+     reinstall) becomes a new profile, as droptrace import does (#32). The app
+     opens the file first, as this user, so anything that isn't an export is
+     refused before an administrator is asked. */
+  async function openImport() {
+    let r;
+    try { r = await NT.native("import-pick", {}); } catch (e) { r = { error: e.message }; }
+    if (r.cancelled) return;
+    if (r.error) { toast(r.error, "bad"); return; }
+    let name = r.name || "";
+    const err = el("div", { class: "field-err small" });
+    const go = el("button", { class: "btn primary", onclick: async () => {
+      go.disabled = true;
+      let res;
+      try { res = await NT.native("profile", { action: "import", name }); } catch (e) { res = { error: e.message }; }
+      if (res.cancelled) { go.disabled = false; return; }
+      if (res.error) { toast(res.error, "bad"); go.disabled = false; return; }
+      d.close();
+      await reloadAll();
+      afterImport(name, r.summary, res.timezone);
+    } }, "Import");
+    const check = v => { const p = nameProblem(v); err.textContent = p; go.disabled = !!p; };
+    const input = nameInput(name, v => { name = v; check(v); });
+    input.addEventListener("keydown", e => { if (e.key === "Enter" && !go.disabled) go.click(); });
+    check(name);
+    const d = dialog("Import " + r.file, el("div", { class: "dlg-body" },
+      el("p", { text: r.summary + "." }),
+      el("div", { class: "dlg-field" }, el("label", { text: "New profile" }), el("div", null, input, err)),
+      el("div", { class: "muted small", text: "It gets the export's settings and its logs, byte for byte, each checked against the export's list of files. " +
+        "A Viewer export never holds the web page's settings, the webhook or passwords. " +
+        (r.zone ? "Its times show in " + r.zone + ", as recorded. " : "") +
+        "Nothing is monitored with it until you switch to it. It asks for an administrator on a system install." })), [
+      el("button", { class: "btn", onclick: () => d.close() }, "Cancel"), go]);
+  }
+
+  function afterImport(name, summary, zone) {
+    const d = dialog("Imported " + name, el("div", { class: "dlg-body" },
+      el("p", { text: "The window now shows " + name + ": " + summary + "." }),
+      el("p", { text: "Its settings came too, except the web page's settings, the webhook and passwords: a Viewer export never holds them." +
+        (zone ? " Its times show in " + zone + ", as recorded (Time zone for logs in its settings)." : "") })), [
+      el("button", { class: "btn", onclick: () => { d.close(); confirmUse(name); } }, "Monitor it here"),
+      el("button", { class: "btn primary", onclick: () => d.close() }, "Close")]);
   }
 
   function openRename(old) {

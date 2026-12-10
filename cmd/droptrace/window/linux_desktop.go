@@ -410,6 +410,20 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				break
 			}
 			out = web.ProfileNative(d.app, in, platform.UserMode(), d.asAdmin, func() error { return d.inAppControl("restart") })
+		case "import-pick": // Import…: pick a Viewer export for a new profile (#32)
+			if platform.UserMode() && d.viewer {
+				out["error"] = "This app is showing the system service, whose profiles need an administrator: sudo droptrace import FILE"
+				break
+			}
+			if !ViewerCanPick() {
+				out["error"] = "There's no Open box here (it needs kdialog or zenity): run droptrace import FILE in a terminal instead (with sudo on a system install)."
+				break
+			}
+			if f, ok := PickImportFile(); ok {
+				out = d.app.ImportPick(f)
+			} else {
+				out["cancelled"] = true
+			}
 		case "service":
 			action := str("action")
 			if action != "start" && action != "stop" && action != "restart" {

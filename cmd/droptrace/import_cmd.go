@@ -1,18 +1,16 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
 // `droptrace import FILE [--name NAME]`: a Viewer export becomes a new
@@ -60,48 +58,16 @@ func cmdImport(opts []string) int {
 	case !system.ProfileAdmin():
 		return fail("importing makes a profile, which needs administrator rights. " + system.AdminHint())
 	}
-	im, err := analyser.OpenImport(file)
+	done, err := web.ImportExport(file, name)
 	if err != nil {
-		return fail("can't import " + filepath.Base(file) + ": " + err.Error())
-	}
-	defer im.Close()
-	if name == "" {
-		name = im.ProfileName()
-	}
-	if err := config.ValidProfileName(name); err != nil {
-		return fail(err.Error())
-	}
-	if p := config.FindProfile(config.ConfigRoot(), name); p != "" || strings.EqualFold(name, config.DefaultProfile) {
-		if p == "" {
-			p = config.DefaultProfile
+		msg := err.Error()
+		if errors.Is(err, web.ErrProfileExists) {
+			msg += " with --name"
 		}
-		return fail("there's already a profile called " + p + ": pick another name with --name")
+		return fail(msg)
 	}
-	zone := im.Zone()
-	_, err = system.ProfileImport(name, func(cfgPath, logDir string) error {
-		if err := im.WriteConfig(cfgPath); err != nil {
-			return err
-		}
-		if zone != "" {
-			if err := config.SaveConfigSet(cfgPath, map[string]string{"TIMEZONE": zone}, false); err != nil {
-				return err
-			}
-		}
-		if err := im.WriteLogs(logDir); err != nil {
-			return err
-		}
-		store, err := logstore.NewStore(logDir)
-		if err != nil {
-			return err
-		}
-		store.System(time.Now(), "NOTE imported "+filepath.Base(file)+", a Viewer export: "+im.Summary()+" (its manifest is "+analyser.ImportedFile+")")
-		store.Close()
-		return nil
-	})
-	if err != nil {
-		return fail("can't import " + filepath.Base(file) + ": " + err.Error())
-	}
-	fmt.Printf("Imported into the profile %s: %s.\n", name, im.Summary())
+	name, zone := done.Name, done.Zone
+	fmt.Printf("Imported into the profile %s: %s.\n", name, done.Summary)
 	fmt.Println("Its settings came too, except the web page's settings, the webhook and passwords: a Viewer export never holds them.")
 	if zone != "" {
 		fmt.Printf("Its times show in %s, as recorded (TIMEZONE in its settings).\n", zone)

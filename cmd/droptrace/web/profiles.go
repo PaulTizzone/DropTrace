@@ -43,7 +43,7 @@ func (a *App) profileView(rw http.ResponseWriter, r *http.Request) {
 }
 
 // ProfileNative answers the page's native "profile" request: new, use,
-// rename or delete. On a system install it runs `droptrace profile ...`
+// rename, delete, remember or import (the export ImportPick took). On a system install it runs `droptrace profile ...`
 // through the admin prompt; in user mode it changes the files directly and
 // restart restarts the monitor in the app.
 func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...string) (int, error), restart func() error) map[string]any {
@@ -52,6 +52,7 @@ func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...
 	action, name := str("action"), str("name")
 	var args []string
 	var check error
+	var file string
 	switch action {
 	case "new":
 		check = config.ValidProfileName(name)
@@ -76,6 +77,16 @@ func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...
 		}
 	case "remember": // the wrong-network banner: remember this network for name
 		args = []string{"profile", "network", "add", name}
+	case "import":
+		a.Mu.Lock()
+		file = a.importFile
+		a.Mu.Unlock()
+		if file == "" {
+			out["error"] = "Pick the export to import first."
+			return out
+		}
+		check = ImportNameProblem(name)
+		args = []string{"import", file, "--name", name}
 	default:
 		out["error"] = "unknown action"
 		return out
@@ -105,6 +116,8 @@ func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...
 			err = system.DeleteProfile(name, b)
 		case "remember":
 			_, err = engine.AddNetwork(name)
+		case "import":
+			_, err = ImportExport(file, name)
 		}
 		if err != nil {
 			out["error"] = err.Error()
@@ -128,6 +141,15 @@ func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...
 	switch action {
 	case "new":
 		a.viewProfile(config.FindProfile(config.ConfigRoot(), name))
+	case "import":
+		a.Mu.Lock()
+		a.importFile = ""
+		a.Mu.Unlock()
+		made := config.FindProfile(config.ConfigRoot(), name)
+		a.viewProfile(made)
+		if cfg, _, _ := config.LoadConfig(config.ProfileConfigPath(made)); cfg != nil {
+			out["timezone"] = cfg.Timezone // set by the import when the export's zone isn't this computer's
+		}
 	case "use", "delete", "remember":
 		a.viewProfile("")
 	case "rename":

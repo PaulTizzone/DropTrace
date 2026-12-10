@@ -66,6 +66,8 @@ type App struct {
 	hideService bool            // leave report.conf's details out (a web page with no login)
 	webLogin    bool            // the web page asks for WEB_USER and a password
 
+	importFile string // the export picked for Import… (#32)
+
 	Viewer *analyser.ViewerSource `json:"-"` // the Viewer: a file's logs, not this machine's (analyser/viewer.go)
 
 	viewerOnce sync.Once

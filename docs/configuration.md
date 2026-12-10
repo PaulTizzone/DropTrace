@@ -246,6 +246,8 @@ droptrace --profile office-pc check           # its settings, and any this editi
 sudo droptrace profile use office-pc          # carry on monitoring it here
 ```
 
+In the desktop app, **Profiles** (top right), then **Import…**, does the same: pick the ZIP, check the name, and approve the administrator prompt.
+
 - Its logs are copied byte for byte, and every file must match the export's manifest (SHA-256), or nothing is imported. The manifest is kept beside them as `imported.json`, and the system log notes the import.
 - Its settings come too, except what a Viewer export never holds: the web page's settings and login, the webhook and `LOG_DIR`. Set those again on the new computer. If the old computer was in another time zone, `TIMEZONE` is set to it, so the times show as they were recorded.
 - Settings this edition can't use are kept, and `check` lists them.

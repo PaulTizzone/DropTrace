@@ -61,7 +61,7 @@ Decided with Paul (2026-12-09, step 7):
 - **Viewer exports only**, and every file must match the manifest, or nothing is imported (the Viewer only shows a mismatch; an import goes into the evidence folder). Never into an existing profile, or a log folder with files in it. The logs are copied byte for byte, the manifest kept as `imported.json` beside them, and the system log gets a `NOTE`. The active profile doesn't change. Needs profile admin rights; refused in Docker (`/config` is read-only: unzip on the host) and with `--config`.
 - **Reports name the computers from the logs:** the engine writes a `DROPTRACE` line before each `START` in a file that already has lines, the batch analysis collects them per day (`DayResult.Hosts`), and `Records` returns those in the period: "office-pc until 4 Dec 2026 09:12, then laptop". Without one, the Viewer's origin or this computer.
 - **Time zone:** when the export's settings leave `TIMEZONE` empty and its zone isn't this computer's, the import sets `TIMEZONE` to it.
-- **Command line only** for now; a desktop "Import…" button is for later.
+- **The desktop apps** (#32): **Import…** in the Profiles dialog picks a ZIP in the Open box, opens it as the user (so a file that isn't an export is refused before any prompt) and shows its summary and a name, then runs `droptrace import FILE --name NAME` through the administrator prompt (directly in user mode). The page never sends a path: the import takes only the file picked (`web/import.go`, shared with the command).
 
 ## Docker profiles
 

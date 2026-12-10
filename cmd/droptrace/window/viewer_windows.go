@@ -25,34 +25,44 @@ func ViewerCanPick() bool { return true }
 
 // PickViewerFile shows the standard Open box.
 func PickViewerFile() (string, bool) {
+	if ViewerInWindow {
+		var file string
+		var ok bool
+		onUI(func() {
+			file, ok = pickFile(dash.hwnd, "Open DropTrace logs", "DropTrace exports (*.zip; *.tar.gz; *.tgz)\x00*.zip;*.tar.gz;*.tgz")
+		})
+		return file, ok
+	}
+	return pickFile(0, "Open DropTrace logs", "DropTrace exports (*.zip; *.tar.gz; *.tgz)\x00*.zip;*.tar.gz;*.tgz")
+}
+
+// PickImportFile is the Open box for the dashboard window's Import… (#32),
+// over that window: a Viewer export is a ZIP.
+func PickImportFile() (string, bool) {
 	var file string
 	var ok bool
-	pick := func() {
-		filter := utf16.Encode([]rune("DropTrace exports (*.zip; *.tar.gz; *.tgz)\x00*.zip;*.tar.gz;*.tgz\x00All files (*.*)\x00*.*\x00\x00"))
-		buf := make([]uint16, 1024)
-		home, _ := os.UserHomeDir()
-		dir := filepath.Join(home, "Downloads")
-		if _, err := os.Stat(dir); err != nil {
-			dir = home
-		}
-		owner := uintptr(0)
-		if ViewerInWindow {
-			owner = dash.hwnd
-		}
-		ofn := openFileName{Owner: owner, Filter: &filter[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)),
-			InitialDir: platform.U16(dir), Title: platform.U16("Open DropTrace logs"),
-			Flags: 0x1000 | 0x800 | 0x8 | 0x80000} // FILEMUSTEXIST | PATHMUSTEXIST | NOCHANGEDIR | EXPLORER
-		ofn.StructSize = uint32(unsafe.Sizeof(ofn))
-		if r, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn))); r != 0 {
-			file, ok = syscall.UTF16ToString(buf), true
-		}
-	}
-	if ViewerInWindow {
-		onUI(pick)
-	} else {
-		pick()
-	}
+	onUI(func() { file, ok = pickFile(dash.hwnd, "Import a Viewer export", "Viewer exports (*.zip)\x00*.zip") })
 	return file, ok
+}
+
+// pickFile shows the standard Open box; filter is its first description and
+// patterns ("All files" follows).
+func pickFile(owner uintptr, title, filter string) (string, bool) {
+	f := utf16.Encode([]rune(filter + "\x00All files (*.*)\x00*.*\x00\x00"))
+	buf := make([]uint16, 1024)
+	home, _ := os.UserHomeDir()
+	dir := filepath.Join(home, "Downloads")
+	if _, err := os.Stat(dir); err != nil {
+		dir = home
+	}
+	ofn := openFileName{Owner: owner, Filter: &f[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)),
+		InitialDir: platform.U16(dir), Title: platform.U16(title),
+		Flags: 0x1000 | 0x800 | 0x8 | 0x80000} // FILEMUSTEXIST | PATHMUSTEXIST | NOCHANGEDIR | EXPLORER
+	ofn.StructSize = uint32(unsafe.Sizeof(ofn))
+	if r, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn))); r != 0 {
+		return syscall.UTF16ToString(buf), true
+	}
+	return "", false
 }
 
 func ViewerMessage(msg string) {
