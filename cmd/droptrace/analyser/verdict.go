@@ -126,7 +126,7 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 	// Most of the TCP checks during the dropout (the engine runs them every 2 s
 	// while it lasts) working means real traffic flowed and only pings were lost.
 	if evType == "dropout" && tcpN >= 2 && tcpOK*2 > tcpN {
-		return v("icmp", fmt.Sprintf("Pings to every target failed, but %d of the %d TCP connection checks during this time worked: traffic other than pings was getting through.", tcpOK, tcpN))
+		return v("icmp", fmt.Sprintf("Pings to every target failed, but %d of the %d TCP connection checks during this time worked: TCP connections got through while pings didn't.", tcpOK, tcpN))
 	}
 	if gp != nil && reliable(gp) && !answered(gp) {
 		return stopped("lan", fmt.Sprintf("Your router (%s) answered %s pings during the dropout, after answering reliably for the 10 minutes before. The pings appear to have stopped at or before your router.", gp.ip, got(gp)), "your router", gp, append(append([]*probe{}, home...), isp...))

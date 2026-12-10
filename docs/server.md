@@ -67,10 +67,10 @@ And on top of that:
 - **Traceroutes** every 5 minutes, at the start of every dropout and when it ends. It logs when the route changes.
 - **DNS lookups** every 30 seconds, through your normal DNS server and through public ones.
 - **TCP connections** every 30 seconds, which show whether real traffic works when pings don't (some networks deprioritise pings).
-- **Your public IP** every 5 minutes. A new public IP means the connection to the ISP was set up again, even if pings barely blipped.
+- **Your public IP** every 5 minutes. A new public IP can mean the connection to the ISP was set up again, even if pings barely blipped (the ISP reassigning it, or a VPN or backup connection, changes it too).
 - **IPv6**, automatically, if the machine has a public IPv6 address.
 - **Degraded connections**: periods of high packet loss, latency or jitter (the quality [event rules](configuration.md#event-rules)), even when the connection never fully drops.
-- **CGNAT**: when the public IP is first seen or changes, it traces the route to it. If the public IP answers before any ISP address, it's on your own equipment (no CGNAT); if the trace goes into the ISP first, it isn't (CGNAT, or a VPN on the machine). An ISP router numbered in 100.64.0.0/10 isn't treated as CGNAT by itself: ISPs use that range inside their networks for customers with public IPs too. Needs raw ICMP, so not in user mode.
+- **CGNAT**: when the public IP is first seen or changes, it traces the route to it. If the public IP answers before any ISP address, it's on your own equipment (no CGNAT); if the trace goes into the ISP first, it appears not to be (CGNAT, a VPN on the machine, or a proxy in front of the public IP service). An ISP router numbered in 100.64.0.0/10 isn't treated as CGNAT by itself: ISPs use that range inside their networks for customers with public IPs too. Needs raw ICMP, so not in user mode.
 - **Its own health**: it logs when it starts and stops, so a gap in the data isn't mistaken for uptime, and warns if the clock isn't synced.
 
 The desktop apps check exactly the same things (they're the same program).

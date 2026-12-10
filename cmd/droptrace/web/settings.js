@@ -46,7 +46,7 @@
         { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
         { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
       ] },
-    { id: "speed", title: "Speed test", intro: "Speed tests only run when you ask: the Overview's card, or droptrace speedtest. A second provider, on another network, shows whether a slowdown is on the line or with one provider.",
+    { id: "speed", title: "Speed test", intro: "Speed tests only run when you ask: the Overview's card, or droptrace speedtest. A second provider, on another network, helps tell whether a slowdown is on the line or with one provider.",
       fields: [
         { key: "SPEEDTEST_SERVER", label: "LibreSpeed server", type: "text", placeholder: "https://speed.example.com/backend/",
           note: "Your own LibreSpeed server, or one you trust: the address of the folder holding garbage.php and empty.php. Set, the speed test card offers LibreSpeed beside Cloudflare. Over http:// anything on the way could change the result: https:// is better." },

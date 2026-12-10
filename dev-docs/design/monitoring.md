@@ -17,7 +17,7 @@ From what kept answering; hops must have answered reliably in the 10 minutes bef
 
 - A hop in 100.64.0.0/10 proves nothing (ISPs use it internally for public-IP customers too): labelled "shared range", never called CGNAT.
 - When the public IP is first seen or changes (and hourly while unknown), trace the route to that public IP (≤8 hops, raw ICMP; not in user mode; off with PUBLIC_IP_CHECK=off). The public IP answering before any ISP address = "no" (on your own equipment). An ISP address first = "yes" (CGNAT, or a VPN on the machine). Nothing past your network answering = unknown.
-- Status `cgnat` + `cgnat_detail`; Overview "CGNAT: Yes/No"; logs `CGNAT:` / `NO CGNAT:`; event "Public IP not on your equipment (CGNAT)" only on yes. No claim about incoming connections.
+- Status `cgnat` + `cgnat_detail`; Overview "CGNAT: Looks like it/No"; logs `CGNAT:` / `NO CGNAT:`; event "Public IP past your equipment (looks like CGNAT)" only on yes (a VPN or a proxy in front of the IP service looks the same: #43). No claim about incoming connections.
 
 ## Event rules (events.conf)
 

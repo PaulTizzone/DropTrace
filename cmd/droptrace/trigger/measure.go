@@ -56,7 +56,7 @@ func ClassifyCGNAT(pub, gw net.IP, hops []netprobe.Hop) (string, string) {
 		}
 	}
 	if isp != nil {
-		return "yes", fmt.Sprintf("the route to your public IP (%s) went through hop %d (%s), an ISP address, so the public IP isn't on your own equipment. Carrier-grade NAT looks like this (so does a VPN on this computer)", pub, isp.TTL, isp.IP)
+		return "yes", fmt.Sprintf("the route to your public IP (%s) went through hop %d (%s), an ISP address, so the public IP appears not to be on your own equipment. Carrier-grade NAT looks like this; so does a VPN on this computer, or a proxy in front of the public IP check", pub, isp.TTL, isp.IP)
 	}
 	return "", ""
 }

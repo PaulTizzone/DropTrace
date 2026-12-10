@@ -1,5 +1,5 @@
 [2026-12-04 09:00:00 +1100] EVENT info Monitor: monitor started (version dev)
-[2026-12-04 09:01:40 +1100] CGNAT: the route to your public IP (203.0.113.7) went through hop 2 (100.64.1.1), an ISP address, so the public IP isn't on your own equipment. Carrier-grade NAT looks like this (so does a VPN on this computer)
+[2026-12-04 09:01:40 +1100] CGNAT: the route to your public IP (203.0.113.7) went through hop 2 (100.64.1.1), an ISP address, so the public IP appears not to be on your own equipment. Carrier-grade NAT looks like this; so does a VPN on this computer, or a proxy in front of the public IP check
 [2026-12-04 09:11:40 +1100] EVENT low Packet lost: 8.8.8.8 (Google), 1 ping lost
 [2026-12-04 09:11:41 +1100] TARGET DOWN 8.8.8.8 (Google) (2 missed in a row; other targets still answering)
 [2026-12-04 09:11:41 +1100] EVENT low Packet lost: 8.8.8.8 (Google), 1 ping lost
@@ -716,7 +716,7 @@
 [2026-12-04 09:53:21 +1100] EVENT high Dropout: none of the internet targets answered (2 lost in a row)
 [2026-12-04 09:53:21 +1100] EVENT critical Repeated dropouts: 5 dropouts within 1h
 [2026-12-04 09:53:40 +1100] INCIDENT medium TCP failing: 2 events from 09:51:40 to 09:52:40 (1m 0s)
-[2026-12-04 09:53:50 +1100] VERDICT internet dropout from 09:53:20, down for 30s: Pings to every target failed, but 3 of the 3 TCP connection checks during this time worked: traffic other than pings was getting through. (evidence: router 192.168.1.1 30/30, hop 2 100.64.1.2 30/30, hop 3 203.0.113.1 30/30, TCP 3/3 worked, replies counted over 30s)
+[2026-12-04 09:53:50 +1100] VERDICT internet dropout from 09:53:20, down for 30s: Pings to every target failed, but 3 of the 3 TCP connection checks during this time worked: TCP connections got through while pings didn't. (evidence: router 192.168.1.1 30/30, hop 2 100.64.1.2 30/30, hop 3 203.0.113.1 30/30, TCP 3/3 worked, replies counted over 30s)
 [2026-12-04 09:53:50 +1100] EVENT END high Dropout: down for 30s, pings stopped: pings only
 [2026-12-04 09:54:50 +1100] INCIDENT critical Repeated dropouts: 5 events from 09:53:20 to 09:53:50 (30s)
 [2026-12-04 09:55:00 +1100] EVENT low Packet lost: 8.8.8.8 (Google), 1 ping lost

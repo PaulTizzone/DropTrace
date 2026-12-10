@@ -776,7 +776,7 @@ func RenderPDF(rep *Report) []byte {
 	p.subhead(fmt.Sprintf("Public IP changes %d · route changes %d · DNS outages %d · TCP outages %d · router outages %d", tt.IPChanges, tt.RouteChanges, tt.DNSOutages, tt.TCPOutages, tt.GatewayDowns))
 	if len(rows) > 0 {
 		p.table([]string{"When", "Event", "Lasted", "Details"}, []float64{.17, .23, .11, .49}, rows, nil)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP changes only when the connection to the ISP is set up again, so each change is recorded even if pings barely missed. DNS and TCP failures are counted only while pings to the targets kept working.")
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP change can mean the connection to the ISP was set up again (it can also come from the ISP reassigning the address, or a VPN or backup connection), so each change is recorded even if pings barely missed. DNS and TCP failures are counted only while pings to the targets kept working.")
 	} else {
 		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "No other events in this period.")
 	}

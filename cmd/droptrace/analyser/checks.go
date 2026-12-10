@@ -163,7 +163,7 @@ func (a *Analyser) publicIP(t time.Time, ip, why string) {
 		a.linef(t, "PUBLIC IP CHANGED %s", d)
 		a.Eng.Signal(t, config.WatchPublicIP, config.CondChanges, false, true, d)
 		a.event(t, logstore.Rec{Type: "public_ip", Title: "Public IP changed", Detail: d,
-			Verdict: "The public IP your connection uses changed. A public IP changes when the connection to the ISP is set up again."})
+			Verdict: "The public IP the checks saw changed. That happens when the connection to the ISP is set up again, and also when the ISP reassigns the address, or a VPN or a backup connection starts or stops."})
 	}
 	a.PublicIP, a.PublicIPAt = ip, t
 }
@@ -260,7 +260,7 @@ func (a *Analyser) cgnat(t time.Time, tr logstore.RawTrace) {
 	switch state {
 	case "yes":
 		a.linef(t, "CGNAT: %s", detail)
-		a.event(t, logstore.Rec{Type: "cgnat", Title: "Public IP not on your equipment (CGNAT)", Detail: detail})
+		a.event(t, logstore.Rec{Type: "cgnat", Title: "Public IP past your equipment (looks like CGNAT)", Detail: detail})
 	case "no":
 		a.linef(t, "NO CGNAT: %s", detail)
 	default:

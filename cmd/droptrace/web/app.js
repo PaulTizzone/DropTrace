@@ -805,7 +805,7 @@ function renderChecks(s) {
   const ipRows = [];
   if (s.public_ip) ipRows.push(el("div", { class: "check" }, el("span", { text: "Public IP" }), el("span", { class: "val mono", text: s.public_ip })));
   if (s.cgnat) ipRows.push(el("div", { class: "check", title: s.cgnat_detail || "" }, el("span", { text: "CGNAT" }),
-    el("span", { class: "val", text: s.cgnat === "yes" ? "Yes · public IP not on your equipment" : "No · public IP on your equipment" })));
+    el("span", { class: "val", text: s.cgnat === "yes" ? "Looks like it · public IP past your equipment" : "No · public IP on your equipment" })));
   if (ipRows.length) group("Public address", ipRows);
   if (!box.children.length) box.append(el("div", { class: "empty-note", text: s.viewer ? "No checks in the last day of these logs." : "The first checks run within 30 seconds of starting." }));
 }
