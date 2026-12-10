@@ -5,14 +5,14 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Where we are
 
 - **Released:** v0.4.0-beta (latest, 2026-12-09; #31's rebuild and the new log format, with Docker and the Configurator). v0.3.0-alpha is the last release that reads log format 2. v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
-- **In main, not released:** #30 (root and administrator saves never write through a link in a log folder); #38 (the web page's firewall is opened only when asked: `WEB_FIREWALL` off by default, `install --firewall`; with only nftables or iptables, the commands are printed); install.ps1 prints the msiexec command and the WebView2 steps (#34, #35).
+- **In main, not released:** #30 (root and administrator saves never write through a link in a log folder); #38 (the web page's firewall is opened only when asked: `WEB_FIREWALL` off by default, `install --firewall`; with only nftables or iptables, the commands are printed); install.ps1 prints the msiexec command and the WebView2 steps (#34, #35); #36 (the desktop app's speed test runs in the service, asked through a requests folder: no UAC or pkexec prompt).
 - **Focus:** step 9 of #31, Paul's test pass of the released v0.4.0-beta: the code rebuilt as engine, analyser and front ends, with a new log format (dev-docs/design/architecture.md). Before v1.0 formats change freely (releases.md). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.3.0-alpha passed on the five machines (#14): installers, the MSI and tray updates from v0.2.0-alpha, Docker `latest`, the RHEL firewalld ports.
 
 ## Next
 
 1. #31, v0.4.0-beta: the steps in the issue, in order. Steps 1 (the package split), 2 (the raw log, format 3, with the events and system logs), 3 (the analyser, live in the backend and a day at a time over files, with its cache), 4 (the front ends on the analyser; the Viewer's Overview as the logs end), 5 (the editions: one binary, the installed monitor named `server`; docs by edition), 6 (Docker profiles: `/config/profiles/<name>`, `/data/<name>`, `DT_PROFILE`; `DT_CONFIG` gone), 7 (swapping: `check` notes unused settings; `droptrace import`; reports name each computer from the logs) and 8 (the pre-1.0 cleanup: no upgrade code; config, state, export and layout files in another format are refused) are done; next is step 9, Paul's test pass of the released v0.4.0-beta on the test machines; fixes ship as v0.4.0-beta.1, .2 and so on (each sorts above the last, so update checks offer it). The desktop Import… button is #32, for later.
-2. #36 (the speed test without a UAC or pkexec prompt: the service runs it on request): design agreed (A–G in the issue's last comment); build it in a new session. Then #39 (LibreSpeed as a second provider), later.
+2. #39 (LibreSpeed as a second provider), later: it adds a provider to `engine.SpeedProviders` and the request (#36).
 3. The test pass (dev-docs/testing-machines.md: VMs, containers and the laptop) covers "Untested on the test machines" below: start with updating each v0.3.0-alpha install.
 4. Then: #17 code signing, #20 the scripts' rewrite (writing the new raw log), v1.0.0.
 
@@ -31,6 +31,7 @@ All open work: `gh issue list`.
 - Windows 11 Pro: Install update from v0.3.0-alpha to the release after it (the first update through the new elevated signature check, #16).
 - The install's login prompt (#28) at a real terminal, and its silence without one (only the prompt logic is tested, with a pipe).
 - The wrong-network check (#15) on real networks: the router's MAC from the ARP table on Linux and Windows; the tray Profiles menu on KDE and Windows (built, never clicked).
+- The speed test from the window (#36) on Windows 11 Pro (a standard user too, and `LOGS_READABLE_BY=admins` refusing it) and the Arch laptop: no prompt, progress, Stop, the 5-minute warning, the result in the report; `C:\ProgramData\DropTrace\requests` and `/var/lib/droptrace/requests` made by the install, with the permissions in docs/hardening.md.
 - Settings → Web page (#29) saving through pkexec and UAC (only the Settings API and the save are tested); the firewall switch now off by default (#38).
 - #30 on Windows: saving a baseline and a speed test from the window still works (the no-follow open is vetted, not run); on Linux, a `LOG_DIR` that's root's own link still works.
 - The server edition (#31, step 5): after reinstalling, each init system (systemd on the three Linux machines; OpenRC, runit and SysV untested) and Docker start the monitor with `service`, and the log's first line says `(server)`; the Windows service says the same.
