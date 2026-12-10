@@ -1011,8 +1011,9 @@ function renderDetails() {
   lineChart($("#dt-probes-loss"), { times, step: r.step, unit: "%", minMax: 1, fmt: v => v.toFixed(1),
     series: probes.map((p, i) => ({ name: p.name, color: PROBE_COLORS[i], values: r.probe_series[p.key].map(x => (x.h ? x.l : null)) })) });
   const kindName = { gateway: "Your router", hop: "Route hop", target: "Internet target", target6: "IPv6 target" };
-  $("#dt-probe-table").replaceChildren(table(["Probe", "Type", "Latency", "Loss", "Jitter", "Pings"], r.probes.map(p => [
-    p.name, kindName[p.kind] || p.kind, num(fmtMs(p.avg) + " ms"), num(fmtPct(p.loss)), num(fmtMs(p.jit) + " ms"), num(p.sent.toLocaleString())])));
+  $("#dt-probe-table").replaceChildren(table(["Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"], r.probes.map(p => [
+    p.name, kindName[p.kind] || p.kind, num(fmtMs(p.avg) + " ms"), num(fmtPct(p.loss)), num(fmtMs(p.jit) + " ms"),
+    num(p.sent.toLocaleString()), num(p.recv.toLocaleString()), num((p.sent - p.recv).toLocaleString())])));
 
   // days
   const dc = $("#days-card");

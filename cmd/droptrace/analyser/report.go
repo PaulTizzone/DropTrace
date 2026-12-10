@@ -107,6 +107,7 @@ type ProbeInfo struct {
 	Loss float64 `json:"loss"`
 	Jit  float64 `json:"jit"`
 	Sent int     `json:"sent"`
+	Recv int     `json:"recv"`
 }
 
 // Unread is a stretch of the log this version doesn't read: it's in
@@ -416,7 +417,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		}
 		rep.ProbeData[k] = pts
 		pt := probeTot[k]
-		info := ProbeInfo{Key: k, Name: names[k], Kind: probeKind(k), Sent: pt.sent}
+		info := ProbeInfo{Key: k, Name: names[k], Kind: probeKind(k), Sent: pt.sent, Recv: pt.recv}
 		if pt.recv > 0 {
 			info.Avg = human.Round1(pt.latSum / float64(pt.recv))
 		}

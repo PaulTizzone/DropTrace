@@ -826,9 +826,9 @@ func RenderPDF(rep *Report) []byte {
 		rows = nil
 		for _, pr := range rep.Probes {
 			kind := map[string]string{"gateway": "Your router", "hop": "Route hop", "target": "Internet target", "target6": "IPv6 target"}[pr.Kind]
-			rows = append(rows, []string{pr.Name, kind, human.Ms(pr.Avg) + " ms", fmt.Sprintf("%.2f%%", pr.Loss), human.Ms(pr.Jit) + " ms", fmt.Sprint(pr.Sent)})
+			rows = append(rows, []string{pr.Name, kind, human.Ms(pr.Avg) + " ms", fmt.Sprintf("%.2f%%", pr.Loss), human.Ms(pr.Jit) + " ms", fmt.Sprint(pr.Sent), fmt.Sprint(pr.Recv), fmt.Sprint(pr.Sent - pr.Recv)})
 		}
-		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings"}, []float64{.34, .16, .13, .12, .12, .13}, rows, nil)
+		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"}, []float64{.23, .13, .10, .09, .09, .11, .14, .11}, rows, nil)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Loss figures include dropouts. Many ISP routers give pings to themselves a low priority, so some loss on a middle hop is normal when the hops after it are fine.")
 	}
 	if len(rep.Days) > 1 {
