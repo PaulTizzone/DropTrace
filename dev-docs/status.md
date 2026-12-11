@@ -11,7 +11,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Next
 
-1. Release v0.5.0-beta with what's in main (Paul). A patch number rather than `-beta.1`, so the MSI's version (the numbers before the dash) goes up too (the same for later fixes: v0.5.1-beta, not v0.5.0-beta.1).
+1. Release v0.5.0-beta with what's in main (Paul). New features, so a minor number. Later fixes take a patch number rather than `-beta.1`, so the MSI's version (the numbers before the dash) goes up too (v0.5.1-beta, not v0.5.0-beta.1).
 2. Test it on the test machines (dev-docs/testing-machines.md): "Untested on the test machines" below, updating each v0.4.0-beta install.
 3. Then: #17 code signing, #20 the scripts' rewrite (writing the new raw log), v1.0.0.
 
