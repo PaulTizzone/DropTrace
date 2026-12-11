@@ -321,11 +321,7 @@
           field("Account holder", input("CUSTOMER_NAME", { placeholder: "Your name" })),
           field("Provider", input("ISP_NAME", { placeholder: "Your ISP" })),
           field("Service number", input("SERVICE_ID", { placeholder: "On your bill" })),
-          field("Connection", (() => {
-            const s = el("select", null, (window.DT_CONNECTION_TYPES || [["", "Not set"]]).map(([val, t]) => el("option", { value: val, selected: val === w.CONNECTION_TYPE }, t)));
-            s.addEventListener("change", () => { w.CONNECTION_TYPE = s.value; });
-            return s;
-          })())];
+          field("Connection", window.DT_connectionType(w.CONNECTION_TYPE, val => { w.CONNECTION_TYPE = val; }))];
         case 2: return [
           el("p", { class: "wz-title", text: "Learn what's normal for your connection" }),
           el("p", { class: "muted small", text: "A measurement of about 5 minutes sets the latency and jitter limits for your line, instead of guessing." }),

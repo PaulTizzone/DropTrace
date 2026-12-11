@@ -15,10 +15,22 @@
 
   /* What each setting looks like on the page. Help text comes from the
      program, so it matches the config file's comments. */
-  const CONNECTION_TYPES = [["", "Not set"], ["FTTP", "FTTP (fibre to the premises)"], ["FTTC", "FTTC (fibre to the curb)"], ["FTTN", "FTTN (fibre to the node)"],
-    ["FTTB", "FTTB (fibre to the building)"], ["HFC", "HFC (cable)"], ["Fixed Wireless", "Fixed Wireless"], ["Satellite", "Satellite"], ["5G", "5G home internet"],
-    ["4G", "4G home internet"], ["ADSL", "ADSL / VDSL"], ["Other", "Other"]];
-  window.DT_CONNECTION_TYPES = CONNECTION_TYPES;
+  /* The connection type is any text: these are only suggestions, shown as
+     you type (Australia, Europe and the US). The wizard uses them too. */
+  const CONNECTION_TYPES = [["FTTP / FTTH", "fibre to the premises or home"], ["FTTB", "fibre to the building"], ["FTTC", "NBN fibre to the curb"],
+    ["FTTN", "NBN fibre to the node"], ["VDSL", "fibre to the cabinet, then the phone line"], ["G.fast"], ["ADSL"], ["HFC / Cable"], ["Fixed Wireless"],
+    ["5G home internet"], ["4G home internet"], ["Satellite (Starlink)", "low Earth orbit"], ["Satellite (geostationary)", "e.g. Sky Muster, HughesNet, Viasat"],
+    ["Mobile hotspot"], ["Dedicated fibre / leased line"]];
+  // A plain text box (laid out like the others), joined to one list of
+  // suggestions kept on the page.
+  window.DT_connectionType = function (value, oninput) {
+    const id = "dt-conn-types";
+    if (!document.getElementById(id))
+      document.body.append(el("datalist", { id }, CONNECTION_TYPES.map(([val, hint]) => el("option", { value: val, label: hint || null }))));
+    const i = el("input", { type: "text", value: value || "", list: id, placeholder: "Type it, or choose a common one", class: "wide" });
+    i.addEventListener("input", () => oninput(i.value));
+    return i;
+  };
 
   const SECTIONS = [
     { id: "targets", title: "Targets", intro: "What gets pinged to tell whether the internet is up. A dropout is only recorded when every target stops answering at once, so use a few independent ones.",
@@ -78,7 +90,7 @@
         { key: "CUSTOMER_NAME", label: "Account holder", type: "text", placeholder: "Your name" },
         { key: "ISP_NAME", label: "Internet provider", type: "text", placeholder: "Your ISP" },
         { key: "SERVICE_ID", label: "Service or account number", type: "text", placeholder: "On your bill" },
-        { key: "CONNECTION_TYPE", label: "Connection type", type: "select", options: CONNECTION_TYPES },
+        { key: "CONNECTION_TYPE", label: "Connection type", type: "connection" },
       ] },
     { id: "storage", title: "Storage", intro: "Logs are kept as one pair of files per day. Today's are never deleted.",
       fields: [
@@ -721,6 +733,10 @@
       const i = h("input", { type: "text", value: v, placeholder: f.placeholder || "", class: "wide" });
       i.addEventListener("input", () => set(f.key, i.value));
       return i;
+    },
+
+    connection(f, v) {
+      return window.DT_connectionType(v, val => set(f.key, val));
     },
 
     targets(f, v) {

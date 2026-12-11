@@ -245,7 +245,7 @@ var reportDefs = withFile(FileReport, []settingDef{
 	{Key: "ISP_NAME", Section: "Service details", Help: "Your internet provider."},
 	{Key: "SERVICE_ID", Section: "Service details", Help: "Your service or account number (on your bill)."},
 	{Key: "CONNECTION_TYPE", Section: "Service details",
-		Help: "How you're connected: FTTP, FTTC, FTTN, HFC, Fixed Wireless, Satellite, ADSL, 5G..."},
+		Help: "How you're connected, in any words: FTTP / FTTH, FTTN, VDSL, HFC / Cable, Fixed Wireless, 5G home internet, Satellite (Starlink)..."},
 })
 
 func withFile(file string, defs []settingDef) []settingDef {

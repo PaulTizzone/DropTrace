@@ -209,7 +209,7 @@ Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PI
 
 ## Service details
 
-In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number) and `CONNECTION_TYPE` (FTTP, FTTC, FTTN, HFC, Fixed Wireless...). The desktop apps ask for them in the [welcome wizard](dashboard.md#welcome-wizard) and under Settings → **Your service**.
+In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number) and `CONNECTION_TYPE` (any text: FTTP / FTTH, VDSL, HFC / Cable, 5G home internet...). The desktop apps ask for them in the [welcome wizard](dashboard.md#welcome-wizard) and under Settings → **Your service**, where Connection type suggests common types as you type and takes anything else too.
 
 ## Removed in v1.0
 
