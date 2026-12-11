@@ -25,7 +25,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 - **DNS checks**: lookups through your own DNS and public servers, so a DNS fault isn't mistaken for a dropout (and you can see whether only your usual DNS is failing).
 - **TCP checks**: real connections to port 443, every 30 s and every 2 s during a dropout, to tell a real outage from a network that just drops pings.
 - **Public IP**: every change is logged (a new public IP can mean the connection to the ISP was set up again, even if the pings barely blipped), and a trace to your own public IP shows whether it appears to be on your equipment or past it (CGNAT, or a VPN).
-- **The monitor's own health**: clock sync (timestamps your ISP can trust), disk space, the computer sleeping or the monitor stopping (gaps are marked as "not monitored", never counted as downtime). On Windows also network adapters going down and **Wi-Fi** disconnects and signal, so a Wi-Fi fault isn't blamed on the ISP.
+- **The monitor's own health**: clock sync (timestamps your ISP can trust), disk space, the computer sleeping or the monitor stopping (gaps are marked as "not monitored", never counted as downtime). On Windows and Linux also network adapters going down and **Wi-Fi** disconnects and signal, so a Wi-Fi fault isn't blamed on the ISP.
 - **Interface choice**: test from one network adapter rather than the default route.
 
 ### Knowing what's normal for you
@@ -88,7 +88,7 @@ Each edition builds on the one before it ([details](docs/editions.md)).
 | Router and ISP hops pinged | | ✓ | ✓ | ✓ | |
 | Traceroutes (scheduled, and at each dropout and recovery) | ✓ | ✓ | ✓ | ✓ | |
 | IPv6, DNS, TCP and public IP checks; CGNAT check | | ✓ | ✓ | ✓ | |
-| Network adapter and Wi-Fi monitoring | | Windows | Windows | Windows | |
+| Network adapter and Wi-Fi monitoring | | Windows, Linux | Windows, Linux | Windows, Linux | |
 | Baseline of your connection | | ✓ | ✓ | ✓ | |
 | Event rules, incidents and verdicts (where it broke) | | ✓ | ✓ | ✓ | Shows them² |
 | Alerts by webhook | | While it runs | ✓ | ✓ | |

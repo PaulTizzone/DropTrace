@@ -20,7 +20,6 @@ The CLI installed as a service: `install.sh` (`--server` turns the web page on),
 - Root commands that write logs hand them back through O_NOFOLLOW handles (`setOwnerMode`; links left alone), and do it before restarting the service.
 - Under `admins` a standard user's tray and window say "Only administrators can read DropTrace's logs on this machine" (status `no_access`, grey icon, no notifications); pair it with TRAY=0. `check` warns when the tray still starts at sign-in.
 - In an LXC container the unit's sandboxing needs nesting=1 (`status=226/NAMESPACE` otherwise), and the clock's sync state is the host's.
-- No adapter or Wi-Fi watching on Linux yet (#21).
 
 ### Windows service
 

@@ -81,7 +81,7 @@ Each dropout gets a verdict on where the pings stopped, from what was still answ
 
 | Verdict | What it means |
 |---|---|
-| **Local network** | Your router stopped answering too, or a device past it with a private address before the ISP's first public or CGNAT-range address did (an ISP modem or a second router in a double-NAT setup), or (on Windows) this computer's Wi-Fi or adapter went down. |
+| **Local network** | Your router stopped answering too, or a device past it with a private address before the ISP's first public or CGNAT-range address did (an ISP modem or a second router in a double-NAT setup), or (on Windows and Linux) this computer's Wi-Fi or adapter went down. |
 | **Router to ISP** | Everything on your side kept answering, but the ISP's first hop (the first public or CGNAT-range address) didn't. |
 | **Inside the ISP or beyond** | Your side and the ISP's first hops kept answering, but nothing further did. Private addresses after the ISP's first hop are the ISP's routers. |
 | **Past your network** | Your side kept answering, but no ISP hop was answering pings beforehand (some ISPs' routers ignore pings), so it can't be narrowed down to the line or inside the ISP. |

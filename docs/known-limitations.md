@@ -21,8 +21,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 15 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
 | 16 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
 | 17 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
-| 18 | [Linux doesn't watch network adapters or Wi-Fi](#linux-doesnt-watch-network-adapters-or-wi-fi) | Not built yet |
-| 19 | [The scripts can't share a machine with a program](#the-scripts-cant-share-a-machine-with-a-program) | Temporary, until the scripts' rewrite |
+| 18 | [The scripts can't share a machine with a program](#the-scripts-cant-share-a-machine-with-a-program) | Temporary, until the scripts' rewrite |
 
 ## The scripts and RMM scripts are on hold for a rewrite
 
@@ -119,12 +118,6 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 **What:** updating never rewrites your config files, so the help comments above each setting stay as the version that wrote them had them.
 **Why:** the files are yours: your own comments and layout are kept. `droptrace default-config` (with `events`, `report` or `secrets`) prints the current help.
-
-## Linux doesn't watch network adapters or Wi-Fi
-
-**What:** on Windows, DropTrace logs adapters going down and Wi-Fi disconnects and signal, and `EVENT_ADAPTER_DOWN` fires. On Linux it only records whether the connection is wired or Wi-Fi (in the baseline, report and speed tests); there are no adapter or Wi-Fi events.
-**Why:** not built for Linux yet.
-**Meanwhile:** a Wi-Fi drop on Linux still shows up: the router stops answering and the dropout's verdict is Local network, with the router's replies as its evidence. For evidence about the internet connection itself, monitor from a wired machine.
 
 ## The scripts can't share a machine with a program
 

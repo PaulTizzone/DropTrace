@@ -10,7 +10,7 @@ From what kept answering; hops must have answered reliably in the 10 minutes bef
 - TCP checks run every 2 s during a dropout; "Pings only" needs ≥2 checks and a majority working.
 - Every verdict carries its evidence (replies per probe during the dropout, TCP x/y, window) in the events log, dashboard, PDF, text summary and CSVs. Texts state replies per probe and where the pings appear to have stopped, nothing more. Each probe's pings are separate packets, so the verdict text says when the probe that placed it answered some of its pings, or a later hop kept answering: possible packet loss or rate limiting, not an outage (#42). The evidence stays numbers only (replies per probe, the targets' total, TCP), as What was measured shows it (#44). The dashboard card, PDF and text report head this "Where the pings stopped" with the same note (`PingNote`, `PING_NOTE`).
 - A hop whose address changes keeps its reply history. Verdicts already in the logs keep their old wording.
-- Wi-Fi and adapter events exist on Windows only; on Linux a Wi-Fi drop shows as Local network with the router unreachable (#21).
+- Wi-Fi and adapter events (#21 for Linux): one loop for both (engine/linkwatch.go: every 3 s, adapters that have carried a default route, `INTERFACE` respected; Wi-Fi every 10 s), so both write the same ADAPTER and WIFI lines. Windows reads GetAdaptersAddresses and the WLAN API; Linux reads /sys/class/net (type 1 only: no loopback or tunnels; VPN-named adapters skipped on both; operstate, or carrier when it's unknown), /proc/net/route and ipv6_route, and nl80211 over generic netlink (standard library: the SSID from GET_INTERFACE, the access point's signal from a GET_STATION dump), no rights needed. Signal as a percentage on Windows' scale (-100 dBm 0%, -50 dBm 100%). macOS has none.
 - Ping replies count only from the address pinged; ICMP errors must quote a packet sent to it; random echo ID.
 
 ## CGNAT check
@@ -23,7 +23,7 @@ From what kept answering; hops must have answered reliably in the 10 minutes bef
 
 `EVENT_<NAME>="severity | watch | condition [| options]"`. The name becomes the title (CONSECUTIVE_LOSS → "Consecutive loss"). Users add their own with any name; severity `off` disables; custom rules are removed with `set EVENT_NAME=`. Rule sentences and checks come from Go.
 - severity: info, low, medium, high, critical
-- watch: any target, all targets, target <ip>, router, hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route, adapter (Windows), system
+- watch: any target, all targets, target <ip>, router, hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route, adapter (Windows and Linux), system
 - condition: `N lost [in a row | within Ts]`; `N replies over Xms|LATENCY_HIGH|LATENCY_SEVERE [in a row | within Ts]`; `loss over X% for T`; `latency over Xms|LATENCY_HIGH|LATENCY_SEVERE for T`; `jitter over Xms|JITTER_HIGH for T`; `down for T`; `N dropouts within T`; `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`
 - options: `alert=always|never`, `cooldown=5m`
 - EVENT_DROPOUT defines when the internet counts as down (uptime, reports, verdicts); it can't be off and must be `all targets | N lost in a row`.

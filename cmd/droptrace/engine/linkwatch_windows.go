@@ -1,20 +1,14 @@
 package engine
 
 import (
-	"context"
-	"strings"
 	"syscall"
-	"time"
 	"unsafe"
 
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
-// The adapter watcher notices when the adapter carrying the internet goes
-// down (cable unplugged, Wi-Fi disconnected, adapter disabled) and records
-// the Wi-Fi signal. Desktops and laptops often use Wi-Fi, and a Wi-Fi drop is
-// a local problem, not the ISP's: knowing about it sharpens the verdicts.
+// Windows' side of the adapter watcher (linkwatch.go): the adapters from
+// GetAdaptersAddresses, and the Wi-Fi from the WLAN API.
 
 // ipAdapterAddresses matches IP_ADAPTER_ADDRESSES (the first part of it).
 type ipAdapterAddresses struct {
@@ -53,13 +47,6 @@ const (
 	operUp         = 1
 )
 
-type adapterState struct {
-	name, desc string
-	kind       string // "wifi" or "adapter"
-	up         bool
-	gateway    bool
-}
-
 func readAdapters() []adapterState {
 	size := uint32(16 * 1024)
 	for tries := 0; tries < 3; tries++ {
@@ -93,17 +80,6 @@ func readAdapters() []adapterState {
 	return nil
 }
 
-// isVPNAdapter skips VPN adapters: a VPN dropping isn't the local network failing.
-func isVPNAdapter(s string) bool {
-	s = strings.ToLower(s)
-	for _, w := range []string{"vpn", "tap-windows", "wireguard", "tailscale", "zerotier", "openvpn", "wintun", "fortinet", "anyconnect", "globalprotect", "loopback", "bluetooth"} {
-		if strings.Contains(s, w) {
-			return true
-		}
-	}
-	return false
-}
-
 func ListAdaptersPlatform() []AdapterInfo {
 	var out []AdapterInfo
 	for _, a := range readAdapters() {
@@ -114,57 +90,6 @@ func ListAdaptersPlatform() []AdapterInfo {
 		out = append(out, AdapterInfo{Name: a.name, Kind: k, Up: a.up, Desc: a.desc})
 	}
 	return out
-}
-
-// StartPlatformWatchers watches adapters every 3 seconds and Wi-Fi every 10.
-func StartPlatformWatchers(ctx context.Context, m *Monitor, cfg *config.Config) {
-	go func() {
-		tracked := map[string]bool{} // adapters that have carried the internet
-		last := map[string]bool{}
-		tk := time.NewTicker(3 * time.Second)
-		defer tk.Stop()
-		wifiEvery := 0
-		for {
-			now := time.Now()
-			ads := readAdapters()
-			for _, a := range ads {
-				if cfg.Interface != "" && !strings.EqualFold(a.name, cfg.Interface) {
-					continue
-				}
-				if a.up && a.gateway {
-					tracked[a.name] = true
-				}
-				if !tracked[a.name] {
-					continue
-				}
-				was, seen := last[a.name]
-				last[a.name] = a.up
-				if !seen || was == a.up {
-					continue
-				}
-				detail := "disconnected or disabled"
-				if a.kind == "wifi" {
-					detail = wifiSSID(a.desc)
-				}
-				m.Link(now, LinkEvent{Adapter: a.name, Kind: a.kind, Up: a.up, Detail: detail})
-			}
-			if wifiEvery%3 == 0 {
-				for _, a := range ads {
-					if a.kind == "wifi" && tracked[a.name] {
-						w := wifiInfo(a)
-						m.WifiSignal(w)
-						break
-					}
-				}
-			}
-			wifiEvery++
-			select {
-			case <-ctx.Done():
-				return
-			case <-tk.C:
-			}
-		}
-	}()
 }
 
 // ---- Wi-Fi details from the WLAN API ----
@@ -250,6 +175,9 @@ func wifiInfo(a adapterState) WifiLive {
 	}
 	return w
 }
+
+// wifiDownDetail is the Wi-Fi network an adapter that went down was on.
+func wifiDownDetail(a adapterState) string { return wifiSSID(a.desc) }
 
 func wifiSSID(desc string) string {
 	h, ifs := wlanInterfaces()

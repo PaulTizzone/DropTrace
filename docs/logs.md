@@ -99,7 +99,7 @@ With [profiles](configuration.md#profiles), cleanup covers all of them: each kee
 
 ## Getting evidence your ISP will accept
 
-- **Use a wired connection.** On Wi-Fi, a wireless problem can look like an ISP problem. (The Windows edition does notice Wi-Fi drops and calls them "Local network", but wired evidence is cleaner.)
+- **Use a wired connection.** On Wi-Fi, a wireless problem can look like an ISP problem. (DropTrace notices Wi-Fi drops on Windows and Linux and calls them "Local network", but wired evidence is cleaner.)
 - **Make sure its traffic uses the connection you're blaming**: not a VPN, and not a router's backup 4G/5G link, which would keep the pings answered and hide the dropouts.
 - **Keep it awake and running.** A sleeping computer isn't monitored. For round-the-clock evidence use an always-on machine: a small server, container or VM with the server edition is ideal.
 - **Keep the clock right.** The dashboard warns you if the clock isn't synced.
