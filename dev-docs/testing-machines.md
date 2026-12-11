@@ -52,12 +52,13 @@ Notes:
 
 Not a test machine: where Claude works on DropTrace from (Remote Control, SSH with tmux, or VS Code Remote-SSH), so sessions and tools live in one place. Paul doesn't edit code himself.
 
-- LXC on the same Proxmox host: unprivileged Debian 13, nesting=1, hostname `droptrace-dev`, static address, 4 vCPU / 4 GB / 40 GB, starts at boot. User `paul` with sudo; Australian time zone and en_AU locale.
+- LXC on the same Proxmox host: unprivileged Debian 13, nesting=1, hostname `droptrace-dev`, static address, 8 vCPU / 8 GB / 64 GB, starts at boot. User `paul` with passwordless sudo (`/etc/sudoers.d/90-paul`); Australian time zone and en_AU locale.
 - Go 1.27.5 from the go.dev tarball, matching the releases (Debian's golang is older).
 - Set up by 2026-12-09: SSH keys, base tools, Go and `gh`, Claude Code and its login, the repo cloned to `/home/paul/Projects/DropTrace` with `gh auth` and the git identity. Tailscale isn't set up yet.
 - Remote Control starts at boot: systemd service `claude-remote` runs `claude remote-control --spawn same-dir` as `paul` in a tmux session named `claude`. One session changes files at a time.
 - The full test suite passes in the container; pings needed no added permissions.
 - Set up 2026-12-11 for building and checking more locally: the GTK, WebKitGTK and AppIndicator development packages, Xvfb and ImageMagick, Chromium with Playwright (global npm), shellcheck, traceroute; staticcheck 2026.1 and gosec v2.26.1 built with Go 1.26.12, govulncheck v1.6.0 (CI's versions). The desktop app builds, runs on Xvfb and is screenshotted; the dashboard is driven in Chromium.
+- Added 2026-12-12: Docker with the Compose plugin from Docker's repository (`paul` in the `docker` group; works without `keyctl=1`; the image builds and runs under the repo's Compose file), PowerShell 7 from Microsoft's repository with PSScriptAnalyzer, Java 21 and unzip from Debian. unattended-upgrades updates everything from Debian, Docker, GitHub CLI and Microsoft daily. Go and the CI-pinned tools stay at their versions and are updated by hand.
 
 ## Development VM
 
