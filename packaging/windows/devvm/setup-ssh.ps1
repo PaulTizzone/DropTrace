@@ -8,7 +8,7 @@
     powershell -ExecutionPolicy Bypass -File .\setup-ssh.ps1 -AllowFrom <dev container address> -PublicKey 'ssh-ed25519 AAAA... droptrace-dev-to-windev'
   Installs and starts OpenSSH Server (automatic start), makes PowerShell 7
   its shell, allows only the given key (administrators_authorized_keys,
-  Administrators and SYSTEM only), turns off password sign-in, and limits
+  Administrators and SYSTEM only), turns off password and keyboard-interactive sign-in, and limits
   the firewall rule for port 22 to the given address. Safe to run again.
 #>
 param(
@@ -47,6 +47,9 @@ $text = Get-Content $conf -Raw
 $text = $text -replace '(?m)^#?\s*PasswordAuthentication\s+\S+', 'PasswordAuthentication no'
 if ($text -notmatch '(?m)^PasswordAuthentication no') { $text = "PasswordAuthentication no`r`n" + $text }
 $text = $text -replace '(?m)^#?\s*PubkeyAuthentication\s+\S+', 'PubkeyAuthentication yes'
+# Keyboard-interactive sign-in can ask for the password on Windows: off too.
+$text = $text -replace '(?m)^#?\s*(KbdInteractiveAuthentication|ChallengeResponseAuthentication)\s+\S+\r?\n', ''
+$text = "KbdInteractiveAuthentication no`r`n" + $text
 Set-Content -Path $conf -Value $text -Encoding ascii -NoNewline
 
 Write-Host "== Firewall: port 22 from $AllowFrom only"
