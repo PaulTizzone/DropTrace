@@ -103,7 +103,8 @@ Write-Host ''
 Write-Host '== Versions'
 git --version
 go version
-& $Pwsh -NoProfile -Command '"PowerShell $($PSVersionTable.PSVersion)"'
+# No double quotes inside: Windows PowerShell drops them when it passes text to a program.
+Write-Host "PowerShell $(& $Pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()')"
 Write-Host ".NET SDK $(dotnet --version)"
 Write-Host "WiX $(wix --version)"
 wix extension list -g
