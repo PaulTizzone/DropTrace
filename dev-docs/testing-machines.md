@@ -63,7 +63,7 @@ Not a test machine: where Claude works on DropTrace from (Remote Control, SSH wi
 
 Not a test machine: a Windows 11 VM Claude reaches from the development container over SSH, to build, test and look at Windows code before it's pushed (#57). It can be broken and rolled back freely; tiz-dt-win11 and tiz-dt-srv22 stay clean for release testing.
 
-- VM `tiz-dt-windev` on the same Proxmox host: q35, UEFI with Secure Boot, vTPM, 4 vCPU (type `host`) / 8 GB / 80 GB, VirtIO, the guest agent, a DHCP reservation. Local administrator `dtdev`, signed in automatically at boot (Sysinternals Autologon), never locked or asleep.
+- VM `tiz-dt-windev` on the same Proxmox host: q35, UEFI with Secure Boot, vTPM, 4 vCPU (type `host`) / 8 GB / 80 GB, VirtIO, the guest agent, a DHCP reservation. Local administrator `dtdev`, signed in automatically at boot (Sysinternals Autologon), never locked or asleep. Australian region, format and system locale (en-AU), Sydney time.
 - Tools (`packaging/windows/devvm/setup-tools.ps1`): Git, Go 1.27.5, PowerShell 7.7.1, the .NET 8 SDK, WiX 5.0.2 with the Util extension; WebView2 comes with Windows 11.
 - SSH (`setup-ssh.ps1`): key only, from the development container's address only, PowerShell 7 as the shell. In the container: `ssh windev` (`~/.ssh/config`, key `~/.ssh/windev_ed25519`).
 - The repository is cloned read-only at `C:\dev\droptrace`, with no GitHub credentials on the VM. `packaging/windows/devvm/sync.sh` puts the container's working tree there, pushed or not; nothing is pushed from the VM.
