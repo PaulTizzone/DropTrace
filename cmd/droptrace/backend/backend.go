@@ -56,9 +56,10 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 	r := &Runner{cfg: cfg, Store: store, pinger: pinger, Mon: mon, live: live, notify: notify, cancel: cancel, done: make(chan struct{})}
 	go func() { mon.Run(ctx); close(r.done) }()
 	go mon.StatusLoop(ctx)
-	// The service runs the speed tests the desktop app asks for (#36).
+	// The service runs the speed tests the desktop app asks for (#36), and
+	// logs the update checks it reports (#48).
 	if dir := config.RequestsDir(); about.Service && dir != "" {
-		go engine.WatchSpeedRequests(ctx, mon.Speed, dir, cfg.LogDir)
+		go engine.WatchSpeedRequests(ctx, mon.Speed, dir, cfg.LogDir, mon.UpdateChecked)
 	}
 	engine.StartPlatformWatchers(ctx, mon, cfg)
 	// A web page that can't start (say, the port is taken) is logged, but the

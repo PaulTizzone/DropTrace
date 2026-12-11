@@ -86,7 +86,7 @@ func TestSpeedRequests(t *testing.T) {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go WatchSpeedRequests(ctx, s, reqs, logDir)
+	go WatchSpeedRequests(ctx, s, reqs, logDir, nil)
 
 	id, err := RequestSpeedTest(reqs, "quick", "cloudflare")
 	if err != nil {

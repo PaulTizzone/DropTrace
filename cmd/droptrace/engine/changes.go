@@ -1,0 +1,290 @@
+package engine
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	releases "github.com/PaulTizzone/droptrace/cmd/droptrace/update"
+)
+
+// Settings and version changes (#48). Each time the monitor starts it
+// compares the settings and version it runs with to the last run's, kept in
+// .settings.json beside the logs, and writes what changed to the system log:
+//
+//	SETTINGS CHANGED since the last start (saved from the desktop app's Settings page by paul at 2026-12-11 14:04):
+//	  KEEP_DAYS: 30 → 60
+//	  WEBHOOK_URL: changed (a secret: not shown)
+//	UPDATED DropTrace v0.4.0-beta → v0.4.1-beta (installed from the desktop app's Install update by paul at 2026-12-11 09:58)
+//
+// So every way settings change is caught: the desktop app, `set`, the files
+// edited by hand or replaced from the Configurator, and Docker's environment.
+// How and by whom come from the change notes the elevated commands leave
+// beside droptrace.conf (config/changes.go); a change with no note says so.
+// A secret's value is never written, here or in .settings.json: only whether
+// it's set, and whether secrets.conf changed.
+
+// settingsRecord is .settings.json: the last run's settings and version.
+type settingsRecord struct {
+	Format      int               `json:"format"` // config.StateFormat
+	Version     string            `json:"version"`
+	Started     int64             `json:"started"`                // when that run started (Unix)
+	Settings    map[string]string `json:"settings"`               // every setting but the secrets, as it ran
+	Secrets     map[string]bool   `json:"secrets"`                // each secret: set or not
+	SecretsFile *fileStamp        `json:"secrets_file,omitempty"` // secrets.conf's size and time, to tell it changed
+}
+
+type fileStamp struct {
+	Size int64 `json:"size"`
+	Mod  int64 `json:"mod"` // Unix nanoseconds
+}
+
+// recordSettings is what this run's .settings.json says.
+func recordSettings(cfg *config.Config, now time.Time) settingsRecord {
+	r := settingsRecord{Format: config.StateFormat, Version: about.Version, Started: now.Unix(), Settings: map[string]string{}, Secrets: map[string]bool{}}
+	for k, v := range cfg.Raw {
+		if config.IsSecretKey(k) {
+			r.Secrets[k] = strings.TrimSpace(v) != ""
+		} else {
+			r.Settings[k] = v
+		}
+	}
+	if cfg.Path != "" {
+		if p := config.ConfigPaths(cfg.Path)[config.FileSecrets]; p != "" {
+			if fi, err := os.Stat(p); err == nil {
+				r.SecretsFile = &fileStamp{Size: fi.Size(), Mod: fi.ModTime().UnixNano()}
+			}
+		}
+	}
+	return r
+}
+
+func readSettingsRecord(logDir string) (*settingsRecord, error) {
+	p := filepath.Join(logDir, config.SettingsRecordFile)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var r settingsRecord
+	if json.Unmarshal(b, &r) != nil {
+		return nil, fmt.Errorf("%s can't be read", p)
+	}
+	if err := config.StateFormatError(p, r.Format); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// logChanges writes what changed since the last run to the system log, then
+// keeps this run's settings for the next. The first run has nothing to
+// compare with, and says nothing.
+func (m *Monitor) logChanges(now time.Time) {
+	cur := recordSettings(m.Cfg, now)
+	prev, err := readSettingsRecord(m.Cfg.LogDir)
+	if err != nil {
+		m.Systemf(now, "WARNING settings and version changes since the last start can't be told: %v", err)
+	}
+	var notes []config.ChangeNote
+	if prev != nil && m.Cfg.Path != "" {
+		all, err := config.ReadChangeNotes(m.Cfg.Path)
+		if err != nil {
+			m.Systemf(now, "WARNING how the settings were changed can't be told: %v", err)
+		}
+		for _, n := range all {
+			if n.At >= prev.Started { // since the last run started
+				notes = append(notes, n)
+			}
+		}
+	}
+	if prev != nil {
+		for _, line := range changeLines(prev, &cur, notes) {
+			m.Systemf(now, "%s", line)
+		}
+	}
+	b, _ := json.MarshalIndent(cur, "", "  ")
+	if err := platform.WriteNewThenReplace(filepath.Join(m.Cfg.LogDir, config.SettingsRecordFile), append(b, '\n'), 0o640); err != nil {
+		m.Systemf(now, "WARNING couldn't keep this run's settings to compare with the next: %v", err)
+	}
+}
+
+// changeLines are the system log's lines for what changed between two runs.
+func changeLines(prev, cur *settingsRecord, notes []config.ChangeNote) []string {
+	var out []string
+	if diffs, keys := settingsDiff(prev, cur, notes); len(diffs) > 0 {
+		out = append(out, "SETTINGS CHANGED since the last start ("+howSaved(notes, keys)+"):\n"+human.Indent(strings.Join(diffs, "\n")))
+	}
+	if prev.Version != "" && prev.Version != cur.Version {
+		line := fmt.Sprintf("UPDATED DropTrace %s → %s", prev.Version, cur.Version)
+		if releases.NewerVersion(prev.Version, cur.Version) {
+			line += ", an earlier version"
+		}
+		if how := howInstalled(notes); how != "" {
+			line += " (" + how + ")"
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// settingsDiff lists each setting that changed, and the keys it covers.
+func settingsDiff(prev, cur *settingsRecord, notes []config.ChangeNote) (diffs, keys []string) {
+	all := map[string]bool{}
+	for k := range prev.Settings {
+		all[k] = true
+	}
+	for k := range cur.Settings {
+		all[k] = true
+	}
+	for _, k := range human.SortedKeys(all) {
+		was, hadIt := prev.Settings[k]
+		now, hasIt := cur.Settings[k]
+		switch {
+		case !hadIt:
+			diffs = append(diffs, fmt.Sprintf("%s: %s (new in this version)", k, showValue(now)))
+		case !hasIt:
+			diffs = append(diffs, fmt.Sprintf("%s: was %s (no longer a setting)", k, showValue(was)))
+		case was != now:
+			diffs = append(diffs, fmt.Sprintf("%s: %s → %s", k, showValue(was), showValue(now)))
+		default:
+			continue
+		}
+		keys = append(keys, k)
+	}
+	noted := map[string]bool{}
+	for _, n := range notes {
+		for _, k := range n.Keys {
+			noted[k] = true
+		}
+	}
+	fileChanged := prev.SecretsFile != nil && cur.SecretsFile != nil && *prev.SecretsFile != *cur.SecretsFile
+	secretsUnnamed := false
+	secrets := map[string]bool{}
+	for k := range prev.Secrets {
+		secrets[k] = true
+	}
+	for k := range cur.Secrets {
+		secrets[k] = true
+	}
+	for _, k := range human.SortedKeys(secrets) {
+		was, now := prev.Secrets[k], cur.Secrets[k]
+		switch {
+		case !was && now:
+			diffs = append(diffs, k+": set (a secret: not shown)")
+		case was && !now:
+			diffs = append(diffs, k+": cleared")
+		case was && now && fileChanged && noted[k]:
+			diffs = append(diffs, k+": changed (a secret: not shown)")
+		case was && now && fileChanged:
+			secretsUnnamed = true
+			continue
+		default:
+			continue
+		}
+		keys = append(keys, k)
+	}
+	if secretsUnnamed && !anyNoted(noted, cur.Secrets) {
+		diffs = append(diffs, config.FileSecrets+" changed (its values aren't shown)")
+		keys = append(keys, config.FileSecrets)
+	}
+	return diffs, keys
+}
+
+func anyNoted(noted map[string]bool, secrets map[string]bool) bool {
+	for k := range secrets {
+		if noted[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// showValue writes a setting's value: as it is, in quotes when it has
+// spaces, and "(empty)" when it's empty.
+func showValue(v string) string {
+	switch {
+	case v == "":
+		return "(empty)"
+	case strings.ContainsAny(v, " \t,"):
+		return `"` + v + `"`
+	}
+	return v
+}
+
+// changeHow words a note's How.
+var changeHow = map[string]string{
+	config.ChangeSettings: "saved from the desktop app's Settings page",
+	config.ChangeCommand:  "saved from the command line",
+	config.ChangeInstall:  "saved by the installer",
+	config.ChangeUpdate:   "installed from the desktop app's Install update",
+}
+
+func describeNote(n config.ChangeNote, how string) string {
+	s := how
+	if n.By != "" {
+		s += " by " + n.By
+	}
+	return s + " at " + time.Unix(n.At, 0).Format("2006-01-02 15:04")
+}
+
+// howSaved says how the changed keys were saved: each note that names one,
+// and whether some changed with no note (by hand, the Configurator's files or
+// the environment).
+func howSaved(notes []config.ChangeNote, keys []string) string {
+	covered := map[string]bool{}
+	var parts []string
+	for _, n := range notes {
+		if n.How == config.ChangeUpdate {
+			continue
+		}
+		hit := false
+		for _, k := range n.Keys {
+			for _, c := range keys {
+				if k == c || (c == config.FileSecrets && config.IsSecretKey(k)) {
+					covered[c], hit = true, true
+				}
+			}
+		}
+		if hit {
+			parts = append(parts, describeNote(n, changeHow[n.How]))
+		}
+	}
+	unnoted := false
+	for _, k := range keys {
+		if !covered[k] {
+			unnoted = true
+		}
+	}
+	if unnoted {
+		parts = append(parts, "not saved through DropTrace: the config files were edited or replaced (the Configurator's files), or the environment changed")
+	}
+	return strings.Join(parts, "; ")
+}
+
+// howInstalled says how the new version was installed: the desktop app's
+// Install update if it was used, or else the installer, from the latest note.
+func howInstalled(notes []config.ChangeNote) string {
+	var last *config.ChangeNote
+	for i := range notes {
+		n := &notes[i]
+		if n.How == config.ChangeUpdate {
+			return describeNote(*n, changeHow[n.How])
+		}
+		if n.How == config.ChangeInstall {
+			last = n
+		}
+	}
+	if last != nil {
+		return describeNote(*last, "installed by the installer")
+	}
+	return ""
+}

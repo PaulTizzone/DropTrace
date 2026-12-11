@@ -127,7 +127,7 @@ func TestSpeedTestAsksTheService(t *testing.T) {
 	s := engine.NewSpeedTests(&config.Config{SpeedProvider: "cloudflare"}, func(*logstore.SpeedResult) error { saved++; return nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go engine.WatchSpeedRequests(ctx, s, reqs, logDir)
+	go engine.WatchSpeedRequests(ctx, s, reqs, logDir, nil)
 	post(`{"mode":"quick"}`)
 	var m map[string]any
 	for i := 0; i < 100; i++ {

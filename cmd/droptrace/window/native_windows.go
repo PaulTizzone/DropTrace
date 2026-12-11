@@ -472,7 +472,7 @@ func nativeHandler() http.Handler {
 				out["ok"], out["ip"] = true, ip
 			}
 		case "update-check":
-			info, err := update.FetchLatestRelease()
+			info, err := update.Check(true)
 			if err != nil {
 				out["error"] = err.Error()
 				break
@@ -502,7 +502,7 @@ func checkForUpdate(force bool) {
 	if !cfg.UpdateCheck && !force {
 		return
 	}
-	info, err := update.FetchLatestRelease()
+	info, err := update.Check(force)
 	if err != nil || !update.NewerVersion(info.Version, about.Version) || info.MSI == "" {
 		return
 	}

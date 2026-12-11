@@ -11,3 +11,6 @@ func OpenNoFollow(path string, flag int, perm os.FileMode) (*os.File, error) {
 }
 
 func CheckLogFolder(dir string) error { return nil }
+
+// ChangedBy can't tell who's using the browser build.
+func ChangedBy() string { return "" }

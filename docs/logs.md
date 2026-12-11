@@ -8,7 +8,7 @@ Each day gets its own files in the log folder ([where](configuration.md#where-fi
 |---|---|
 | `droptrace-YYYY-MM-DD.log` | **The raw log**: every ping round, traceroute and check, and when a dropout started and ended. This is the evidence, and it holds nothing else |
 | `droptrace-YYYY-MM-DD.events.log` | What was concluded from it: the [events](#events-and-incidents) and incidents, verdicts, and the changes worth knowing about |
-| `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, the baseline, cleanup, warnings, web page sign-ins |
+| `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, settings changes, updates, the baseline, cleanup, warnings, web page sign-ins |
 
 The dashboard's Logs tab shows the three logs together. Finished days are gzipped. With the default settings (a ping every second) the raw log is about 10 to 15 MB a day, depending on how many targets and hops are watched, and about 1 MB once compressed: around 100 MB for the 90 days `KEEP_DAYS` keeps. [Log file format](log-format.md) lists every line of the raw log, with an example of a dropout. The [scripts](scripts.md) still write the earlier format until their rewrite.
 
@@ -46,12 +46,24 @@ Lines in the system log:
 | Line | When |
 |---|---|
 | `MONITOR STARTED` / `MONITOR STOPPED` | The monitor itself |
+| `SETTINGS CHANGED` | The monitor started with different settings from the last time: each one that changed, from what to what, and how it was changed (the desktop app's Settings page, `droptrace set` or the installer, and by whom), or that it wasn't saved through DropTrace (the files were edited or replaced, or Docker's environment changed). A secret (`WEBHOOK_URL`, the web page's password) only says set, changed or cleared, never its value |
+| `UPDATED` | The monitor started on a different version of DropTrace, and how it was installed when that's known |
+| `UPDATE CHECK` | The desktop app checked for updates (automatically or because you asked) and what it found. A computer with no desktop app running doesn't check |
 | `BASELINE`, `WARNING`, `NOTE` | Measuring the baseline, and anything that needs your attention |
 | `CLEANUP` | A day's logs were deleted, and why |
 | `NETWORK` | The network a [profile](configuration.md#profiles) recognises, by its router (with the router's MAC address) |
 | `WEB LOGIN` | Someone signed in to the web page (once per address an hour, and again after a wrong login) |
 | `WEB LOGIN FAILED` | A wrong login to the web page, and whether the user name or the password was wrong (neither is logged) |
 | `WEB LOGIN LOCKED OUT` | An address got the web page's login wrong too many times |
+
+For example, after a change in the desktop app's Settings page:
+
+```
+[2026-12-11 14:05:12 +1100] MONITOR STARTED (DropTrace v0.4.1-beta, server)
+[2026-12-11 14:05:12 +1100] SETTINGS CHANGED since the last start (saved from the desktop app's Settings page by paul at 2026-12-11 14:04):
+  KEEP_DAYS: 90 → 60
+  WEBHOOK_URL: set (a secret: not shown)
+```
 
 Timestamps include the UTC offset, so logs can't be confused across time zones.
 

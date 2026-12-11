@@ -127,13 +127,32 @@ type UpdateAnswer struct {
 	Text   string
 }
 
+// Reporter hears each check's result: the desktop app passes it on to the
+// monitor for the system log (#48). asked is a check someone asked for;
+// latest is the newest release's version when the check worked.
+var Reporter func(asked bool, latest string, failed bool)
+
+// Check asks GitHub for the latest release, like FetchLatestRelease, and
+// tells Reporter how it went.
+func Check(asked bool) (*ReleaseInfo, error) {
+	info, err := FetchLatestRelease()
+	if Reporter != nil {
+		latest := ""
+		if err == nil {
+			latest = info.Version
+		}
+		Reporter(asked, latest, err != nil)
+	}
+	return info, err
+}
+
 // CheckUpdateNow asks GitHub for the latest release whatever UPDATE_CHECK
 // says. It installs nothing.
 func CheckUpdateNow() UpdateAnswer {
 	if about.Version == "dev" || about.Version == "" {
 		return UpdateAnswer{Text: "This is a development build: it doesn't check for updates."}
 	}
-	info, err := FetchLatestRelease()
+	info, err := Check(true)
 	if err != nil {
 		return UpdateAnswer{Failed: true, Text: "The check for updates didn't work: " + err.Error() + "."}
 	}

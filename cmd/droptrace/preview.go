@@ -264,7 +264,7 @@ func cmdPreview(_ string, opts []string) int {
 	// The speed test goes through a requests folder, as with the service.
 	a.RequestsDir = filepath.Join(dir, "requests")
 	os.MkdirAll(a.RequestsDir, 0o700)
-	go engine.WatchSpeedRequests(context.Background(), m.Speed, a.RequestsDir, logDir)
+	go engine.WatchSpeedRequests(context.Background(), m.Speed, a.RequestsDir, logDir, m.UpdateChecked)
 	web.PreviewWebPage = true
 	a.Native = previewNative(a)
 	addr := "127.0.0.1:8765"

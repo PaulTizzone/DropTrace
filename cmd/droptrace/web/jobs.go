@@ -24,6 +24,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 )
 
 // The things the desktop app does for its window: Re-measure, the speed test
@@ -399,4 +400,25 @@ func SaveRecordNative(what string, in map[string]any, cfgPath string, direct, vi
 		out["error"] = fmt.Sprintf("Saving failed (code %d).", code)
 	}
 	return out
+}
+
+// NoteUpdateCheck is update.Reporter in the desktop app: an update check's
+// result goes to the system log (#48), through this app's own monitor in user
+// mode, or else asking the service. It's best-effort: a check that can't be
+// logged still answers.
+func (a *App) NoteUpdateCheck(asked bool, latest string, failed bool) {
+	u := engine.UpdateCheck{Asked: asked, Latest: latest, Result: "current"}
+	switch {
+	case failed:
+		u.Result, u.Latest = "failed", ""
+	case update.NewerVersion(latest, about.Version):
+		u.Result = "available"
+	}
+	if mon := a.monitor(); mon != nil {
+		mon.UpdateChecked(time.Now(), u)
+		return
+	}
+	if a.RequestsDir != "" {
+		engine.ReportUpdateCheck(a.RequestsDir, u)
+	}
 }

@@ -86,12 +86,13 @@ type Monitor struct {
 
 	pause trigger.Pause // which rounds count: none asleep, and none missed while waiting for the network after a pause
 
-	linkDown  map[string]bool    // adapters and Wi-Fi down now ("wifi:Wi-Fi"): a second "down" isn't written
-	Wifi      WifiLive           `json:"-"` // latest Wi-Fi state
-	Base      *analyser.Baseline `json:"-"`
-	baseMod   time.Time          // baseline.json's time, to notice `droptrace setup` changing it
-	Coll      *collector         `json:"-"` // measuring the baseline
-	collRetry time.Time          // when to try measuring again
+	linkDown        map[string]bool    // adapters and Wi-Fi down now ("wifi:Wi-Fi"): a second "down" isn't written
+	lastUpdateCheck time.Time          // the last update check logged (UpdateChecked)
+	Wifi            WifiLive           `json:"-"` // latest Wi-Fi state
+	Base            *analyser.Baseline `json:"-"`
+	baseMod         time.Time          // baseline.json's time, to notice `droptrace setup` changing it
+	Coll            *collector         `json:"-"` // measuring the baseline
+	collRetry       time.Time          // when to try measuring again
 
 	Speed *SpeedTests `json:"-"` // speed tests people ask for (speedservice.go)
 }
@@ -373,6 +374,7 @@ func (m *Monitor) Run(ctx context.Context) {
 		profile = "; profile " + m.Cfg.Profile
 	}
 	m.Systemf(now, "MONITOR STARTED (DropTrace %s, %s%s)", about.Version, about.Edition(), profile)
+	m.logChanges(now)
 	m.refreshGateway(now)
 	m.Minute = now.Unix() / 60 * 60
 	m.checkClock(now)
@@ -822,6 +824,39 @@ func (m *Monitor) WifiSignal(w WifiLive) {
 		m.Store.Raw(time.Now(), logstore.WifiSignalLine(w.Adapter, w.Quality))
 	}
 	m.Wifi = w
+}
+
+// UpdateChecked logs an update check the desktop app made (#48): from the
+// requests folder (WatchSpeedRequests), or straight from the app when it runs
+// the monitor itself. At most one a minute is logged, so a flood of requests
+// can't fill the system log.
+func (m *Monitor) UpdateChecked(t time.Time, u UpdateCheck) {
+	m.Mu.Lock()
+	defer m.Mu.Unlock()
+	if !m.lastUpdateCheck.IsZero() && t.Sub(m.lastUpdateCheck) < time.Minute && t.After(m.lastUpdateCheck) {
+		return
+	}
+	m.lastUpdateCheck = t
+	m.Systemf(t, "%s", UpdateCheckLine(u, about.Version))
+}
+
+// UpdateCheckLine is the system log's line for an update check.
+func UpdateCheckLine(u UpdateCheck, running string) string {
+	how := "automatic"
+	if u.Asked {
+		how = "asked"
+	}
+	s := "UPDATE CHECK (" + how + ", from the desktop app): "
+	switch u.Result {
+	case "available":
+		return s + u.Latest + " is available (running " + running + ")"
+	case "current":
+		if u.Latest != running {
+			return s + "up to date (running " + running + "; the newest release is " + u.Latest + ")"
+		}
+		return s + "up to date (running " + running + ")"
+	}
+	return s + "failed: GitHub couldn't be asked"
 }
 
 // WebLockedOut logs a web page lockout and raises EVENT_WEB_LOCKOUT.

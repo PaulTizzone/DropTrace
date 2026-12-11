@@ -182,6 +182,7 @@ func (d *linuxDesktop) monitorPath() string {
 func newLinuxDesktop(cfgPath string, ui desktopUI) *linuxDesktop {
 	d := &linuxDesktop{cfgPath: cfgPath, ui: ui}
 	d.app = web.NewApp(cfgPath)
+	update.Reporter = d.app.NoteUpdateCheck
 	d.app.Fixed = config.ProfileOf(cfgPath) == "" // --config: no profiles; otherwise the window follows them
 	d.app.Native = d.nativeHandler()
 	return d
@@ -308,7 +309,7 @@ func (d *linuxDesktop) backgroundUpdateCheck() {
 	if !cfg.UpdateCheck {
 		return
 	}
-	info, err := update.FetchLatestRelease()
+	info, err := update.Check(false)
 	if err != nil || !update.NewerVersion(info.Version, about.Version) {
 		return
 	}
@@ -369,7 +370,7 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 					out["error"] = "This app is showing the system service, whose settings need an administrator: sudo droptrace set KEY=value"
 					break
 				}
-				if err := config.ApplySettings(d.app.Path(), changes); err != nil {
+				if err := config.ApplySettingsNoted(d.app.Path(), changes, config.ChangeSettings); err != nil {
 					out["error"] = err.Error()
 					break
 				}
@@ -566,7 +567,7 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 				out["ok"], out["ip"] = true, ip
 			}
 		case "update-check":
-			info, err := update.FetchLatestRelease()
+			info, err := update.Check(true)
 			if err != nil {
 				out["error"] = err.Error()
 				break

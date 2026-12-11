@@ -54,19 +54,48 @@ const (
 
 var requestName = regexp.MustCompile(`^[0-9a-f]{32}\.json$`)
 
-// SpeedRequest is what a request file says.
+// SpeedRequest is what a request file says: a speed test, or an update
+// check's result for the system log (#48).
 type SpeedRequest struct {
-	ID       string `json:"-"`    // from the file's name
-	Test     string `json:"test"` // quick, full or stop
+	ID       string `json:"-"`              // from the file's name
+	Test     string `json:"test,omitempty"` // quick, full or stop
 	Provider string `json:"provider,omitempty"`
+
+	Update *UpdateCheck `json:"update,omitempty"` // the desktop app checked for updates
 }
 
-// ParseSpeedRequest reads a request. Anything but the test and a provider is
-// ignored; a request that asks for anything else is refused.
+// UpdateCheck is an update check's result, as the desktop app reports it.
+// Only these fixed values are taken, and the service words the line itself,
+// so a request can't put text of its own in the system log.
+type UpdateCheck struct {
+	Asked  bool   `json:"asked"`            // someone asked; otherwise the daily check
+	Result string `json:"result"`           // current, available or failed
+	Latest string `json:"latest,omitempty"` // the newest release's version (current, available)
+}
+
+var versionLike = regexp.MustCompile(`^v\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.]{1,24})?$`)
+
+// ParseSpeedRequest reads a request. Anything but the test and a provider, or
+// an update check's fixed fields, is ignored; a request that asks for
+// anything else is refused.
 func ParseSpeedRequest(b []byte) (SpeedRequest, error) {
 	var r SpeedRequest
 	if err := json.Unmarshal(b, &r); err != nil {
 		return r, errors.New("the request can't be read")
+	}
+	if r.Update != nil {
+		u := r.Update
+		switch {
+		case r.Test != "" || r.Provider != "":
+			return r, errors.New("the request mixes a speed test and an update check")
+		case u.Result != "current" && u.Result != "available" && u.Result != "failed":
+			return r, errors.New("the request's update check has an unknown result")
+		case u.Result == "failed" && u.Latest != "":
+			return r, errors.New("a failed update check names no version")
+		case u.Result != "failed" && !versionLike.MatchString(u.Latest):
+			return r, errors.New("the request's update check names no version")
+		}
+		return r, nil
 	}
 	r.Test = strings.ToLower(strings.TrimSpace(r.Test))
 	r.Provider = strings.ToLower(strings.TrimSpace(r.Provider)) // empty: SPEEDTEST_PROVIDER
@@ -82,12 +111,22 @@ func ParseSpeedRequest(b []byte) (SpeedRequest, error) {
 // RequestSpeedTest is the app's side: a new request file in dir. It returns
 // the request's ID, which the status file names once the service takes it.
 func RequestSpeedTest(dir, test, provider string) (string, error) {
+	return writeRequest(dir, SpeedRequest{Test: test, Provider: provider})
+}
+
+// ReportUpdateCheck is the app's side of an update check's result.
+func ReportUpdateCheck(dir string, u UpdateCheck) error {
+	_, err := writeRequest(dir, SpeedRequest{Update: &u})
+	return err
+}
+
+func writeRequest(dir string, req SpeedRequest) (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
 	id := hex.EncodeToString(b[:])
-	body, _ := json.Marshal(SpeedRequest{Test: test, Provider: provider})
+	body, _ := json.Marshal(req)
 	path := filepath.Join(dir, id+".json")
 	// The service's user reads it (on Linux, as "others", whatever this
 	// person's umask): the folder can't be listed, and the name can't be guessed.
@@ -219,8 +258,9 @@ func RecordSpeedTest(st *logstore.Store, logDir string, r *logstore.SpeedResult)
 }
 
 // WatchSpeedRequests is the service's side: it takes requests from dir and
-// keeps the status file in logDir up to date, until ctx ends.
-func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string) {
+// keeps the status file in logDir up to date, until ctx ends. An update
+// check's result goes to updated (the monitor's UpdateChecked).
+func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string, updated func(time.Time, UpdateCheck)) {
 	path := filepath.Join(logDir, config.SpeedStatus)
 	var last SpeedStatus
 	write := func() {
@@ -249,6 +289,12 @@ func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string) 
 		case <-tk.C:
 		}
 		for _, req := range takeRequests(dir, time.Now(), seen) {
+			if req.Update != nil {
+				if updated != nil {
+					updated(time.Now(), *req.Update)
+				}
+				continue
+			}
 			if req.Test == "stop" {
 				s.Stop()
 			} else {

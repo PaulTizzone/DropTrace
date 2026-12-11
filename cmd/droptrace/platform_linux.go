@@ -75,7 +75,7 @@ func cmdSet(cfgPath string, opts []string) int {
 		return web.ApplyInvalid
 	}
 	b, _ := json.Marshal(changes)
-	code := cmdApplyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)})
+	code := applyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)}, config.ChangeCommand)
 	switch code {
 	case web.ApplyOK:
 		fmt.Println("Saved. Service:", platform.ServiceStateText())
@@ -103,6 +103,12 @@ func cmdSet(cfgPath string, opts []string) int {
 // `set`, so nothing passes through a file another user could swap. Only known
 // settings are written.
 func cmdApplyConfig(cfgPath string, opts []string) int {
+	return applyConfig(cfgPath, opts, config.ChangeSettings)
+}
+
+// applyConfig saves the changes, noting how they came (config.ChangeSettings
+// from the desktop app, config.ChangeCommand from `set`).
+func applyConfig(cfgPath string, opts []string, how string) int {
 	if os.Geteuid() != 0 {
 		fmt.Fprintln(os.Stderr, about.Name+": apply-config needs root (the desktop app runs it through pkexec)")
 		return web.ApplyWriteFailed
@@ -127,7 +133,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		return web.ApplyWriteFailed
 	}
-	if err := config.ApplySettings(cfgPath, changes); err != nil {
+	if err := config.ApplySettingsNoted(cfgPath, changes, how); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		if config.IsInvalidSettings(err) {
 			return web.ApplyInvalid
@@ -247,6 +253,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 	if err := config.SaveConfigSet(cfgPath, overrides, true); err != nil {
 		platform.Die("those settings have problems, so nothing was changed:\n%s", human.Indent(err.Error()))
 	}
+	config.NoteInstall(cfgPath, config.ChangeInstall, overrides, platform.ChangedBy())
 	cfg := mustConfig(cfgPath)
 	if made, err := system.EnsureSelfSigned(cfg); err != nil {
 		fmt.Println("warning: making the web page's certificate failed:", err)

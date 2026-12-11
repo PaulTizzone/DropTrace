@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
 // FileValues reads the config files' settings (not the environment): all
@@ -92,6 +96,23 @@ func ErrorsByKey(err error) map[string]string {
 // create a missing events.conf or report.conf only if a change goes there.
 func ApplySettings(path string, changes map[string]string) error {
 	return SaveConfigSet(path, changes, false)
+}
+
+// ApplySettingsNoted is ApplySettings, then a change note (changes.go) saying
+// how and by whom, which the monitor reads when it next starts.
+func ApplySettingsNoted(path string, changes map[string]string, how string) error {
+	if err := ApplySettings(path, changes); err != nil {
+		return err
+	}
+	var keys []string
+	for k := range changes {
+		if k == PlainPasswordKey {
+			k = "WEB_PASSWORD_HASH" // saved as its hash
+		}
+		keys = append(keys, k)
+	}
+	NoteChange(path, ChangeNote{At: time.Now().Unix(), How: how, By: platform.ChangedBy(), Keys: keys, Version: about.Version})
+	return nil
 }
 
 // SaveConfigSet writes changes into droptrace.conf and the files beside it.

@@ -604,6 +604,7 @@ func configure(cfgPath string, overrides map[string]string, copyFrom string) int
 		fmt.Fprintf(os.Stderr, "%s: the settings have problems, so nothing was written:\n%s\n", about.Name, human.Indent(err.Error()))
 		return 2
 	}
+	config.NoteInstall(cfgPath, config.ChangeInstall, changes, platform.ChangedBy())
 	if fresh {
 		fmt.Println("Wrote the config to", filepath.Dir(cfgPath))
 	}
@@ -700,7 +701,7 @@ func cmdSet(cfgPath string, opts []string) int {
 		return web.ApplyInvalid
 	}
 	b, _ := json.Marshal(changes)
-	code := cmdApplyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)})
+	code := applyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)}, config.ChangeCommand)
 	switch code {
 	case web.ApplyOK:
 		fmt.Println("Saved. Service:", platform.ServiceStateText())
@@ -726,6 +727,12 @@ func cmdSet(cfgPath string, opts []string) int {
 // as a file in the pending folder (system/payload_windows.go), so a typed secret
 // never sits on a command line; `set` calls it in-process.
 func cmdApplyConfig(cfgPath string, opts []string) int {
+	return applyConfig(cfgPath, opts, config.ChangeSettings)
+}
+
+// applyConfig saves the changes, noting how they came (config.ChangeSettings
+// from the desktop app, config.ChangeCommand from `set`).
+func applyConfig(cfgPath string, opts []string, how string) int {
 	if len(opts) < 1 {
 		return web.ApplyInvalid
 	}
@@ -746,7 +753,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		return web.ApplyWriteFailed
 	}
-	if err := config.ApplySettings(cfgPath, changes); err != nil {
+	if err := config.ApplySettingsNoted(cfgPath, changes, how); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		if config.IsInvalidSettings(err) {
 			return web.ApplyInvalid
@@ -791,7 +798,7 @@ func cmdApplyConfig(cfgPath string, opts []string) int {
 // and runs that copy. msiexec is started and left to run, so this program
 // (which the MSI replaces) isn't in use. Windows Installer refuses an older
 // version (the MSI's MajorUpgrade).
-func cmdInstallUpdate(_ string, opts []string) int {
+func cmdInstallUpdate(cfgPath string, opts []string) int {
 	if len(opts) != 3 || !strings.EqualFold(filepath.Ext(opts[0]), ".msi") {
 		fmt.Fprintln(os.Stderr, about.Name+": usage: install-update FILE.msi SHA256SUMS SHA256SUMS.sig")
 		return 2
@@ -825,6 +832,8 @@ func cmdInstallUpdate(_ string, opts []string) int {
 		fmt.Fprintln(os.Stderr, about.Name+": the update wasn't installed:", err)
 		return 1
 	}
+	// The monitor says so in the system log when it starts on the new version.
+	config.NoteInstall(cfgPath, config.ChangeUpdate, nil, platform.ChangedBy())
 	msiexec := platform.SysTool("msiexec.exe")
 	if err := exec.Command(msiexec, "/i", dst, "/passive", "/norestart").Start(); err != nil {
 		fmt.Fprintln(os.Stderr, about.Name+":", err)
