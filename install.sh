@@ -92,7 +92,7 @@ if [ $source -eq 1 ]; then
 	command -v go >/dev/null 2>&1 || die "--from-source needs Go 1.22 or newer (https://go.dev/dl/)."
 	# Releases are built with the Go below; an older one still builds, but
 	# without the security fixes in Go's own libraries (TLS, HTTP) since.
-	release_go=1.27.4
+	release_go=1.27.5
 	have_go=$(go env GOVERSION 2>/dev/null | sed 's/^go//')
 	oldest=$(printf '%s\n%s\n' "$have_go" "$release_go" | sort -V 2>/dev/null | head -n 1)
 	if [ -n "$have_go" ] && [ -n "$oldest" ] && [ "$oldest" != "$release_go" ]; then

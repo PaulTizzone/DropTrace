@@ -96,7 +96,7 @@ and attaches them all to one release with `install.sh`, the example config files
 
 `scheduled.yml` runs on its own as well: daily, `govulncheck` on main and on the latest release's own programs (so a newly published Go vulnerability is found within a day); weekly, each fuzz test for five minutes. A failed scheduled run is emailed to whoever last changed its schedule.
 
-Releases are built with a pinned Go version (`1.27.4`, in `release.yml`, the `Dockerfile` (also pinned by digest), the govulncheck jobs in `ci.yml` and `scheduled.yml`, and `install.sh`, which warns when `--from-source` finds an older Go), so the same tag always builds the same way. Bump them all together (with the `Dockerfile`'s new digest), and the analysis tools' versions in `ci.yml` now and then: Dependabot updates the Actions but not these. staticcheck and gosec run on the previous Go (1.26.11), since they lag behind new Go releases.
+Releases are built with a pinned Go version (`1.27.5`, in `release.yml`, the `Dockerfile` (also pinned by digest), the govulncheck jobs in `ci.yml` and `scheduled.yml`, and `install.sh`, which warns when `--from-source` finds an older Go), so the same tag always builds the same way. Bump them all together (with the `Dockerfile`'s new digest), and the analysis tools' versions in `ci.yml` now and then: Dependabot updates the Actions but not these. staticcheck and gosec run on the previous Go (1.26.12), since they lag behind new Go releases.
 
 Every action the workflows use is pinned to a commit SHA (with its version in a comment); `.github/dependabot.yml` opens a pull request each month when one has a newer release.
 

@@ -69,7 +69,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27.4' # the release's Go (release.yml)
+          go-version: '1.27.5' # the release's Go (release.yml)
       # Tool versions are pinned here (Dependabot doesn't update `go install`
       # versions): bump them by hand now and then.
       - name: govulncheck (Linux and Windows builds)
@@ -88,7 +88,7 @@ jobs:
       # when they support the release's Go.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
       - name: GTK headers (so the desktop app's code is checked too)
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
       - name: staticcheck

@@ -17,7 +17,7 @@
 # The build image is pinned by digest as well as version, so a rebuild uses
 # exactly the same compiler; Dependabot updates the digest. Bump the version
 # together with release.yml, ci.yml and install.sh (docs/building.md).
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS build
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY . .
