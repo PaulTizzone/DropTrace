@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -47,6 +46,7 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"msi-purge":       cmdMSIPurge,
 	"msi-remove":      cmdMSIRemove,
 	"install-update":  cmdInstallUpdate,
+	"update":          cmdUpdate,
 	"tray":            window.CmdTray,
 }
 
@@ -274,11 +274,15 @@ func cmdInstall(cfgPath string, opts []string) int {
 		return 1
 	}
 	overrides := map[string]string{}
-	tray := true
+	tray, updating := true, false
 	opts = installFlags(cfgPath, opts, overrides)
 	for _, o := range opts {
-		if o == "--no-tray" {
+		switch o {
+		case "--no-tray":
 			tray = false
+			continue
+		case "--update": // run by `droptrace update`: asks nothing, keeps the tray as it was, notes an update
+			updating = true
 			continue
 		}
 		k, v, ok := strings.Cut(o, "=")
@@ -298,6 +302,9 @@ func cmdInstall(cfgPath string, opts []string) int {
 		fmt.Fprintln(os.Stderr, "can't create", dir, err)
 		return 1
 	}
+	if updating {
+		tray = human.FileExists(system.StartupShortcut())
+	}
 	exe := filepath.Join(dir, about.Name+".exe")
 	for _, f := range []string{about.Name + ".exe", platform.TrayExeName, "WebView2Loader.dll"} {
 		src := filepath.Join(filepath.Dir(self), f)
@@ -308,15 +315,28 @@ func cmdInstall(cfgPath string, opts []string) int {
 				continue
 			}
 		}
-		if !strings.EqualFold(src, filepath.Join(dir, f)) {
-			if err := platform.CopyFile(src, filepath.Join(dir, f)); err != nil {
+		if dst := filepath.Join(dir, f); !strings.EqualFold(src, dst) {
+			restore := func() {}
+			if updating { // the old droptrace.exe is running `update`: Windows renames a running program but won't replace it
+				var err error
+				if restore, err = moveAside(dst); err != nil {
+					fmt.Fprintln(os.Stderr, "replacing", f, "failed:", err)
+					return 1
+				}
+			}
+			if err := platform.CopyFile(src, dst); err != nil {
+				restore()
 				fmt.Fprintln(os.Stderr, "copying", f, "failed:", err)
 				return 1
 			}
 		}
 	}
-	askWebLoginAtInstall(cfgPath, overrides)
-	if code := configure(cfgPath, overrides, ""); code != 0 {
+	how := config.ChangeUpdate
+	if !updating {
+		how = config.ChangeInstall
+		askWebLoginAtInstall(cfgPath, overrides)
+	}
+	if code := configure(cfgPath, overrides, "", how); code != 0 {
 		return code
 	}
 	if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
@@ -501,6 +521,31 @@ func removeAllOrOnReboot(dir string) (later bool) {
 
 var procMoveFileExW = platform.ModKernel32.NewProc("MoveFileExW")
 
+// moveAside renames a file that may be running out of the way, so a new
+// copy can take its name, and deletes it now if it can or else at the next
+// restart. restore puts it back, for when the new copy can't be written.
+func moveAside(path string) (restore func(), err error) {
+	old := fmt.Sprintf("%s.old-%d", path, time.Now().UnixNano())
+	if err := os.Rename(path, old); err != nil {
+		if os.IsNotExist(err) {
+			return func() {}, nil
+		}
+		return nil, err
+	}
+	return func() { os.Rename(old, path) }, nil
+}
+
+// removeAside deletes what moveAside left in dir: now, or at the next
+// restart for a copy that's still running.
+func removeAside(dir string) {
+	old, _ := filepath.Glob(filepath.Join(dir, "*.old-*"))
+	for _, f := range old {
+		if os.Remove(f) != nil {
+			moveOnReboot(f)
+		}
+	}
+}
+
 // moveOnReboot asks Windows to delete path when it next starts.
 func moveOnReboot(path string) error {
 	if r, _, err := procMoveFileExW.Call(uintptr(unsafe.Pointer(platform.U16(path))), 0, 0x4); r == 0 { // MOVEFILE_DELAY_UNTIL_REBOOT
@@ -556,7 +601,7 @@ func killTray() {
 // configure writes the config files (only the ones that aren't there yet:
 // an existing file is never overwritten) and sets up the folders and
 // permissions. copyFrom is a droptrace.conf to start from.
-func configure(cfgPath string, overrides map[string]string, copyFrom string) int {
+func configure(cfgPath string, overrides map[string]string, copyFrom, how string) int {
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -604,7 +649,7 @@ func configure(cfgPath string, overrides map[string]string, copyFrom string) int
 		fmt.Fprintf(os.Stderr, "%s: the settings have problems, so nothing was written:\n%s\n", about.Name, human.Indent(err.Error()))
 		return 2
 	}
-	config.NoteInstall(cfgPath, config.ChangeInstall, changes, platform.ChangedBy())
+	config.NoteInstall(cfgPath, how, changes, platform.ChangedBy())
 	if fresh {
 		fmt.Println("Wrote the config to", filepath.Dir(cfgPath))
 	}
@@ -647,7 +692,7 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 			overrides[k] = v
 		}
 	}
-	code := configure(cfgPath, overrides, copyFrom)
+	code := configure(cfgPath, overrides, copyFrom, config.ChangeInstall)
 	if code != 0 {
 		platform.LogError("DropTrace install: the settings given to the installer have problems, so the install was rolled back. Check the MSI log for details.")
 		return code
@@ -808,18 +853,10 @@ func cmdInstallUpdate(cfgPath string, opts []string) int {
 		fmt.Fprintln(os.Stderr, about.Name+":", err)
 		return 1
 	}
-	dir := filepath.Join(config.DataDir(), "updates")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	dir, err := adminUpdatesDir()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, about.Name+":", err)
 		return 1
-	}
-	if err := platform.SetFolderSDDL(dir, system.SDDLAdminOnly); err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+": setting permissions on", dir+":", err)
-		return 1
-	}
-	old, _ := filepath.Glob(filepath.Join(dir, "*.msi"))
-	for _, f := range old {
-		os.Remove(f)
 	}
 	dst, err := update.StageUpdate(dir, opts[0], opts[1], opts[2], keys)
 	if err == nil && update.ReleasePublisher != "" {
@@ -834,8 +871,7 @@ func cmdInstallUpdate(cfgPath string, opts []string) int {
 	}
 	// The monitor says so in the system log when it starts on the new version.
 	config.NoteInstall(cfgPath, config.ChangeUpdate, nil, platform.ChangedBy())
-	msiexec := platform.SysTool("msiexec.exe")
-	if err := exec.Command(msiexec, "/i", dst, "/passive", "/norestart").Start(); err != nil {
+	if err := startMSIUpgrade(dst, ""); err != nil {
 		fmt.Fprintln(os.Stderr, about.Name+":", err)
 		return 1
 	}

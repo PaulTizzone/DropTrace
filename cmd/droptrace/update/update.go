@@ -43,8 +43,9 @@ type ReleaseInfo struct {
 	URL     string // the release page
 	MSI     string // download URL of the MSI for this machine
 	MSIName string
-	Sums    string // download URL of SHA256SUMS
-	SumsSig string // download URL of SHA256SUMS.sig
+	Sums    string            // download URL of SHA256SUMS
+	SumsSig string            // download URL of SHA256SUMS.sig
+	Assets  map[string]string // every file in the release, by name: its download URL
 }
 
 // httpClient never follows a redirect from HTTPS to plain HTTP.
@@ -102,10 +103,11 @@ func FetchLatestRelease() (*ReleaseInfo, error) {
 	} else if err := json.NewDecoder(body).Decode(&r); err != nil {
 		return nil, err
 	}
-	info := &ReleaseInfo{Version: r.Tag, URL: r.URL}
+	info := &ReleaseInfo{Version: r.Tag, URL: r.URL, Assets: map[string]string{}}
 	arch := msiArch()
 	for _, a := range r.Assets {
 		name := path.Base(a.Name) // a file name, never a path
+		info.Assets[name] = a.URL
 		switch {
 		case name == "SHA256SUMS":
 			info.Sums = a.URL

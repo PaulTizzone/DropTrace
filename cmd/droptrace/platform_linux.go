@@ -36,6 +36,7 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"service-control": func(_ string, o []string) int { return cmdServiceControl(strings.Join(o, "")) },
 	"set":             cmdSet,
 	"apply-config":    cmdApplyConfig,
+	"update":          cmdUpdate,
 }
 
 const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--firewall] [--no-start]
@@ -60,7 +61,7 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
   desktop-install     Add the desktop app (droptrace-gui) to the applications menu,
                       autostart and the admin prompt (as root; install.sh --gui does it).
   desktop-uninstall   Remove the desktop app, leaving the service.
-`
+` + updateUsage
 
 // cmdSet changes settings from the command line:
 //
@@ -199,11 +200,15 @@ func say(format string, a ...any) { fmt.Printf("==> "+format+"\n", a...) }
 func cmdInstall(cfgPath string, opts []string) int {
 	platform.NeedRoot("install")
 	overrides := map[string]string{}
-	noStart := false
+	noStart, updating := false, false
 	opts = installFlags(cfgPath, opts, overrides)
 	for _, o := range opts {
-		if o == "--no-start" {
+		switch o {
+		case "--no-start":
 			noStart = true
+			continue
+		case "--update": // run by `droptrace update`: asks nothing, notes an update
+			updating = true
 			continue
 		}
 		eq := strings.IndexByte(o, '=')
@@ -249,11 +254,15 @@ func cmdInstall(cfgPath string, opts []string) int {
 	} else {
 		say("Writing the config to %s", filepath.Dir(cfgPath))
 	}
-	askWebLoginAtInstall(cfgPath, overrides)
+	how := config.ChangeUpdate
+	if !updating {
+		how = config.ChangeInstall
+		askWebLoginAtInstall(cfgPath, overrides)
+	}
 	if err := config.SaveConfigSet(cfgPath, overrides, true); err != nil {
 		platform.Die("those settings have problems, so nothing was changed:\n%s", human.Indent(err.Error()))
 	}
-	config.NoteInstall(cfgPath, config.ChangeInstall, overrides, platform.ChangedBy())
+	config.NoteInstall(cfgPath, how, overrides, platform.ChangedBy())
 	cfg := mustConfig(cfgPath)
 	if made, err := system.EnsureSelfSigned(cfg); err != nil {
 		fmt.Println("warning: making the web page's certificate failed:", err)

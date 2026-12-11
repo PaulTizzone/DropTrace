@@ -6,7 +6,7 @@ One program, one binary per front end. Each edition builds on the one before it 
 
 ## CLI
 
-The `droptrace` command: the engine and the analyser, one static file, in every install. `run` is the monitor in the foreground; everything else is command driven, including every export: `droptrace export pdf|zip|csv|txt|log|viewer [--days N | --from D [--to D]] [--table T] [--out FILE|-]`, plus `setup`, `speedtest`, `set`, `web-password`, `profile`, `cert`, `viewer`, `default-config [events|report|secrets|scripts|compose]`.
+The `droptrace` command: the engine and the analyser, one static file, in every install. `run` is the monitor in the foreground; everything else is command driven, including every export: `droptrace export pdf|zip|csv|txt|log|viewer [--days N | --from D [--to D]] [--table T] [--out FILE|-]`, plus `setup`, `speedtest`, `set`, `update`, `web-password`, `profile`, `cert`, `viewer`, `default-config [events|report|secrets|scripts|compose]`.
 
 ## Server
 

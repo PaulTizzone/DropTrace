@@ -49,6 +49,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `desktop-install`, `desktop-uninstall` | Linux: adds or removes the desktop app's menu entry, autostart and admin prompt (`install.sh --gui` runs it). |
 | `tray` | Opens the desktop app (`droptrace-gui` does this by itself). |
 | `default-config [events\|report\|secrets\|scripts\|compose] [--out FILE]` | Prints (or saves) `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` or the scripts' `droptrace-scripts.conf` with every setting and its default (the same files every edition writes), or the server's `docker-compose.yml`. The [Configurator](configurator.md) makes them with your own settings. |
+| `update [--check] [--yes] [--reinstall]` | Updates to the latest release, as root or administrator, keeping the edition, settings and logs: the download is checked against the release's signed `SHA256SUMS` first. `--check` only says whether there's a newer version; `--yes` doesn't ask (for scripts); `--reinstall` installs the latest release again when you have it (a repair). Docker and Flatpak say how to update them instead. See [updating](updating.md). |
 | `version` | Shows the version, the edition (`cli`, `gui` or `viewer`) and the platform. |
 
 Every command takes `--profile NAME` to use that profile's settings and logs instead of the active one's (`droptrace --profile Work export pdf`), or `--config FILE` to use another config file outside the profiles.

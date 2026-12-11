@@ -18,6 +18,6 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
                       Change settings (as administrator) and restart the service.
                       Only those lines of the config change.
   tray                Open the desktop app (droptrace-gui.exe does this by itself).
-`
+` + updateUsage
 
 func runWarning() string { return "" }

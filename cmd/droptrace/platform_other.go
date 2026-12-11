@@ -20,7 +20,7 @@ const platformUsage = `  (On this system the program runs in the foreground only
 `
 
 func init() {
-	for _, c := range []string{"install", "uninstall", "start", "stop", "restart", "service-control", "apply-config", "set"} {
+	for _, c := range []string{"install", "uninstall", "start", "stop", "restart", "service-control", "apply-config", "set", "update"} {
 		name := c
 		platformCommands[c] = func(string, []string) int {
 			fmt.Fprintf(os.Stderr, "%s: %q isn't available on this system yet; use the scripts (see docs/scripts.md)\n", about.Name, name)

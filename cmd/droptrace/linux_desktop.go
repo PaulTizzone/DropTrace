@@ -67,6 +67,9 @@ func cmdDesktopInstall(_ string, opts []string) int {
 		}
 	}
 	refreshDesktopCaches()
+	if len(opts) == 1 && opts[0] == "--update" { // `droptrace update`: the files above only
+		return 0
+	}
 	fmt.Println("Desktop app set up: DropTrace is in your applications menu, and starts in the tray when you log in.")
 	// The dashboard reads the logs, which the droptrace-logs group can read.
 	if system.ActiveLogsAdminOnly() {
