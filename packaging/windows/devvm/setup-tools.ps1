@@ -59,9 +59,12 @@ if (-not $haveGo) {
 
 # WiX, as a .NET global tool for this account (dtdev), as release.yml does.
 Write-Host "== WiX $WixVersion"
-$wixHave = (dotnet tool list --global) -match "^wix\s+$([regex]::Escape($WixVersion))\s"
+$tools = dotnet tool list --global
+$wixHave = $tools -match "^wix\s+$([regex]::Escape($WixVersion))\s"
 if (-not $wixHave) {
-    dotnet tool uninstall --global wix 2>$null | Out-Null
+    # Only when another version is there: Windows PowerShell turns a native
+    # command's redirected error output into a stopping error.
+    if ($tools -match '^wix\s') { dotnet tool uninstall --global wix | Out-Null }
     dotnet tool install --global wix --version $WixVersion
     if ($LASTEXITCODE) { throw 'WiX install failed' }
 }
