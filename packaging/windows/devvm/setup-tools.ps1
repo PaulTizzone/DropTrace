@@ -28,12 +28,16 @@ function Update-PathFromRegistry {
     $env:Path = "$machine;$user"
 }
 
-function Install-Winget([string] $Id) {
+function Install-Winget([string] $Id, [switch] $Force) {
     Write-Host "== $Id"
-    winget install --id $Id --exact --silent --accept-package-agreements --accept-source-agreements --scope machine
+    # --source winget: the normal installer, not a Microsoft Store copy.
+    $more = @(); if ($Force) { $more += '--force' }
+    winget install --id $Id --exact --source winget --silent --accept-package-agreements --accept-source-agreements --scope machine @more
     # -1978335189: already installed and no newer version
     if ($LASTEXITCODE -and $LASTEXITCODE -ne -1978335189) { throw "winget install $Id failed ($LASTEXITCODE)" }
 }
+
+$Pwsh = "$env:ProgramFiles\PowerShell\7\pwsh.exe"   # setup-ssh.ps1 makes this the SSH shell
 
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     throw 'winget is missing: update "App Installer" from the Microsoft Store, then run this again.'
@@ -41,6 +45,13 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
 
 Install-Winget 'Git.Git'
 Install-Winget 'Microsoft.PowerShell'
+if (-not (Test-Path $Pwsh)) {
+    # winget counted another copy (such as the Store's) as installed.
+    Install-Winget 'Microsoft.PowerShell' -Force
+    if (-not (Test-Path $Pwsh)) {
+        throw "PowerShell 7 is not at $Pwsh. Install the x64 MSI from https://aka.ms/powershell-release?tag=stable, then run this again."
+    }
+}
 Install-Winget 'Microsoft.DotNet.SDK.8'
 Update-PathFromRegistry
 
@@ -82,7 +93,7 @@ Write-Host ''
 Write-Host '== Versions'
 git --version
 go version
-& "$env:ProgramFiles\PowerShell\7\pwsh.exe" -NoProfile -Command '"PowerShell $($PSVersionTable.PSVersion)"'
+& $Pwsh -NoProfile -Command '"PowerShell $($PSVersionTable.PSVersion)"'
 Write-Host ".NET SDK $(dotnet --version)"
 Write-Host "WiX $(wix --version)"
 wix extension list -g
