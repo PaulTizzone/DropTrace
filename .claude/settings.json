@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gofmt -l cmd/)",
+      "Bash(gofmt -l .)",
+      "Bash(go test ./...)",
+      "Bash(go test -tags web ./...)",
+      "Bash(GOOS=windows go vet ./cmd/droptrace/...)",
+      "Bash(GOOS=windows go vet ./cmd/droptrace)",
+      "Bash(GOOS=js GOARCH=wasm go vet ./cmd/droptrace)",
+      "Bash(go vet ./cmd/droptrace/...)",
+      "Bash(go vet ./cmd/droptrace)",
+      "Bash(scripts/tools/build-scripts.sh --check)",
+      "Bash(go version)"
+    ]
+  }
+}
