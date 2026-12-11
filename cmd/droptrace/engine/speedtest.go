@@ -209,9 +209,9 @@ func SpeedOptionsFor(cfg *config.Config, quick bool, provider string) (SpeedOpti
 	case SpeedProviderName(provider) == "":
 		return o, fmt.Errorf("there's no speed test provider called %q (cloudflare, librespeed or ookla)", provider)
 	case provider == "librespeed" && !cfg.SpeedLibre:
-		return o, errors.New("LibreSpeed is turned off: turn it on, with its server, in Settings, Speed test (SPEEDTEST_LIBRESPEED)")
+		return o, errors.New("the LibreSpeed test is turned off: turn it on, with its server, in Settings, Speed test (SPEEDTEST_LIBRESPEED)")
 	case provider == "ookla" && !cfg.SpeedOokla:
-		return o, errors.New("Ookla is turned off: turn it on in Settings, Speed test (SPEEDTEST_OOKLA)")
+		return o, errors.New("the Ookla test is turned off: turn it on in Settings, Speed test (SPEEDTEST_OOKLA)")
 	}
 	return o, nil
 }
