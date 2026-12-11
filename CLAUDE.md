@@ -48,9 +48,21 @@ GOOS=windows go vet ./cmd/droptrace                  # Windows code touched
 GOOS=js GOARCH=wasm go vet ./cmd/droptrace           # shared or settings code touched
 scripts/tools/build-scripts.sh --check               # config help or defaults touched
 go run -tags preview ./cmd/droptrace preview         # dashboard with simulated data, http://127.0.0.1:8765
+CGO_ENABLED=1 go vet -tags gui ./cmd/droptrace/...   # Linux desktop app (GTK) touched
+```
+
+Before pushing a change that adds or removes Go code, run staticcheck as CI does (every build, results merged; it fails on unused code). It runs on Go 1.26.12, as in CI (2026.1 can't read Go 1.27's files):
+
+```bash
+export GOTOOLCHAIN=go1.26.12; sc=$(mktemp -d)
+staticcheck -f binary ./... > $sc/cli; CGO_ENABLED=1 staticcheck -f binary -tags gui ./... > $sc/gui
+staticcheck -f binary -tags preview ./... > $sc/preview; GOOS=windows staticcheck -f binary ./... > $sc/windows
+staticcheck -merge $sc/*                             # must print nothing
 ```
 
 Run the tests that cover the change, not every check every time. Builds and the repository layout: docs/building.md.
+
+In the development container (dev-docs/testing-machines.md) there's also: GTK, WebKitGTK and AppIndicator for the desktop app; Xvfb (`xvfb-run -a dbus-run-session -- …`, screenshots with ImageMagick's `import -window root`); Chromium with Playwright (`NODE_PATH=/usr/local/lib/node_modules`, `chromium.launch({ executablePath: '/usr/bin/chromium' })`) to click through the dashboard; gosec and govulncheck at CI's versions; shellcheck. Use them to check page and window changes before asking Paul to.
 
 ## Finishing a task
 
