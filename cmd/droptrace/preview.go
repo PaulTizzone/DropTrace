@@ -27,7 +27,7 @@ import (
 func init() {
 	previewCommand, web.PreviewService = cmdPreview, "running"
 	web.MeasureRunner, engine.SpeedTestRunner = previewMeasure, previewSpeed
-	// Ookla's CLI looks installed, so the card and Settings offer it (#54).
+	// Ookla's CLI looks installed; the preview's settings turn it on (#54, #60).
 	engine.FindOokla = func(context.Context) engine.OoklaInfo {
 		return engine.OoklaInfo{Path: "/usr/bin/speedtest", Version: "1.2.0.84"}
 	}
@@ -106,7 +106,7 @@ func cmdPreview(_ string, opts []string) int {
 	os.Unsetenv("DT_LOG_DIR")
 	logDir := config.ProfileLogDir(config.DefaultProfile)
 	cfgPath := config.ProfileConfigPath(config.DefaultProfile)
-	config.SaveConfigSet(cfgPath, map[string]string{"WEBHOOK_URL": "https://ntfy.sh/example-topic", "KEEP_DAYS": "60"}, true)
+	config.SaveConfigSet(cfgPath, map[string]string{"WEBHOOK_URL": "https://ntfy.sh/example-topic", "KEEP_DAYS": "60", "SPEEDTEST_OOKLA": "on"}, true)
 	if _, err := config.CreateProfile("Work", ""); err == nil {
 		wdir := config.ProfileLogDir("Work")
 		os.MkdirAll(wdir, 0o755)
