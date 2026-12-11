@@ -29,8 +29,6 @@ import (
 // keeps the settings and logs, rewrites the service's definition and
 // restarts it.
 
-const repoURL = "https://github.com/PaulTizzone/droptrace"
-
 // updateElsewhere says how to update a DropTrace this command doesn't: the
 // Docker image, the Flatpak, or a copy that isn't the installed one. "" for
 // an install it updates.
