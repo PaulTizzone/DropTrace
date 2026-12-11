@@ -1,0 +1,11 @@
+This ZIP is from DropTrace, a program that monitored my internet connection.
+Please read README-AI.md in it first: it explains the files, and which parts
+are measurements, which are calculations, and which are DropTrace's own
+conclusions and assumptions.
+
+Then give me your own analysis of the connection over this period: what the
+measurements show, when and how often it dropped out or slowed down, where
+along the path the problems were seen, and how sure you are of each point.
+Keep what was measured apart from what you infer, and quote the times and
+numbers you rely on. If anything I've added (router logs, notes, other files)
+bears on it, line its times up with DropTrace's and use it too.

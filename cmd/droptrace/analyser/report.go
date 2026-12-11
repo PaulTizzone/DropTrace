@@ -23,6 +23,26 @@ var LayerNames = map[string]string{
 	"unknown": "Unknown",
 }
 
+// LayerHelp says what each place a dropout's pings stopped means: the PDF's
+// note under "Where the pings stopped" and the AI export's guide.
+var LayerHelp = []struct{ Key, Text string }{
+	{"lan", "your router (or a device on your side before the ISP) stopped answering too, or this computer's Wi-Fi or adapter went down."},
+	{"line", "your side kept answering but the ISP's first hop didn't."},
+	{"isp", "your side and the ISP's first hops kept answering, but nothing further did."},
+	{"beyond", "your side kept answering, but no ISP hop was answering pings beforehand, so it can't be narrowed down further."},
+	{"icmp", "pings failed but TCP connections still worked."},
+	{"unknown", "your router wasn't answering pings reliably beforehand, or router monitoring is off, so there's no reading to place it."},
+}
+
+// LayerNote is LayerHelp as one paragraph.
+func LayerNote() string {
+	var parts []string
+	for _, l := range LayerHelp {
+		parts = append(parts, LayerNames[l.Key]+": "+l.Text)
+	}
+	return strings.Join(parts, " ")
+}
+
 // PingNote goes under "Where the pings stopped" in the reports (the
 // dashboard has its own copy, PING_NOTE in app.js): each probe's pings are
 // separate packets, so random loss can make one hop look down.

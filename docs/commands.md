@@ -68,6 +68,7 @@ droptrace status
 |---|---|
 | `pdf` | The ISP fault report |
 | `zip` | The evidence pack: the PDF, a text summary, CSV tables and the logs |
+| `ai` | The [AI analysis export](dashboard.md#ai-analysis-export): the data and logs, with a guide for an AI assistant (no name, service number or secrets) |
 | `csv` | One table as CSV: `--table incidents` (the default), `events`, `minutes` or `speedtests` |
 | `txt` | The text summary |
 | `log` | The full log: the raw, events and system logs together |

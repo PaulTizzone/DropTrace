@@ -39,7 +39,8 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 ### Reports and exports
 - **ISP fault report (PDF)**: your service details, how it was tested, your baseline against what was observed, a fault summary (counts by severity and location, total downtime, longest outage, time-of-day pattern), what was measured (facts only: times and replies, no verdicts), every incident with its verdict, evidence and traceroute, supporting evidence (public IP and route changes, DNS and TCP failures, speed tests), and per-hop and per-day appendices.
 - **Evidence ZIP**: the report plus CSV tables (incidents, events, per-minute stats, speed tests) and every log file.
-- **CSV, text summary and raw logs** for any period, from the dashboard or the command line (`droptrace export pdf|zip|csv|txt|log`).
+- **[AI analysis export](docs/dashboard.md#ai-analysis-export)**: the data and logs with a guide for an AI assistant (Claude, ChatGPT, Copilot, Gemini…), telling it what was measured and what DropTrace concluded, for a second opinion. Add your router's logs and it lines them up too. Leaves out your name, service number and secrets.
+- **CSV, text summary and raw logs** for any period, from the dashboard or the command line (`droptrace export pdf|zip|ai|csv|txt|log`).
 - **[DropTrace Viewer](docs/viewer.md)**: a **Viewer export** (`droptrace export viewer`) opens on any other computer in the same read-only dashboard, with nothing installed. The Viewer also opens evidence ZIPs and folders of logs.
 - **Plain-text daily logs** in a [documented format](docs/log-format.md): every missed ping, every per-minute summary, every dropout and every traceroute, readable without DropTrace. Old days are cleaned up by age, total size or free disk space.
 
@@ -98,7 +99,7 @@ Each edition builds on the one before it ([details](docs/editions.md)).
 | Speed test | | ✓ | ✓ | ✓ | |
 | Profiles (one set of settings and logs per network) | | ✓ | ✓³ | ✓ | |
 | Shared daily logs | ✓ | ✓ | ✓ | ✓ | Reads them |
-| ISP fault report (PDF), evidence ZIP, CSV | | ✓ | ✓ | ✓ | ✓ |
+| ISP fault report (PDF), evidence ZIP, AI analysis export, CSV | | ✓ | ✓ | ✓ | ✓ |
 | Viewer export | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Opens a network port | | | Only with the web page on (HTTPS; on in Docker) | Only if you turn on the web page | Linux: this computer only, while open |
 | Needs root / administrator to install | Service mode only | Nothing to install | ✓ (Docker: Docker) | ✓ | |

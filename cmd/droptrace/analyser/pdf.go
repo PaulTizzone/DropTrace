@@ -691,7 +691,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			}
 			return LayerNames[k], layerColor[k], tt.Verdicts[k]
 		})
-		p.para(margin, full, 7.5, "F1", cMuted, "Local network: your router (or a device on your side before the ISP) stopped answering too, or this computer's Wi-Fi or adapter went down. Router to ISP: your side kept answering but the ISP's first hop didn't. Inside the ISP or beyond: your side and the ISP's first hops kept answering, but nothing further did. Past your network: your side kept answering, but no ISP hop was answering pings beforehand, so it can't be narrowed down further. Pings only: pings failed but TCP connections still worked.")
+		p.para(margin, full, 7.5, "F1", cMuted, LayerNote())
 		p.para(margin, full, 7.5, "F1", cMuted, PingNote)
 	}
 	if tt.DownSec > 0 || fs.Incidents > 0 {

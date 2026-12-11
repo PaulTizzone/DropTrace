@@ -16,11 +16,11 @@ import (
 
 // ---- `droptrace export` ----
 
-// cmdExport is `droptrace export pdf|zip|csv|txt|log|hits|viewer [--days N | --from WHEN [--to WHEN]]
+// cmdExport is `droptrace export pdf|zip|ai|csv|txt|log|hits|viewer [--days N | --from WHEN [--to WHEN]]
 // [--table T] [--out FILE]`: everything the Export page makes, from the command line.
 func cmdExport(cfgPath string, opts []string) int {
 	if len(opts) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: export pdf|zip|csv|txt|log|hits|viewer [--days N | --from WHEN [--to WHEN]] [--table incidents|events|minutes|speedtests] [--out FILE]")
+		fmt.Fprintln(os.Stderr, "usage: export pdf|zip|ai|csv|txt|log|hits|viewer [--days N | --from WHEN [--to WHEN]] [--table incidents|events|minutes|speedtests] [--out FILE]")
 		fmt.Fprintln(os.Stderr, "  WHEN is a day (YYYY-MM-DD) or a day and time (\"YYYY-MM-DD HH:MM\"), in the logs' time zone")
 		return 1
 	}
@@ -77,13 +77,13 @@ func cmdExport(cfgPath string, opts []string) int {
 		}
 	}
 	store := &logstore.Store{Dir: cfg.LogDir}
-	ext := map[string]string{"pdf": ".pdf", "zip": ".zip", "csv": ".csv", "txt": ".txt", "log": ".log", "hits": ".log", "viewer": ".zip"}[kind]
+	ext := map[string]string{"pdf": ".pdf", "zip": ".zip", "ai": ".zip", "csv": ".csv", "txt": ".txt", "log": ".log", "hits": ".log", "viewer": ".zip"}[kind]
 	if ext == "" {
-		fmt.Fprintf(os.Stderr, "%s: export makes pdf, zip, csv, txt, log, hits or viewer (got %q)\n", about.Name, kind)
+		fmt.Fprintf(os.Stderr, "%s: export makes pdf, zip, ai, csv, txt, log, hits or viewer (got %q)\n", about.Name, kind)
 		return 1
 	}
 	if out == "" {
-		what := map[string]string{"pdf": "report", "zip": "evidence", "txt": "summary", "log": "log", "hits": "hits", "csv": table, "viewer": "viewer"}[kind]
+		what := map[string]string{"pdf": "report", "zip": "evidence", "ai": "ai", "txt": "summary", "log": "log", "hits": "hits", "csv": table, "viewer": "viewer"}[kind]
 		out = analyser.ExportName(what, from, to) + ext
 	}
 	write := func(w io.Writer) error {
@@ -101,6 +101,8 @@ func cmdExport(cfgPath string, opts []string) int {
 			_, err = w.Write(analyser.RenderPDF(rep))
 		case "zip":
 			err = analyser.WriteZip(w, cfg, store, rep)
+		case "ai":
+			err = analyser.WriteAIExport(w, cfg, store, rep)
 		case "txt":
 			_, err = io.WriteString(w, analyser.SummaryText(rep))
 		case "csv":

@@ -8,7 +8,7 @@ DropTrace writes three logs a day in `LOG_DIR`. Past days are compressed (`.gz`)
 | `droptrace-YYYY-MM-DD.events.log` | What was concluded from the measurements: events, incidents and verdicts | If you like |
 | `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, settings changes, updates and update checks, cleanup, warnings, web page sign-ins, and the networks a profile recognises (with the router's MAC address) | No |
 
-This page describes the raw log, which is log format 3. Every line in it states what was measured, never a guess at why. The exports (the evidence ZIP and the Viewer export) carry the raw and events logs but never the system log. [Logs and evidence](logs.md) describes the events and system logs.
+This page describes the raw log, which is log format 3. Every line in it states what was measured, never a guess at why. The exports (the evidence ZIP, the Viewer export and the AI analysis export) carry the raw and events logs but never the system log. [Logs and evidence](logs.md) describes the events and system logs.
 
 The [scripts](scripts.md) still write format 2 (a `.log` and a `.hits.log`) until they're rewritten to write this one (#20). Until then the reports, charts and [Viewer](viewer.md) don't read format 2 (the dashboard, reports and `status` say from when to when they left it out); the v0.3.0-alpha Viewer does.
 

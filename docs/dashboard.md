@@ -18,6 +18,7 @@ The web page (on when `WEB_PORT` is set, as a server install does) and the deskt
 |---|---|
 | **Fault report (PDF)** | A technical fault report for your ISP, in eight sections: 1 your [service details](configuration.md#service-details); 2 how it was tested (targets, interval, timeout, wired or Wi-Fi, time zone, clock sync, time monitored); 3 the baseline against what was seen, per target, router and ISP hop, coloured against their limits; 4 the fault summary (incidents by severity and by where the pings stopped, total downtime, longest outage, time of day); 5 what was measured (each dropout and event with its times and the replies counted: facts only, no verdicts or causes); 6 every incident with its start, end, severity, verdict, failing probes and traceroute; 7 supporting evidence (public IP and route changes, DNS / TCP failures, speed tests); 8 an appendix of per-hop numbers (pings sent, received and lost too) and per-day numbers. Page 1 lists the sections with their pages, and each line, the bookmarks in the PDF viewer's sidebar and the counts in the fault summary jump to their place. The one to send. |
 | **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV (`tables/`: incidents, events, per-minute numbers, speed tests), and each day's raw log and events log (not the system log, which has sign-ins and the router's MAC address). |
+| **AI analysis export (ZIP)** | For a second opinion from an AI assistant: the data and logs, with a guide written for the AI. See [AI analysis export](#ai-analysis-export). |
 | **DropTrace Viewer export (ZIP)** | Just the files the [DropTrace Viewer](viewer.md) needs to show this dashboard on another computer: the logs, the settings (no passwords) and service details, the baseline and speed tests, with a SHA-256 for each. |
 | **Summary (TXT)** | The report as plain text, easy to paste into an email or a support chat. |
 | **Incidents (CSV)** | Every incident with its severity, where the pings stopped and the verdict, for a spreadsheet. (In every CSV, a text cell starting with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet can't run it as a formula.) |
@@ -25,6 +26,16 @@ The web page (on when `WEB_PORT` is set, as a server install does) and the deskt
 | **Events log (.txt)** | Just the dropouts, verdicts and other events. |
 
 Without the dashboard (CLI, Server Core, RMM), [`droptrace export`](commands.md#exports) makes every one of these.
+
+### AI analysis export
+
+A ZIP to give an AI assistant (Claude, ChatGPT, Copilot, Gemini, Grok, DeepSeek and others) for a second opinion on the connection. Its guide, `README-AI.md`, tells the AI how DropTrace measures, what's in each file, and which parts are **measurements**, which are **calculated** from them, and which are **DropTrace's own conclusions** (dropouts, where the pings stopped, events and incidents) with the **assumptions** behind them, so it can check DropTrace's findings against the measurements and keep what was measured apart from what it infers. It also says how to line DropTrace's times up with other data you add, such as router or modem logs, SIEM events or an outage notice.
+
+In it: the guide; `PROMPT.txt`, a request to paste in with the ZIP; `report.json` (every figure the report uses) and the text summary; the CSV tables; each day's raw and events logs, as stored; the settings in use, with their explanations; the baseline and speed tests; DropTrace's descriptions of its logs; and `manifest.json` with each file's SHA-256.
+
+Left out: your name and service number (the ISP's name and connection type stay), passwords and the webhook address, the web page's settings, and the system log. The raw logs are as measured, so they hold your **public IP**, your router's and the route's addresses, and this computer's name: the AI service gets those. Check its terms for what it keeps.
+
+It's about 1–2 MB a day, and the raw logs inside are about 13 MB a day unpacked. Some AIs take less, and some can't open a ZIP at all: pick a shorter period, or unpack it and upload `README-AI.md`, `report.json`, `summary.txt` and the `tables/` first. An AI that can run code reads the raw logs best that way, and the guide tells it so. What it says is its own reading, not DropTrace's: check it against the report.
 
 The report's numbers are worked out from the raw logs by the analyser that writes the events log ([how](logs.md#the-log-files)). Days logged by the [scripts](scripts.md) are in the earlier log format until their rewrite, so they appear in the ZIP and the log views but not in the charts and totals.
 

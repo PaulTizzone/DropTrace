@@ -372,6 +372,19 @@ func (a *App) Routes() http.Handler {
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+analyser.ExportName("evidence", from, to)+`.zip"`)
 		analyser.WriteZip(rw, cfg, store, rep)
 	})
+	mux.HandleFunc("/export/ai.zip", func(rw http.ResponseWriter, r *http.Request) {
+		from, to, err := parseRange(r)
+		if err != nil {
+			http.Error(rw, err.Error(), 400)
+			return
+		}
+		cfg, store := a.Config()
+		_, live := a.live()
+		rep := a.buildFor(cfg, store, from, to, live)
+		rw.Header().Set("Content-Type", "application/zip")
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+analyser.ExportName("ai", from, to)+`.zip"`)
+		analyser.WriteAIExport(rw, cfg, store, rep)
+	})
 	mux.HandleFunc("/export/viewer.zip", func(rw http.ResponseWriter, r *http.Request) {
 		from, to, err := parseRange(r)
 		if err != nil {
