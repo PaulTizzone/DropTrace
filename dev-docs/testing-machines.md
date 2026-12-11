@@ -58,3 +58,15 @@ Not a test machine: where Claude works on DropTrace from (Remote Control, SSH wi
 - Remote Control starts at boot: systemd service `claude-remote` runs `claude remote-control --spawn same-dir` as `paul` in a tmux session named `claude`. One session changes files at a time.
 - The full test suite passes in the container; pings needed no added permissions.
 - Set up 2026-12-11 for building and checking more locally: the GTK, WebKitGTK and AppIndicator development packages, Xvfb and ImageMagick, Chromium with Playwright (global npm), shellcheck, traceroute; staticcheck 2026.1 and gosec v2.26.1 built with Go 1.26.12, govulncheck v1.6.0 (CI's versions). The desktop app builds, runs on Xvfb and is screenshotted; the dashboard is driven in Chromium.
+
+## Development VM
+
+Not a test machine: a Windows 11 VM Claude reaches from the development container over SSH, to build, test and look at Windows code before it's pushed (#57). It can be broken and rolled back freely; tiz-dt-win11 and tiz-dt-srv22 stay clean for release testing.
+
+- VM `tiz-dt-windev` on the same Proxmox host: q35, UEFI with Secure Boot, vTPM, 4 vCPU (type `host`) / 8 GB / 80 GB, VirtIO, the guest agent, a DHCP reservation. Local administrator `dtdev`, signed in automatically at boot (Sysinternals Autologon), never locked or asleep.
+- Tools (`packaging/windows/devvm/setup-tools.ps1`): Git, Go 1.27.5, PowerShell 7.7.1, the .NET 8 SDK, WiX 5.0.2 with the Util extension; WebView2 comes with Windows 11.
+- SSH (`setup-ssh.ps1`): key only, from the development container's address only, PowerShell 7 as the shell. In the container: `ssh windev` (`~/.ssh/config`, key `~/.ssh/windev_ed25519`).
+- The repository is cloned read-only at `C:\dev\droptrace`, with no GitHub credentials on the VM. `packaging/windows/devvm/sync.sh` puts the container's working tree there, pushed or not; nothing is pushed from the VM.
+- Programs with a window (`setup-desktop.ps1`): `C:\dev\desktop\desktop.ps1 'command'` runs PowerShell in the signed-in desktop through the scheduled task `DropTraceDesktop`; `-Screenshot PATH` saves a PNG to copy back with `scp`.
+- Snapshots, taken and rolled back by Paul when Claude asks: `base` (Windows installed and updated), `tools` (the tools and SSH), `desktop` (auto sign-in and the desktop task).
+- Checked 2026-12-11: `go test ./...` and `-tags web` pass, `build.ps1` builds the MSI, the window opens in the desktop and is screenshotted. Not tried yet: installing the MSI there, Playwright on WebView2 through an SSH tunnel.

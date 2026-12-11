@@ -64,6 +64,8 @@ Run the tests that cover the change, not every check every time. Builds and the 
 
 In the development container (dev-docs/testing-machines.md) there's also: GTK, WebKitGTK and AppIndicator for the desktop app; Xvfb (`xvfb-run -a dbus-run-session -- …`, screenshots with ImageMagick's `import -window root`); Chromium with Playwright (`NODE_PATH=/usr/local/lib/node_modules`, `chromium.launch({ executablePath: '/usr/bin/chromium' })`) to click through the dashboard; gosec and govulncheck at CI's versions; shellcheck. Use them to check page and window changes before asking Paul to.
 
+For Windows code, the MSI, the tray and window, and updates, use the Windows development VM (`ssh windev`, dev-docs/testing-machines.md) before pushing: `packaging/windows/devvm/sync.sh`, then `ssh windev 'cd C:\dev\droptrace; go test ./...'`; programs with a window through `C:\dev\desktop\desktop.ps1 'command'` (`-Screenshot PATH` for a PNG, copied back with `scp`). Ask Paul for a snapshot before installs, ACL or service changes there, and to roll it back when it's broken. Keep its address and Windows edition out of GitHub. Release testing stays on the test machines.
+
 ## Finishing a task
 
 - Push to main (CI runs on every push). Don't wait in the session polling CI: say it's running; check it at the start of the next task if it matters.

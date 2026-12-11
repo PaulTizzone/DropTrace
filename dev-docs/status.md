@@ -13,8 +13,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 1. Test v0.5.0-beta on the test machines (dev-docs/testing-machines.md): "Untested on the test machines" below.
 2. Release v0.5.1-beta with #55 (Paul; a patch number, so the MSI's version goes up), then update to it on each machine and check the system log: `UPDATE STARTED` then `UPDATED`. These come from the v0.5.1-beta service, but the update itself is run by v0.5.0-beta, which doesn't send `UPDATE STARTED`, so the full set shows only with `--reinstall` on v0.5.1-beta (`UPDATE STARTED reinstalling…`, then `REINSTALLED`) and from the update after.
-3. #57: a Windows development VM Claude reaches over SSH (Paul sets it up with Claude, following the issue).
-4. Then: #17 code signing, v1.0.0. Last: #20 the scripts' rewrite (writing the new raw log); the RMM scripts become lite network stability monitors, their features decided with Paul then.
+3. Then: #17 code signing, v1.0.0. Last: #20 the scripts' rewrite (writing the new raw log); the RMM scripts become lite network stability monitors, their features decided with Paul then.
 
 All open work: `gh issue list`.
 
