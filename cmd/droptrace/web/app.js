@@ -469,6 +469,13 @@ function renderStatus() {
   if ((server || s.viewer) && currentTab() === "settings") location.hash = "overview";
   const exNote = $("#ex-note");
   if (exNote && s.viewer) exNote.textContent = "Pick a period, then save. Everything comes from " + s.viewer.file + ", as it was when it was exported.";
+  // The Viewer's logs have no system log (exports leave it behind).
+  const sysKinds = $("#log-kind optgroup[data-system]");
+  if (sysKinds && s.viewer) {
+    const was = $("#log-kind").value;
+    sysKinds.remove();
+    if ($("#log-kind").value !== was) $("#log-kind").value = "events";
+  }
   const pill = $("#live-pill");
   const off = notRecording(s);
   pill.className = "pill " + (off ? "stale" : s.internet.down ? "down" : "up");
@@ -1119,11 +1126,11 @@ async function loadLogs() {
 }
 function colorLine(t) {
   const s = esc(t);
-  // The raw log's lines (docs/log-format.md), and the events and system logs'.
-  if (/DROPOUT DETECTED|GATEWAY DOWN|DNS OUTAGE|TCP FAILING|SYSTEM DNS FAILING|\*\*\* DEGRADED|TARGET DOWN|\] ADAPTER .* down|\] WIFI .* disconnected$/.test(t)) return '<span class="l-bad">' + s + "</span>";
-  if (/CONNECTION RESTORED|IPV6 RESTORED| ENDED \(|GATEWAY UP|TARGET UP|DEGRADED END|\] ADAPTER .* up$|\] WIFI .* connected$/.test(t)) return '<span class="l-good">' + s + "</span>";
-  if (/VERDICT|PUBLIC IP CHANGED|ROUTE CHANGED|CGNAT|WARNING|CLEANUP|\] PING .*( \*( \||$)| !)|\] (DNS|TCP|PUBLIC IP) .*failed \(|\] CLOCK not/.test(t)) return '<span class="l-warn">' + s + "</span>";
-  if (/\] (START|STOP|DROPTRACE|SETTINGS|SLEEP|RESUME|ROUTER) |MONITOR (STARTED|STOPPED)/.test(t)) return '<span class="l-info">' + s + "</span>";
+  // The raw log's lines (docs/log-format.md), and the events and system logs' (docs/logs.md).
+  if (/DROPOUT DETECTED|GATEWAY DOWN|DNS OUTAGE|TCP FAILING|SYSTEM DNS FAILING|\*\*\* DEGRADED|TARGET DOWN|\] ADAPTER .* down|\] WIFI .* disconnected$|\] EVENT (high|critical) |\] INCIDENT (high|critical) |WEB LOGIN LOCKED OUT/.test(t)) return '<span class="l-bad">' + s + "</span>";
+  if (/CONNECTION RESTORED|IPV6 RESTORED| ENDED \(|GATEWAY UP|TARGET UP|DEGRADED END|\] ADAPTER .* up$|\] WIFI .* connected$|\] EVENT END /.test(t)) return '<span class="l-good">' + s + "</span>";
+  if (/VERDICT|PUBLIC IP CHANGED|ROUTE CHANGED|CGNAT|WARNING|CLEANUP|LOG ENDS|ALERT failed|WEB LOGIN FAILED|UPDATE CHECK .*: failed|\] EVENT medium |\] INCIDENT |\] PING .*( \*( \||$)| !)|\] (DNS|TCP|PUBLIC IP) .*failed \(|\] CLOCK not/.test(t)) return '<span class="l-warn">' + s + "</span>";
+  if (/\] (START|STOP|DROPTRACE|SETTINGS|SLEEP|RESUME|ROUTER|SPEEDTEST|ANALYSER|BASELINE|NOTE|NETWORK|UPDATED|UPDATE CHECK|WEB LOGIN) |MONITOR (STARTED|STOPPED)/.test(t)) return '<span class="l-info">' + s + "</span>";
   if (/\] PING /.test(t)) return '<span class="l-dim">' + s + "</span>";
   return s;
 }

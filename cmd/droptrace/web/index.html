@@ -222,16 +222,28 @@
       <button data-range="7d">7d</button><button data-range="30d">30d</button>
     </div>
     <select id="log-kind" aria-label="Which lines">
-      <option value="events">Events only</option>
-      <option value="dropouts">Dropouts</option>
-      <option value="missed">Missed pings</option>
-      <option value="hits">Failures (hits)</option>
-      <option value="pings">Every ping round</option>
-      <option value="traceroute">Traceroutes</option>
-      <option value="dns">DNS</option>
-      <option value="tcp">TCP</option>
-      <option value="adapter">Adapters, Wi-Fi and sleep</option>
-      <option value="system">DropTrace itself</option>
+      <optgroup label="What happened">
+        <option value="events">Events only</option>
+        <option value="dropouts">Dropouts</option>
+        <option value="missed">Missed pings</option>
+        <option value="hits">Failures (hits)</option>
+        <option value="alerts">Alerts sent</option>
+      </optgroup>
+      <optgroup label="Measurements">
+        <option value="pings">Every ping round</option>
+        <option value="traceroute">Traceroutes</option>
+        <option value="dns">DNS</option>
+        <option value="tcp">TCP</option>
+        <option value="network">Public IP, router and route</option>
+        <option value="speedtests">Speed tests</option>
+        <option value="adapter">Adapters, Wi-Fi and sleep</option>
+      </optgroup>
+      <optgroup label="DropTrace itself" data-system>
+        <option value="system">All of DropTrace's own lines</option>
+        <option value="settings">Settings changes</option>
+        <option value="updates">Updates</option>
+        <option value="signins">Web page sign-ins</option>
+      </optgroup>
       <option value="all">Everything</option>
     </select>
     <input type="search" id="log-q" placeholder="Search…" aria-label="Search the log">

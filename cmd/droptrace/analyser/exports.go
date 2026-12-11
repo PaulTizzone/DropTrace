@@ -58,6 +58,7 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 		return false
 	}
 	var keep func(file, body string) bool
+	// The kinds are the Logs tab's (web/index.html, #log-kind).
 	switch kind {
 	case "", "all":
 	case "events":
@@ -67,7 +68,7 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 			case logstore.EventsExt:
 				return true
 			case logstore.SystemExt:
-				return prefix(body, "WARNING", "CLEANUP")
+				return prefix(body, "WARNING", "CLEANUP", "SETTINGS CHANGED", "UPDATED")
 			}
 			return !prefix(body, "PING ", "DNS ", "TCP ", "PUBLIC IP ", "TRACEROUTE ", "SETTINGS ", "DROPTRACE ") && !(prefix(body, "WIFI ") && strings.Contains(body, " signal "))
 		}
@@ -90,13 +91,31 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 	case "traceroute":
 		keep = func(_, body string) bool { return prefix(body, "TRACEROUTE") }
 	case "dns":
-		keep = func(_, body string) bool { return contains(body, "DNS") }
+		keep = func(_, body string) bool { return contains(body, "DNS") && !prefix(body, "SETTINGS ") }
 	case "tcp":
-		keep = func(_, body string) bool { return contains(body, "TCP") }
+		keep = func(_, body string) bool { return contains(body, "TCP") && !prefix(body, "SETTINGS ") }
+	case "network":
+		// The public IP, the router and the route: the raw log's checks and
+		// what the analyser and the wrong-network check made of them.
+		keep = func(_, body string) bool {
+			return prefix(body, "PUBLIC IP", "ROUTER ", "ROUTE CHANGED", "CGNAT", "NO CGNAT", "NETWORK ") || contains(body, "Public IP", "Route changed")
+		}
+	case "speedtests":
+		keep = func(_, body string) bool { return prefix(body, "SPEEDTEST ") || contains(body, "Speed test") }
 	case "adapter":
-		keep = func(_, body string) bool { return prefix(body, "ADAPTER", "WIFI", "SLEEP", "RESUME") }
+		keep = func(_, body string) bool {
+			return prefix(body, "ADAPTER", "WIFI", "SLEEP", "RESUME") || contains(body, "Network adapter down", "Wi-Fi disconnected")
+		}
+	case "alerts":
+		keep = func(_, body string) bool { return prefix(body, "ALERT ") }
 	case "system":
 		keep = func(file, _ string) bool { return file == logstore.SystemExt }
+	case "settings":
+		keep = func(file, body string) bool { return file == logstore.SystemExt && prefix(body, "SETTINGS CHANGED") }
+	case "updates":
+		keep = func(file, body string) bool { return file == logstore.SystemExt && prefix(body, "UPDATED", "UPDATE CHECK") }
+	case "signins":
+		keep = func(file, body string) bool { return file == logstore.SystemExt && prefix(body, "WEB LOGIN") }
 	default:
 		k := strings.ToUpper(kind)
 		keep = func(_, body string) bool { return strings.Contains(body, k) }
