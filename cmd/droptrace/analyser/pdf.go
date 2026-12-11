@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
@@ -48,6 +49,25 @@ type pdf struct {
 	pages []*bytes.Buffer
 	cur   *bytes.Buffer
 	y     float64 // distance from the top of the page
+	toc   []tocEntry
+	links []pdfLink
+}
+
+// tocEntry is a heading, for the contents on page 1 and the bookmarks.
+type tocEntry struct {
+	title string  // as the contents lists it
+	sub   bool    // a subheading inside a section
+	name  string  // its named destination (report.pdf#incidents)
+	page  int     // from 0
+	y     float64 // its top, from the top of the page
+}
+
+// pdfLink is a link to a heading: a rectangle on a page (from the top, as
+// drawn) that jumps to the destination named.
+type pdfLink struct {
+	page       int
+	x, y, w, h float64
+	dest       string
 }
 
 func toWinAnsi(s string) string {
@@ -206,9 +226,11 @@ func (p *pdf) para(x, width, size float64, font string, c rgb, s string) {
 	}
 }
 
-func (p *pdf) heading(s string) {
+// heading starts a numbered section; name is its named destination.
+func (p *pdf) heading(name, s string) {
 	p.ensure(110) // room for the heading and the start of what follows
 	p.y += 10
+	p.mark(name, s, false)
 	p.text(margin, p.y+13, 13, "F2", cInk, s)
 	p.y += 20
 	p.line(margin, p.y, pageW-margin, p.y, 0.6, cRule)
@@ -418,7 +440,23 @@ func (p *pdf) table(cols []string, widths []float64, rows [][]string, colors []r
 	}
 }
 
+// RenderPDF lays the report out twice: first to find its headings, so the
+// contents on page 1 can be given its room, then for real, recording each
+// heading's page for the contents, the bookmarks and the links. The headings
+// come from the data, not the layout, so both passes have the same ones.
 func RenderPDF(rep *Report) []byte {
+	rows := 0
+	if first := layoutPDF(rep, 0); len(first.toc) > 0 {
+		_, rows = tocColumns(first.toc)
+	}
+	p := layoutPDF(rep, rows)
+	p.contents(rows)
+	return p.bytes(rep)
+}
+
+// layoutPDF draws the report, leaving room for a contents of tocRows lines
+// under the title block.
+func layoutPDF(rep *Report, tocRows int) *pdf {
 	p := &pdf{}
 	p.newPage()
 	tt := rep.Totals
@@ -438,10 +476,13 @@ func RenderPDF(rep *Report) []byte {
 	}
 	p.text(margin, 74, 8.5, "F1", rgb{0.65, 0.70, 0.80}, sub)
 	p.y = 108
+	if tocRows > 0 {
+		p.y += contentsHeight(tocRows) + 4
+	}
 
 	// 1 Service details
 	sv := rep.Service
-	p.heading("1  Service details")
+	p.heading("service-details", "1  Service details")
 	kv := [][]string{}
 	add := func(k, v string) {
 		if v != "" {
@@ -463,7 +504,7 @@ func RenderPDF(rep *Report) []byte {
 
 	// 2 Test method
 	md := rep.Method
-	p.heading("2  How it was tested")
+	p.heading("how-it-was-tested", "2  How it was tested")
 	gw := "your router (found automatically)"
 	switch md.Gateway {
 	case "off":
@@ -527,7 +568,7 @@ func RenderPDF(rep *Report) []byte {
 	}
 
 	// 3 Baseline vs observed
-	p.heading("3  Normal for this connection vs what was seen")
+	p.heading("normal-vs-seen", "3  Normal for this connection vs what was seen")
 	if bl := rep.Baseline; bl != nil {
 		var rows [][]string
 		var colors []rgb
@@ -585,7 +626,7 @@ func RenderPDF(rep *Report) []byte {
 	// 4 Fault summary
 	incs := reportIncidents(rep)
 	fs := faultSummary(rep, incs)
-	p.heading("4  Fault summary")
+	p.heading("fault-summary", "4  Fault summary")
 	bw := (pageW - 2*margin - 3*8) / 4
 	upColor := cGreen
 	if tt.UptimePct < 99.9 {
@@ -599,6 +640,9 @@ func RenderPDF(rep *Report) []byte {
 		dropColor = cRed
 	}
 	p.ensure(124)
+	// The counts jump to their lists: each dropout in 5, each incident in 6.
+	p.link(margin+(bw+8), p.y, 2*bw+8, 52, "what-was-measured")
+	p.link(margin+3*(bw+8), p.y, bw, 52, "incidents")
 	p.statBox(margin, p.y, bw, "Uptime", fmt.Sprintf("%.3f%%", tt.UptimePct), "of the time monitored", upColor)
 	p.statBox(margin+(bw+8), p.y, bw, "Dropouts", fmt.Sprint(tt.Dropouts), "all targets unreachable", dropColor)
 	p.statBox(margin+2*(bw+8), p.y, bw, "Time down", human.Dur(time.Duration(tt.DownSec)*time.Second), "longest "+human.Dur(time.Duration(tt.LongestSec)*time.Second), dropColor)
@@ -696,7 +740,7 @@ func RenderPDF(rep *Report) []byte {
 	}
 
 	// 5 What was measured
-	p.heading("5  What was measured")
+	p.heading("what-was-measured", "5  What was measured")
 	p.para(margin, pageW-2*margin, 8, "F1", cMuted, FactsNote)
 	p.y += 4
 	if len(rep.Facts) == 0 {
@@ -714,7 +758,7 @@ func RenderPDF(rep *Report) []byte {
 	}
 
 	// 6 Every incident
-	p.heading(fmt.Sprintf("6  Every incident (%d)", len(incs)))
+	p.heading("incidents", fmt.Sprintf("6  Every incident (%d)", len(incs)))
 	var rows [][]string
 	var colors []rgb
 	for i := len(incs) - 1; i >= 0 && len(rows) < 400; i-- { // newest first
@@ -768,7 +812,7 @@ func RenderPDF(rep *Report) []byte {
 	}
 
 	// 7 Supporting evidence
-	p.heading("7  Supporting evidence")
+	p.heading("supporting-evidence", "7  Supporting evidence")
 	rows = nil
 	for _, e := range rep.Events {
 		switch e.Type {
@@ -791,7 +835,7 @@ func RenderPDF(rep *Report) []byte {
 		}
 		rows = append(rows, []string{time.Unix(logstore.EvStart(e), 0).Format("2006-01-02 15:04:05"), e.Title, d, human.CapFirst(strings.TrimPrefix(detail, ". "))})
 	}
-	p.subhead(fmt.Sprintf("Public IP changes %d · route changes %d · DNS outages %d · TCP outages %d · router outages %d", tt.IPChanges, tt.RouteChanges, tt.DNSOutages, tt.TCPOutages, tt.GatewayDowns))
+	p.subheadAs(fmt.Sprintf("Public IP changes %d · route changes %d · DNS outages %d · TCP outages %d · router outages %d", tt.IPChanges, tt.RouteChanges, tt.DNSOutages, tt.TCPOutages, tt.GatewayDowns), "Network changes and outages")
 	if len(rows) > 0 {
 		p.table([]string{"When", "Event", "Lasted", "Details"}, []float64{.17, .23, .11, .49}, rows, nil)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP change can mean the connection to the ISP was set up again (it can also come from the ISP reassigning the address, or a VPN or backup connection), so each change is recorded even if pings barely missed. DNS and TCP failures are counted only while pings to the targets kept working.")
@@ -820,7 +864,7 @@ func RenderPDF(rep *Report) []byte {
 	}
 
 	// 8 Appendix
-	p.heading("8  Appendix")
+	p.heading("appendix", "8  Appendix")
 	if len(rep.Probes) > 0 {
 		p.subhead("Each target, your router and the route hops")
 		rows = nil
@@ -845,7 +889,7 @@ func RenderPDF(rep *Report) []byte {
 		p.table([]string{"Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.16, .11, .13, .13, .12, .11, .12, .12}, rows, nil)
 	}
 	if len(rep.Gaps) > 0 {
-		p.subhead("No data (monitor not running, the computer asleep, or the log left out)")
+		p.subheadAs("No data (monitor not running, the computer asleep, or the log left out)", "No data")
 		rows = nil
 		for _, g := range rep.Gaps {
 			rows = append(rows, []string{time.Unix(g.Start, 0).Format("2006-01-02 15:04"), time.Unix(g.End, 0).Format("2006-01-02 15:04"), human.Dur(time.Duration(g.End-g.Start) * time.Second), gapWhy(g)})
@@ -853,18 +897,131 @@ func RenderPDF(rep *Report) []byte {
 		p.table([]string{"From", "To", "Length", "Why"}, []float64{.25, .25, .2, .3}, rows, nil)
 	}
 	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "The evidence pack (ZIP) has every log line, the per-minute data, and these tables as CSV files.")
-
-	return p.bytes(rep)
+	return p
 }
 
 var sevColor = map[string]rgb{"critical": rgb{0.78, 0.12, 0.14}, "high": rgb{0.93, 0.45, 0.22}, "medium": rgb{0.93, 0.68, 0.10}, "low": cBlue, "info": cMuted}
 
-// subhead is a small heading inside a section.
-func (p *pdf) subhead(s string) {
+// subhead is a small heading inside a section, listed in the contents and
+// bookmarks as itself.
+func (p *pdf) subhead(s string) { p.subheadAs(s, s) }
+
+// subheadAs is a subheading listed as toc (shorter than what it shows).
+func (p *pdf) subheadAs(s, toc string) {
 	p.ensure(40)
 	p.y += 6
+	p.mark(slug(toc), toc, true)
 	p.text(margin, p.y+9, 9.5, "F2", cInk, s)
 	p.y += 16
+}
+
+// mark records a heading at the current position for the contents and
+// bookmarks, with name made unique.
+func (p *pdf) mark(name, title string, sub bool) {
+	base := name
+	for n := 2; ; n++ {
+		taken := false
+		for _, e := range p.toc {
+			taken = taken || e.name == name
+		}
+		if !taken {
+			break
+		}
+		name = fmt.Sprintf("%s-%d", base, n)
+	}
+	p.toc = append(p.toc, tocEntry{title: title, sub: sub, name: name, page: len(p.pages) - 1, y: p.y})
+}
+
+// link makes a rectangle on the current page jump to the heading named.
+func (p *pdf) link(x, y, w, h float64, dest string) {
+	p.links = append(p.links, pdfLink{page: len(p.pages) - 1, x: x, y: y, w: w, h: h, dest: dest})
+}
+
+// The contents on page 1: two columns of headings with their pages, each
+// line a link to its heading.
+const (
+	tocTop  = 108.0 // under the title block
+	tocLine = 12.0
+	tocHead = 22.0 // its label
+)
+
+func contentsHeight(rows int) float64 { return tocHead + float64(rows)*tocLine + 6 }
+
+// tocColumns splits the headings into two columns at a section, as evenly as
+// it can: the first column is toc[:split]. rows is the longer column's length.
+func tocColumns(toc []tocEntry) (split, rows int) {
+	split, rows = len(toc), len(toc)
+	for k := 1; k < len(toc); k++ {
+		if toc[k].sub {
+			continue
+		}
+		if r := max(k, len(toc)-k); r < rows {
+			split, rows = k, r
+		}
+	}
+	return split, rows
+}
+
+// contents draws the contents in the room left for rows lines on page 1,
+// once every heading's page is known.
+func (p *pdf) contents(rows int) {
+	if rows == 0 || len(p.toc) == 0 {
+		return
+	}
+	cur := p.cur
+	defer func() { p.cur = cur }()
+	p.cur = p.pages[0]
+	full := pageW - 2*margin
+	p.rect(margin, tocTop, full, contentsHeight(rows), cPanel)
+	p.text(margin+10, tocTop+14, 7.5, "F1", cMuted, "CONTENTS")
+	split, _ := tocColumns(p.toc)
+	cw := (full - 20 - 18) / 2
+	for col, entries := range [][]tocEntry{p.toc[:split], p.toc[split:]} {
+		x := margin + 10 + float64(col)*(cw+18)
+		for i, e := range entries {
+			if i >= rows {
+				break // can't happen: both passes have the same headings
+			}
+			top := tocTop + tocHead + float64(i)*tocLine
+			base := top + 9
+			num := fmt.Sprint(e.page + 1)
+			numX := x + cw - textWidth(num, 8, "F1")
+			tx, size, font := x, 8.5, "F2"
+			if e.sub {
+				tx, size, font = x+10, 8, "F1"
+			}
+			title := e.title
+			for title != "" && tx+textWidth(title, size, font) > numX-10 {
+				r := []rune(strings.TrimSuffix(title, "…"))
+				title = strings.TrimSpace(string(r[:len(r)-1])) + "…"
+			}
+			p.text(tx, base, size, font, cInk, title)
+			p.text(numX, base, 8, "F1", cMuted, num)
+			if from, to := tx+textWidth(title, size, font)+4, numX-4; to > from {
+				p.color(cMuted, true)
+				fmt.Fprintf(p.cur, "[0.6 2.4] 0 d 0.6 w %.2f %.2f m %.2f %.2f l S [] 0 d\n", from, pageH-base, to, pageH-base)
+			}
+			p.links = append(p.links, pdfLink{page: 0, x: x - 3, y: top, w: cw + 6, h: tocLine, dest: e.name})
+		}
+	}
+}
+
+// slug makes a destination name from a title: "Speed tests" is speed-tests.
+func slug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+		} else {
+			dash = true
+		}
+	}
+	return b.String()
 }
 
 // kvTable is label: value rows, without lines.
@@ -939,6 +1096,17 @@ func (p *pdf) hourBars(down [24]float64, inc [24]int) {
 	p.para(margin, full, 7, "F1", cMuted, note+". Amber boxes: medium or worse incidents that started in that hour.")
 }
 
+// pdfText is a string the bookmarks show: UTF-16BE with its byte order
+// mark, so any character in a heading or an ISP's name shows as it is.
+func pdfText(s string) string {
+	var b strings.Builder
+	b.WriteString("<FEFF")
+	for _, u := range utf16.Encode([]rune(s)) {
+		fmt.Fprintf(&b, "%04X", u)
+	}
+	return b.String() + ">"
+}
+
 func (p *pdf) bytes(rep *Report) []byte {
 	var out bytes.Buffer
 	var offsets []int
@@ -948,11 +1116,29 @@ func (p *pdf) bytes(rep *Report) []byte {
 	}
 	out.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
 	np := len(p.pages)
-	// 1 catalog, 2 pages, 3-5 fonts, 6 info, then page+content pairs
-	obj("<< /Type /Catalog /Pages 2 0 R >>")
+	// 1 catalog, 2 pages, 3-5 fonts, 6 info, then page+content pairs, then
+	// the links, then the bookmarks (their root, then one per heading).
+	pageObj := func(i int) int { return 7 + 2*i }
+	linkObj := func(i int) int { return 7 + 2*np + i }
+	outlineObj := func(i int) int { return 7 + 2*np + len(p.links) + i } // 0 is the root
+	dests := map[string]string{}
+	for _, e := range p.toc {
+		// A little above the heading, keeping the reader's zoom.
+		dests[e.name] = fmt.Sprintf("[%d 0 R /XYZ 0 %.2f null]", pageObj(e.page), math.Min(pageH, pageH-e.y+6))
+	}
+	catalog := "<< /Type /Catalog /Pages 2 0 R"
+	if len(p.toc) > 0 {
+		names := human.SortedKeys(dests)
+		var tree []string
+		for _, n := range names {
+			tree = append(tree, "("+pdfEsc(n)+") "+dests[n])
+		}
+		catalog += fmt.Sprintf(" /Outlines %d 0 R /PageMode /UseOutlines /Names << /Dests << /Names [%s] >> >>", outlineObj(0), strings.Join(tree, " "))
+	}
+	obj(catalog + " >>")
 	kids := make([]string, np)
 	for i := range kids {
-		kids[i] = fmt.Sprintf("%d 0 R", 7+2*i)
+		kids[i] = fmt.Sprintf("%d 0 R", pageObj(i))
 	}
 	obj(fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), np))
 	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
@@ -966,8 +1152,30 @@ func (p *pdf) bytes(rep *Report) []byte {
 		p.line(margin, pageH-margin+2, pageW-margin, pageH-margin+2, 0.4, cRule)
 		p.text(margin, pageH-margin+13, 7, "F1", cMuted, foot)
 		p.textRight(pageW-margin, pageH-margin+13, 7, "F1", cMuted, "Generated "+time.Unix(rep.Generated, 0).Format("2006-01-02 15:04"))
-		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents %d 0 R >>", pageW, pageH, 8+2*i))
+		var annots []string
+		for j, l := range p.links {
+			if l.page == i && dests[l.dest] != "" {
+				annots = append(annots, fmt.Sprintf("%d 0 R", linkObj(j)))
+			}
+		}
+		annot := ""
+		if len(annots) > 0 {
+			annot = " /Annots [" + strings.Join(annots, " ") + "]"
+		}
+		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents %d 0 R%s >>", pageW, pageH, 8+2*i, annot))
 		obj(fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", pg.Len(), pg.String()))
+	}
+	// Links go straight to their page (explicit destinations open in more
+	// viewers than names do); the names are for links from outside.
+	for _, l := range p.links {
+		d := dests[l.dest]
+		if d == "" {
+			d = fmt.Sprintf("[%d 0 R /XYZ 0 %.2f null]", pageObj(l.page), pageH) // unreachable: every link names a heading
+		}
+		obj(fmt.Sprintf("<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] /Border [0 0 0] /Dest %s >>", l.x, pageH-l.y-l.h, l.x+l.w, pageH-l.y, d))
+	}
+	if len(p.toc) > 0 {
+		p.outline(obj, outlineObj, dests)
 	}
 	xref := out.Len()
 	fmt.Fprintf(&out, "xref\n0 %d\n0000000000 65535 f \n", len(offsets)+1)
@@ -976,4 +1184,45 @@ func (p *pdf) bytes(rep *Report) []byte {
 	}
 	fmt.Fprintf(&out, "trailer\n<< /Size %d /Root 1 0 R /Info 6 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets)+1, xref)
 	return out.Bytes()
+}
+
+// outline writes the bookmarks: each section, open, with its subheadings
+// inside. num(0) is the root's object and num(i+1) the heading p.toc[i]'s.
+func (p *pdf) outline(obj func(string), num func(int) int, dests map[string]string) {
+	parent := make([]int, len(p.toc)) // index in p.toc, or -1 for the root
+	var tops []int
+	children := map[int][]int{}
+	for i, e := range p.toc {
+		parent[i] = -1
+		if e.sub && len(tops) > 0 {
+			parent[i] = tops[len(tops)-1]
+			children[parent[i]] = append(children[parent[i]], i)
+		} else {
+			tops = append(tops, i)
+		}
+	}
+	ref := func(i int) string { return fmt.Sprintf("%d 0 R", num(i+1)) }
+	obj(fmt.Sprintf("<< /Type /Outlines /First %s /Last %s /Count %d >>", ref(tops[0]), ref(tops[len(tops)-1]), len(p.toc)))
+	for i, e := range p.toc {
+		sibs, up := tops, fmt.Sprintf("%d 0 R", num(0))
+		if parent[i] >= 0 {
+			sibs, up = children[parent[i]], ref(parent[i])
+		}
+		b := fmt.Sprintf("<< /Title %s /Parent %s /Dest %s", pdfText(strings.Join(strings.Fields(e.title), " ")), up, dests[e.name])
+		for k, s := range sibs {
+			if s != i {
+				continue
+			}
+			if k > 0 {
+				b += " /Prev " + ref(sibs[k-1])
+			}
+			if k < len(sibs)-1 {
+				b += " /Next " + ref(sibs[k+1])
+			}
+		}
+		if kids := children[i]; len(kids) > 0 {
+			b += fmt.Sprintf(" /First %s /Last %s /Count %d", ref(kids[0]), ref(kids[len(kids)-1]), len(kids))
+		}
+		obj(b + " >>")
+	}
 }

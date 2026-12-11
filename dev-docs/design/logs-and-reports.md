@@ -28,4 +28,6 @@ PDF sections:
 7. Supporting evidence: public IP changes, route changes, DNS/TCP failures, speed tests.
 8. Appendix: per-hop stats, per-day table.
 
+Page 1 has the contents under the title block (#56): two columns of the sections and their subheadings with their pages, each line a link to its heading. The PDF opens on its bookmarks (`/Outlines`, `/PageMode /UseOutlines`): each section, open, with its subheadings inside, titles in UTF-16. Every heading is a named destination (`report.pdf#incidents`; `heading`'s name, or the subheading's slug). The fault summary's Dropouts and Time down boxes link to section 5, Incidents to section 6. `RenderPDF` lays the report out twice: the first pass finds the headings, which come from the data, not the layout, so the second can leave the contents its room and record each heading's page. A tagged PDF (structure for screen readers) is #59.
+
 The evidence ZIP adds CSVs in tables/ (incidents, events, per-minute stats, speed tests) plus every log file. CSV text cells starting with = + - @ (also after leading spaces or a newline) get a leading '. PDF text drops control characters. Dashboard and PDF insights: severity breakdown, time-of-day heatmap, worst periods. Exports cover one profile. `droptrace export` makes every export from the command line.
