@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,6 +148,7 @@ func TestSpeedTestAsksTheService(t *testing.T) {
 // The card offers LibreSpeed only with SPEEDTEST_SERVER set, and a request
 // names the provider, never the server (#39).
 func TestSpeedTestProviders(t *testing.T) {
+	stubOokla(t, engine.OoklaInfo{Problem: "Ookla's Speedtest CLI isn't installed", Install: "Install it yourself"})
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "droptrace.conf")
 	logDir := filepath.Join(dir, "logs")
@@ -170,7 +172,7 @@ func TestSpeedTestProviders(t *testing.T) {
 	if code, _, _ := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"librespeed"}`)); code != 409 {
 		t.Errorf("LibreSpeed without a server: %d", code)
 	}
-	if code, _, _ := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"ookla"}`)); code != 409 {
+	if code, _, _ := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"speedof"}`)); code != 409 {
 		t.Errorf("an unknown provider: %d", code)
 	}
 
@@ -189,5 +191,82 @@ func TestSpeedTestProviders(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(reqs, entries[0].Name()))
 	if string(b) != `{"test":"quick","provider":"librespeed"}` {
 		t.Errorf("request: %s", b)
+	}
+}
+
+// stubOokla makes the CLI look found, or not, for one test.
+func stubOokla(t *testing.T, info engine.OoklaInfo) {
+	was := engine.FindOokla
+	engine.FindOokla = func(context.Context) engine.OoklaInfo { return info }
+	ooklaCache.at = time.Time{}
+	t.Cleanup(func() { engine.FindOokla, ooklaCache.at = was, time.Time{} })
+}
+
+// Ookla is offered when its CLI is installed, or when it's chosen (to say
+// why it can't run); it has no Quick test (#54).
+func TestSpeedTestOokla(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "droptrace.conf")
+	logDir := filepath.Join(dir, "logs")
+	config.SaveConfigSet(cfgPath, map[string]string{"LOG_DIR": logDir}, true)
+	os.MkdirAll(logDir, 0o750)
+	reqs := filepath.Join(dir, "requests")
+	os.Mkdir(reqs, 0o700)
+	engine.WriteStatus(engine.StatusPath(logDir), engine.StatusSnapshot{Now: time.Now().Unix()})
+	a := NewApp(cfgPath)
+	a.RequestsDir = reqs
+	h := a.Routes()
+	providers := func() speedChoice {
+		_, _, b := ServeInProcess(h, "GET", "/app/speedtest/providers", nil)
+		var c speedChoice
+		json.Unmarshal(b, &c)
+		return c
+	}
+	missing := engine.OoklaInfo{Problem: "Ookla's Speedtest CLI isn't installed", Install: "Install it yourself"}
+	stubOokla(t, missing)
+	if c := providers(); len(c.Providers) != 1 {
+		t.Errorf("not installed, not chosen: %+v", c)
+	}
+	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_PROVIDER": "ookla"}, false)
+	time.Sleep(10 * time.Millisecond)
+	if c := providers(); len(c.Providers) != 2 || c.Default != "ookla" || c.Providers[1].Ookla == nil || c.Providers[1].Ookla.Install == "" {
+		t.Errorf("not installed, chosen: %+v", c)
+	}
+
+	stubOokla(t, engine.OoklaInfo{Path: "/usr/bin/speedtest", Version: "1.2.0.84"})
+	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_PROVIDER": "cloudflare", "SPEEDTEST_OOKLA_ACCEPT": "on", "SPEEDTEST_OOKLA_SERVER": "12345"}, false)
+	time.Sleep(10 * time.Millisecond)
+	c := providers()
+	if len(c.Providers) != 2 || c.Default != "cloudflare" {
+		t.Fatalf("installed: %+v", c)
+	}
+	if o := c.Providers[1]; o.ID != "ookla" || o.Ookla.Version != "1.2.0.84" || !o.Accept || o.Server != "12345" {
+		t.Errorf("installed: %+v %+v", o, o.Ookla)
+	}
+	if code, _, b := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"ookla"}`)); code != 409 || !strings.Contains(string(b), "no Quick") {
+		t.Errorf("a Quick Ookla test: %d %s", code, b)
+	}
+	if code, _, b := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"full","provider":"ookla"}`)); code != 200 {
+		t.Fatalf("asking for Ookla: %d %s", code, b)
+	}
+	entries, _ := os.ReadDir(reqs)
+	if len(entries) != 1 {
+		t.Fatalf("requests: %v", entries)
+	}
+	if b, _ := os.ReadFile(filepath.Join(reqs, entries[0].Name())); string(b) != `{"test":"full","provider":"ookla"}` {
+		t.Errorf("request: %s", b)
+	}
+}
+
+// Settings links to the same terms the CLI's messages name.
+func TestOoklaTermsLinks(t *testing.T) {
+	b, err := webFiles.ReadFile("settings.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{engine.OoklaEULAURL, engine.OoklaTermsURL, engine.OoklaPrivacyURL} {
+		if !strings.Contains(string(b), `"`+u+`"`) {
+			t.Errorf("settings.js doesn't link to %s", u)
+		}
 	}
 }

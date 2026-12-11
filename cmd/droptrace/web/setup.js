@@ -15,8 +15,9 @@
     gauge: '<svg viewBox="0 0 24 24"><path d="M4 16a8 8 0 1 1 16 0M12 16l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     sliders: '<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/></svg>',
   };
-  // providers: what the card offers (Cloudflare, and LibreSpeed when
-  // SPEEDTEST_SERVER is set); pick: the one the next test uses.
+  // providers: what the card offers (Cloudflare, LibreSpeed when
+  // SPEEDTEST_SERVER is set, Ookla when its CLI is installed or chosen);
+  // pick: the one the next test uses.
   const speed = { list: null, job: null, timer: 0, providers: null, pick: "" };
   const SPEED_SOON = 5 * 60; // seconds: another test this soon after the last asks first (engine.SpeedSoon)
 
@@ -65,6 +66,8 @@
 
   function speedMeta(r) {
     const parts = ["latency " + fmtMs(r.idle_ms) + " ms idle", fmtMs(r.down_load_ms) + " down", fmtMs(r.up_load_ms) + " up"];
+    if (r.jitter_ms) parts.push("jitter " + fmtMs(r.jitter_ms) + " ms");
+    if (r.loss_pct !== undefined && r.loss_pct !== null) parts.push("loss " + r.loss_pct + "%");
     if (r.connection) parts.push(r.connection);
     parts.push(r.mode + " test");
     return parts.join(" · ");
@@ -86,6 +89,7 @@
     } else if (last) {
       kids.push(el("div", { class: "speed-grid" }, speedStat(DOWN, "Download", last.down_mbps, last.down_capped), speedStat(UP, "Upload", last.up_mbps, last.up_capped)),
         el("div", { class: "muted small", text: speedMeta(last) }));
+      if (last.result_url) kids.push(el("div", { class: "small" }, resultLink(last.result_url)));
       if (last.down_capped || last.up_capped) kids.push(el("div", { class: "note warn small", text: "Capped: it stopped before the speed settled (at the data limit, or the server refused more), so the real speed may be higher." }));
     } else {
       kids.push(el("div", { class: "empty-note", text: state.status && state.status.viewer ? "No speed tests in this file." : inApp() ? "No speed tests yet. They only run when you ask, and are kept in the report." : "No speed tests yet. Run one from the desktop app or with: droptrace speedtest" }));
@@ -93,14 +97,21 @@
     if (j && j.state === "failed") kids.push(el("div", { class: "note bad small", text: "The speed test didn't finish: " + j.error }));
     const btns = el("div", { class: "speed-btns" });
     const several = speed.providers && speed.providers.length > 1;
+    const prov = speed.providers && speed.providers.find(p => p.id === speed.pick);
+    const ookla = prov && prov.id === "ookla" ? prov.ookla || {} : null;
     if (inApp() && several && !running) {
       kids.push(el("div", { class: "seg speed-pick", role: "group", "aria-label": "Speed test provider" }, speed.providers.map(p =>
         el("button", { class: p.id === speed.pick ? "active" : null, "aria-pressed": p.id === speed.pick ? "true" : "false",
-          title: p.server ? p.name + " server " + p.server : p.name + "'s public servers",
+          title: p.id === "ookla" ? (p.server ? "Ookla server " + p.server : "Ookla's nearest server") : p.server ? p.name + " server " + p.server : p.name + "'s public servers",
           onclick: () => { speed.pick = p.id; renderSpeed(); } }, p.name))));
+    }
+    if (inApp() && ookla && !running) {
+      if (ookla.problem) kids.push(el("div", { class: "note warn small", text: ookla.problem + (ookla.install ? ". " + ookla.install : ".") }));
+      else kids.push(el("div", { class: "muted small", text: "Ookla's Speedtest CLI " + ookla.version + ". Its test has no data limit (a gigabyte or more on a fast line), and Ookla keeps each result: DropTrace saves the link to it." }));
     }
     if (inApp()) {
       if (running) btns.append(el("button", { class: "btn small-btn", onclick: stopSpeed }, "Stop"));
+      else if (ookla) { if (!ookla.problem) btns.append(el("button", { class: "btn small-btn", title: "No data limit: a gigabyte or more on a fast line", onclick: () => startSpeed("full") }, "Run test")); }
       else btns.append(
         el("button", { class: "btn small-btn", title: "Uses up to 50 MB: for 4G/5G or a capped plan", onclick: () => startSpeed("quick") }, "Quick ", el("span", { class: "muted", text: "50 MB" })),
         el("button", { class: "btn small-btn", title: "Uses up to 250 MB: accurate up to gigabit", onclick: () => startSpeed("full") }, "Full ", el("span", { class: "muted", text: "250 MB" })));
@@ -109,8 +120,14 @@
     kids.push(btns);
     body.replaceChildren(...kids);
     const note = $("#speed-note");
-    if (note) note.textContent = !running && last ? (via(last) ? via(last) + " · " : "") + fmtWhen(last.at) : running ? "running" : several ? "Cloudflare or LibreSpeed, on demand" : "Cloudflare, on demand";
+    if (note) note.textContent = !running && last ? (via(last) ? via(last) + " · " : "") + fmtWhen(last.at) : running ? "running" : orList((speed.providers || [{ name: "Cloudflare" }]).map(p => p.name)) + ", on demand";
   }
+
+  // orList: "A", "A or B", "A, B or C".
+  const orList = a => a.length > 1 ? a.slice(0, -1).join(", ") + " or " + a[a.length - 1] : a.join("");
+
+  // resultLink is Ookla's page for a result: the windows open it in the browser.
+  const resultLink = u => el("a", { href: u, target: "_blank", rel: "noopener noreferrer", title: u }, "Ookla's result page");
 
   // via is the provider and server, e.g. "Cloudflare SYD".
   const via = r => [r.provider, r.server].filter(Boolean).join(" ");
@@ -125,7 +142,8 @@
       const mins = Math.max(1, Math.round(ago / 60));
       const m = modal("dlg-narrow");
       m.box.append(el("div", { class: "card-head" }, el("h2", { text: "Run another speed test?" })),
-        el("div", { class: "dlg-body" }, el("p", { text: "The last speed test was " + (mins === 1 ? "a minute" : mins + " minutes") + " ago. Another this soon uses up to " + (mode === "quick" ? "50" : "250") + " MB more, and both go in the report." })),
+        el("div", { class: "dlg-body" }, el("p", { text: "The last speed test was " + (mins === 1 ? "a minute" : mins + " minutes") + " ago. Another this soon uses " +
+          (speed.pick === "ookla" ? "as much data again (Ookla's test has no limit: a gigabyte or more on a fast line)" : "up to " + (mode === "quick" ? "50" : "250") + " MB more") + ", and both go in the report." })),
         el("div", { class: "dlg-btns" },
           el("button", { class: "btn", onclick: () => m.close() }, "Cancel"),
           el("button", { class: "btn primary", onclick: () => { m.close(); askSpeed(mode); } }, "Run it")));
@@ -174,10 +192,11 @@
     const list = (r.speed_tests || []).slice().reverse();
     card.hidden = !list.length;
     if (!list.length) return;
-    $("#dt-speed").replaceChildren(table(["When", "Download", "Upload", "Latency idle / loaded", "Via", "Test"], list.map(x => [
+    $("#dt-speed").replaceChildren(table(["When", "Download", "Upload", "Latency idle / loaded", "Jitter, loss", "Via", "Test"], list.map(x => [
       fmtWhen(x.at), num(fmtMbps(x.down_mbps) + (x.down_capped ? "+" : "") + " Mbps"), num(fmtMbps(x.up_mbps) + (x.up_capped ? "+" : "") + " Mbps"),
       num(fmtMs(x.idle_ms) + " / " + fmtMs(Math.max(x.down_load_ms, x.up_load_ms)) + " ms"),
-      [x.connection, via(x)].filter(Boolean).join(" · "), x.mode])));
+      [x.jitter_ms ? fmtMs(x.jitter_ms) + " ms" : "", x.loss_pct !== undefined && x.loss_pct !== null ? x.loss_pct + "%" : ""].filter(Boolean).join(", "),
+      [x.connection, via(x)].filter(Boolean).join(" · "), x.result_url ? el("span", null, x.mode + " · ", resultLink(x.result_url)) : x.mode])));
   };
 
   /* ---------- Re-measure ---------- */

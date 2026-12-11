@@ -356,10 +356,17 @@ func WriteCSV(w io.Writer, table string, rep *Report, cfg *config.Config, store 
 			c.Write(row)
 		}
 	case "speedtests":
-		c.Write([]string{"time", "mode", "download_mbps", "upload_mbps", "download_capped", "upload_capped", "idle_ms", "download_loaded_ms", "upload_loaded_ms", "connection", "server", "download_mb", "upload_mb"})
+		c.Write([]string{"time", "mode", "download_mbps", "upload_mbps", "download_capped", "upload_capped", "idle_ms", "download_loaded_ms", "upload_loaded_ms", "jitter_ms", "loss_pct", "connection", "provider", "server", "download_mb", "upload_mb", "result_url"})
 		for _, s := range rep.SpeedTests {
+			jit, loss := "", ""
+			if s.JitterMs > 0 {
+				jit = f1(s.JitterMs)
+			}
+			if s.LossPct != nil {
+				loss = f1(*s.LossPct)
+			}
 			c.Write([]string{ts(s.At), s.Mode, f1(s.DownMbps), f1(s.UpMbps), strconv.FormatBool(s.DownCapped), strconv.FormatBool(s.UpCapped),
-				f1(s.IdleMs), f1(s.DownLoadMs), f1(s.UpLoadMs), s.Connection, s.Server, f1(s.DownMB), f1(s.UpMB)})
+				f1(s.IdleMs), f1(s.DownLoadMs), f1(s.UpLoadMs), jit, loss, s.Connection, s.Provider, s.Server, f1(s.DownMB), f1(s.UpMB), s.ResultURL})
 		}
 	default:
 		return fmt.Errorf("unknown table %q (use %s)", table, strings.Join(csvTables, ", "))

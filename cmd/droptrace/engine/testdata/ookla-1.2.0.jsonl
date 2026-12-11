@@ -1,0 +1,21 @@
+{"type":"testStart","timestamp":"2026-12-11T10:51:25Z","isp":"Example ISP","interface":{"internalIp":"192.0.2.10","name":"eth0","macAddr":"00:00:5E:00:53:01","isVpn":false,"externalIp":"203.0.113.25"},"server":{"id":12345,"host":"speedtest.example.net","port":8080,"name":"Example Hosting","location":"Sydney","country":"Australia","ip":"198.51.100.12"}}
+{"type":"ping","timestamp":"2026-12-11T10:51:25Z","ping":{"jitter":0.0,"latency":12.974,"progress":0.2}}
+{"type":"ping","timestamp":"2026-12-11T10:51:25Z","ping":{"jitter":1.636,"latency":11.338,"progress":0.4}}
+{"type":"ping","timestamp":"2026-12-11T10:51:25Z","ping":{"jitter":1.579,"latency":12.86,"progress":0.6}}
+{"type":"ping","timestamp":"2026-12-11T10:51:25Z","ping":{"jitter":1.376,"latency":11.889,"progress":0.8}}
+{"type":"ping","timestamp":"2026-12-11T10:51:25Z","ping":{"jitter":1.326,"latency":10.714,"progress":1.0}}
+{"type":"download","timestamp":"2026-12-11T10:51:25Z","download":{"bandwidth":3409246,"bytes":47784,"elapsed":14,"progress":0.001}}
+{"type":"download","timestamp":"2026-12-11T10:51:27Z","download":{"bandwidth":98703874,"bytes":181166520,"elapsed":1835,"latency":{"iqm":19.726},"progress":0.122}}
+{"type":"download","timestamp":"2026-12-11T10:51:29Z","download":{"bandwidth":103551859,"bytes":372266320,"elapsed":3654,"latency":{"iqm":13.91},"progress":0.244}}
+{"type":"download","timestamp":"2026-12-11T10:51:31Z","download":{"bandwidth":101343746,"bytes":550341360,"elapsed":5473,"latency":{"iqm":12.547},"progress":0.365}}
+{"type":"download","timestamp":"2026-12-11T10:51:33Z","download":{"bandwidth":97551387,"bytes":712844608,"elapsed":7293,"latency":{"iqm":13.377},"progress":0.486}}
+{"type":"download","timestamp":"2026-12-11T10:51:34Z","download":{"bandwidth":100310800,"bytes":910471992,"elapsed":9112,"latency":{"iqm":13.937},"progress":0.607}}
+{"type":"download","timestamp":"2026-12-11T10:51:36Z","download":{"bandwidth":100731454,"bytes":1093211416,"elapsed":10931,"latency":{"iqm":12.447},"progress":0.729}}
+{"type":"download","timestamp":"2026-12-11T10:51:37Z","download":{"bandwidth":100686584,"bytes":1128174448,"elapsed":11302,"latency":{"iqm":13.131},"progress":1.0}}
+{"type":"upload","timestamp":"2026-12-11T10:51:37Z","upload":{"bandwidth":4479750,"bytes":143352,"elapsed":32,"progress":0.003}}
+{"type":"upload","timestamp":"2026-12-11T10:51:38Z","upload":{"bandwidth":10113003,"bytes":8464584,"elapsed":837,"latency":{"iqm":8.195},"progress":0.056}}
+{"type":"upload","timestamp":"2026-12-11T10:51:38Z","upload":{"bandwidth":9098684,"bytes":14940040,"elapsed":1642,"latency":{"iqm":7.595},"progress":0.11}}
+{"type":"upload","timestamp":"2026-12-11T10:51:39Z","upload":{"bandwidth":9140557,"bytes":22640928,"elapsed":2463,"latency":{"iqm":7.435},"progress":0.164}}
+{"type":"upload","timestamp":"2026-12-11T10:51:40Z","upload":{"bandwidth":9128349,"bytes":29960568,"elapsed":3267,"latency":{"iqm":8.426},"progress":0.218}}
+{"type":"upload","timestamp":"2026-12-11T10:51:52Z","upload":{"bandwidth":7671019,"bytes":29964912,"elapsed":3782,"latency":{"iqm":7.792},"progress":1.0}}
+{"type":"result","timestamp":"2026-12-11T10:51:54Z","ping":{"jitter":1.326,"latency":12.015,"low":10.714,"high":12.974},"download":{"bandwidth":100686584,"bytes":1128174448,"elapsed":11302,"latency":{"iqm":13.131,"low":7.097,"high":236.803,"jitter":5.67}},"upload":{"bandwidth":7671019,"bytes":29964912,"elapsed":3782,"latency":{"iqm":7.792,"low":6.03,"high":15.482,"jitter":1.529}},"packetLoss":0,"isp":"Example ISP","interface":{"internalIp":"192.0.2.10","name":"eth0","macAddr":"00:00:5E:00:53:01","isVpn":false,"externalIp":"203.0.113.25"},"server":{"id":12345,"host":"speedtest.example.net","port":8080,"name":"Example Hosting","location":"Sydney","country":"Australia","ip":"198.51.100.12"},"result":{"id":"00000000-0000-4000-8000-000000000001","url":"https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001","persisted":true}}

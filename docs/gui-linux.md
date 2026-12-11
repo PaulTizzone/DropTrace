@@ -92,6 +92,7 @@ The Flatpak (coming after v1.0) runs the desktop app in **user mode**, as you ra
 - It pings without special rights through the kernel's "ping sockets" (`net.ipv4.ping_group_range`, on by default on Fedora, Ubuntu and Arch). Those can't see traceroute replies, so there are no traceroutes or hop monitoring in user mode: targets and your router are still pinged, and verdicts are less precise.
 - If a system service is running and the app can see its live status, the app shows that instead of monitoring twice (its settings then need `sudo droptrace set`).
 - In a Flatpak it asks once to start with your desktop (the Background portal); your desktop's settings can change that later.
+- [Ookla's Speedtest CLI](dashboard.md#ookla-speedtest), if you've installed it, runs as you, with the acceptance you gave by running `speedtest` once. Not in a Flatpak, which can't include it.
 
 ## Removing it
 

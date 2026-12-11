@@ -121,6 +121,11 @@ func TestRawLinesReadBack(t *testing.T) {
 		{Mode: "full", DownMbps: 95.2, UpMbps: 38.1, DownCapped: true, IdleMs: 9.5, DownLoadMs: 30.1, UpLoadMs: 51.0, DownMB: 120.4, UpMB: 40.2, Connection: "Wi-Fi (Wi-Fi 2)", Provider: "Cloudflare", Server: "SYD"},
 		{Mode: "quick", DownMbps: 12, UpMbps: 1.5, UpCapped: true, Provider: "Cloudflare"},
 		{Mode: "quick", DownMbps: 12, UpMbps: 1.5},
+		// Ookla's (#54): jitter, packet loss and the result's page too.
+		{Mode: "standard", DownMbps: 805.5, UpMbps: 61.4, IdleMs: 12, DownLoadMs: 13.1, UpLoadMs: 7.8, DownMB: 1075.9, UpMB: 28.6, JitterMs: 1.3, LossPct: pct(0),
+			Connection: "wired", Provider: "Ookla", Server: "Servers Australia, Sydney (39108)", ResultURL: "https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001"},
+		{Mode: "standard", DownMbps: 48.2, UpMbps: 17.9, JitterMs: 4.2, LossPct: pct(0.4), Provider: "Ookla", Server: "Example ISP, Hobart (1234)"},
+		{Mode: "standard", DownMbps: 48.2, UpMbps: 17.9, JitterMs: 4.2, Provider: "Ookla", Server: "Example ISP (1234)"}, // loss not available
 	} {
 		if got, err := ParseSpeedTest(entry(SpeedTestLine(r)).Text); err != nil || !reflect.DeepEqual(got, r) {
 			t.Errorf("SPEEDTEST reads back as %+v (%v)", got, err)
@@ -178,6 +183,7 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] START DropTrace v0.4.0-beta (cli), log format 3",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST full test: 95.2 Mbps down (capped), 38.1 Mbps up; latency 9.5 ms idle, 30.1 ms downloading, 51.0 ms uploading; used 120.4 MB down, 40.2 MB up; connection wired; server Cloudflare SYD",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST quick test: 12.0 Mbps down, 1.5 Mbps up (capped); latency 0.0 ms idle, 0.0 ms downloading, 0.0 ms uploading; used 0.0 MB down, 0.0 MB up; server Cloudflare",
+		"[2026-12-08 21:22:41 +1100] SPEEDTEST standard test: 805.5 Mbps down, 61.4 Mbps up; latency 12.0 ms idle, 13.1 ms downloading, 7.8 ms uploading; used 1075.9 MB down, 28.6 MB up; jitter 1.3 ms; loss 0.0%; connection wired; server Ookla Servers Australia, Sydney (39108); result https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001",
 		"[2026-12-08 21:22:41 +1100] ADAPTER Ethernet 2 down (cable unplugged)",
 		"[2026-12-08 21:22:41 +1100] WIFI Wi-Fi signal 78%",
 		"[2026-12-08 21:22:41 +1100] ROUTER 192.168.1.1 (was 10.0.0.138)",
@@ -225,3 +231,5 @@ func FuzzRawLine(f *testing.F) {
 		})
 	})
 }
+
+func pct(v float64) *float64 { return &v }

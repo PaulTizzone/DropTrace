@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -62,12 +63,13 @@ type tocEntry struct {
 	y     float64 // its top, from the top of the page
 }
 
-// pdfLink is a link to a heading: a rectangle on a page (from the top, as
-// drawn) that jumps to the destination named.
+// pdfLink is a link: a rectangle on a page (from the top, as drawn) that
+// jumps to the heading named, or opens a web address.
 type pdfLink struct {
 	page       int
 	x, y, w, h float64
 	dest       string
+	uri        string // https only (Ookla's result pages)
 }
 
 func toWinAnsi(s string) string {
@@ -856,11 +858,30 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 				return human.Mbps(v, false)
 			}
 			via := strings.Trim(s.Connection+", "+s.Via(), ", ")
-			rows = append(rows, []string{time.Unix(s.At, 0).Format("2006-01-02 15:04"), mb(s.DownMbps, s.DownCapped), mb(s.UpMbps, s.UpCapped),
-				human.MsShort(s.IdleMs) + " / " + human.MsShort(math.Max(s.DownLoadMs, s.UpLoadMs)), via + " · " + s.Mode})
+			lat := human.MsShort(s.IdleMs) + " / " + human.MsShort(math.Max(s.DownLoadMs, s.UpLoadMs))
+			if s.JitterMs > 0 {
+				lat += ", jitter " + human.Ms(s.JitterMs) + " ms"
+			}
+			if s.LossPct != nil {
+				lat += fmt.Sprintf(", loss %g%%", human.Round1(*s.LossPct))
+			}
+			rows = append(rows, []string{time.Unix(s.At, 0).Format("2006-01-02 15:04"), mb(s.DownMbps, s.DownCapped), mb(s.UpMbps, s.UpCapped), lat, via + " · " + s.Mode})
 		}
-		p.table([]string{"When", "Download", "Upload", "Latency idle / loaded", "Via"}, []float64{.18, .19, .19, .19, .25}, rows, nil)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Tested against Cloudflare's speed test servers over six connections. \"Capped\" means the test reached its data limit before the speed settled, so the real speed may be higher.")
+		p.table([]string{"When", "Download", "Upload", "Latency idle / loaded", "Via"}, []float64{.15, .15, .15, .27, .28}, rows, nil)
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, speedNote(rep.SpeedTests))
+		var ookla []*logstore.SpeedResult
+		for _, s := range rep.SpeedTests {
+			if s.ResultURL != "" {
+				ookla = append(ookla, s)
+			}
+		}
+		if len(ookla) > 0 {
+			p.y += 4
+			p.para(margin, pageW-2*margin, 8.5, "F2", cInk, "Ookla's result pages (Ookla keeps each result: anyone with the link can check it)")
+			for _, s := range ookla {
+				p.webLink(margin, 8, time.Unix(s.At, 0).Format("2006-01-02 15:04")+"   ", s.ResultURL)
+			}
+		}
 	}
 
 	// 8 Appendix
@@ -935,6 +956,46 @@ func (p *pdf) mark(name, title string, sub bool) {
 // link makes a rectangle on the current page jump to the heading named.
 func (p *pdf) link(x, y, w, h float64, dest string) {
 	p.links = append(p.links, pdfLink{page: len(p.pages) - 1, x: x, y: y, w: w, h: h, dest: dest})
+}
+
+// speedNote says how the tests in the table were run, for the providers
+// they used.
+func speedNote(tests []*logstore.SpeedResult) string {
+	var own []string
+	ookla := false
+	for _, s := range tests {
+		name := s.Provider
+		switch name {
+		case "Ookla":
+			ookla = true
+			continue
+		case "":
+			name = "Cloudflare" // before there was a choice
+		}
+		if !slices.Contains(own, name) {
+			own = append(own, name)
+		}
+	}
+	var out []string
+	if len(own) > 0 {
+		slices.Sort(own)
+		out = append(out, "The "+strings.Join(own, " and ")+" tests are DropTrace's own: download, then upload, over six connections, stopping when the speed settles, after 8 seconds each, or at the data limit. \"Capped\" means one stopped before the speed settled, so the real speed may be higher.")
+	}
+	if ookla {
+		out = append(out, "The Ookla tests ran in Ookla's Speedtest CLI (installed separately), against the Ookla server shown; DropTrace records what the CLI reports.")
+	}
+	return strings.Join(out, " ")
+}
+
+// webLink writes a line of text, then the web address after it as a link.
+func (p *pdf) webLink(x, size float64, label, uri string) {
+	lh := size * 1.35
+	p.ensure(lh)
+	p.text(x, p.y+size, size, "F1", cInk, label)
+	ux := x + textWidth(label, size, "F1")
+	p.text(ux, p.y+size, size, "F1", cBlue, uri)
+	p.links = append(p.links, pdfLink{page: len(p.pages) - 1, x: ux, y: p.y, w: textWidth(uri, size, "F1"), h: lh, uri: uri})
+	p.y += lh
 }
 
 // The contents on page 1: two columns of headings with their pages, each
@@ -1154,7 +1215,7 @@ func (p *pdf) bytes(rep *Report) []byte {
 		p.textRight(pageW-margin, pageH-margin+13, 7, "F1", cMuted, "Generated "+time.Unix(rep.Generated, 0).Format("2006-01-02 15:04"))
 		var annots []string
 		for j, l := range p.links {
-			if l.page == i && dests[l.dest] != "" {
+			if l.page == i && (dests[l.dest] != "" || l.uri != "") {
 				annots = append(annots, fmt.Sprintf("%d 0 R", linkObj(j)))
 			}
 		}
@@ -1168,6 +1229,10 @@ func (p *pdf) bytes(rep *Report) []byte {
 	// Links go straight to their page (explicit destinations open in more
 	// viewers than names do); the names are for links from outside.
 	for _, l := range p.links {
+		if l.uri != "" {
+			obj(fmt.Sprintf("<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] /Border [0 0 0] /A << /S /URI /URI (%s) >> >>", l.x, pageH-l.y-l.h, l.x+l.w, pageH-l.y, pdfEsc(l.uri)))
+			continue
+		}
 		d := dests[l.dest]
 		if d == "" {
 			d = fmt.Sprintf("[%d 0 R /XYZ 0 %.2f null]", pageObj(l.page), pageH) // unreachable: every link names a heading

@@ -55,7 +55,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 - Per-rule overrides (always or never alert), and optional **Prometheus metrics** at `/metrics` on the web page.
 
 ### Also
-- **Speed test** on demand, through Cloudflare (no account) or a LibreSpeed server you name, for a second network: **Quick** (up to 50 MB, for capped or mobile plans) or **Full** (up to 250 MB, accurate to gigabit), with latency under load. Results go into the logs and the report. It never runs by itself.
+- **Speed test** on demand, through Cloudflare (no account) or a LibreSpeed server you name, for a second network: **Quick** (up to 50 MB, for capped or mobile plans) or **Full** (up to 250 MB, accurate to gigabit), with latency under load. Or through Ookla's Speedtest CLI, if you install it yourself (personal use only; its result page goes in the report). Results go into the logs and the report. It never runs by itself.
 - **Profiles** for laptops used on several networks: separate settings, baseline, logs and reports for each, switched by hand.
 - **Desktop app extras**: a tray icon that shows the connection's state, a welcome wizard on first launch, and a Settings page that edits the config for you (with an administrator prompt for system changes).
 - **Settings in plain text files**, every one documented, or as `DT_` environment variables (handy for Docker). `droptrace check` checks them and shows where each came from.

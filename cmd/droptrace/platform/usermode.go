@@ -19,6 +19,9 @@ const EnvPrefix = "DT_"
 // the icon and the program name the desktop sees.
 const AppID = "io.github.paultizzone.DropTrace"
 
+// Flatpak is the desktop app in its Flatpak sandbox.
+func Flatpak() bool { return os.Getenv("FLATPAK_ID") != "" }
+
 func UserMode() bool {
 	return os.Getenv("FLATPAK_ID") != "" || os.Getenv(EnvPrefix+"USER_MODE") == "1"
 }

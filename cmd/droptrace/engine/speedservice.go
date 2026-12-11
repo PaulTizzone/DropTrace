@@ -44,7 +44,7 @@ const SpeedSoon = 5 * time.Minute
 var SpeedTestRunner = RunSpeedTest
 
 // SpeedProviders are the providers a request may name, by the name it uses.
-var SpeedProviders = map[string]string{"cloudflare": "Cloudflare", "librespeed": "LibreSpeed"}
+var SpeedProviders = map[string]string{"cloudflare": "Cloudflare", "librespeed": "LibreSpeed", "ookla": "Ookla"}
 
 const (
 	requestMaxAge  = time.Minute // older requests are deleted unread: the service wasn't running

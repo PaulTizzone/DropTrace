@@ -27,6 +27,10 @@ import (
 func init() {
 	previewCommand, web.PreviewService = cmdPreview, "running"
 	web.MeasureRunner, engine.SpeedTestRunner = previewMeasure, previewSpeed
+	// Ookla's CLI looks installed, so the card and Settings offer it (#54).
+	engine.FindOokla = func(context.Context) engine.OoklaInfo {
+		return engine.OoklaInfo{Path: "/usr/bin/speedtest", Version: "1.2.0.84"}
+	}
 }
 
 // previewMeasure pretends to measure for 8 seconds, a little slower than before.
@@ -79,8 +83,14 @@ func previewSpeed(ctx context.Context, o engine.SpeedOptions, progress func(engi
 		mode = "quick"
 	}
 	provider, server := "Cloudflare", "SYD"
-	if o.Provider == "librespeed" {
+	switch o.Provider {
+	case "librespeed":
 		provider, server = "LibreSpeed", "speed.example.com"
+	case "ookla":
+		loss := 0.0
+		return &logstore.SpeedResult{At: time.Now().Unix(), Mode: engine.OoklaMode, DownMbps: 96.1, UpMbps: 38.9, DownMB: 120, UpMB: 48,
+			IdleMs: 10.4, DownLoadMs: 39.2, UpLoadMs: 55.8, JitterMs: 1.3, LossPct: &loss, Connection: "wired", Provider: "Ookla",
+			Server: "Example Hosting, Sydney (12345)", ResultURL: "https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001"}, nil
 	}
 	return &logstore.SpeedResult{At: time.Now().Unix(), Mode: mode, DownMbps: 94.8, UpMbps: 38.2, DownMB: 71, UpMB: 29,
 		IdleMs: 11, DownLoadMs: 42, UpLoadMs: 61, Connection: "wired", Provider: provider, Server: server, DownCapped: o.Quick}, nil

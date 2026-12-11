@@ -101,6 +101,9 @@ func (f *pdfFile) links(t *testing.T, i int) []pdfLinkAt {
 	for _, a := range reRef.FindAllStringSubmatch(regexp.MustCompile(`/Annots \[([^\]]*)\]`).FindStringSubmatch(f.objs[f.pages[i]] + "/Annots []")[1], -1) {
 		n, _ := strconv.Atoi(a[1])
 		o := f.objs[n]
+		if strings.Contains(o, "/S /URI") {
+			continue // webLinks
+		}
 		d, r := reDest.FindStringSubmatch(o), reRect.FindStringSubmatch(o)
 		if !strings.Contains(o, "/Type /Annot /Subtype /Link") || d == nil || r == nil {
 			t.Fatalf("page %d: a link that isn't one: %s", i+1, o)
@@ -112,6 +115,28 @@ func (f *pdfFile) links(t *testing.T, i int) []pdfLinkAt {
 			t.Errorf("page %d: a link to object %d, which isn't a page", i+1, pg)
 		}
 		l.top, _ = strconv.ParseFloat(d[2], 64)
+		fmt.Sscan(r[1]+" "+r[2]+" "+r[3]+" "+r[4], &l.x1, &l.y1, &l.x2, &l.y2)
+		out = append(out, l)
+	}
+	return out
+}
+
+type webLinkAt struct {
+	uri            string
+	x1, y1, x2, y2 float64
+}
+
+// webLinks are page i's links to web addresses.
+func (f *pdfFile) webLinks(i int) []webLinkAt {
+	var out []webLinkAt
+	for _, a := range reRef.FindAllStringSubmatch(regexp.MustCompile(`/Annots \[([^\]]*)\]`).FindStringSubmatch(f.objs[f.pages[i]] + "/Annots []")[1], -1) {
+		n, _ := strconv.Atoi(a[1])
+		o := f.objs[n]
+		u, r := regexp.MustCompile(`/A << /S /URI /URI \(([^)]*)\) >>`).FindStringSubmatch(o), reRect.FindStringSubmatch(o)
+		if u == nil || r == nil {
+			continue
+		}
+		l := webLinkAt{uri: u[1]}
 		fmt.Sscan(r[1]+" "+r[2]+" "+r[3]+" "+r[4], &l.x1, &l.y1, &l.x2, &l.y2)
 		out = append(out, l)
 	}
@@ -354,5 +379,53 @@ func TestPDFText(t *testing.T) {
 	}
 	if got := slug("6  Every incident (3)"); got != "6-every-incident-3" {
 		t.Errorf("slug = %q", got)
+	}
+}
+
+// Speed tests: jitter and loss where the provider measured them, a note for
+// each kind of test, and Ookla's result pages as links (#54).
+func TestPDFSpeedTests(t *testing.T) {
+	rep := tocReport(t)
+	at := time.Now().Add(-time.Hour).Unix()
+	loss := 0.0
+	const url = "https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001"
+	rep.SpeedTests = []*logstore.SpeedResult{
+		{At: at, Mode: "full", Provider: "Cloudflare", Server: "SYD", DownMbps: 95, UpMbps: 20, IdleMs: 12, DownLoadMs: 30, UpLoadMs: 25},
+		{At: at + 600, Mode: "standard", Provider: "Ookla", Server: "Example Hosting, Sydney (12345)", DownMbps: 805.5, UpMbps: 61.4, IdleMs: 12, DownLoadMs: 13.1, UpLoadMs: 7.8, JitterMs: 1.3, LossPct: &loss, ResultURL: url},
+	}
+	f := readPDF(t, RenderPDF(rep))
+	var all strings.Builder
+	found := false
+	for i := range f.pages {
+		texts := f.texts(i)
+		for _, tx := range texts {
+			all.WriteString(tx.text + "\n")
+		}
+		for _, l := range f.webLinks(i) {
+			if l.uri != url {
+				t.Errorf("page %d: a link to %q", i+1, l.uri)
+				continue
+			}
+			for _, tx := range texts {
+				if tx.text == url && tx.x == l.x1 && tx.y > l.y1 && tx.y < l.y2 {
+					found = true
+				}
+			}
+		}
+	}
+	if !found {
+		t.Errorf("Ookla's result page isn't drawn as a link")
+	}
+	text := strings.Join(strings.Fields(all.String()), " ")
+	for _, want := range []string{"12 ms / 13 ms, jitter 1.3 ms, loss 0%", "The Cloudflare tests are DropTrace's own", "The Ookla tests ran in Ookla's Speedtest CLI", "Ookla's result pages"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the PDF doesn't say %q", want)
+		}
+	}
+	if strings.Contains(text, "12 ms / 30 ms, jitter") {
+		t.Errorf("a jitter for the Cloudflare test, which doesn't measure one")
+	}
+	if got := speedNote(rep.SpeedTests[:1]); strings.Contains(got, "Ookla") {
+		t.Errorf("speedNote for Cloudflare alone: %q", got)
 	}
 }

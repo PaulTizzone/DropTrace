@@ -62,8 +62,13 @@
       fields: [
         { key: "SPEEDTEST_SERVER", label: "LibreSpeed server", type: "text", placeholder: "https://speed.example.com/backend/",
           note: "Your own LibreSpeed server, or one you trust: the address of the folder holding garbage.php and empty.php. Set, the speed test card offers LibreSpeed beside Cloudflare. Over http:// anything on the way could change the result: https:// is better." },
-        { key: "SPEEDTEST_PROVIDER", label: "Default provider", type: "seg", options: [["cloudflare", "Cloudflare"], ["librespeed", "LibreSpeed"]],
-          showIf: v => (v.SPEEDTEST_SERVER || "").trim() !== "" || v.SPEEDTEST_PROVIDER === "librespeed" },
+        { key: "SPEEDTEST_PROVIDER", label: "Default provider", type: "seg", options: [["cloudflare", "Cloudflare"], ["librespeed", "LibreSpeed"], ["ookla", "Ookla"]],
+          showIf: v => (v.SPEEDTEST_SERVER || "").trim() !== "" || ooklaOffered(v) || v.SPEEDTEST_PROVIDER === "librespeed" },
+        { key: "_OOKLA", label: "Ookla's Speedtest CLI", type: "ookla", showIf: v => !CONF,
+          note: "Many ISPs know speedtest.net results. DropTrace never includes or installs Ookla's program: you install it yourself, and DropTrace runs it only from where an administrator put it." },
+        { key: "SPEEDTEST_OOKLA_ACCEPT", label: "Ookla's terms", type: "ooklaaccept", showIf: v => ooklaOffered(v),
+          note: "The service runs the card's tests as its own account, which can't answer the question Ookla's program asks the first time. On passes your acceptance on. Ookla's licence is for personal, non-commercial use on a personal computer. Each result goes to Ookla, which gives it a result page." },
+        { key: "SPEEDTEST_OOKLA_SERVER", label: "Ookla server ID", type: "text", placeholder: "Empty: Ookla picks the nearest", showIf: v => ooklaOffered(v) },
       ] },
     { id: "timing", title: "Timing & thresholds", intro: "How often everything is pinged, and what counts as slow or unsteady. Automatic latency and jitter limits come from measuring your connection when it's healthy.",
       fields: [
@@ -231,6 +236,10 @@
     return n + " seconds";
   }
   const capFirst = s => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
+  // Ookla's settings show where its CLI is installed, where it's chosen or
+  // accepted, and in the Configurator (for another computer).
+  const ooklaOffered = v => !!CONF || !!(S.data && S.data.ookla && S.data.ookla.path) || v.SPEEDTEST_PROVIDER === "ookla" || v.SPEEDTEST_OOKLA_ACCEPT === "on";
+  const OOKLA_TERMS = [["EULA", "https://www.speedtest.net/about/eula"], ["Terms of Use", "https://www.speedtest.net/about/terms"], ["Privacy Policy", "https://www.speedtest.net/about/privacy"]];
   const helpFor = key => (S.data.help[key] || "").replace(/\n/g, " ");
 
   // secrets.conf's settings: "set", "not set" or "unknown" (never the value)
@@ -806,6 +815,24 @@
     toggle(f, v) {
       const on = ["on", "yes", "true", "1"].includes((v || "").toLowerCase());
       return h("div", { class: "row" }, toggle(on, val => set(f.key, val ? "on" : "off", true)), h("span", { class: "muted", text: on ? "On" : "Off" }));
+    },
+
+    // SPEEDTEST_OOKLA_ACCEPT: the person's own acceptance, with the links to
+    // what they're accepting (#54). Off unless they turn it on.
+    ooklaaccept(f, v) {
+      const on = (v || "").toLowerCase() === "on";
+      const link = ([name, url]) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, name);
+      const sw = toggle(on, val => set(f.key, val ? "on" : "off", true));
+      sw.setAttribute("aria-label", "I've read and accept Ookla's EULA, Terms of Use and Privacy Policy");
+      return h("div", { class: "row" }, sw, h("span", null, "I've read and accept Ookla's ", link(OOKLA_TERMS[0]), ", ", link(OOKLA_TERMS[1]), " and ", link(OOKLA_TERMS[2])));
+    },
+
+    // Whether Ookla's CLI is installed here, and its version or why it
+    // can't be used (with how to install it).
+    ookla() {
+      const o = S.data.ookla || {};
+      if (o.path && !o.problem) return h("span", { class: "small", text: "Version " + o.version + ", at " + o.path });
+      return h("div", { class: "small " + (o.path ? "bad" : "muted"), text: (o.problem || "Not found") + (o.install ? ". " + o.install : "") });
     },
 
     number(f, v) {

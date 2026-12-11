@@ -298,6 +298,9 @@ func SummaryText(rep *Report) string {
 		fmt.Fprintf(&b, "\nSPEED TESTS\n-----------\n")
 		for _, st := range rep.SpeedTests {
 			fmt.Fprintf(&b, "%s  %s\n", time.Unix(st.At, 0).Format("2006-01-02 15:04"), st.Summary())
+			if st.ResultURL != "" {
+				fmt.Fprintf(&b, "    Ookla's result page: %s\n", st.ResultURL)
+			}
 		}
 	}
 	fmt.Fprintf(&b, "\nWHAT WAS MEASURED\n-----------------\n%s\n\n", wrap(FactsNote, 72, ""))

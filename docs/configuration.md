@@ -87,7 +87,9 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | Setting | Default | What it does |
 |---|---|---|
 | `SPEEDTEST_SERVER` | empty | A [LibreSpeed](https://github.com/librespeed/speedtest) server, your own or one you trust: the address of the folder holding `garbage.php` and `empty.php`, e.g. `https://speed.example.com/backend/`. Set, the speed test card offers LibreSpeed beside Cloudflare. `http://` works, but `check` warns that anything on the way could change the result. |
-| `SPEEDTEST_PROVIDER` | `cloudflare` | Whose servers a test uses unless another is picked: `cloudflare` or `librespeed` (needs `SPEEDTEST_SERVER`). |
+| `SPEEDTEST_PROVIDER` | `cloudflare` | Whose servers a test uses unless another is picked: `cloudflare`, `librespeed` (needs `SPEEDTEST_SERVER`) or `ookla` ([Ookla's Speedtest CLI](dashboard.md#ookla-speedtest), which you install yourself). |
+| `SPEEDTEST_OOKLA_ACCEPT` | `off` | `on` says you've read and accept Ookla's EULA, Terms of Use and Privacy Policy, so DropTrace passes your acceptance to the CLI with each test. The service's tests need it: nobody can answer the CLI's question as the service's account. Ookla's licence is for personal, non-commercial use on a personal computer. |
+| `SPEEDTEST_OOKLA_SERVER` | empty | An Ookla server's ID to test against (`speedtest --servers` lists nearby ones). Empty lets Ookla pick the nearest. |
 
 **Web page** *(every edition; off unless installed as a server)*
 

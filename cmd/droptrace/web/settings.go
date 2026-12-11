@@ -62,6 +62,9 @@ type SettingsPayload struct {
 	// The system's time zone (#41), shown beside TIMEZONE: "Australia/Sydney
 	// (AEDT, UTC+11:00)" or "UTC". Not in the Configurator.
 	SystemZone string `json:"system_zone,omitempty"`
+	// Ookla's Speedtest CLI (#54): found, or why it can't be used. Not in
+	// the Configurator.
+	Ookla *engine.OoklaInfo `json:"ookla,omitempty"`
 }
 
 func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
@@ -159,6 +162,8 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p.Adapters = engine.PlatformAdapters()
+	o := ooklaInfo()
+	p.Ookla = &o
 	if gw := netprobe.DefaultGateway(""); gw != nil {
 		p.Gateway = gw.String()
 	}

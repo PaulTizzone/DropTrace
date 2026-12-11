@@ -189,8 +189,11 @@ func newSpeedTester(api speedAPI, capMB int, progress func(SpeedProgress)) *spee
 type SpeedOptions struct {
 	Quick    bool   // 50 MB, not 250 MB
 	Iface    string // INTERFACE, to say whether the test was wired or Wi-Fi
-	Provider string // cloudflare (or empty) or librespeed
+	Provider string // cloudflare (or empty), librespeed or ookla
 	Server   string // the LibreSpeed server (SPEEDTEST_SERVER)
+
+	OoklaAccept bool   // pass on the person's acceptance of Ookla's terms (SPEEDTEST_OOKLA_ACCEPT)
+	OoklaServer string // an Ookla server's ID, or "" for the nearest
 }
 
 // SpeedOptionsFor are the options cfg gives, with provider in place of its
@@ -199,7 +202,7 @@ func SpeedOptionsFor(cfg *config.Config, quick bool, provider string) SpeedOptio
 	if provider == "" {
 		provider = cfg.SpeedProvider
 	}
-	return SpeedOptions{Quick: quick, Iface: cfg.Interface, Provider: provider, Server: cfg.SpeedServer}
+	return SpeedOptions{Quick: quick, Iface: cfg.Interface, Provider: provider, Server: cfg.SpeedServer, OoklaAccept: cfg.OoklaAccept, OoklaServer: cfg.OoklaServer}
 }
 
 // RunSpeedTest runs a whole test: latency, download, then upload.
@@ -221,8 +224,10 @@ func RunSpeedTest(ctx context.Context, o SpeedOptions, progress func(SpeedProgre
 		if api, err = libreSpeedAPI(o.Server); err != nil {
 			return nil, err
 		}
+	case "ookla":
+		return runOokla(ctx, o, progress)
 	default:
-		return nil, fmt.Errorf("there's no speed test provider called %q (cloudflare or librespeed)", o.Provider)
+		return nil, fmt.Errorf("there's no speed test provider called %q (cloudflare, librespeed or ookla)", o.Provider)
 	}
 	t := newSpeedTester(api, capMB, progress)
 	// The desktop app keeps running afterwards: don't leave seven connections open.

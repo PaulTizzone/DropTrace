@@ -33,7 +33,7 @@ func cmdSpeedtest(cfgPath string, opts []string) int {
 		case o == "--no-save":
 			save = false
 		default:
-			fmt.Fprintf(os.Stderr, "%s: speedtest takes --quick, --provider cloudflare|librespeed, --json and --no-save (got %q)\n", about.Name, o)
+			fmt.Fprintf(os.Stderr, "%s: speedtest takes --quick, --provider cloudflare|librespeed|ookla, --json and --no-save (got %q)\n", about.Name, o)
 			return 1
 		}
 	}
@@ -42,7 +42,10 @@ func cmdSpeedtest(cfgPath string, opts []string) int {
 	name := engine.SpeedProviderName(so.Provider)
 	switch {
 	case name == "":
-		fmt.Fprintf(os.Stderr, "%s: there's no speed test provider called %q (cloudflare or librespeed)\n", about.Name, provider)
+		fmt.Fprintf(os.Stderr, "%s: there's no speed test provider called %q (cloudflare, librespeed or ookla)\n", about.Name, provider)
+		return 1
+	case so.Provider == "ookla" && quick:
+		fmt.Fprintf(os.Stderr, "%s: Ookla's test has no --quick: it uses as much data as it needs. Leave out --quick, or use cloudflare or librespeed for a test with a data limit\n", about.Name)
 		return 1
 	case so.Provider == "librespeed" && so.Server == "":
 		fmt.Fprintf(os.Stderr, "%s: LibreSpeed needs a server: set SPEEDTEST_SERVER to its address (docs/dashboard.md#speed-test)\n", about.Name)
@@ -55,7 +58,11 @@ func cmdSpeedtest(cfgPath string, opts []string) int {
 		capMB = engine.SpeedQuickCapMB
 	}
 	if !asJSON {
-		fmt.Printf("Speed test with %s (uses up to %d MB)...\n", name, capMB)
+		if so.Provider == "ookla" {
+			fmt.Printf("Speed test with Ookla's Speedtest CLI (Ookla's own test: no data limit, a gigabyte or more on a fast line; the result goes to Ookla)...\n")
+		} else {
+			fmt.Printf("Speed test with %s (uses up to %d MB)...\n", name, capMB)
+		}
 	}
 	names := map[string]string{"latency": "Latency", "download": "Download", "upload": "Upload"}
 	progress := func(p engine.SpeedProgress) {
@@ -86,8 +93,19 @@ func cmdSpeedtest(cfgPath string, opts []string) int {
 		fmt.Printf("  Download  %s   (%.0f MB used)\n", human.Mbps(r.DownMbps, r.DownCapped), r.DownMB)
 		fmt.Printf("  Upload    %s   (%.0f MB used)\n", human.Mbps(r.UpMbps, r.UpCapped), r.UpMB)
 		fmt.Printf("  Latency   %s idle, %s while downloading, %s while uploading\n", human.MsShort(r.IdleMs), human.MsShort(r.DownLoadMs), human.MsShort(r.UpLoadMs))
+		if r.JitterMs > 0 {
+			fmt.Printf("  Jitter    %s\n", human.MsShort(r.JitterMs))
+		}
+		if r.LossPct != nil {
+			fmt.Printf("  Loss      %.1f%%\n", *r.LossPct)
+		} else if r.Provider == "Ookla" {
+			fmt.Println("  Loss      not available on this network")
+		}
 		if v := strings.Trim(r.Connection+", "+r.Via(), ", "); v != "" {
 			fmt.Printf("  Via       %s\n", v)
+		}
+		if r.ResultURL != "" {
+			fmt.Printf("  Result    %s\n", r.ResultURL)
 		}
 		if r.DownCapped || r.UpCapped {
 			fmt.Println("  Capped: it stopped before the speed settled (at the data limit, or the server refused more), so the real speed may be higher.")

@@ -6,6 +6,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -459,6 +460,7 @@ func cmdCheck(cfgPath string) int {
 			fmt.Printf("- No certificate yet: the service makes a self-signed one when it starts (or run \"%s cert renew\")\n", about.Name)
 		}
 	}
+	checkOokla(cfg)
 	if cfg.WebhookURL != "" {
 		fmt.Printf("✓ Alerts go to %s (%s format)\n", config.RedactURL(cfg.WebhookURL), analyser.WebhookFormatOf(cfg))
 		if plainHTTPOffLAN(cfg.WebhookURL) {
@@ -479,6 +481,26 @@ func cmdCheck(cfgPath string) int {
 		return 0
 	}
 	return 1
+}
+
+// checkOokla says whether Ookla's Speedtest CLI was found, and its version
+// (#54). It's optional: only a problem with one that's there, or with it
+// chosen, is a warning.
+func checkOokla(cfg *config.Config) {
+	o := engine.FindOokla(context.Background())
+	chosen := cfg.SpeedProvider == "ookla"
+	switch {
+	case o.Problem == "" && cfg.OoklaAccept:
+		fmt.Printf("✓ Ookla's Speedtest CLI %s at %s; SPEEDTEST_OOKLA_ACCEPT passes on your acceptance of Ookla's terms\n", o.Version, o.Path)
+	case o.Problem == "":
+		fmt.Printf("✓ Ookla's Speedtest CLI %s at %s; SPEEDTEST_OOKLA_ACCEPT is off, so the service's tests (the dashboard's and the desktop app's) won't run until you accept Ookla's terms there\n", o.Version, o.Path)
+	case o.Install != "" && chosen:
+		fmt.Printf("! SPEEDTEST_PROVIDER is ookla, but Ookla's Speedtest CLI isn't installed. %s\n", o.Install)
+	case o.Install != "":
+		fmt.Println("- Ookla's Speedtest CLI isn't installed (optional: a third speed test provider)")
+	case chosen || (!platform.Docker() && !platform.Flatpak()):
+		fmt.Println("! " + o.Problem)
+	}
 }
 
 // installFlags turns the install options every platform shares into

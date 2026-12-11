@@ -176,17 +176,21 @@ func (a *App) jobRoutes(mux *http.ServeMux) {
 
 // speedChoice is what the speed test card offers (#39).
 type speedChoice struct {
-	Providers []speedProvider `json:"providers"` // Cloudflare, then LibreSpeed when SPEEDTEST_SERVER is set
-	Default   string          `json:"provider"`  // SPEEDTEST_PROVIDER
+	Providers []speedProvider `json:"providers"` // Cloudflare, LibreSpeed when SPEEDTEST_SERVER is set, Ookla when installed
+	Default   string          `json:"provider"`  // SPEEDTEST_PROVIDER, when it's offered
 }
 
 type speedProvider struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Server string `json:"server,omitempty"` // LibreSpeed's host
+	ID     string            `json:"id"`
+	Name   string            `json:"name"`
+	Server string            `json:"server,omitempty"` // LibreSpeed's host, or the Ookla server ID chosen
+	Ookla  *engine.OoklaInfo `json:"ookla,omitempty"`  // the CLI found, or why it can't be used
+	Accept bool              `json:"accept,omitempty"` // SPEEDTEST_OOKLA_ACCEPT
 }
 
-// speedProviders are the providers this profile's settings offer.
+// speedProviders are the providers this profile's settings offer: Ookla's
+// when its CLI is installed, or when it's chosen (so the card says why it
+// can't run).
 func (a *App) speedProviders() speedChoice {
 	out := speedChoice{Providers: []speedProvider{{ID: "cloudflare", Name: "Cloudflare"}}, Default: "cloudflare"}
 	cfg, _ := a.Config()
@@ -195,9 +199,33 @@ func (a *App) speedProviders() speedChoice {
 	}
 	if u, err := url.Parse(cfg.SpeedServer); err == nil && cfg.SpeedServer != "" {
 		out.Providers = append(out.Providers, speedProvider{ID: "librespeed", Name: "LibreSpeed", Server: u.Host})
-		out.Default = cfg.SpeedProvider
+	}
+	if o := ooklaInfo(); o.Path != "" || cfg.SpeedProvider == "ookla" {
+		out.Providers = append(out.Providers, speedProvider{ID: "ookla", Name: "Ookla", Server: cfg.OoklaServer, Ookla: &o, Accept: cfg.OoklaAccept})
+	}
+	for _, p := range out.Providers {
+		if p.ID == cfg.SpeedProvider {
+			out.Default = p.ID
+		}
 	}
 	return out
+}
+
+// ooklaInfo is engine.FindOokla, kept for a minute: it runs the CLI to ask
+// its version, and the card asks each time it's drawn.
+var ooklaCache struct {
+	sync.Mutex
+	at   time.Time
+	info engine.OoklaInfo
+}
+
+func ooklaInfo() engine.OoklaInfo {
+	ooklaCache.Lock()
+	defer ooklaCache.Unlock()
+	if time.Since(ooklaCache.at) > time.Minute {
+		ooklaCache.info, ooklaCache.at = engine.FindOokla(context.Background()), time.Now()
+	}
+	return ooklaCache.info
 }
 
 // speedAskWait is how long the service has to take up a request.
@@ -213,6 +241,9 @@ func (a *App) askSpeedTest(test, provider string) error {
 		if cfg, _ := a.Config(); cfg == nil || cfg.SpeedServer == "" {
 			return errors.New("LibreSpeed needs a server: set one in Settings, Speed test (SPEEDTEST_SERVER)")
 		}
+	}
+	if provider == "ookla" && test == "quick" {
+		return errors.New("there's no Quick test with Ookla: it uses as much data as it needs")
 	}
 	if mon := a.monitor(); mon != nil {
 		if test == "stop" {

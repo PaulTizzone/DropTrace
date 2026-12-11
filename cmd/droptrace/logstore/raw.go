@@ -266,7 +266,13 @@ func SpeedTestLine(r *SpeedResult) string {
 		return ""
 	}
 	s := fmt.Sprintf("SPEEDTEST %s test: %s Mbps down%s, %s Mbps up%s; latency %s ms idle, %s ms downloading, %s ms uploading; used %s MB down, %s MB up",
-		clean(r.Mode), f(r.DownMbps), capped(r.DownCapped), f(r.UpMbps), capped(r.UpCapped), f(r.IdleMs), f(r.DownLoadMs), f(r.UpLoadMs), f(r.DownMB), f(r.UpMB))
+		strings.ReplaceAll(clean(r.Mode), " ", ""), f(r.DownMbps), capped(r.DownCapped), f(r.UpMbps), capped(r.UpCapped), f(r.IdleMs), f(r.DownLoadMs), f(r.UpLoadMs), f(r.DownMB), f(r.UpMB))
+	if r.JitterMs > 0 {
+		s += "; jitter " + f(r.JitterMs) + " ms"
+	}
+	if r.LossPct != nil {
+		s += "; loss " + f(*r.LossPct) + "%"
+	}
 	if r.Connection != "" {
 		s += "; connection " + clean(r.Connection)
 	}
@@ -275,6 +281,9 @@ func SpeedTestLine(r *SpeedResult) string {
 		if r.Server != "" {
 			s += " " + clean(r.Server)
 		}
+	}
+	if u := strings.Join(strings.Fields(clean(r.ResultURL)), ""); u != "" {
+		s += "; result " + u
 	}
 	return s
 }

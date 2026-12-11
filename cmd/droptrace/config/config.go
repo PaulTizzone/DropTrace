@@ -145,9 +145,13 @@ var coreDefs = withFile(FileCore, []settingDef{
 
 	// Speed test (only when someone runs one)
 	{Key: "SPEEDTEST_PROVIDER", Default: "cloudflare", Section: "Speed test",
-		Help: "Whose servers a speed test uses unless another is picked: cloudflare (their public\nservers, no account) or librespeed (the LibreSpeed server in SPEEDTEST_SERVER)."},
+		Help: "Whose servers a speed test uses unless another is picked: cloudflare (their public\nservers, no account), librespeed (the LibreSpeed server in SPEEDTEST_SERVER) or\nookla (Ookla's Speedtest CLI, if you've installed it: see SPEEDTEST_OOKLA_ACCEPT)."},
 	{Key: "SPEEDTEST_SERVER", Default: "", Section: "Speed test",
 		Help: "A LibreSpeed server, your own or one you trust: the address of the folder holding\ngarbage.php and empty.php, e.g. https://speed.example.com/backend/. Set, the\napp offers LibreSpeed beside Cloudflare. A result from a second network helps\ntell whether a slowdown is on the line or with one provider."},
+	{Key: "SPEEDTEST_OOKLA_ACCEPT", Default: "off", Section: "Speed test",
+		Help: "on or off. On says you've read and accept Ookla's EULA, Terms of Use and Privacy\nPolicy (speedtest.net/about/eula, /terms, /privacy), so DropTrace passes your\nacceptance to Ookla's Speedtest CLI when it runs a test. The service needs it:\nnobody can answer the CLI's question as the service's account. Ookla's licence is\nfor personal, non-commercial use on a personal computer. DropTrace never\nincludes or installs the CLI: install it yourself from speedtest.net/apps/cli.\nEach result goes to Ookla, which gives it a result page."},
+	{Key: "SPEEDTEST_OOKLA_SERVER", Default: "", Section: "Speed test",
+		Help: "An Ookla server's ID, to test against that server (speedtest --servers lists\nnearby ones). Empty lets Ookla pick the nearest."},
 
 	// Web page
 	{Key: "WEB_PORT", Default: "0", Section: "Web page",
@@ -350,6 +354,8 @@ type Config struct {
 	PublicIPEvery time.Duration
 	SpeedProvider string // cloudflare or librespeed: the speed test's default
 	SpeedServer   string // the LibreSpeed server, or ""
+	OoklaAccept   bool   // SPEEDTEST_OOKLA_ACCEPT: the person accepts Ookla's terms, for DropTrace to pass on
+	OoklaServer   string // an Ookla server ID, or ""
 	WebPort       int
 	WebBind       string
 	WebTLS        bool
@@ -928,8 +934,15 @@ func (c *Config) parse() []string {
 	}
 	c.PublicIPEvery = secs("PUBLIC_IP_EVERY", 60, 86400)
 	c.SpeedProvider = strings.ToLower(strings.TrimSpace(c.Raw["SPEEDTEST_PROVIDER"]))
-	if c.SpeedProvider != "cloudflare" && c.SpeedProvider != "librespeed" {
-		bad("SPEEDTEST_PROVIDER", "must be cloudflare or librespeed")
+	if c.SpeedProvider != "cloudflare" && c.SpeedProvider != "librespeed" && c.SpeedProvider != "ookla" {
+		bad("SPEEDTEST_PROVIDER", "must be cloudflare, librespeed or ookla")
+	}
+	c.OoklaAccept = onOff("SPEEDTEST_OOKLA_ACCEPT")
+	c.OoklaServer = strings.TrimSpace(c.Raw["SPEEDTEST_OOKLA_SERVER"])
+	if c.OoklaServer != "" {
+		if n, err := strconv.Atoi(c.OoklaServer); err != nil || n < 1 || len(c.OoklaServer) > 9 || strings.Trim(c.OoklaServer, "0123456789") != "" {
+			bad("SPEEDTEST_OOKLA_SERVER", "must be an Ookla server's ID (a number), or empty for the nearest")
+		}
 	}
 	c.SpeedServer = strings.TrimSpace(c.Raw["SPEEDTEST_SERVER"])
 	if c.SpeedServer != "" {

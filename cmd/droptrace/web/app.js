@@ -1110,7 +1110,7 @@ function table(head, rows) {
   const t = el("table");
   t.append(el("thead", null, el("tr", null, head.map((h, i) => el("th", { class: rows[0] && rows[0][i] && rows[0][i].num ? "num" : null, text: h })))));
   const tb = el("tbody");
-  for (const r of rows) tb.append(el("tr", null, r.map(c => (c && c.num ? el("td", { class: "num", text: c.v }) : c && c.wrap ? el("td", { class: "wrap", text: c.v }) : el("td", { text: c === undefined ? "" : String(c) })))));
+  for (const r of rows) tb.append(el("tr", null, r.map(c => (c instanceof Node ? el("td", null, c) : c && c.num ? el("td", { class: "num", text: c.v }) : c && c.wrap ? el("td", { class: "wrap", text: c.v }) : el("td", { text: c === undefined ? "" : String(c) })))));
   t.append(tb);
   return t;
 }
