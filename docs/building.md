@@ -118,7 +118,7 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | `cmd/droptrace/web/` | The dashboard page and its Go package, shared by the web page, both desktop apps and the Viewer |
 | `cmd/droptrace/desktop/` | The Linux desktop files (menu entry and icon named after the app ID `io.github.paultizzone.DropTrace`, autostart, polkit policy), embedded in the program |
 | `scripts/` | The scripts edition: `droptrace-scripts.conf`, `engine/` (bash and PowerShell), installers, `rmm/` scripts, `tools/build-scripts.sh` |
-| `packaging/windows/` | The MSI (WiX), its build script (which also builds the Viewer's `.exe`), `install.ps1`, and the RMM script for the desktop app |
+| `packaging/windows/` | The MSI (WiX), its build script (which also builds the Viewer's `.exe`), `install.ps1`, the RMM script for the desktop app, and `devvm/`: setup scripts for the Windows development VM (not for installed systems) |
 | `packaging/linux/` | `build-appimage.sh`: the Viewer as an AppImage |
 | `.github/workflows/` | CI, the release, the Docker image, the Configurator's GitHub Pages site, and the scheduled checks |
 
