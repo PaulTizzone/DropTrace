@@ -111,7 +111,7 @@ With `WEB_TLS="on"` (the default) the page is served over HTTPS. Unless you give
 
 ## Security
 
-**The page needs a login.** With `WEB_PORT` set but no `WEB_USER` and password, the page doesn't start (the monitor keeps recording, and `droptrace check` and the details log say why), because it would show anyone who can reach it your connection history, public IP and network layout, and let them download the logs.
+**The page needs a login.** With `WEB_PORT` set but no `WEB_USER` and password, the page doesn't start (the monitor keeps recording, and `droptrace check` and the system log (`.system.log`) say why), because it would show anyone who can reach it your connection history, public IP and network layout, and let them download the logs.
 
 Set both with `sudo droptrace web-password --user paul`: it asks for the password without showing it, so it's never on a command line. Later, `droptrace web-password` alone changes the password. `WEB_USER` can also be set on its own first (`droptrace set WEB_USER=paul`, or at install); the page stays off until the password is set too. In Docker, `DT_WEB_USER` and `DT_WEB_PASSWORD`: see [Docker](docker.md#docker-compose-recommended). The browser then asks for them, and the reports include your service details (`report.conf`: name, ISP, service number).
 
@@ -119,7 +119,7 @@ To serve it without a login anyway (say, on a network only you use), set `WEB_NO
 
 **Lockout:** an address that gets the login wrong `WEB_LOGIN_ATTEMPTS` times (5) is locked out for `WEB_LOGIN_LOCKOUT` (1 hour), and `EVENT_WEB_LOCKOUT` raises a medium event (and an alert, if webhooks are at medium). Wrong tries are forgotten after the same time, or as soon as that address logs in. A browser with an old saved password, or Prometheus with the wrong one, uses up the tries quickly. Lockouts live in memory: restarting the service clears them. `WEB_LOGIN_ATTEMPTS="0"` turns the lockout off.
 
-**Sign-ins are logged**, for auditing: every wrong login (whether the user name or the password was wrong, but never what was typed), each lockout, and a right login once per address an hour (the browser sends the login with every request, so each one isn't). They go in the details log (`WEB LOGIN`, `WEB LOGIN FAILED`, `WEB LOGIN LOCKED OUT`) and the system's log: the journal or the service's log on Linux, and the Windows Application log (source `droptrace`, event IDs 10 signed in, 11 failed, 12 locked out), so a SIEM can collect them.
+**Sign-ins are logged**, for auditing: every wrong login (whether the user name or the password was wrong, but never what was typed), each lockout, and a right login once per address an hour (the browser sends the login with every request, so each one isn't). They go in DropTrace's system log (`.system.log`: `WEB LOGIN`, `WEB LOGIN FAILED`, `WEB LOGIN LOCKED OUT`) and the system's log: the journal or the service's log on Linux, and the Windows Application log (source `droptrace`, event IDs 10 signed in, 11 failed, 12 locked out), so a SIEM can collect them.
 
 Either way, keep it on your own network:
 

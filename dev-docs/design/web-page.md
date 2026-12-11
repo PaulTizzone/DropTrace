@@ -16,7 +16,7 @@
 - Set with `droptrace web-password` (asks twice without echo; `--user NAME` saves WEB_USER with it, and it asks for one when WEB_USER is empty; `--stdin`; `--print` only prints a hash), or `set WEB_PASSWORD=...` (saved as its hash), or a hash pasted in. A plain WEB_PASSWORD is read only from a v0 config (until upgraded) or `DT_WEB_PASSWORD` (Docker: hashed in memory, never saved); in a current-format file it's ignored with a warning.
 - WEB_USER without a password is allowed: the page stays off (as with no login), and `set` and `check` say so (#9). A password without WEB_USER is refused. No colon in WEB_USER (basic auth can't carry one).
 - A matched login is cached in memory (SHA-256 of user and password, at most 16); wrong ones always take the slow path.
-- Sign-ins are logged: every wrong one with why (wrong user name or password, never what was typed), every lockout, and a right one once per address an hour (or after a failure). Details log (`WEB LOGIN`, `WEB LOGIN FAILED`, `WEB LOGIN LOCKED OUT`) and the system log (journal; Windows Application log, event IDs 10, 11, 12).
+- Sign-ins are logged: every wrong one with why (wrong user name or password, never what was typed), every lockout, and a right one once per address an hour (or after a failure). DropTrace's system log (`WEB LOGIN`, `WEB LOGIN FAILED`, `WEB LOGIN LOCKED OUT`) and the OS log (journal; Windows Application log, event IDs 10, 11, 12).
 - Without a login (WEB_NO_LOGIN=yes) reports and downloads leave out report.conf's service details. METRICS is behind the login.
 
 ## Firewall (`WEB_FIREWALL="off"` by default, #38)
