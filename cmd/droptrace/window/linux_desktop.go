@@ -183,6 +183,7 @@ func newLinuxDesktop(cfgPath string, ui desktopUI) *linuxDesktop {
 	d := &linuxDesktop{cfgPath: cfgPath, ui: ui}
 	d.app = web.NewApp(cfgPath)
 	update.Reporter = d.app.NoteUpdateCheck
+	update.StepReporter = d.app.NoteUpdateStep
 	d.app.Fixed = config.ProfileOf(cfgPath) == "" // --config: no profiles; otherwise the window follows them
 	d.app.Native = d.nativeHandler()
 	return d
@@ -317,6 +318,10 @@ func (t *tailBuffer) String() string { return string(t.b) }
 // version. Without it (no GTK), or where the app can't install, the
 // release page opens instead.
 var installUpdateUI func()
+
+// reportUpdateStep puts a step of Install update in the system log
+// (update.StepReporter, which this app sets).
+func reportUpdateStep(step, to, reason string) { update.ReportStep(step, to, reason) }
 
 // canInstallUpdates says whether this desktop app installs updates itself:
 // the system install, with pkexec. The Flatpak (user mode) is updated by

@@ -184,6 +184,7 @@ func CmdTray(cfgPath string, opts []string) int {
 	tray.cfgPath = cfgPath
 	tray.app = web.NewApp(cfgPath)
 	update.Reporter = tray.app.NoteUpdateCheck
+	update.StepReporter = tray.app.NoteUpdateStep
 	tray.app.Fixed = config.ProfileOf(cfgPath) == "" // --config: no profiles; otherwise the window follows them
 	tray.app.Native = nativeHandler()
 	tray.instance, _, _ = platform.ProcGetModuleHandleW.Call(0)

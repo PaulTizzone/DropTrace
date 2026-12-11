@@ -47,8 +47,12 @@ Lines in the system log:
 |---|---|
 | `MONITOR STARTED` / `MONITOR STOPPED` | The monitor itself |
 | `SETTINGS CHANGED` | The monitor started with different settings from the last time: each one that changed, from what to what, and how it was changed (the desktop app's Settings page, `droptrace set` or the installer, and by whom), or that it wasn't saved through DropTrace (the files were edited or replaced, or Docker's environment changed). A secret (`WEBHOOK_URL`, the web page's password) only says set, changed or cleared, never its value |
-| `UPDATED` | The monitor started on a different version of DropTrace, and how it was installed when that's known |
-| `UPDATE CHECK` | The desktop app checked for updates (automatically or because you asked) and what it found. A computer with no desktop app running doesn't check |
+| `UPDATED` | The monitor started on a different version of DropTrace, and how it was installed when that's known (the desktop app's Install update, `droptrace update` or the installer, by whom and when) |
+| `REINSTALLED` | The monitor started again after an update installed the same version again (`droptrace update --reinstall`) |
+| `UPDATE CHECK` | The desktop app or `droptrace update` checked for updates (automatically or because you asked) and what it found. A computer with no desktop app running doesn't check by itself |
+| `UPDATE STARTED` | Someone started an update from the desktop app's Install update or `droptrace update`, and to which version |
+| `UPDATE CANCELLED` | The administrator prompt for an update (UAC or the password prompt) was cancelled, so nothing was changed |
+| `UPDATE FAILED` | An update didn't install, and why: the download failed, it didn't pass its check against the release's signed `SHA256SUMS`, the downloaded program wouldn't run, or the installer didn't start or stopped. An update whose installer ran but didn't install is noted when the monitor next starts ("DropTrace started again on" the old version) |
 | `BASELINE`, `WARNING`, `NOTE` | Measuring the baseline, and anything that needs your attention |
 | `CLEANUP` | A day's logs were deleted, and why |
 | `NETWORK` | The network a [profile](configuration.md#profiles) recognises, by its router (with the router's MAC address) |

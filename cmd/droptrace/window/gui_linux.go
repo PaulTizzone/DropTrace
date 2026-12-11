@@ -347,12 +347,18 @@ func installUpdateFlow() {
 	if !confirm("Install DropTrace " + up.Version + "? (You have " + about.Version + ".)\n\nYou'll be asked for an administrator's password. The monitor pauses for a few seconds while it updates, then DropTrace opens again on the new version.") {
 		return
 	}
+	// Each step goes in the system log: started and a cancelled prompt from
+	// here, the rest from `update` itself (as root), and whether it installed
+	// when the service starts again.
+	reportUpdateStep("started", up.Version, "")
 	notifyDesktop("Updating DropTrace", "Downloading "+up.Version+" and checking its signature.")
 	code, out, err := gui.d.asAdminOut("update", "--yes")
 	switch {
 	case errors.Is(err, web.ErrCancelled):
+		reportUpdateStep("cancelled", up.Version, "")
 		return
 	case err != nil:
+		reportUpdateStep("failed", up.Version, "admin")
 		message("The update didn't install: " + err.Error())
 		return
 	case code != 0:

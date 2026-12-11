@@ -22,7 +22,13 @@ import (
 //	SETTINGS CHANGED since the last start (saved from the desktop app's Settings page by paul at 2026-12-11 14:04):
 //	  KEEP_DAYS: 30 → 60
 //	  WEBHOOK_URL: changed (a secret: not shown)
-//	UPDATED DropTrace v0.4.0-beta → v0.4.1-beta (installed from the desktop app's Install update by paul at 2026-12-11 09:58)
+//	UPDATED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update by paul at 2026-12-11 09:58)
+//
+// An update leaves a note of the version it's installing just before its
+// installer runs (config.NoteUpdate), so the next start also tells a
+// reinstall (REINSTALLED) and an update that didn't install (UPDATE FAILED:
+// DropTrace started again on the old version). The steps before that are
+// logged as they happen (UpdateStepped).
 //
 // So every way settings change is caught: the desktop app, `set`, the files
 // edited by hand or replaced from the Configurator, and Docker's environment.
@@ -123,7 +129,10 @@ func changeLines(prev, cur *settingsRecord, notes []config.ChangeNote) []string 
 	if diffs, keys := settingsDiff(prev, cur, notes); len(diffs) > 0 {
 		out = append(out, "SETTINGS CHANGED since the last start ("+howSaved(notes, keys)+"):\n"+human.Indent(strings.Join(diffs, "\n")))
 	}
-	if prev.Version != "" && prev.Version != cur.Version {
+	up := lastUpdate(notes)
+	switch {
+	case prev.Version == "":
+	case prev.Version != cur.Version:
 		line := fmt.Sprintf("UPDATED DropTrace %s → %s", prev.Version, cur.Version)
 		if releases.NewerVersion(prev.Version, cur.Version) {
 			line += ", an earlier version"
@@ -132,8 +141,35 @@ func changeLines(prev, cur *settingsRecord, notes []config.ChangeNote) []string 
 			line += " (" + how + ")"
 		}
 		out = append(out, line)
+	case up == nil:
+	case up.To == cur.Version:
+		out = append(out, fmt.Sprintf("REINSTALLED DropTrace %s (%s)", cur.Version, describeNote(*up, updateHow(*up))))
+	case !up.Reported:
+		out = append(out, fmt.Sprintf("UPDATE FAILED DropTrace %s → %s (%s): DropTrace started again on %s", up.Version, up.To, describeNote(*up, updateHow(*up)), cur.Version))
 	}
 	return out
+}
+
+// lastUpdate is the newest note an update left before its installer ran
+// (one naming the version it installs), or nil.
+func lastUpdate(notes []config.ChangeNote) *config.ChangeNote {
+	for i := len(notes) - 1; i >= 0; i-- {
+		if notes[i].How == config.ChangeUpdate && notes[i].To != "" {
+			return &notes[i]
+		}
+	}
+	return nil
+}
+
+// updateHow words where an update ran.
+func updateHow(n config.ChangeNote) string {
+	switch n.From {
+	case config.UpdateFromApp:
+		return "from the desktop app's Install update"
+	case config.UpdateFromCommand:
+		return "from the command line (droptrace update)"
+	}
+	return changeHow[config.ChangeUpdate]
 }
 
 // settingsDiff lists each setting that changed, and the keys it covers.
@@ -225,7 +261,7 @@ var changeHow = map[string]string{
 	config.ChangeSettings: "saved from the desktop app's Settings page",
 	config.ChangeCommand:  "saved from the command line",
 	config.ChangeInstall:  "saved by the installer",
-	config.ChangeUpdate:   "installed from the desktop app's Install update",
+	config.ChangeUpdate:   "installed by DropTrace's updater",
 }
 
 func describeNote(n config.ChangeNote, how string) string {
@@ -270,9 +306,13 @@ func howSaved(notes []config.ChangeNote, keys []string) string {
 	return strings.Join(parts, "; ")
 }
 
-// howInstalled says how the new version was installed: the desktop app's
-// Install update if it was used, or else the installer, from the latest note.
+// howInstalled says how the new version was installed: the update's own
+// note (the desktop app's Install update or `droptrace update`), else any
+// other note an update left, or else the installer, from the latest note.
 func howInstalled(notes []config.ChangeNote) string {
+	if up := lastUpdate(notes); up != nil {
+		return describeNote(*up, updateHow(*up))
+	}
 	var last *config.ChangeNote
 	for i := range notes {
 		n := &notes[i]

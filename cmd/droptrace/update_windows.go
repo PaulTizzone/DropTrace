@@ -12,6 +12,7 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
@@ -44,36 +45,40 @@ func updateAsAdmin() bool { return platform.NeedAdmin("update") }
 func installRelease(cfgPath string, info *update.ReleaseInfo, _ updateOpts) int {
 	dir, err := adminUpdatesDir()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+": can't make a folder for the download:", err)
-		return 1
+		return updateFailedWin(info, "other", "can't make a folder for the download: %v", err)
 	}
 	if installedByMSI() {
 		return updateWithMSI(cfgPath, info, dir)
 	}
-	return updateProgramFiles(info, dir)
+	return updateProgramFiles(cfgPath, info, dir)
+}
+
+// updateFailedWin logs why the update failed and says so.
+func updateFailedWin(info *update.ReleaseInfo, reason, format string, a ...any) int {
+	noteUpdateStep(engine.UpdateFailed, info.Version, reason)
+	fmt.Fprintf(os.Stderr, about.Name+": "+format+"\n", a...)
+	return 1
 }
 
 func updateWithMSI(cfgPath string, info *update.ReleaseInfo, dir string) int {
 	if info.MSI == "" {
-		fmt.Fprintf(os.Stderr, "%s: DropTrace %s's release has no installer for this computer, so nothing was changed.\n", about.Name, info.Version)
-		return 1
+		return updateFailedWin(info, "missing", "DropTrace %s's release has no installer for this computer, so nothing was changed.", info.Version)
 	}
 	fmt.Printf("Downloading %s and checking it against the release's signed SHA256SUMS\n", info.MSIName)
 	if err := update.DownloadVerified(info, dir, info.MSIName); err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+": nothing was changed:", err)
-		return 1
+		return updateFailedWin(info, update.FailReason(err), "nothing was changed: %v", err)
 	}
 	msi := filepath.Join(dir, info.MSIName)
 	if err := checkPublisher(msi); err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+": nothing was changed:", err)
-		return 1
+		return updateFailedWin(info, "publisher", "nothing was changed: %v", err)
 	}
 	fmt.Println("Release signature and checksums OK")
-	config.NoteInstall(cfgPath, config.ChangeUpdate, nil, platform.ChangedBy())
+	// The service says at its next start whether this version installed.
+	at := updateNote(cfgPath, info.Version)
 	log := filepath.Join(dir, "msi-install.log")
 	if err := startMSIUpgrade(msi, log); err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+": the installer didn't start:", err)
-		return 1
+		config.MarkUpdateReported(cfgPath, at)
+		return updateFailedWin(info, "installer-start", "the installer didn't start: %v", err)
 	}
 	// msiexec replaces this program, so it's left to run and this exits.
 	fmt.Printf("The installer is running: the service restarts on DropTrace %s in a minute or so.\n", info.Version)
@@ -81,7 +86,7 @@ func updateWithMSI(cfgPath string, info *update.ReleaseInfo, dir string) int {
 	return 0
 }
 
-func updateProgramFiles(info *update.ReleaseInfo, dir string) int {
+func updateProgramFiles(cfgPath string, info *update.ReleaseInfo, dir string) int {
 	files := []string{about.Name + ".exe"}
 	var download string
 	if human.FileExists(filepath.Join(platform.ProgramDir(), platform.TrayExeName)) {
@@ -92,13 +97,11 @@ func updateProgramFiles(info *update.ReleaseInfo, dir string) int {
 	}
 	fmt.Printf("Downloading %s and checking it against the release's signed SHA256SUMS\n", download)
 	if err := update.DownloadVerified(info, dir, download); err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+": nothing was changed:", err)
-		return 1
+		return updateFailedWin(info, update.FailReason(err), "nothing was changed: %v", err)
 	}
 	stage := filepath.Join(dir, "program")
 	if err := os.Mkdir(stage, 0o700); err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+":", err)
-		return 1
+		return updateFailedWin(info, "other", "%v", err)
 	}
 	var err error
 	if strings.HasSuffix(download, ".zip") {
@@ -106,29 +109,32 @@ func updateProgramFiles(info *update.ReleaseInfo, dir string) int {
 	} else {
 		err = os.Rename(filepath.Join(dir, download), filepath.Join(stage, files[0]))
 	}
+	if err != nil {
+		return updateFailedWin(info, "other", "nothing was changed: %v", err)
+	}
 	for _, f := range files {
 		if err == nil && strings.HasSuffix(f, ".exe") {
 			err = checkPublisher(filepath.Join(stage, f))
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+": nothing was changed:", err)
-		return 1
+		return updateFailedWin(info, "publisher", "nothing was changed: %v", err)
 	}
 	fmt.Println("Release signature and checksums OK")
 	newExe := filepath.Join(stage, files[0])
 	if err := exec.Command(newExe, "version").Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "%s: nothing was changed: the downloaded program won't run on this computer (%v)\n", about.Name, err)
-		return 1
+		return updateFailedWin(info, "wont-run", "nothing was changed: the downloaded program won't run on this computer (%v)", err)
 	}
 	// The new program installs itself, as `droptrace install` does: copied
 	// into Program Files, the service pointed at it and restarted. Settings
 	// and logs stay as they are.
+	at := updateNote(cfgPath, info.Version)
 	cmd := exec.Command(newExe, "install", "--update") // #nosec G204 -- the checked download, fixed arguments, no shell
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	err = cmd.Run()
 	removeAside(platform.ProgramDir())
 	if err != nil {
+		installerFailed(cfgPath, at, info.Version, "installer")
 		fmt.Fprintf(os.Stderr, "%s: the update stopped: %v. Run %s update again, or download the release.\n", about.Name, err, about.Name)
 		return 1
 	}

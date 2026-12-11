@@ -48,7 +48,7 @@ func DownloadVerified(r *ReleaseInfo, dir string, names ...string) error {
 	for _, name := range names {
 		url := r.Assets[name]
 		if url == "" {
-			return fmt.Errorf("%s's release has no %s", r.Version, name)
+			return notInRelease(fmt.Sprintf("%s's release has no %s", r.Version, name))
 		}
 		p := filepath.Join(dir, name)
 		if err := DownloadFile(url, p, maxReleaseFile); err != nil {
@@ -116,3 +116,9 @@ func extractOne(f *zip.File, dst string) error {
 	}
 	return err
 }
+
+// notInRelease is ErrNotInRelease, in its own words.
+type notInRelease string
+
+func (e notInRelease) Error() string        { return string(e) }
+func (e notInRelease) Is(target error) bool { return target == ErrNotInRelease }

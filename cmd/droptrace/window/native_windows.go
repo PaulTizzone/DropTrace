@@ -547,13 +547,21 @@ func installUpdate() {
 	if messageBox(0, "Install DropTrace "+info.Version+"? (You have "+about.Version+".)\n\nThe monitor pauses for a few seconds while it updates, and this window closes. Open DropTrace from the Start menu afterwards.", mbYesNo|mbIconInfo) != idYes {
 		return
 	}
+	// Each step goes in the system log (UPDATE STARTED, CANCELLED, FAILED);
+	// install-update logs its own, and the service says at its next start
+	// whether the update installed.
+	update.ReportStep("started", info.Version, "")
+	failed := func(reason, text string) {
+		update.ReportStep("failed", info.Version, reason)
+		messageBox(0, text, mbIconWarning)
+	}
 	if info.Sums == "" || info.SumsSig == "" {
-		messageBox(0, "The update wasn't installed: DropTrace "+info.Version+"'s release has no signed checksums (SHA256SUMS and SHA256SUMS.sig), so its installer can't be checked.", mbIconWarning)
+		failed("check", "The update wasn't installed: DropTrace "+info.Version+"'s release has no signed checksums (SHA256SUMS and SHA256SUMS.sig), so its installer can't be checked.")
 		return
 	}
 	dir, err := os.MkdirTemp("", "droptrace-update-")
 	if err != nil {
-		messageBox(0, "The update couldn't start: "+err.Error(), mbIconWarning)
+		failed("other", "The update couldn't start: "+err.Error())
 		return
 	}
 	msi := filepath.Join(dir, info.MSIName)
@@ -578,7 +586,7 @@ func installUpdate() {
 	}
 	if err != nil {
 		os.RemoveAll(dir)
-		messageBox(0, "The update wasn't installed: "+err.Error(), mbIconWarning)
+		failed(update.FailReason(err), "The update wasn't installed: "+err.Error())
 		return
 	}
 	// The elevated step checks the signature again itself, copies the MSI
@@ -587,9 +595,10 @@ func installUpdate() {
 	code, err := runElevated(trayExePath(), []string{"install-update", msi, sumsPath, sigPath}, false)
 	switch {
 	case errors.Is(err, web.ErrCancelled):
+		update.ReportStep("cancelled", info.Version, "")
 	case err != nil:
-		messageBox(0, "The update didn't install: "+err.Error(), mbIconWarning)
-	case code != 0:
+		failed("admin", "The update didn't install: "+err.Error())
+	case code != 0: // install-update logged why
 		messageBox(0, fmt.Sprintf("The update didn't install (code %d).", code), mbIconWarning)
 	}
 	os.RemoveAll(dir)

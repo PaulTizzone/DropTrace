@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -16,6 +17,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/backend"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
@@ -834,6 +836,18 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 	return web.ApplyOK
 }
 
+// msiName is a release MSI's name, with its version.
+var msiName = regexp.MustCompile(`^DropTrace-(v\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z.]{1,24})?)-(?:x64|arm64)\.msi$`)
+
+// msiVersion is the version in a release MSI's name, or "" for another name.
+// The name is the one SHA256SUMS lists, which the release key signed.
+func msiVersion(name string) string {
+	if m := msiName.FindStringSubmatch(name); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // cmdInstallUpdate is `install-update FILE.msi SHA256SUMS SHA256SUMS.sig`,
 // which the tray app runs through UAC after downloading a release's MSI and
 // checking it. The files sit in the person's temp folder, where their own
@@ -848,32 +862,38 @@ func cmdInstallUpdate(cfgPath string, opts []string) int {
 		fmt.Fprintln(os.Stderr, about.Name+": usage: install-update FILE.msi SHA256SUMS SHA256SUMS.sig")
 		return 2
 	}
-	keys, err := update.ParseReleaseKeys(update.ReleaseKeyPEM)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+":", err)
-		return 1
-	}
-	dir, err := adminUpdatesDir()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+":", err)
-		return 1
-	}
-	dst, err := update.StageUpdate(dir, opts[0], opts[1], opts[2], keys)
-	if err == nil && update.ReleasePublisher != "" {
-		if e := update.VerifySignedBy(dst, update.ReleasePublisher); e != nil {
-			os.Remove(dst)
-			err = fmt.Errorf("the update isn't signed by %s: %v", update.ReleasePublisher, e)
-		}
-	}
-	if err != nil {
+	// The tray app logged UPDATE STARTED; this logs why it fails, and the
+	// note it leaves lets the service say at its next start whether the
+	// version named in the MSI's name installed.
+	to := msiVersion(filepath.Base(opts[0]))
+	failed := func(reason string, err error) int {
+		noteUpdateStepFrom(engine.UpdateFromApp, engine.UpdateFailed, to, reason)
 		fmt.Fprintln(os.Stderr, about.Name+": the update wasn't installed:", err)
 		return 1
 	}
+	keys, err := update.ParseReleaseKeys(update.ReleaseKeyPEM)
+	if err != nil {
+		return failed("other", err)
+	}
+	dir, err := adminUpdatesDir()
+	if err != nil {
+		return failed("other", err)
+	}
+	dst, err := update.StageUpdate(dir, opts[0], opts[1], opts[2], keys)
+	if err != nil {
+		return failed("check", err)
+	}
+	if update.ReleasePublisher != "" {
+		if e := update.VerifySignedBy(dst, update.ReleasePublisher); e != nil {
+			os.Remove(dst)
+			return failed("publisher", fmt.Errorf("the update isn't signed by %s: %v", update.ReleasePublisher, e))
+		}
+	}
 	// The monitor says so in the system log when it starts on the new version.
-	config.NoteInstall(cfgPath, config.ChangeUpdate, nil, platform.ChangedBy())
+	at := config.NoteUpdate(cfgPath, config.UpdateFromApp, to, platform.ChangedBy())
 	if err := startMSIUpgrade(dst, ""); err != nil {
-		fmt.Fprintln(os.Stderr, about.Name+":", err)
-		return 1
+		config.MarkUpdateReported(cfgPath, at)
+		return failed("installer-start", err)
 	}
 	return 0
 }

@@ -91,7 +91,7 @@ func linuxAssetArch() string {
 	return "armv7"
 }
 
-func installRelease(_ string, info *update.ReleaseInfo, _ updateOpts) int {
+func installRelease(cfgPath string, info *update.ReleaseInfo, _ updateOpts) int {
 	arch := linuxAssetArch()
 	core, guiName := "droptrace-linux-"+arch, "droptrace-gui-linux-"+arch
 	names := []string{core}
@@ -99,35 +99,41 @@ func installRelease(_ string, info *update.ReleaseInfo, _ updateOpts) int {
 	if withGUI {
 		names = append(names, guiName)
 	}
+	to := info.Version
 	dir, err := updateFolder()
 	if err != nil {
-		platform.Die("can't make a folder for the download: %v", err)
+		updateFailed(to, "other", "can't make a folder for the download: %v", err)
 	}
 	defer os.RemoveAll(dir)
 	say("Downloading DropTrace %s and checking it against the release's signed SHA256SUMS", info.Version)
 	if err := update.DownloadVerified(info, dir, names...); err != nil {
-		platform.Die("nothing was changed: %v", err)
+		updateFailed(to, update.FailReason(err), "nothing was changed: %v", err)
 	}
 	say("Release signature and checksums OK")
 	newCore := filepath.Join(dir, core)
 	for _, n := range names {
 		if err := os.Chmod(filepath.Join(dir, n), 0o755); err != nil {
-			platform.Die("%v", err)
+			updateFailed(to, "other", "%v", err)
 		}
 	}
 	if err := exec.Command(newCore, "version").Run(); err != nil {
-		platform.Die("nothing was changed: the downloaded program won't run on this machine (%v)", err)
+		updateFailed(to, "wont-run", "nothing was changed: the downloaded program won't run on this machine (%v)", err)
 	}
 
 	// The new program installs itself, as install.sh has it do: copied to
 	// /usr/local/bin, the service's definition rewritten for this version
-	// and the service restarted. Settings and logs stay as they are.
+	// and the service restarted. Settings and logs stay as they are. The
+	// note goes beside the config the service runs with, where it reads it.
 	if installedService() {
 		args := []string{"install", "--update"}
+		svcCfg := cfgPath
 		if cfg := installedServiceConfig(); cfg != "" {
 			args = append([]string{"--config", cfg}, args...)
+			svcCfg = cfg
 		}
+		at := updateNote(svcCfg, to)
 		if err := runNew(newCore, args...); err != nil {
+			installerFailed(svcCfg, at, to, "installer")
 			platform.Die("the update stopped: %v. The service may still be on the old version: run %s update again, or install.sh", err, about.Name)
 		}
 	} else {

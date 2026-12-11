@@ -422,3 +422,17 @@ func (a *App) NoteUpdateCheck(asked bool, latest string, failed bool) {
 		engine.ReportUpdateCheck(a.RequestsDir, u)
 	}
 }
+
+// NoteUpdateStep is update.StepReporter in the desktop app: a step of its
+// Install update goes to the system log, like NoteUpdateCheck. It's
+// best-effort: an update that can't be logged still runs.
+func (a *App) NoteUpdateStep(step, to, reason string) {
+	u := engine.UpdateStep{Step: step, From: engine.UpdateFromApp, To: to, Reason: reason}
+	if mon := a.monitor(); mon != nil {
+		mon.UpdateStepped(time.Now(), u)
+		return
+	}
+	if a.RequestsDir != "" {
+		engine.ReportUpdateStep(a.RequestsDir, u)
+	}
+}

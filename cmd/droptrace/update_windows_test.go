@@ -18,3 +18,19 @@ func TestMSIServiceAccount(t *testing.T) {
 		}
 	}
 }
+
+func TestMSIVersion(t *testing.T) {
+	for name, want := range map[string]string{
+		"DropTrace-v0.5.1-beta-x64.msi":   "v0.5.1-beta",
+		"DropTrace-v1.0.0-arm64.msi":      "v1.0.0",
+		"DropTrace-v0.5.1-beta.1-x64.msi": "v0.5.1-beta.1",
+		"DropTrace-v0.5.1-beta-x86.msi":   "",
+		"Other-v0.5.1-beta-x64.msi":       "",
+		"DropTrace-v0.5.1 beta-x64.msi":   "",
+		"DropTrace-v0.5.1-be-ta-x64.msi":  "",
+	} {
+		if got := msiVersion(name); got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+}

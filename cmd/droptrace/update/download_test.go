@@ -111,6 +111,35 @@ func TestDownloadVerified(t *testing.T) {
 	}
 }
 
+// Each way the download fails is named for the system log's UPDATE FAILED.
+func TestFailReason(t *testing.T) {
+	prog := []byte("the new program\n")
+	good := map[string][]byte{"droptrace-linux-amd64": prog}
+	reason := func(info *ReleaseInfo, name string) string {
+		err := DownloadVerified(info, t.TempDir(), name)
+		if err == nil {
+			t.Fatalf("%s: no error", name)
+		}
+		return FailReason(err)
+	}
+	if r := reason(fakeRelease(t, map[string][]byte{"droptrace-linux-amd64": []byte("changed\n")}, good), "droptrace-linux-amd64"); r != "check" {
+		t.Errorf("a mismatched file: %q", r)
+	}
+	if r := reason(fakeRelease(t, good, good), "droptrace-gui-linux-amd64"); r != "missing" {
+		t.Errorf("a file the release lacks: %q", r)
+	}
+	info := fakeRelease(t, good, good)
+	info.SumsSig = ""
+	if r := reason(info, "droptrace-linux-amd64"); r != "check" {
+		t.Errorf("no signature: %q", r)
+	}
+	info = fakeRelease(t, good, good)
+	info.Assets["droptrace-linux-amd64"] += "-gone" // the server answers 404
+	if r := reason(info, "droptrace-linux-amd64"); r != "download" {
+		t.Errorf("a failed download: %q", r)
+	}
+}
+
 func TestExtractFiles(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "DropTrace-v9.9.9-x64.zip")
 	f, err := os.Create(src)

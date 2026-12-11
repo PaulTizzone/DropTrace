@@ -54,23 +54,63 @@ const (
 
 var requestName = regexp.MustCompile(`^[0-9a-f]{32}\.json$`)
 
-// SpeedRequest is what a request file says: a speed test, or an update
-// check's result for the system log (#48).
+// SpeedRequest is what a request file says: a speed test, or for the system
+// log an update check's result (#48) or a step of an update.
 type SpeedRequest struct {
 	ID       string `json:"-"`              // from the file's name
 	Test     string `json:"test,omitempty"` // quick, full or stop
 	Provider string `json:"provider,omitempty"`
 
-	Update *UpdateCheck `json:"update,omitempty"` // the desktop app checked for updates
+	Update *UpdateCheck `json:"update,omitempty"`      // the desktop app or `update` checked for updates
+	Step   *UpdateStep  `json:"update_step,omitempty"` // an update started, was cancelled or failed
 }
 
-// UpdateCheck is an update check's result, as the desktop app reports it.
-// Only these fixed values are taken, and the service words the line itself,
-// so a request can't put text of its own in the system log.
+// UpdateCheck is an update check's result, as the desktop app or `droptrace
+// update` reports it. Only these fixed values are taken, and the service
+// words the line itself, so a request can't put text of its own in the
+// system log.
 type UpdateCheck struct {
 	Asked  bool   `json:"asked"`            // someone asked; otherwise the daily check
 	Result string `json:"result"`           // current, available or failed
 	Latest string `json:"latest,omitempty"` // the newest release's version (current, available)
+	From   string `json:"from,omitempty"`   // UpdateFromApp (or empty) or UpdateFromCommand
+}
+
+// UpdateStep is a step of an update, as whatever runs it reports it: the
+// desktop app's Install update or `droptrace update`. Like UpdateCheck, only
+// fixed values are taken and the service words the line. What an update
+// ended in is told at the next start instead, from the change notes the
+// elevated update leaves (changes.go), since the service is replaced.
+type UpdateStep struct {
+	Step   string `json:"step"`             // UpdateStarted, UpdateCancelled or UpdateFailed
+	From   string `json:"from"`             // UpdateFromApp or UpdateFromCommand
+	To     string `json:"to"`               // the version being installed
+	Reason string `json:"reason,omitempty"` // UpdateFailed: a key of UpdateFailReasons
+}
+
+// What an UpdateStep says.
+const (
+	UpdateStarted   = "started"
+	UpdateCancelled = "cancelled" // the administrator prompt (UAC, pkexec) was cancelled
+	UpdateFailed    = "failed"
+
+	UpdateFromApp     = config.UpdateFromApp     // the desktop app's Install update
+	UpdateFromCommand = config.UpdateFromCommand // `droptrace update`
+)
+
+// UpdateFailReasons words each reason an update can fail for, in the system
+// log. A failure after the installer has started is told at the next start
+// instead (changes.go).
+var UpdateFailReasons = map[string]string{
+	"download":        "the download failed; nothing was changed",
+	"check":           "the download didn't pass its check against the release's signed SHA256SUMS; nothing was changed",
+	"missing":         "the release has no files for this computer; nothing was changed",
+	"publisher":       "the download isn't signed by DropTrace's publisher; nothing was changed",
+	"wont-run":        "the downloaded program won't run on this computer; nothing was changed",
+	"admin":           "the administrator prompt couldn't be shown; nothing was changed",
+	"installer-start": "the installer didn't start; nothing was changed",
+	"installer":       "the installer stopped before it finished",
+	"other":           "it stopped before installing (the message where it was run says why); nothing was changed",
 }
 
 var versionLike = regexp.MustCompile(`^v\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.]{1,24})?$`)
@@ -83,11 +123,29 @@ func ParseSpeedRequest(b []byte) (SpeedRequest, error) {
 	if err := json.Unmarshal(b, &r); err != nil {
 		return r, errors.New("the request can't be read")
 	}
+	if r.Step != nil {
+		u := r.Step
+		switch {
+		case r.Test != "" || r.Provider != "" || r.Update != nil:
+			return r, errors.New("the request mixes an update step with something else")
+		case u.Step != UpdateStarted && u.Step != UpdateCancelled && u.Step != UpdateFailed:
+			return r, errors.New("the request's update step is unknown")
+		case u.From != UpdateFromApp && u.From != UpdateFromCommand:
+			return r, errors.New("the request's update step says nothing of where it ran")
+		case !versionLike.MatchString(u.To):
+			return r, errors.New("the request's update step names no version")
+		case (u.Step == UpdateFailed) != (UpdateFailReasons[u.Reason] != ""):
+			return r, errors.New("the request's update step has an unknown reason")
+		}
+		return r, nil
+	}
 	if r.Update != nil {
 		u := r.Update
 		switch {
 		case r.Test != "" || r.Provider != "":
 			return r, errors.New("the request mixes a speed test and an update check")
+		case u.From != "" && u.From != UpdateFromApp && u.From != UpdateFromCommand:
+			return r, errors.New("the request's update check says nothing of where it ran")
 		case u.Result != "current" && u.Result != "available" && u.Result != "failed":
 			return r, errors.New("the request's update check has an unknown result")
 		case u.Result == "failed" && u.Latest != "":
@@ -118,6 +176,18 @@ func RequestSpeedTest(dir, test, provider string) (string, error) {
 func ReportUpdateCheck(dir string, u UpdateCheck) error {
 	_, err := writeRequest(dir, SpeedRequest{Update: &u})
 	return err
+}
+
+// ReportUpdateStep is the updater's side of an update's step.
+func ReportUpdateStep(dir string, u UpdateStep) error {
+	_, err := writeRequest(dir, SpeedRequest{Step: &u})
+	return err
+}
+
+// UpdateLog takes the update checks and steps from requests: the monitor.
+type UpdateLog interface {
+	UpdateChecked(t time.Time, u UpdateCheck)
+	UpdateStepped(t time.Time, u UpdateStep)
 }
 
 func writeRequest(dir string, req SpeedRequest) (string, error) {
@@ -258,9 +328,9 @@ func RecordSpeedTest(st *logstore.Store, logDir string, r *logstore.SpeedResult)
 }
 
 // WatchSpeedRequests is the service's side: it takes requests from dir and
-// keeps the status file in logDir up to date, until ctx ends. An update
-// check's result goes to updated (the monitor's UpdateChecked).
-func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string, updated func(time.Time, UpdateCheck)) {
+// keeps the status file in logDir up to date, until ctx ends. Update checks
+// and steps go to updates (the monitor), when there is one.
+func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string, updates UpdateLog) {
 	path := filepath.Join(logDir, config.SpeedStatus)
 	var last SpeedStatus
 	write := func() {
@@ -289,9 +359,13 @@ func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string, 
 		case <-tk.C:
 		}
 		for _, req := range takeRequests(dir, time.Now(), seen) {
-			if req.Update != nil {
-				if updated != nil {
-					updated(time.Now(), *req.Update)
+			if req.Update != nil || req.Step != nil {
+				switch {
+				case updates == nil:
+				case req.Update != nil:
+					updates.UpdateChecked(time.Now(), *req.Update)
+				default:
+					updates.UpdateStepped(time.Now(), *req.Step)
 				}
 				continue
 			}

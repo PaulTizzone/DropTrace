@@ -1129,8 +1129,8 @@ function colorLine(t) {
   // The raw log's lines (docs/log-format.md), and the events and system logs' (docs/logs.md).
   if (/DROPOUT DETECTED|GATEWAY DOWN|DNS OUTAGE|TCP FAILING|SYSTEM DNS FAILING|\*\*\* DEGRADED|TARGET DOWN|\] ADAPTER .* down|\] WIFI .* disconnected$|\] EVENT (high|critical) |\] INCIDENT (high|critical) |WEB LOGIN LOCKED OUT/.test(t)) return '<span class="l-bad">' + s + "</span>";
   if (/CONNECTION RESTORED|IPV6 RESTORED| ENDED \(|GATEWAY UP|TARGET UP|DEGRADED END|\] ADAPTER .* up$|\] WIFI .* connected$|\] EVENT END /.test(t)) return '<span class="l-good">' + s + "</span>";
-  if (/VERDICT|PUBLIC IP CHANGED|ROUTE CHANGED|CGNAT|WARNING|CLEANUP|LOG ENDS|ALERT failed|WEB LOGIN FAILED|UPDATE CHECK .*: failed|\] EVENT medium |\] INCIDENT |\] PING .*( \*( \||$)| !)|\] (DNS|TCP|PUBLIC IP) .*failed \(|\] CLOCK not/.test(t)) return '<span class="l-warn">' + s + "</span>";
-  if (/\] (START|STOP|DROPTRACE|SETTINGS|SLEEP|RESUME|ROUTER|SPEEDTEST|ANALYSER|BASELINE|NOTE|NETWORK|UPDATED|UPDATE CHECK|WEB LOGIN) |MONITOR (STARTED|STOPPED)/.test(t)) return '<span class="l-info">' + s + "</span>";
+  if (/VERDICT|PUBLIC IP CHANGED|ROUTE CHANGED|CGNAT|WARNING|CLEANUP|LOG ENDS|ALERT failed|WEB LOGIN FAILED|UPDATE CHECK .*: failed|\] UPDATE FAILED |\] EVENT medium |\] INCIDENT |\] PING .*( \*( \||$)| !)|\] (DNS|TCP|PUBLIC IP) .*failed \(|\] CLOCK not/.test(t)) return '<span class="l-warn">' + s + "</span>";
+  if (/\] (START|STOP|DROPTRACE|SETTINGS|SLEEP|RESUME|ROUTER|SPEEDTEST|ANALYSER|BASELINE|NOTE|NETWORK|UPDATED|UPDATE CHECK|UPDATE STARTED|UPDATE CANCELLED|REINSTALLED|WEB LOGIN) |MONITOR (STARTED|STOPPED)/.test(t)) return '<span class="l-info">' + s + "</span>";
   if (/\] PING /.test(t)) return '<span class="l-dim">' + s + "</span>";
   return s;
 }

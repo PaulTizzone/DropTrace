@@ -88,6 +88,7 @@ type Monitor struct {
 
 	linkDown        map[string]bool    // adapters and Wi-Fi down now ("wifi:Wi-Fi"): a second "down" isn't written
 	lastUpdateCheck time.Time          // the last update check logged (UpdateChecked)
+	updateSteps     []time.Time        // the update steps logged in the last minute (UpdateStepped)
 	Wifi            WifiLive           `json:"-"` // latest Wi-Fi state
 	Base            *analyser.Baseline `json:"-"`
 	baseMod         time.Time          // baseline.json's time, to notice `droptrace setup` changing it
@@ -826,10 +827,10 @@ func (m *Monitor) WifiSignal(w WifiLive) {
 	m.Wifi = w
 }
 
-// UpdateChecked logs an update check the desktop app made (#48): from the
-// requests folder (WatchSpeedRequests), or straight from the app when it runs
-// the monitor itself. At most one a minute is logged, so a flood of requests
-// can't fill the system log.
+// UpdateChecked logs an update check the desktop app or `droptrace update`
+// made (#48): from the requests folder (WatchSpeedRequests), or straight from
+// the app when it runs the monitor itself. At most one a minute is logged, so
+// a flood of requests can't fill the system log.
 func (m *Monitor) UpdateChecked(t time.Time, u UpdateCheck) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
@@ -840,13 +841,21 @@ func (m *Monitor) UpdateChecked(t time.Time, u UpdateCheck) {
 	m.Systemf(t, "%s", UpdateCheckLine(u, about.Version))
 }
 
+// updateFrom words where an update check or step ran.
+func updateFrom(from string) string {
+	if from == UpdateFromCommand {
+		return "from the command line"
+	}
+	return "from the desktop app"
+}
+
 // UpdateCheckLine is the system log's line for an update check.
 func UpdateCheckLine(u UpdateCheck, running string) string {
 	how := "automatic"
 	if u.Asked {
 		how = "asked"
 	}
-	s := "UPDATE CHECK (" + how + ", from the desktop app): "
+	s := "UPDATE CHECK (" + how + ", " + updateFrom(u.From) + "): "
 	switch u.Result {
 	case "available":
 		return s + u.Latest + " is available (running " + running + ")"
@@ -857,6 +866,49 @@ func UpdateCheckLine(u UpdateCheck, running string) string {
 		return s + "up to date (running " + running + ")"
 	}
 	return s + "failed: GitHub couldn't be asked"
+}
+
+// maxUpdateSteps is how many update steps are logged a minute, so a flood of
+// requests can't fill the system log.
+const maxUpdateSteps = 6
+
+// UpdateStepped logs a step of an update: started, cancelled, or failed
+// before anything was installed. Whether it then installed is told when the
+// monitor next starts (changes.go).
+func (m *Monitor) UpdateStepped(t time.Time, u UpdateStep) {
+	m.Mu.Lock()
+	defer m.Mu.Unlock()
+	recent := m.updateSteps[:0]
+	for _, at := range m.updateSteps {
+		if d := t.Sub(at); d >= 0 && d < time.Minute {
+			recent = append(recent, at)
+		}
+	}
+	m.updateSteps = recent
+	if len(recent) >= maxUpdateSteps {
+		return
+	}
+	m.updateSteps = append(m.updateSteps, t)
+	m.Systemf(t, "%s", UpdateStepLine(u, about.Version))
+}
+
+// UpdateStepLine is the system log's line for an update's step.
+func UpdateStepLine(u UpdateStep, running string) string {
+	what := "DropTrace " + running + " → " + u.To
+	if u.To == running {
+		what = "reinstalling DropTrace " + running
+	}
+	where := "from the command line"
+	if u.From == UpdateFromApp {
+		where = "from the desktop app's Install update"
+	}
+	switch u.Step {
+	case UpdateStarted:
+		return "UPDATE STARTED " + what + " (" + where + ")"
+	case UpdateCancelled:
+		return "UPDATE CANCELLED " + what + " (" + where + "): the administrator prompt was cancelled; nothing was changed"
+	}
+	return "UPDATE FAILED " + what + " (" + where + "): " + UpdateFailReasons[u.Reason]
 }
 
 // WebLockedOut logs a web page lockout and raises EVENT_WEB_LOCKOUT.

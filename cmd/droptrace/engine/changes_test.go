@@ -112,7 +112,7 @@ func TestChangeLines(t *testing.T) {
 		"OLD_KEY: was x (no longer a setting)",
 		"WEBHOOK_URL: changed (a secret: not shown)",
 		"WEB_PASSWORD_HASH: cleared",
-		"UPDATED DropTrace v0.4.0-beta → v0.4.1-beta (installed from the desktop app's Install update by paul at 2026-12-11 09:58)",
+		"UPDATED DropTrace v0.4.0-beta → v0.4.1-beta (installed by DropTrace's updater by paul at 2026-12-11 09:58)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -134,6 +134,93 @@ func TestChangeLines(t *testing.T) {
 	}
 }
 
+func TestUpdateOutcomeLines(t *testing.T) {
+	at := time.Date(2026, 12, 11, 9, 58, 0, 0, time.Local)
+	rec := func(v string) *settingsRecord {
+		return &settingsRecord{Version: v, Started: at.Add(-time.Hour).Unix(), Settings: map[string]string{}, Secrets: map[string]bool{}}
+	}
+	update := func(from, to string) config.ChangeNote {
+		return config.ChangeNote{At: at.Unix(), How: config.ChangeUpdate, By: "paul", Version: "v0.5.0-beta", From: from, To: to}
+	}
+	inner := config.ChangeNote{At: at.Unix(), How: config.ChangeUpdate, By: "root", Version: "v0.5.1-beta"} // the new program's install --update
+	for _, tc := range []struct {
+		name      string
+		prev, cur string
+		notes     []config.ChangeNote
+		want      string
+	}{
+		{"from the app", "v0.5.0-beta", "v0.5.1-beta", []config.ChangeNote{update(config.UpdateFromApp, "v0.5.1-beta"), inner},
+			"UPDATED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update by paul at 2026-12-11 09:58)"},
+		{"from the command line", "v0.5.0-beta", "v0.5.1-beta", []config.ChangeNote{update(config.UpdateFromCommand, "v0.5.1-beta"), inner},
+			"UPDATED DropTrace v0.5.0-beta → v0.5.1-beta (from the command line (droptrace update) by paul at 2026-12-11 09:58)"},
+		{"an earlier version's updater", "v0.5.0-beta", "v0.5.1-beta", []config.ChangeNote{inner},
+			"UPDATED DropTrace v0.5.0-beta → v0.5.1-beta (installed by DropTrace's updater by root at 2026-12-11 09:58)"},
+		{"a reinstall", "v0.5.0-beta", "v0.5.0-beta", []config.ChangeNote{update(config.UpdateFromCommand, "v0.5.0-beta")},
+			"REINSTALLED DropTrace v0.5.0-beta (from the command line (droptrace update) by paul at 2026-12-11 09:58)"},
+		{"didn't install", "v0.5.0-beta", "v0.5.0-beta", []config.ChangeNote{update(config.UpdateFromApp, "v0.5.1-beta")},
+			"UPDATE FAILED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update by paul at 2026-12-11 09:58): DropTrace started again on v0.5.0-beta"},
+		{"its failure already logged", "v0.5.0-beta", "v0.5.0-beta", []config.ChangeNote{func() config.ChangeNote {
+			n := update(config.UpdateFromCommand, "v0.5.1-beta")
+			n.Reported = true
+			return n
+		}()}, ""},
+		{"a plain restart", "v0.5.0-beta", "v0.5.0-beta", nil, ""},
+	} {
+		got := strings.Join(changeLines(rec(tc.prev), rec(tc.cur), tc.notes), "\n")
+		if got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestUpdateStepRequests(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		ok   bool
+	}{
+		{`{"update_step":{"step":"started","from":"app","to":"v0.5.1-beta"}}`, true},
+		{`{"update_step":{"step":"cancelled","from":"app","to":"v0.5.1-beta"}}`, true},
+		{`{"update_step":{"step":"failed","from":"command","to":"v0.5.1-beta","reason":"download"}}`, true},
+		{`{"update_step":{"step":"failed","from":"command","to":"v0.5.1-beta"}}`, false},
+		{`{"update_step":{"step":"failed","from":"command","to":"v0.5.1-beta","reason":"made up"}}`, false},
+		{`{"update_step":{"step":"started","from":"app","to":"v0.5.1-beta","reason":"download"}}`, false},
+		{`{"update_step":{"step":"started","from":"elsewhere","to":"v0.5.1-beta"}}`, false},
+		{`{"update_step":{"step":"started","from":"app","to":"v0.5.1 and some text"}}`, false},
+		{`{"update_step":{"step":"hacked","from":"app","to":"v0.5.1-beta"}}`, false},
+		{`{"test":"quick","update_step":{"step":"started","from":"app","to":"v0.5.1-beta"}}`, false},
+		{`{"update":{"result":"failed"},"update_step":{"step":"started","from":"app","to":"v0.5.1-beta"}}`, false},
+	} {
+		_, err := ParseSpeedRequest([]byte(tc.body))
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: ok=%v, err %v", tc.body, tc.ok, err)
+		}
+	}
+	for u, want := range map[UpdateStep]string{
+		{Step: UpdateStarted, From: UpdateFromApp, To: "v0.5.1-beta"}:                     "UPDATE STARTED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update)",
+		{Step: UpdateStarted, From: UpdateFromCommand, To: "v0.5.0-beta"}:                 "UPDATE STARTED reinstalling DropTrace v0.5.0-beta (from the command line)",
+		{Step: UpdateCancelled, From: UpdateFromApp, To: "v0.5.1-beta"}:                   "UPDATE CANCELLED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update): the administrator prompt was cancelled; nothing was changed",
+		{Step: UpdateFailed, From: UpdateFromCommand, To: "v0.5.1-beta", Reason: "check"}: "UPDATE FAILED DropTrace v0.5.0-beta → v0.5.1-beta (from the command line): the download didn't pass its check against the release's signed SHA256SUMS; nothing was changed",
+	} {
+		if got := UpdateStepLine(u, "v0.5.0-beta"); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+
+	// At most a few a minute are logged.
+	profileEnv(t)
+	path := config.ProfileConfigPath(config.DefaultProfile)
+	config.SaveConfigSet(path, nil, true)
+	m := startMonitor(t, path, time.Now())
+	now := time.Now()
+	for i := 0; i < maxUpdateSteps+3; i++ {
+		m.UpdateStepped(now.Add(time.Duration(i)*time.Second), UpdateStep{Step: UpdateStarted, From: UpdateFromApp, To: "v9.0.0"})
+	}
+	m.UpdateStepped(now.Add(61*time.Second), UpdateStep{Step: UpdateStarted, From: UpdateFromApp, To: "v9.0.0"})
+	if n := strings.Count(systemLog(t, m.Cfg.LogDir), "UPDATE STARTED"); n != maxUpdateSteps+1 {
+		t.Fatalf("%d update steps logged, want %d", n, maxUpdateSteps+1)
+	}
+}
+
 func TestUpdateCheckRequests(t *testing.T) {
 	for _, tc := range []struct {
 		body string
@@ -147,6 +234,8 @@ func TestUpdateCheckRequests(t *testing.T) {
 		{`{"update":{"result":"available"}}`, false},
 		{`{"update":{"result":"hacked","latest":"v1.0.0"}}`, false},
 		{`{"test":"quick","update":{"result":"failed"}}`, false},
+		{`{"update":{"result":"failed","from":"command"}}`, true},
+		{`{"update":{"result":"failed","from":"somewhere"}}`, false},
 	} {
 		_, err := ParseSpeedRequest([]byte(tc.body))
 		if (err == nil) != tc.ok {
@@ -157,6 +246,7 @@ func TestUpdateCheckRequests(t *testing.T) {
 		{Asked: false, Result: "available", Latest: "v0.4.1-beta"}: "UPDATE CHECK (automatic, from the desktop app): v0.4.1-beta is available (running v0.4.0-beta)",
 		{Asked: true, Result: "current", Latest: "v0.4.0-beta"}:    "UPDATE CHECK (asked, from the desktop app): up to date (running v0.4.0-beta)",
 		{Asked: true, Result: "failed"}:                            "UPDATE CHECK (asked, from the desktop app): failed: GitHub couldn't be asked",
+		{Asked: true, Result: "failed", From: UpdateFromCommand}:   "UPDATE CHECK (asked, from the command line): failed: GitHub couldn't be asked",
 	} {
 		if got := UpdateCheckLine(u, "v0.4.0-beta"); got != want {
 			t.Errorf("got %q, want %q", got, want)

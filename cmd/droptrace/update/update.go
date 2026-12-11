@@ -129,6 +129,19 @@ type UpdateAnswer struct {
 	Text   string
 }
 
+// StepReporter, when set, puts an update's steps in the system log: the
+// desktop app's (web.App.NoteUpdateStep). step is started, cancelled or
+// failed, to the version being installed, reason FailReason's or another of
+// the engine's UpdateFailReasons.
+var StepReporter func(step, to, reason string)
+
+// ReportStep tells StepReporter of a step, when there is one.
+func ReportStep(step, to, reason string) {
+	if StepReporter != nil {
+		StepReporter(step, to, reason)
+	}
+}
+
 // Reporter hears each check's result: the desktop app passes it on to the
 // monitor for the system log (#48). asked is a check someone asked for;
 // latest is the newest release's version when the check worked.
@@ -251,23 +264,48 @@ func comparePre(a, b string) int {
 	return 0
 }
 
+// DownloadError is a file that couldn't be downloaded, as against one that
+// came but failed its check (FailReason).
+type DownloadError struct{ Err error }
+
+func (e *DownloadError) Error() string { return e.Err.Error() }
+func (e *DownloadError) Unwrap() error { return e.Err }
+
+// ErrNotInRelease is a file the release doesn't have.
+var ErrNotInRelease = errors.New("the release has no such file")
+
+// FailReason says why DownloadVerified failed, as the system log's update
+// lines name it: download, missing, or check (anything else: the release's
+// signature or a checksum, or a release without them).
+func FailReason(err error) string {
+	var de *DownloadError
+	switch {
+	case errors.As(err, &de):
+		return "download"
+	case errors.Is(err, ErrNotInRelease):
+		return "missing"
+	}
+	return "check"
+}
+
 // DownloadFile saves url to path, refusing anything bigger than max bytes.
+// A download that fails is a *DownloadError.
 func DownloadFile(url, path string, max int64) error {
 	if !strings.HasPrefix(url, "https://") {
-		return fmt.Errorf("refusing to download %s: not https://", url)
+		return &DownloadError{fmt.Errorf("refusing to download %s: not https://", url)}
 	}
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
-		return err
+		return &DownloadError{err}
 	}
 	req.Header.Set("User-Agent", about.Name+"/"+about.Version)
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return err
+		return &DownloadError{err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("download failed: %s", resp.Status)
+		return &DownloadError{fmt.Errorf("download failed: %s", resp.Status)}
 	}
 	f, err := os.Create(path)
 	if err != nil {
@@ -282,8 +320,9 @@ func DownloadFile(url, path string, max int64) error {
 	}
 	if err != nil {
 		os.Remove(path)
+		return &DownloadError{err}
 	}
-	return err
+	return nil
 }
 
 // checkSHA256 checks a file against the line for name in a SHA256SUMS file.

@@ -68,7 +68,7 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 			case logstore.EventsExt:
 				return true
 			case logstore.SystemExt:
-				return prefix(body, "WARNING", "CLEANUP", "SETTINGS CHANGED", "UPDATED")
+				return prefix(body, "WARNING", "CLEANUP", "SETTINGS CHANGED", "UPDATED", "REINSTALLED", "UPDATE STARTED", "UPDATE CANCELLED", "UPDATE FAILED")
 			}
 			return !prefix(body, "PING ", "DNS ", "TCP ", "PUBLIC IP ", "TRACEROUTE ", "SETTINGS ", "DROPTRACE ") && !(prefix(body, "WIFI ") && strings.Contains(body, " signal "))
 		}
@@ -114,7 +114,7 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 		keep = func(file, body string) bool { return file == logstore.SystemExt && prefix(body, "SETTINGS CHANGED") }
 	case "updates":
 		keep = func(file, body string) bool {
-			return file == logstore.SystemExt && prefix(body, "UPDATED", "UPDATE CHECK")
+			return file == logstore.SystemExt && prefix(body, "UPDATE", "REINSTALLED")
 		}
 	case "signins":
 		keep = func(file, body string) bool { return file == logstore.SystemExt && prefix(body, "WEB LOGIN") }

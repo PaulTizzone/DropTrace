@@ -63,7 +63,7 @@ func cmdUpdate(cfgPath string, opts []string) int {
 		return 1
 	}
 	info, err := update.FetchLatestRelease()
-	noteUpdateCheck(info, err)
+	noteUpdateCheck(info, err, o.yes)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: the check for updates didn't work: %v\n", about.Name, err)
 		return 1
@@ -103,6 +103,11 @@ func cmdUpdate(cfgPath string, opts []string) int {
 		fmt.Println("Nothing was changed.")
 		return 1
 	}
+	// The desktop app logged UPDATE STARTED itself before asking for the
+	// administrator (pkexec), so it isn't logged twice.
+	if updateFrom() == engine.UpdateFromCommand {
+		noteUpdateStep(engine.UpdateStarted, info.Version, "")
+	}
 	return installRelease(cfgPath, info, o)
 }
 
@@ -124,13 +129,13 @@ func askYes(question string) bool {
 // noteUpdateCheck asks the service to put the check in the system log
 // (UPDATE CHECK, #48), as the desktop apps' checks do. It's best-effort: a
 // check that can't be logged (no service, no right to its requests folder)
-// still answers.
-func noteUpdateCheck(info *update.ReleaseInfo, err error) {
-	dir := config.RequestsDir()
-	if dir == "" {
+// still answers. The desktop app's update (--yes through pkexec) checked
+// already, and logged it.
+func noteUpdateCheck(info *update.ReleaseInfo, err error, yes bool) {
+	if yes && updateFrom() == engine.UpdateFromApp {
 		return
 	}
-	u := engine.UpdateCheck{Asked: true, Result: "current"}
+	u := engine.UpdateCheck{Asked: true, Result: "current", From: updateFrom()}
 	switch {
 	case err != nil:
 		u.Result = "failed"
@@ -139,7 +144,67 @@ func noteUpdateCheck(info *update.ReleaseInfo, err error) {
 	default:
 		u.Latest = info.Version
 	}
-	if _, serr := os.Stat(dir); serr == nil {
+	if dir := requestsDir(); dir != "" {
 		engine.ReportUpdateCheck(dir, u)
 	}
+}
+
+// updateFrom says where this update runs: the Linux desktop app's Install
+// update runs it through pkexec, anything else is the command line.
+func updateFrom() string {
+	if os.Getenv("PKEXEC_UID") != "" {
+		return engine.UpdateFromApp
+	}
+	return engine.UpdateFromCommand
+}
+
+// noteUpdateStep asks the service to put a step of this update in the
+// system log (UPDATE STARTED, UPDATE FAILED). Best-effort, like
+// noteUpdateCheck. What the update ended in is told when the service next
+// starts, from the note updateNote leaves.
+func noteUpdateStep(step, to, reason string) {
+	noteUpdateStepFrom(updateFrom(), step, to, reason)
+}
+
+func noteUpdateStepFrom(from, step, to, reason string) {
+	if dir := requestsDir(); dir != "" {
+		engine.ReportUpdateStep(dir, engine.UpdateStep{Step: step, From: from, To: to, Reason: reason})
+	}
+}
+
+// requestsDir is the service's requests folder, when there is one.
+func requestsDir() string {
+	dir := config.RequestsDir()
+	if dir == "" {
+		return ""
+	}
+	if _, err := os.Stat(dir); err != nil {
+		return ""
+	}
+	return dir
+}
+
+// updateFailed logs why the update failed and says so, then exits.
+func updateFailed(to, reason, format string, a ...any) {
+	noteUpdateStep(engine.UpdateFailed, to, reason)
+	platform.Die(format, a...)
+}
+
+// updateNote leaves the note the service reads at its next start, to say
+// whether the update installed (UPDATED, REINSTALLED, UPDATE FAILED), just
+// before the installer runs. It returns the note's time for
+// installerFailed.
+func updateNote(cfgPath, to string) int64 {
+	return config.NoteUpdate(cfgPath, updateFrom(), to, platform.ChangedBy())
+}
+
+// installerFailed logs that the installer stopped: straight away when the
+// service is running to hear it (and the note says so, so the next start
+// doesn't say it again), or else at the next start, from the note.
+func installerFailed(cfgPath string, at int64, to, reason string) {
+	if platform.ServiceStateText() != "running" {
+		return
+	}
+	noteUpdateStep(engine.UpdateFailed, to, reason)
+	config.MarkUpdateReported(cfgPath, at)
 }

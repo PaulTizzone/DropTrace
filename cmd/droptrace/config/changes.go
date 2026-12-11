@@ -29,7 +29,13 @@ const (
 	ChangeSettings = "settings" // the desktop app's Settings page
 	ChangeCommand  = "command"  // `droptrace set` or `droptrace web-password`
 	ChangeInstall  = "install"  // the install script, `droptrace install` or the MSI
-	ChangeUpdate   = "update"   // the desktop app's Install update (Windows)
+	ChangeUpdate   = "update"   // the desktop app's Install update or `droptrace update`
+)
+
+// Where an update ran: a ChangeUpdate note's From.
+const (
+	UpdateFromApp     = "app"     // the desktop app's Install update
+	UpdateFromCommand = "command" // `droptrace update`
 )
 
 // ChangeNote is one save or install.
@@ -39,6 +45,11 @@ type ChangeNote struct {
 	By      string   `json:"by,omitempty"`   // the account that did it, when known
 	Keys    []string `json:"keys,omitempty"` // the settings saved (names only)
 	Version string   `json:"version"`        // the DropTrace version that wrote the note
+
+	// An update's own note, left just before the installer runs:
+	From     string `json:"from,omitempty"`     // UpdateFromApp or UpdateFromCommand
+	To       string `json:"to,omitempty"`       // the version being installed
+	Reported bool   `json:"reported,omitempty"` // its failure is already in the system log
 }
 
 type changesState struct {
@@ -93,4 +104,29 @@ func NoteInstall(cfgPath, how string, changes map[string]string, by string) {
 		keys = append(keys, k)
 	}
 	NoteChange(cfgPath, ChangeNote{At: time.Now().Unix(), How: how, By: by, Keys: keys, Version: about.Version})
+}
+
+// NoteUpdate notes an update about to install version to, from the desktop
+// app or the command line, so the monitor can say at its next start whether
+// it was installed. It returns the note's time, for MarkUpdateReported.
+func NoteUpdate(cfgPath, from, to, by string) int64 {
+	at := time.Now().Unix()
+	NoteChange(cfgPath, ChangeNote{At: at, How: ChangeUpdate, By: by, Version: about.Version, From: from, To: to})
+	return at
+}
+
+// MarkUpdateReported marks the update noted at at as already logged as
+// failed, so the next start doesn't say so again.
+func MarkUpdateReported(cfgPath string, at int64) error {
+	notes, err := ReadChangeNotes(cfgPath)
+	if err != nil {
+		return err
+	}
+	for i := range notes {
+		if notes[i].At == at && notes[i].How == ChangeUpdate && notes[i].To != "" {
+			notes[i].Reported = true
+		}
+	}
+	b, _ := json.MarshalIndent(changesState{Format: StateFormat, Notes: notes}, "", "  ")
+	return writeConfigFile(filepath.Join(filepath.Dir(cfgPath), ChangesFile), string(b)+"\n")
 }
