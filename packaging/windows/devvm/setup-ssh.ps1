@@ -5,7 +5,7 @@
   Not for test machines or installed systems.
 .DESCRIPTION
   Run once, as administrator, after setup-tools.ps1:
-    powershell -ExecutionPolicy Bypass -File .\setup-ssh.ps1 -AllowFrom 10.1.1.31 -PublicKey 'ssh-ed25519 AAAA... droptrace-dev-to-windev'
+    powershell -ExecutionPolicy Bypass -File .\setup-ssh.ps1 -AllowFrom <dev container address> -PublicKey 'ssh-ed25519 AAAA... droptrace-dev-to-windev'
   Installs and starts OpenSSH Server (automatic start), makes PowerShell 7
   its shell, allows only the given key (administrators_authorized_keys,
   Administrators and SYSTEM only), turns off password sign-in, and limits
