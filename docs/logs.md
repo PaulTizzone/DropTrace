@@ -59,7 +59,7 @@ Lines in the system log:
 For example, after a change in the desktop app's Settings page:
 
 ```
-[2026-12-11 14:05:12 +1100] MONITOR STARTED (DropTrace v0.4.1-beta, server)
+[2026-12-11 14:05:12 +1100] MONITOR STARTED (DropTrace v0.5.0-beta, server)
 [2026-12-11 14:05:12 +1100] SETTINGS CHANGED since the last start (saved from the desktop app's Settings page by paul at 2026-12-11 14:04):
   KEEP_DAYS: 90 → 60
   WEBHOOK_URL: set (a secret: not shown)
