@@ -113,7 +113,9 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 	case "settings":
 		keep = func(file, body string) bool { return file == logstore.SystemExt && prefix(body, "SETTINGS CHANGED") }
 	case "updates":
-		keep = func(file, body string) bool { return file == logstore.SystemExt && prefix(body, "UPDATED", "UPDATE CHECK") }
+		keep = func(file, body string) bool {
+			return file == logstore.SystemExt && prefix(body, "UPDATED", "UPDATE CHECK")
+		}
 	case "signins":
 		keep = func(file, body string) bool { return file == logstore.SystemExt && prefix(body, "WEB LOGIN") }
 	default:
