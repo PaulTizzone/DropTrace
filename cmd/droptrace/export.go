@@ -16,11 +16,12 @@ import (
 
 // ---- `droptrace export` ----
 
-// cmdExport is `droptrace export pdf|zip|csv|txt|log|hits|viewer [--days N | --from D [--to D]]
+// cmdExport is `droptrace export pdf|zip|csv|txt|log|hits|viewer [--days N | --from WHEN [--to WHEN]]
 // [--table T] [--out FILE]`: everything the Export page makes, from the command line.
 func cmdExport(cfgPath string, opts []string) int {
 	if len(opts) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: export pdf|zip|csv|txt|log|hits|viewer [--days N | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--table incidents|events|minutes|speedtests] [--out FILE]")
+		fmt.Fprintln(os.Stderr, "usage: export pdf|zip|csv|txt|log|hits|viewer [--days N | --from WHEN [--to WHEN]] [--table incidents|events|minutes|speedtests] [--out FILE]")
+		fmt.Fprintln(os.Stderr, "  WHEN is a day (YYYY-MM-DD) or a day and time (\"YYYY-MM-DD HH:MM\"), in the logs' time zone")
 		return 1
 	}
 	kind := strings.ToLower(opts[0])
@@ -55,6 +56,7 @@ func cmdExport(cfgPath string, opts []string) int {
 			return 1
 		}
 	}
+	cfg := mustConfig(cfgPath) // first: it sets the logs' time zone (TIMEZONE), which the dates are in
 	now := time.Now()
 	from, to := human.StartOfDay(now).AddDate(0, 0, -(days-1)), now
 	if fromS != "" {
@@ -69,8 +71,11 @@ func cmdExport(cfgPath string, opts []string) int {
 				return 1
 			}
 		}
+		if !to.After(from) {
+			fmt.Fprintf(os.Stderr, "%s: --to must be after --from\n", about.Name)
+			return 1
+		}
 	}
-	cfg := mustConfig(cfgPath)
 	store := &logstore.Store{Dir: cfg.LogDir}
 	ext := map[string]string{"pdf": ".pdf", "zip": ".zip", "csv": ".csv", "txt": ".txt", "log": ".log", "hits": ".log", "viewer": ".zip"}[kind]
 	if ext == "" {

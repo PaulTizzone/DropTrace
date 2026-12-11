@@ -250,6 +250,7 @@ func (a *App) Routes() http.Handler {
 			s.Internet = analyser.GroupLive{}
 		}
 		now := human.ClockNow()
+		s.Day = now.In(time.Local).Format(human.DayFormat)
 		if rep := a.report(human.StartOfDay(now), now, 20*time.Second, live); rep != nil {
 			s.Today = engine.DaySoFar{Dropouts: rep.Totals.Dropouts, DownSec: rep.Totals.DownSec, UptimePct: rep.Totals.UptimePct}
 		}
@@ -508,7 +509,8 @@ func (r *recorder) Write(b []byte) (int, error) {
 	return r.buf.Write(b)
 }
 
-// parseRange reads ?range=24h|7d|today|yesterday|... or ?from=&to= (unix seconds or YYYY-MM-DD).
+// parseRange reads ?range=24h|7d|today|yesterday|... or ?from=&to= (unix seconds,
+// YYYY-MM-DD or YYYY-MM-DDTHH:MM in the logs' time zone: analyser.ParseWhen).
 func parseRange(r *http.Request) (time.Time, time.Time, error) {
 	q := r.URL.Query()
 	now := human.ClockNow()

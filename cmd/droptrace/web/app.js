@@ -459,6 +459,7 @@ function renderStatus() {
   const s = state.status;
   if (!s) return;
   $("#host").textContent = s.host + " · " + s.tz;
+  for (const n of document.querySelectorAll(".tz-note:not(.bad)")) n.textContent = tzNote();
   $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
   const server = !!s.web_page;
   $("#foot-note").textContent = s.viewer ? "DropTrace Viewer: shows " + s.viewer.file + " read-only. Nothing is installed, changed or uploaded."
@@ -947,10 +948,49 @@ function initRangeSeg(seg, holder, onChange, customBox) {
   });
 }
 
-function defaultDates(fromEl, toEl) {
-  const today = new Date(), week = new Date(); week.setDate(today.getDate() - 6);
-  if (!fromEl.value) fromEl.value = isoDay(week);
-  if (!toEl.value) toEl.value = isoDay(today);
+// defaultDates fills a custom range's empty days with the last 7, ending today
+// in the logs' time zone (the Viewer's: the logs' last day), not the browser's.
+function defaultDates(p) {
+  const day = (state.status && state.status.day) || isoDay(new Date());
+  const week = new Date(day + "T00:00:00Z"); week.setUTCDate(week.getUTCDate() - 6);
+  if (!$("#" + p + "-from").value) $("#" + p + "-from").value = week.toISOString().slice(0, 10);
+  if (!$("#" + p + "-to").value) $("#" + p + "-to").value = day;
+}
+
+// customEnds reads a custom range's From and To (p: cr, lg or ex): a day and
+// an optional time, in the logs' time zone, which the server reads
+// (analyser.ParseWhen). A blank time is the whole day: From its start, To
+// its end. Null, with the note saying so, if either can't be read.
+function customEnds(p) {
+  const day = v => /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null;
+  const clock = v => {
+    v = v.trim();
+    if (!v) return "";
+    const m = /^(\d{1,2}):(\d{2})(:\d{2})?$/.exec(v);
+    return m && +m[1] < 24 && +m[2] < 60 ? pad(+m[1]) + ":" + m[2] : null;
+  };
+  // A browser's picker gives "" for a part-typed day or time: badInput says so.
+  const val = (id, read) => { const e = $("#" + p + id); return e.validity && e.validity.badInput ? null : read(e.value); };
+  const f = val("-from", day), t = val("-to", day), ft = val("-from-t", clock), tt = val("-to-t", clock);
+  const note = $("#" + p + "-from").closest(".custom").querySelector(".tz-note");
+  if (f === null || t === null || ft === null || tt === null) {
+    note.classList.add("bad");
+    note.textContent = "A day or time isn't complete: give each day (YYYY-MM-DD), and each time in full (HH:MM) or not at all.";
+    return null;
+  }
+  note.classList.remove("bad");
+  note.textContent = tzNote();
+  return { from: f + (ft ? "T" + ft : ""), to: t + (tt ? "T" + tt : "") };
+}
+function tzNote() {
+  const z = state.status && state.status.tz;
+  return "Times in " + (z ? z + ", " : "") + "the logs' time zone. No time: the whole day.";
+}
+function showCustom(p, holder, onChange) {
+  const e = customEnds(p);
+  if (!e) return;
+  holder.range = "custom"; holder.from = e.from; holder.to = e.to;
+  onChange();
 }
 
 async function loadDetails() {
@@ -971,7 +1011,7 @@ function renderDetails() {
   const r = state.dtReport;
   if (!r) return;
   const t = r.totals;
-  $("#range-label").textContent = fmtWhen(r.from) + " → " + fmtWhen(Math.min(r.to, r.generated));
+  $("#range-label").textContent = r.period || fmtWhen(r.from) + " → " + fmtWhen(Math.min(r.to, r.generated));
   $("#dt-tiles").replaceChildren(
     tile("Uptime", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
     tile("Dropouts", String(t.dropouts), "", t.ipv6_dropouts ? "+ " + t.ipv6_dropouts + " IPv6" : "all targets unreachable", t.dropouts ? "bad" : "ok"),
@@ -1139,13 +1179,20 @@ function colorLine(t) {
 
 function exportQS() {
   if (state.ex.range === "custom") {
-    defaultDates($("#ex-from"), $("#ex-to"));
-    return "from=" + encodeURIComponent($("#ex-from").value) + "&to=" + encodeURIComponent($("#ex-to").value);
+    defaultDates("ex");
+    const e = customEnds("ex");
+    if (!e) return null;
+    return "from=" + encodeURIComponent(e.from) + "&to=" + encodeURIComponent(e.to);
   }
   return "range=" + state.ex.range;
 }
 function updateExportLinks() {
   const qs = exportQS();
+  if (qs === null) {
+    // An end that can't be read: no link until it's fixed (the note says why).
+    for (const a of document.querySelectorAll("#tab-export a.export")) a.removeAttribute("href");
+    return;
+  }
   $("#ex-pdf").href = "/export/report.pdf?" + qs;
   $("#ex-zip").href = "/export/logs.zip?" + qs;
   $("#ex-viewer").href = "/export/viewer.zip?" + qs;
@@ -1158,22 +1205,29 @@ function updateExportLinks() {
 /* ---------- start ---------- */
 
 initRangeSeg($("#range-seg"), state.dt, loadDetails, $("#custom-range"));
-$("#cr-go").addEventListener("click", () => {
-  const f = $("#cr-from").value, t = $("#cr-to").value;
-  if (!f || !t) return;
-  state.dt.range = "custom"; state.dt.from = f; state.dt.to = t;
-  loadDetails();
-});
-$("#range-seg").addEventListener("click", () => { if ($("#range-seg .active").dataset.range === "custom") defaultDates($("#cr-from"), $("#cr-to")); });
+$("#cr-go").addEventListener("click", () => showCustom("cr", state.dt, loadDetails));
+$("#range-seg").addEventListener("click", () => { if ($("#range-seg .active").dataset.range === "custom") { defaultDates("cr"); customEnds("cr"); } });
 $("#ev-filter").addEventListener("change", renderDetailEvents);
 $("#inc-filter").addEventListener("change", renderIncidents);
-initRangeSeg($("#log-range-seg"), state.log, loadLogs);
+initRangeSeg($("#log-range-seg"), state.log, loadLogs, $("#log-custom"));
+$("#lg-go").addEventListener("click", () => showCustom("lg", state.log, loadLogs));
+$("#log-range-seg").addEventListener("click", () => { if ($("#log-range-seg .active").dataset.range === "custom") { defaultDates("lg"); customEnds("lg"); } });
 $("#log-kind").addEventListener("change", loadLogs);
 $("#log-q").addEventListener("input", () => { clearTimeout(logTimer); logTimer = setTimeout(loadLogs, 350); });
 initRangeSeg($("#ex-range-seg"), state.ex, updateExportLinks, $("#ex-custom"));
 $("#ex-range-seg").addEventListener("click", () => { if (state.ex.range !== "custom" && $("#ex-range-seg .active").dataset.range === "custom") { state.ex.range = "custom"; updateExportLinks(); } });
-$("#ex-from").addEventListener("change", updateExportLinks);
-$("#ex-to").addEventListener("change", updateExportLinks);
+for (const id of ["ex-from", "ex-from-t", "ex-to", "ex-to-t"]) $("#" + id).addEventListener("change", updateExportLinks);
+// Read the period again at the click: a part-typed time fires no change.
+$("#tab-export").addEventListener("click", ev => {
+  const a = ev.target.closest("a.export");
+  if (!a) return;
+  updateExportLinks();
+  if (!a.hasAttribute("href")) ev.preventDefault();
+});
+// Enter in a custom range's fields shows it, as Show does.
+for (const [p, go] of [["cr", "#cr-go"], ["lg", "#lg-go"]]) {
+  $("#" + p + "-from").closest(".custom").addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.matches("input")) $(go).click(); });
+}
 
 showTab();
 refreshStatus();

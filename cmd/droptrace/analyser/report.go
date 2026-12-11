@@ -153,6 +153,7 @@ type Report struct {
 	Hosts         []HostRun               `json:"hosts,omitempty"` // each computer, from when it took over
 	Version       string                  `json:"version"`
 	TZ            string                  `json:"tz"`
+	Period        string                  `json:"period"` // from and to (or now, if sooner) in the logs' time zone, as the page states it
 	Step          int64                   `json:"step"`
 	Targets       []string                `json:"targets"`
 	Totals        Totals                  `json:"totals"`
@@ -249,6 +250,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	for _, tg := range cfg.Targets {
 		rep.Targets = append(rep.Targets, tg.Name())
 	}
+	rep.Period = PeriodText(from, to, now)
 	rep.Totals.Verdicts = map[string]int{}
 	rep.Service = cfg.Service
 	rep.Baseline, _ = LoadBaseline(cfg.LogDir)
@@ -681,6 +683,23 @@ func HostsText(hosts []HostRun) string {
 		}
 	}
 	return b.String()
+}
+
+// PeriodText states a period to the minute in the logs' time zone, ending at
+// now if that's sooner: "Wed 9 Dec 2026 22:00 to Thu 10 Dec 2026 06:00 AEDT",
+// with each end's zone when they differ (a daylight saving change between).
+func PeriodText(from, to, now time.Time) string {
+	if to.After(now) {
+		to = now
+	}
+	const day = "Mon 2 Jan 2006 15:04"
+	from, to = from.In(time.Local), to.In(time.Local)
+	fz, _ := from.Zone()
+	tz, _ := to.Zone()
+	if fz != tz {
+		return from.Format(day) + " " + fz + " to " + to.Format(day) + " " + tz
+	}
+	return from.Format(day) + " to " + to.Format(day) + " " + tz
 }
 
 // HostNames is just the computers' names, for a page footer.

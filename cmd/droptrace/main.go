@@ -73,13 +73,14 @@ Usage: %s <command> [options]
                       Test download and upload speed with Cloudflare. Uses up
                       to 250 MB (--quick: 50 MB). Saved to the logs and the
                       report unless --no-save (as root/administrator).
-  export pdf|zip|csv|txt|log|hits|viewer [--days N | --from DATE [--to DATE]] [--out FILE]
+  export pdf|zip|csv|txt|log|hits|viewer [--days N | --from WHEN [--to WHEN]] [--out FILE]
                       Make what the Export page makes: the ISP fault report (pdf),
                       the evidence pack (zip), a table as CSV (--table incidents,
                       events, minutes or speedtests), the text summary, the log,
                       the raw log's failures (hits), or a DropTrace Viewer
                       export (viewer) to open elsewhere.
-                      The last 7 days unless --days or --from; --out - prints it.
+                      The last 7 days unless --days or --from (a day, or
+                      "YYYY-MM-DD HH:MM" in the logs' time zone); --out - prints it.
   viewer [FILE] [--browser]
                       Open a Viewer export, evidence ZIP or folder of logs from
                       another computer in a read-only dashboard.

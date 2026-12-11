@@ -74,7 +74,7 @@ droptrace status
 | `hits` | The raw log's failures, as the earlier `.hits.log` held: the rounds when a target missed, each dropout and its traceroutes, and the lines saying what measured them and how |
 | `viewer` | A [DropTrace Viewer export](viewer.md#make-a-viewer-export): exactly what the Viewer needs to show this dashboard elsewhere |
 
-The period is the last 7 days unless given: `--days N`, or `--from 2026-11-01 [--to 2026-11-30]`. Without `--out` the file is saved in the current folder, named after what it is and the period; `--out -` prints it instead.
+The period is the last 7 days unless given: `--days N`, or `--from 2026-11-01 [--to 2026-11-30]` (whole days), or with times to the minute, in the logs' time zone: `--from "2026-11-30 22:00" --to "2026-12-01 06:00"`. Without `--out` the file is saved in the current folder, named after what it is and the period; `--out -` prints it instead.
 
 ```bash
 droptrace export zip --from 2026-11-01 --to 2026-11-30

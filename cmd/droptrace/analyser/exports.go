@@ -14,7 +14,12 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 )
 
+// ParseWhen reads one end of a period, in the logs' time zone (time.Local):
+// unix seconds, a day (YYYY-MM-DD: its start, or with end its end, the next
+// day's start) or a day and a time to the minute (YYYY-MM-DDTHH:MM, or with
+// a space, as typed on a command line).
 func ParseWhen(s string, end bool) (time.Time, error) {
+	s = strings.TrimSpace(s)
 	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
 		return time.Unix(n, 0), nil
 	}
@@ -24,13 +29,27 @@ func ParseWhen(s string, end bool) (time.Time, error) {
 		}
 		return t, nil
 	}
-	if t, err := time.ParseInLocation("2006-01-02T15:04", s, time.Local); err == nil {
-		return t, nil
+	for _, layout := range []string{"2006-01-02T15:04", "2006-01-02 15:04"} {
+		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+			return t, nil
+		}
 	}
-	return time.Time{}, fmt.Errorf("can't read the time %q (use YYYY-MM-DD or unix seconds)", s)
+	return time.Time{}, fmt.Errorf("can't read the time %q (use YYYY-MM-DD, \"YYYY-MM-DD HH:MM\" or unix seconds)", s)
 }
 
+// ExportName names a file of the period from to to: by its days when it
+// starts at the start of a day and ends at the end of one (or now), and to
+// the minute otherwise.
 func ExportName(what string, from, to time.Time) string {
+	dayStart := func(t time.Time) bool { return t.Equal(human.StartOfDay(t)) }
+	if !dayStart(from) || !(dayStart(to) || !to.Before(human.ClockNow().Add(-time.Minute))) {
+		const stamp = "2006-01-02-1504"
+		t := to.Format(stamp)
+		if from.Format(human.DayFormat) == to.Format(human.DayFormat) {
+			t = to.Format("1504")
+		}
+		return "droptrace-" + what + "-" + from.Format(stamp) + "-to-" + t
+	}
 	f, t := from.Format(human.DayFormat), to.Add(-time.Second).Format(human.DayFormat)
 	if f == t {
 		return "droptrace-" + what + "-" + f

@@ -98,9 +98,9 @@
       <button data-range="custom">Custom</button>
     </div>
     <div class="custom" id="custom-range" hidden>
-      <label>From <input type="date" id="cr-from"></label>
-      <label>To <input type="date" id="cr-to"></label>
-      <button class="btn" id="cr-go">Show</button>
+      <span class="when">From <input type="date" id="cr-from" aria-label="From day" placeholder="yyyy-mm-dd"><input type="time" id="cr-from-t" aria-label="From time (optional)" placeholder="hh:mm"></span>
+      <span class="when">To <input type="date" id="cr-to" aria-label="To day" placeholder="yyyy-mm-dd"><input type="time" id="cr-to-t" aria-label="To time (optional)" placeholder="hh:mm"></span>
+      <button class="btn" id="cr-go">Show</button><span class="muted small tz-note"></span>
     </div>
     <div class="grow"></div>
     <span class="muted small" id="range-label"></span>
@@ -220,6 +220,12 @@
     <div class="seg" id="log-range-seg">
       <button data-range="1h">1h</button><button data-range="6h">6h</button><button data-range="24h">24h</button>
       <button data-range="7d">7d</button><button data-range="30d">30d</button>
+      <button data-range="custom">Custom</button>
+    </div>
+    <div class="custom" id="log-custom" hidden>
+      <span class="when">From <input type="date" id="lg-from" aria-label="From day" placeholder="yyyy-mm-dd"><input type="time" id="lg-from-t" aria-label="From time (optional)" placeholder="hh:mm"></span>
+      <span class="when">To <input type="date" id="lg-to" aria-label="To day" placeholder="yyyy-mm-dd"><input type="time" id="lg-to-t" aria-label="To time (optional)" placeholder="hh:mm"></span>
+      <button class="btn" id="lg-go">Show</button><span class="muted small tz-note"></span>
     </div>
     <select id="log-kind" aria-label="Which lines">
       <optgroup label="What happened">
@@ -273,8 +279,9 @@
         <button data-range="custom">Custom</button>
       </div>
       <div class="custom" id="ex-custom" hidden>
-        <label>From <input type="date" id="ex-from"></label>
-        <label>To <input type="date" id="ex-to"></label>
+        <span class="when">From <input type="date" id="ex-from" aria-label="From day" placeholder="yyyy-mm-dd"><input type="time" id="ex-from-t" aria-label="From time (optional)" placeholder="hh:mm"></span>
+        <span class="when">To <input type="date" id="ex-to" aria-label="To day" placeholder="yyyy-mm-dd"><input type="time" id="ex-to-t" aria-label="To time (optional)" placeholder="hh:mm"></span>
+        <span class="muted small tz-note"></span>
       </div>
     </div>
     <div class="export-grid">

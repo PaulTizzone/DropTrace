@@ -80,6 +80,7 @@ type StatusSnapshot struct {
 	Analyser      string                `json:"analyser,omitempty"` // the analyser stopped after errors: why
 	Settings      map[string]string     `json:"settings"`
 	TZ            string                `json:"tz"`
+	Day           string                `json:"day,omitempty"` // today in the logs' time zone (the Viewer: the logs' last day), for the page's date pickers
 	Wifi          *WifiLive             `json:"wifi,omitempty"`
 	Network       *NetworkLive          `json:"network,omitempty"` // the router's network and whether it's this profile's
 	Asleep        bool                  `json:"asleep,omitempty"`
