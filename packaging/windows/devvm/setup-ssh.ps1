@@ -16,6 +16,7 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^ssh-ed25519 \S+')] [string] $PublicKey
 )
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # Windows PowerShell's progress bar makes downloads many times slower
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)

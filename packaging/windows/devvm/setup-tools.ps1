@@ -12,6 +12,7 @@
   Also sets git's line endings to stay as committed and enables long paths.
 #>
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # Windows PowerShell's progress bar makes downloads many times slower
 
 $GoVersion = '1.27.5'   # as release.yml
 $GoMsiSha256 = 'aa4ca18ae9a33bf7b2ef598cd761df627b8b20f1eca38b9e45ea57e65fd3d164'
