@@ -9,9 +9,12 @@ require(path.join(dir, "wasm_exec.js"));
 const call = s => { const r = JSON.parse(s); assert(!r.error, r.error); return r; };
 
 globalThis.dtConfReady = () => {
-  // An alpha-format file with a password in the clear, and a secrets.conf.
+  // A file in another format is refused (before v1.0 there are no upgrades).
+  assert(JSON.parse(dtConf.load("programs", JSON.stringify({ "droptrace.conf": 'TARGETS="1.1.1.1 One"\n' }))).error, "a file with no CONFIG_VERSION was read");
+
+  // A file with a password in the clear, and a secrets.conf.
   const p = call(dtConf.load("programs", JSON.stringify({
-    "droptrace.conf": 'TARGETS="1.1.1.1 One"\nWEB_PASSWORD="hunter2"\nWEB_PORT="443"\nWEB_USER="me"\n',
+    "droptrace.conf": 'CONFIG_VERSION="1"\nTARGETS="1.1.1.1 One"\nWEB_PASSWORD="hunter2"\nWEB_PORT="443"\nWEB_USER="me"\n',
     "secrets.conf": 'WEBHOOK_URL="https://example.com/hook"\n',
   })));
   assert.deepStrictEqual(p.errors, {}, "the loaded file has problems: " + JSON.stringify(p.errors));
@@ -24,7 +27,7 @@ globalThis.dtConfReady = () => {
 
   const out = call(dtConf.output(JSON.stringify(Object.assign({}, p.values, { KEEP_DAYS: "30" }))));
   const files = Object.fromEntries(out.files.map(f => [f.name, f.text]));
-  assert(/^CONFIG_VERSION="\d+"$/m.test(files["droptrace.conf"]), "not upgraded");
+  assert(/^CONFIG_VERSION="\d+"$/m.test(files["droptrace.conf"]), "no CONFIG_VERSION");
   assert(/^KEEP_DAYS="30"$/m.test(files["droptrace.conf"]), "change missing");
   assert(!/hunter2|example\.com\/hook/.test(out.files.map(f => f.text).join("\n")), "a secret reached the output");
   assert(/DT_KEEP_DAYS: "30"/.test(files["docker-compose.yml"]), "compose file lacks the change");
@@ -35,5 +38,7 @@ globalThis.dtConfReady = () => {
   process.exit(0);
 };
 const go = new Go();
+// A failed check panics in Go, which only warns of its exit code: fail with it.
+go.exit = code => { console.error("the Configurator stopped (exit code " + code + ")"); process.exit(code || 1); };
 WebAssembly.instantiate(fs.readFileSync(path.join(dir, "droptrace.wasm")), go.importObject).then(r => go.run(r.instance));
 setTimeout(() => { console.error("the Configurator didn't start"); process.exit(1); }, 30000).unref();
