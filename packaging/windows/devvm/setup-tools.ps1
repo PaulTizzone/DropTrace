@@ -7,7 +7,7 @@
   Run once, as administrator, in Windows PowerShell or PowerShell 7:
     powershell -ExecutionPolicy Bypass -File .\setup-tools.ps1
   Safe to run again: what is already installed is skipped.
-  Installs Git, Go (the release's version, checksum-checked), PowerShell 7,
+  Installs Git, Go (the release's version) and PowerShell 7 (both checksum-checked),
   the .NET 8 SDK and WiX 5.0.2 with the Util extension (as release.yml does).
   Also sets git's line endings to stay as committed and enables long paths.
 #>
@@ -17,6 +17,9 @@ $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell's progress bar m
 $GoVersion = '1.27.5'   # as release.yml
 $GoMsiSha256 = 'aa4ca18ae9a33bf7b2ef598cd761df627b8b20f1eca38b9e45ea57e65fd3d164'
 $WixVersion = '5.0.2'   # as release.yml
+# PowerShell 7 ships no MSI any more, so its ZIP goes where an MSI would put it.
+$PwshVersion = '7.7.1'
+$PwshZipSha256 = '8F4C3878C8DA9A5A599C23294FD585AB3C4269A4EC140CF18B7904CDCA132A48'   # from the release's notes
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -28,11 +31,10 @@ function Update-PathFromRegistry {
     $env:Path = "$machine;$user"
 }
 
-function Install-Winget([string] $Id, [switch] $Force) {
+function Install-Winget([string] $Id) {
     Write-Host "== $Id"
     # --source winget: the normal installer, not a Microsoft Store copy.
-    $more = @(); if ($Force) { $more += '--force' }
-    winget install --id $Id --exact --source winget --silent --accept-package-agreements --accept-source-agreements --scope machine @more
+    winget install --id $Id --exact --source winget --silent --accept-package-agreements --accept-source-agreements --scope machine
     # -1978335189: already installed and no newer version
     if ($LASTEXITCODE -and $LASTEXITCODE -ne -1978335189) { throw "winget install $Id failed ($LASTEXITCODE)" }
 }
@@ -44,12 +46,20 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
 }
 
 Install-Winget 'Git.Git'
-Install-Winget 'Microsoft.PowerShell'
+
+# PowerShell 7 in Program Files, for every account and for SSH (checksum-checked).
 if (-not (Test-Path $Pwsh)) {
-    # winget counted another copy (such as the Store's) as installed.
-    Install-Winget 'Microsoft.PowerShell' -Force
-    if (-not (Test-Path $Pwsh)) {
-        throw "PowerShell 7 is not at $Pwsh. Install the x64 MSI from https://aka.ms/powershell-release?tag=stable, then run this again."
+    Write-Host "== PowerShell $PwshVersion"
+    $zip = Join-Path $env:TEMP "PowerShell-$PwshVersion-win-x64.zip"
+    Invoke-WebRequest "https://github.com/PowerShell/PowerShell/releases/download/v$PwshVersion/PowerShell-$PwshVersion-win-x64.zip" -OutFile $zip -UseBasicParsing
+    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $PwshZipSha256) { throw 'PowerShell download checksum does not match.' }
+    $dir = Split-Path $Pwsh
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Expand-Archive $zip -DestinationPath $dir -Force
+    Remove-Item $zip
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    if (($machinePath -split ';') -notcontains $dir) {
+        [Environment]::SetEnvironmentVariable('Path', "$machinePath;$dir", 'Machine')
     }
 }
 Install-Winget 'Microsoft.DotNet.SDK.8'
