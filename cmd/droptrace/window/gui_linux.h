@@ -21,6 +21,7 @@ void dt_profiles_add(int id, const char *label, int active);
 int dt_has_tray(void);
 char *dt_file_dialog(int mode, const char *title, const char *suggested);
 void dt_message(const char *text);
+int dt_confirm(const char *text);
 void dt_set_app_id(const char *id);
 
 #endif

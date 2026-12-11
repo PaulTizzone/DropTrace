@@ -256,13 +256,20 @@ func (d *linuxDesktop) saveExport(path string) (string, error) {
 // command (apply-config, service-control or cleanup). It returns the
 // command's exit code, or errCancelled when the password prompt was closed.
 func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
+	code, _, err := d.asAdminOut(args...)
+	return code, err
+}
+
+// asAdminOut is asAdmin that also gives what the command printed (the last
+// 64 KB), for saying why it failed.
+func (d *linuxDesktop) asAdminOut(args ...string) (int, string, error) {
 	pkexec := PkexecPath()
 	if pkexec == "" {
-		return -1, errors.New("pkexec isn't installed (it comes with polkit), so settings can't be saved from here. Use: sudo droptrace set KEY=value")
+		return -1, "", errors.New("pkexec isn't installed (it comes with polkit), so settings can't be saved from here. Use: sudo droptrace set KEY=value")
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return -1, err
+		return -1, "", err
 	}
 	self, _ = filepath.EvalSymlinks(self)
 	// pkexec starts with a clean environment, so the config is passed explicitly.
@@ -275,19 +282,56 @@ func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
 	full := append([]string{self, "--config", d.app.Path()}, args...)
 	cmd := exec.Command(pkexec, full...) // #nosec G204 G702 -- pkexec by full path, this program by its own path, a fixed allowlisted command; no shell
 	cmd.Stdin = strings.NewReader(input)
+	var out tailBuffer
+	cmd.Stdout, cmd.Stderr = &out, &out
 	err = cmd.Run()
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
-		return 0, nil
+		return 0, out.String(), nil
 	case errors.As(err, &ee):
 		// 126: the prompt was dismissed or the password was wrong; 127: not allowed.
 		if c := ee.ExitCode(); c == 126 || c == 127 {
-			return c, web.ErrCancelled
+			return c, out.String(), web.ErrCancelled
 		}
-		return ee.ExitCode(), nil
+		return ee.ExitCode(), out.String(), nil
 	}
-	return -1, err
+	return -1, out.String(), err
+}
+
+// tailBuffer keeps the last 64 KB written to it.
+type tailBuffer struct{ b []byte }
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if len(t.b) > 64<<10 {
+		t.b = t.b[len(t.b)-64<<10:]
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string { return string(t.b) }
+
+// installUpdateUI is the desktop app's Install update (gui_linux.go): it
+// asks, runs `droptrace update --yes` through pkexec and opens the new
+// version. Without it (no GTK), or where the app can't install, the
+// release page opens instead.
+var installUpdateUI func()
+
+// canInstallUpdates says whether this desktop app installs updates itself:
+// the system install, with pkexec. The Flatpak (user mode) is updated by
+// Flatpak.
+func canInstallUpdates() bool {
+	return installUpdateUI != nil && !platform.UserMode() && PkexecPath() != ""
+}
+
+// LastLines is the end of a command's output, for a message.
+func LastLines(out string, n int) string {
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // openPath opens a folder, file or web address with the desktop's usual app.
@@ -314,7 +358,11 @@ func (d *linuxDesktop) backgroundUpdateCheck() {
 		return
 	}
 	if d.update.Swap(info) == nil {
-		notifyDesktop("DropTrace "+info.Version+" is available", "Choose \"Update available\" in the tray menu for the release page.")
+		what := "to install it"
+		if !canInstallUpdates() {
+			what = "for the release page"
+		}
+		notifyDesktop("DropTrace "+info.Version+" is available", "Choose \"Update available\" in the tray menu "+what+".")
 	}
 }
 
@@ -493,6 +541,9 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			if a.Newer && a.Info.URL != "" {
 				out["url"] = a.Info.URL
 			}
+			if a.Newer && canInstallUpdates() {
+				out["install"] = true
+			}
 		case "test-ping":
 			ip := net.ParseIP(strings.Trim(str("ip"), "[] "))
 			if ip == nil {
@@ -577,10 +628,13 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			if out["available"] == true {
 				d.update.Store(info)
 			}
-		case "update-install":
-			// Linux updates come from the same place as the install (the
-			// install script, a package, or a release download), so this
-			// opens the release page with the instructions.
+		case "update-install", "install-update":
+			if canInstallUpdates() {
+				go installUpdateUI()
+				out["ok"] = true
+				break
+			}
+			// The Flatpak, or no pkexec: the release page, with the instructions.
 			u := "https://github.com/PaulTizzone/droptrace/releases/latest"
 			if up := d.update.Load(); up != nil && up.URL != "" {
 				u = up.URL

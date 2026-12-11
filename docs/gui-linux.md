@@ -66,7 +66,7 @@ The window works everywhere GTK does, on X11 and Wayland. The **tray icon** uses
 - **Open logs folder**
 - **Profiles**: tick the one to monitor ([profiles](configuration.md#profiles); asks for an administrator)
 - The **service** state, with **Start**, **Stop** or **Restart** (these ask for an administrator)
-- **Check for updates now**, or **Update available** once there's a new release ([updating](updating.md))
+- **Check for updates now**, or **Update available** once there's a new release: it installs it after an administrator's password, then opens again ([updating](updating.md))
 - **Quit**: closes only the app; the service keeps monitoring
 
 The icon's shape and colour show the state: green pulse for connected, amber jagged pulse for degraded, red flat line for down, grey dots for stopped or no data. The top line of the menu says it in words. Events at `NOTIFY_SEVERITY` or worse (medium unless changed) show as desktop notifications, if `notify-send` is installed: see [Alerts](dashboard.md#alerts).
@@ -77,7 +77,7 @@ The dashboard and the Settings page are the same as on Windows: see [Dashboard, 
 
 ## Saving settings
 
-**Anyone can look and try changes; saving needs an administrator.** Save shows your desktop's password prompt (polkit). After an administrator's password, `droptrace-gui` runs once as root (through `pkexec`) to write only the lines you changed in `/etc/droptrace/` and restart the service. The app itself never runs as root. The same goes for starting and stopping the service, running a cleanup, saving a baseline, and changing profiles. The speed test needs no password: the app asks the service, which runs it and saves it (see [Speed test](dashboard.md#speed-test)). The password is asked for every time, and run through `pkexec` the program does only those things, on a profile in `/etc/droptrace/profiles/`.
+**Anyone can look and try changes; saving needs an administrator.** Save shows your desktop's password prompt (polkit). After an administrator's password, `droptrace-gui` runs once as root (through `pkexec`) to write only the lines you changed in `/etc/droptrace/` and restart the service. The app itself never runs as root. The same goes for starting and stopping the service, running a cleanup, saving a baseline, changing profiles, and installing an update (`droptrace update`, which downloads and checks the release itself). The speed test needs no password: the app asks the service, which runs it and saves it (see [Speed test](dashboard.md#speed-test)). The password is asked for every time, and run through `pkexec` the program does only those things, on a profile in `/etc/droptrace/profiles/`.
 
 The prompt is the policy `io.github.paultizzone.droptrace.admin`. Like any polkit action, an administrator can change who's allowed (e.g. no password for one user) with a rule in `/etc/polkit-1/rules.d/`.
 

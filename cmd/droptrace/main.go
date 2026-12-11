@@ -121,7 +121,7 @@ More: https://github.com/PaulTizzone/droptrace
 // does only these, and only on a profile's config in the system's config
 // folder: a program running as the person can't use the admin prompt to do
 // anything else as root (write other files, read another config).
-var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "profile": true, "test-webhook": true}
+var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "profile": true, "test-webhook": true, "update": true}
 
 func pkexecAllowed(cfgPath string, rest []string) error {
 	if len(rest) == 0 || !pkexecCommands[rest[0]] {
@@ -130,6 +130,9 @@ func pkexecAllowed(cfgPath string, rest []string) error {
 	if rest[0] == "profile" && (len(rest) < 2 || !map[string]bool{"new": true, "use": true, "rename": true, "delete": true}[rest[1]]) &&
 		!(len(rest) >= 3 && rest[1] == "network" && rest[2] == "add") {
 		return errors.New("through pkexec, only profile new, use, rename, delete and network add can be run")
+	}
+	if rest[0] == "update" && (len(rest) != 2 || rest[1] != "--yes") {
+		return errors.New("through pkexec, update runs only as update --yes (the desktop app has asked)")
 	}
 	if config.ProfileOf(cfgPath) == "" || filepath.Base(cfgPath) != "droptrace.conf" {
 		return fmt.Errorf("through pkexec, the config must be a profile's droptrace.conf in %s", config.ProfilesRoot(config.ConfigRoot()))

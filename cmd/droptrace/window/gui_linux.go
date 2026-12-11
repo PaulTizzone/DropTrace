@@ -14,11 +14,14 @@ import "C"
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -57,6 +60,7 @@ const (
 
 var gui struct {
 	d       *linuxDesktop
+	ln      net.Listener // the single-instance socket, closed before a restart
 	icons   map[IconState]string
 	hasTray bool
 	ready   bool // the page has loaded (it asks for /api/status first)
@@ -269,6 +273,10 @@ func goMenu(id C.int) {
 			refreshTray()
 		}()
 	case menuUpdate:
+		if canInstallUpdates() {
+			go installUpdateFlow()
+			break
+		}
 		u := "https://github.com/PaulTizzone/droptrace/releases/latest"
 		if up := gui.d.update.Load(); up != nil && up.URL != "" {
 			u = up.URL
@@ -307,6 +315,71 @@ func message(text string) {
 		C.dt_message(c)
 		C.free(unsafe.Pointer(c))
 	})
+}
+
+// confirm asks a yes/no question. Call it from a goroutine, not the GTK thread.
+func confirm(text string) bool {
+	yes := false
+	onMain(func() {
+		c := C.CString(text)
+		yes = C.dt_confirm(c) == 1
+		C.free(unsafe.Pointer(c))
+	})
+	return yes
+}
+
+// ---- updates ----
+
+var updating atomic.Bool
+
+// installUpdateFlow is Install update (the tray menu, Check for updates now
+// and Settings → Updates): it asks first, then runs `droptrace update --yes`
+// as root through pkexec, which downloads the release, checks it against the
+// signed SHA256SUMS and installs it as `sudo droptrace update` does. This
+// app is then the old program, so it opens the new one and quits. Call it
+// from a goroutine.
+func installUpdateFlow() {
+	up := gui.d.update.Load()
+	if up == nil || !updating.CompareAndSwap(false, true) {
+		return
+	}
+	defer updating.Store(false)
+	if !confirm("Install DropTrace " + up.Version + "? (You have " + about.Version + ".)\n\nYou'll be asked for an administrator's password. The monitor pauses for a few seconds while it updates, then DropTrace opens again on the new version.") {
+		return
+	}
+	notifyDesktop("Updating DropTrace", "Downloading "+up.Version+" and checking its signature.")
+	code, out, err := gui.d.asAdminOut("update", "--yes")
+	switch {
+	case errors.Is(err, web.ErrCancelled):
+		return
+	case err != nil:
+		message("The update didn't install: " + err.Error())
+		return
+	case code != 0:
+		message("The update didn't install, so DropTrace is still " + about.Version + ".\n\n" + LastLines(out, 6))
+		return
+	}
+	restartApp(up.Version)
+}
+
+// restartApp opens the newly installed desktop app and quits this one. The
+// single-instance socket is closed first, so the new copy takes over rather
+// than handing its window to this one.
+func restartApp(version string) {
+	exe, err := os.Executable() // the path, even though the file there is now the new program
+	if err == nil {
+		exe = strings.TrimSuffix(exe, " (deleted)")
+		if gui.ln != nil {
+			gui.ln.Close()
+			gui.ln = nil
+		}
+		err = exec.Command(exe).Start() // #nosec G204 -- this app's own installed path, no arguments, no shell
+	}
+	if err != nil {
+		message("Updated to DropTrace " + version + ". Quit DropTrace from the tray menu and open it again to use it.")
+		return
+	}
+	postMain(func() { C.gtk_main_quit() })
 }
 
 // ---- one app per person ----
@@ -387,6 +460,8 @@ func CmdTray(cfgPath string, opts []string) int {
 	if ln != nil {
 		defer ln.Close()
 	}
+	gui.ln = ln
+	installUpdateUI = installUpdateFlow
 	cid := C.CString(platform.AppID)
 	C.dt_set_app_id(cid)
 	C.free(unsafe.Pointer(cid))
@@ -443,10 +518,15 @@ func CmdTray(cfgPath string, opts []string) int {
 }
 
 // checkUpdateMenu is the tray's "Check for updates now": it answers either
-// way, and a newer version's release page opens (#11).
+// way (#11), and a newer version goes straight to the install question, or
+// its release page where this app can't install it.
 func checkUpdateMenu() {
 	a := gui.d.checkUpdateNow()
 	refreshTray()
+	if a.Newer && canInstallUpdates() {
+		installUpdateFlow()
+		return
+	}
 	if a.Newer && a.Info.URL != "" {
 		message(a.Text + " Its release page opens in your browser.")
 		openPath(a.Info.URL)

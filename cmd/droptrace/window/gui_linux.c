@@ -216,6 +216,15 @@ void dt_message(const char *text) {
 	gtk_widget_destroy(d);
 }
 
+// dt_confirm asks a yes/no question; 1 for Yes.
+int dt_confirm(const char *text) {
+	GtkWidget *d = gtk_message_dialog_new(dt_win ? GTK_WINDOW(dt_win) : NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_YES_NO, "%s", text);
+	gtk_window_set_title(GTK_WINDOW(d), "DropTrace");
+	int r = gtk_dialog_run(GTK_DIALOG(d));
+	gtk_widget_destroy(d);
+	return r == GTK_RESPONSE_YES;
+}
+
 // dt_set_app_id names the program after its app ID (io.github.paultizzone.DropTrace),
 // so desktops match its windows to the .desktop file and icon. Call before gtk_init.
 void dt_set_app_id(const char *id) {
