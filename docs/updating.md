@@ -4,6 +4,8 @@ Every edition is released together, from one tag, with one version number. Updat
 
 ## Updating
 
+**From v0.3.0-alpha or earlier, install v0.4 fresh.** Almost every format changed in v0.4.0-beta, and updating an earlier install isn't tested. First copy the log folder somewhere safe if you want the old logs: v0.4 doesn't read them (log format 2), but the v0.3.0-alpha Viewer does. Then [uninstall with purge](#uninstalling) and install v0.4 the usual way.
+
 | Edition | How |
 |---|---|
 | **Linux CLI, server, desktop app** | Run the installer again with the same option: `curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh \| sudo sh -s -- --server` (or `--gui`, or nothing for the CLI). It downloads the latest release, checks it, replaces the program and restarts the service. |
