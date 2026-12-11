@@ -1159,12 +1159,14 @@ func (p *pdf) contents(rows int) {
 			}
 			whole := strings.Join(strings.Fields(e.title), " ")
 			p.in("TOCI", func() {
-				p.linkTo(pdfLink{x: x - 3, y: top, w: cw + 6, h: tocLine, dest: e.name, alt: whole + ", page " + num}, func() {
-					t := p.open("Span")
-					t.actual = whole + ", page " // the whole title, where it's cut short
-					p.text(tx, base, size, font, cInk, title)
-					p.close()
-					p.text(numX, base, 8, "F1", cMuted, num)
+				p.in("Reference", func() { // PDF 2.0 puts a TOCI's link in one, as Acrobat does
+					p.linkTo(pdfLink{x: x - 3, y: top, w: cw + 6, h: tocLine, dest: e.name, alt: whole + ", page " + num}, func() {
+						t := p.open("Span")
+						t.actual = whole + ", page " // the whole title, where it's cut short
+						p.text(tx, base, size, font, cInk, title)
+						p.close()
+						p.text(numX, base, 8, "F1", cMuted, num)
+					})
 				})
 			})
 			if from, to := tx+textWidth(title, size, font)+4, numX-4; to > from {

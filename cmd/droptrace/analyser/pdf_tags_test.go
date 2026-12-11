@@ -314,6 +314,12 @@ func TestPDFTagged(t *testing.T) {
 			if tg.elems[e.parent].tag != "Table" {
 				t.Errorf("a row outside a table")
 			}
+		case "TOCI":
+			// Its link inside a Reference: PDF 2.0 (and veraPDF) won't
+			// have a Link straight in a TOCI.
+			if len(e.kids) != 1 || tg.elems[e.kids[0]].tag != "Reference" || tg.elems[tg.elems[e.kids[0]].kids[0]].tag != "Link" {
+				t.Errorf("a contents entry that isn't a Reference holding a Link: %s", tg.textOf(e))
+			}
 		case "Link":
 			if len(e.objrs) != 1 {
 				t.Fatalf("a link element with %d annotations", len(e.objrs))
