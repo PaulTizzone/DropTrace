@@ -273,14 +273,17 @@ func (s *SpeedTests) Start(id, test, provider string) bool {
 	go func() {
 		defer close(done)
 		defer cancel()
-		opts := SpeedOptionsFor(s.cfg, test == "quick", provider)
-		r, err := SpeedTestRunner(ctx, opts, func(p SpeedProgress) {
-			s.mu.Lock()
-			if s.st.ID == id && s.st.State == "running" {
-				s.st.Phase, s.st.Mbps, s.st.Frac = p.Phase, p.Mbps, p.Frac
-			}
-			s.mu.Unlock()
-		})
+		opts, err := SpeedOptionsFor(s.cfg, test == "quick", provider)
+		var r *logstore.SpeedResult
+		if err == nil {
+			r, err = SpeedTestRunner(ctx, opts, func(p SpeedProgress) {
+				s.mu.Lock()
+				if s.st.ID == id && s.st.State == "running" {
+					s.st.Phase, s.st.Mbps, s.st.Frac = p.Phase, p.Mbps, p.Frac
+				}
+				s.mu.Unlock()
+			})
+		}
 		var saveErr error
 		if err == nil {
 			if r.Provider == "" {

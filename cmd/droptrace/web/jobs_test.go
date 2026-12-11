@@ -167,19 +167,25 @@ func TestSpeedTestProviders(t *testing.T) {
 		return c
 	}
 	if c := providers(); len(c.Providers) != 1 || c.Default != "cloudflare" {
-		t.Errorf("without a server: %+v", c)
+		t.Errorf("LibreSpeed off: %+v", c)
 	}
-	if code, _, _ := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"librespeed"}`)); code != 409 {
-		t.Errorf("LibreSpeed without a server: %d", code)
+	if code, _, b := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"librespeed"}`)); code != 409 || !strings.Contains(string(b), "SPEEDTEST_LIBRESPEED") {
+		t.Errorf("LibreSpeed off: %d %s", code, b)
 	}
 	if code, _, _ := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"speedof"}`)); code != 409 {
 		t.Errorf("an unknown provider: %d", code)
 	}
 
-	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_SERVER": "https://speed.example.com/backend/", "SPEEDTEST_PROVIDER": "librespeed"}, false)
+	// Its server, kept while it's off, isn't offered until it's on (#60).
+	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_SERVER": "https://speed.example.com/backend/"}, false)
 	time.Sleep(10 * time.Millisecond) // a new modification time
+	if c := providers(); len(c.Providers) != 1 {
+		t.Errorf("a server, LibreSpeed off: %+v", c)
+	}
+	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_LIBRESPEED": "on", "SPEEDTEST_SERVER": "https://speed.example.com/backend/", "SPEEDTEST_PROVIDER": "librespeed"}, false)
+	time.Sleep(10 * time.Millisecond)
 	if c := providers(); len(c.Providers) != 2 || c.Providers[1].Server != "speed.example.com" || c.Default != "librespeed" {
-		t.Errorf("with a server: %+v", c)
+		t.Errorf("LibreSpeed on: %+v", c)
 	}
 	if code, _, b := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"quick","provider":"librespeed"}`)); code != 200 {
 		t.Fatalf("asking for LibreSpeed: %d %s", code, b)
@@ -202,8 +208,9 @@ func stubOokla(t *testing.T, info engine.OoklaInfo) {
 	t.Cleanup(func() { engine.FindOokla, ooklaCache.at = was, time.Time{} })
 }
 
-// Ookla is offered when its CLI is installed, or when it's chosen (to say
-// why it can't run); it has no Quick test (#54).
+// Ookla is offered while SPEEDTEST_OOKLA is on, installed or not (to say why
+// it can't run), and not while it's off, installed or not (#60); it has no
+// Quick test (#54).
 func TestSpeedTestOokla(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "droptrace.conf")
@@ -225,16 +232,24 @@ func TestSpeedTestOokla(t *testing.T) {
 	missing := engine.OoklaInfo{Problem: "Ookla's Speedtest CLI isn't installed", Install: "Install it yourself"}
 	stubOokla(t, missing)
 	if c := providers(); len(c.Providers) != 1 {
-		t.Errorf("not installed, not chosen: %+v", c)
+		t.Errorf("not installed, off: %+v", c)
 	}
-	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_PROVIDER": "ookla"}, false)
+	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_OOKLA": "on", "SPEEDTEST_PROVIDER": "ookla"}, false)
 	time.Sleep(10 * time.Millisecond)
 	if c := providers(); len(c.Providers) != 2 || c.Default != "ookla" || c.Providers[1].Ookla == nil || c.Providers[1].Ookla.Install == "" {
-		t.Errorf("not installed, chosen: %+v", c)
+		t.Errorf("not installed, on: %+v", c)
 	}
 
 	stubOokla(t, engine.OoklaInfo{Path: "/usr/bin/speedtest", Version: "1.2.0.84"})
-	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_PROVIDER": "cloudflare", "SPEEDTEST_OOKLA_ACCEPT": "on", "SPEEDTEST_OOKLA_SERVER": "12345"}, false)
+	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_OOKLA": "off", "SPEEDTEST_PROVIDER": "cloudflare", "SPEEDTEST_OOKLA_ACCEPT": "on"}, false)
+	time.Sleep(10 * time.Millisecond)
+	if c := providers(); len(c.Providers) != 1 {
+		t.Errorf("installed, off: %+v", c)
+	}
+	if code, _, b := ServeInProcess(h, "POST", "/app/speedtest", []byte(`{"mode":"full","provider":"ookla"}`)); code != 409 || !strings.Contains(string(b), "SPEEDTEST_OOKLA") {
+		t.Errorf("Ookla off: %d %s", code, b)
+	}
+	config.SaveConfigSet(cfgPath, map[string]string{"SPEEDTEST_OOKLA": "on", "SPEEDTEST_PROVIDER": "cloudflare", "SPEEDTEST_OOKLA_ACCEPT": "on", "SPEEDTEST_OOKLA_SERVER": "12345"}, false)
 	time.Sleep(10 * time.Millisecond)
 	c := providers()
 	if len(c.Providers) != 2 || c.Default != "cloudflare" {

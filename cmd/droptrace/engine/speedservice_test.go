@@ -128,6 +128,33 @@ func TestSpeedRequests(t *testing.T) {
 	mu.Unlock()
 }
 
+// A request for a provider that's turned off fails, naming the setting, and
+// runs nothing (#60): what Settings hides can't be run.
+func TestSpeedRequestProviderOff(t *testing.T) {
+	reqs, logDir := t.TempDir(), t.TempDir()
+	ran := false
+	old := SpeedTestRunner
+	SpeedTestRunner = func(context.Context, SpeedOptions, func(SpeedProgress)) (*logstore.SpeedResult, error) {
+		ran = true
+		return &logstore.SpeedResult{}, nil
+	}
+	t.Cleanup(func() { SpeedTestRunner = old })
+	s := NewSpeedTests(&config.Config{SpeedProvider: "cloudflare", SpeedServer: "https://speed.example.com/"}, func(*logstore.SpeedResult) error { return nil })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go WatchSpeedRequests(ctx, s, reqs, logDir, nil)
+	for _, c := range [][2]string{{"librespeed", "SPEEDTEST_LIBRESPEED"}, {"ookla", "SPEEDTEST_OOKLA"}} {
+		id, _ := RequestSpeedTest(reqs, "full", c[0])
+		st := waitStatus(t, logDir, func(s *SpeedStatus) bool { return s.ID == id && s.State == "failed" })
+		if !strings.Contains(st.Error, c[1]) {
+			t.Errorf("%s: %+v", c[0], st)
+		}
+	}
+	if ran {
+		t.Error("a test ran")
+	}
+}
+
 // Requests that aren't plain, recent, short files are deleted unread.
 func TestSpeedRequestsRefused(t *testing.T) {
 	reqs := t.TempDir()

@@ -15,8 +15,8 @@
     gauge: '<svg viewBox="0 0 24 24"><path d="M4 16a8 8 0 1 1 16 0M12 16l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     sliders: '<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="2"/></svg>',
   };
-  // providers: what the card offers (Cloudflare, LibreSpeed when
-  // SPEEDTEST_SERVER is set, Ookla when its CLI is installed or chosen);
+  // providers: what the card offers (Cloudflare, and LibreSpeed and Ookla
+  // while Settings turns them on);
   // pick: the one the next test uses.
   const speed = { list: null, job: null, timer: 0, providers: null, pick: "" };
   const SPEED_SOON = 5 * 60; // seconds: another test this soon after the last asks first (engine.SpeedSoon)

@@ -144,14 +144,18 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks."},
 
 	// Speed test (only when someone runs one)
-	{Key: "SPEEDTEST_PROVIDER", Default: "cloudflare", Section: "Speed test",
-		Help: "Whose servers a speed test uses unless another is picked: cloudflare (their public\nservers, no account), librespeed (the LibreSpeed server in SPEEDTEST_SERVER) or\nookla (Ookla's Speedtest CLI, if you've installed it: see SPEEDTEST_OOKLA_ACCEPT)."},
+	{Key: "SPEEDTEST_LIBRESPEED", Default: "off", Section: "Speed test",
+		Help: "on or off. On offers a LibreSpeed server (SPEEDTEST_SERVER) for speed tests,\nbeside Cloudflare's. A result from a second network helps tell whether a\nslowdown is on the line or with one provider."},
 	{Key: "SPEEDTEST_SERVER", Default: "", Section: "Speed test",
-		Help: "A LibreSpeed server, your own or one you trust: the address of the folder holding\ngarbage.php and empty.php, e.g. https://speed.example.com/backend/. Set, the\napp offers LibreSpeed beside Cloudflare. A result from a second network helps\ntell whether a slowdown is on the line or with one provider."},
+		Help: "The LibreSpeed server, your own or one you trust: the address of the folder\nholding garbage.php and empty.php, e.g. https://speed.example.com/backend/.\nNeeded while SPEEDTEST_LIBRESPEED is on."},
+	{Key: "SPEEDTEST_OOKLA", Default: "off", Section: "Speed test",
+		Help: "on or off. On offers Ookla's Speedtest CLI for speed tests, beside Cloudflare's\nservers. DropTrace never includes or installs the CLI: install it yourself from\nspeedtest.net/apps/cli. The service's tests need SPEEDTEST_OOKLA_ACCEPT too."},
 	{Key: "SPEEDTEST_OOKLA_ACCEPT", Default: "off", Section: "Speed test",
-		Help: "on or off. On says you've read and accept Ookla's EULA, Terms of Use and Privacy\nPolicy (speedtest.net/about/eula, /terms, /privacy), so DropTrace passes your\nacceptance to Ookla's Speedtest CLI when it runs a test. The service needs it:\nnobody can answer the CLI's question as the service's account. Ookla's licence is\nfor personal, non-commercial use on a personal computer. DropTrace never\nincludes or installs the CLI: install it yourself from speedtest.net/apps/cli.\nEach result goes to Ookla, which gives it a result page."},
+		Help: "on or off. On says you've read and accept Ookla's EULA, Terms of Use and Privacy\nPolicy (speedtest.net/about/eula, /terms, /privacy), so DropTrace passes your\nacceptance to Ookla's Speedtest CLI when it runs a test. The service needs it:\nnobody can answer the CLI's question as the service's account. Ookla's licence is\nfor personal, non-commercial use on a personal computer. Each result goes to\nOokla, which gives it a result page."},
 	{Key: "SPEEDTEST_OOKLA_SERVER", Default: "", Section: "Speed test",
 		Help: "An Ookla server's ID, to test against that server (speedtest --servers lists\nnearby ones). Empty lets Ookla pick the nearest."},
+	{Key: "SPEEDTEST_PROVIDER", Default: "cloudflare", Section: "Speed test",
+		Help: "Whose servers a speed test uses unless another is picked: cloudflare (their\npublic servers, no account), or librespeed or ookla while it's turned on above."},
 
 	// Web page
 	{Key: "WEB_PORT", Default: "0", Section: "Web page",
@@ -352,7 +356,9 @@ type Config struct {
 	PublicIP      bool
 	PublicIPURLs  []string
 	PublicIPEvery time.Duration
-	SpeedProvider string // cloudflare or librespeed: the speed test's default
+	SpeedProvider string // cloudflare, or librespeed or ookla while it's on: the speed test's default
+	SpeedLibre    bool   // SPEEDTEST_LIBRESPEED: LibreSpeed is offered
+	SpeedOokla    bool   // SPEEDTEST_OOKLA: Ookla's CLI is offered
 	SpeedServer   string // the LibreSpeed server, or ""
 	OoklaAccept   bool   // SPEEDTEST_OOKLA_ACCEPT: the person accepts Ookla's terms, for DropTrace to pass on
 	OoklaServer   string // an Ookla server ID, or ""
@@ -933,24 +939,40 @@ func (c *Config) parse() []string {
 		bad("PUBLIC_IP_URLS", "needs at least one URL while PUBLIC_IP_CHECK is on")
 	}
 	c.PublicIPEvery = secs("PUBLIC_IP_EVERY", 60, 86400)
+	// LibreSpeed and Ookla are each turned on or off (#60); a provider's own
+	// settings are kept while it's off, and checked only while it's on.
+	c.SpeedLibre = onOff("SPEEDTEST_LIBRESPEED")
+	c.SpeedOokla = onOff("SPEEDTEST_OOKLA")
 	c.SpeedProvider = strings.ToLower(strings.TrimSpace(c.Raw["SPEEDTEST_PROVIDER"]))
-	if c.SpeedProvider != "cloudflare" && c.SpeedProvider != "librespeed" && c.SpeedProvider != "ookla" {
+	switch c.SpeedProvider {
+	case "cloudflare":
+	case "librespeed":
+		if !c.SpeedLibre {
+			bad("SPEEDTEST_PROVIDER", "is librespeed, but SPEEDTEST_LIBRESPEED is off: turn it on, or make the default cloudflare")
+		}
+	case "ookla":
+		if !c.SpeedOokla {
+			bad("SPEEDTEST_PROVIDER", "is ookla, but SPEEDTEST_OOKLA is off: turn it on, or make the default cloudflare")
+		}
+	default:
 		bad("SPEEDTEST_PROVIDER", "must be cloudflare, librespeed or ookla")
 	}
 	c.OoklaAccept = onOff("SPEEDTEST_OOKLA_ACCEPT")
 	c.OoklaServer = strings.TrimSpace(c.Raw["SPEEDTEST_OOKLA_SERVER"])
-	if c.OoklaServer != "" {
+	if c.SpeedOokla && c.OoklaServer != "" {
 		if n, err := strconv.Atoi(c.OoklaServer); err != nil || n < 1 || len(c.OoklaServer) > 9 || strings.Trim(c.OoklaServer, "0123456789") != "" {
 			bad("SPEEDTEST_OOKLA_SERVER", "must be an Ookla server's ID (a number), or empty for the nearest")
 		}
 	}
 	c.SpeedServer = strings.TrimSpace(c.Raw["SPEEDTEST_SERVER"])
-	if c.SpeedServer != "" {
+	switch {
+	case !c.SpeedLibre:
+	case c.SpeedServer == "":
+		bad("SPEEDTEST_SERVER", "needs a LibreSpeed server's address while SPEEDTEST_LIBRESPEED is on")
+	default:
 		if err := checkSpeedServer(c.SpeedServer); err != nil {
 			bad("SPEEDTEST_SERVER", err.Error())
 		}
-	} else if c.SpeedProvider == "librespeed" {
-		bad("SPEEDTEST_SERVER", "needs a LibreSpeed server's address while SPEEDTEST_PROVIDER is librespeed")
 	}
 	c.WebhookURL = strings.TrimSpace(c.Raw["WEBHOOK_URL"])
 	if c.WebhookURL != "" && !strings.HasPrefix(c.WebhookURL, "http://") && !strings.HasPrefix(c.WebhookURL, "https://") {

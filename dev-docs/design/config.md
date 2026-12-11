@@ -11,7 +11,7 @@ Linux `/etc/droptrace/profiles/<name>/`, Windows `C:\ProgramData\DropTrace\profi
 - Machine-wide, not per profile: `web-cert.pem` / `web-key.pem` in the config root; `firewall` (Linux, state: "Don't change this file").
 - State beside the logs: `baseline.json` (written only by dynamic setup, `droptrace setup`, Re-measure), `speedtests.json`.
 
-Rules for every file: the Settings page and `set` edit whichever file a key lives in, changing only the changed lines (the careful writer). A key found in another file still counts. Setting names are letters, numbers and `_`; values can't contain a double quote; numbers go through `parseFinite` (no NaN or infinity). A save refused for bad settings is a `settingsError` (apply-config exit "invalid"). Removed keys are ignored with a warning naming the replacement. Every setting can be set with `DT_<KEY>`, which wins over files. The app re-reads its settings when a file changes.
+Rules for every file: the Settings page and `set` edit whichever file a key lives in, changing only the changed lines (the careful writer). A key found in another file still counts. Setting names are letters, numbers and `_`; values can't contain a double quote; numbers go through `parseFinite` (no NaN or infinity). A save refused for bad settings is a `settingsError` (apply-config exit "invalid"). Removed keys are ignored with a warning naming the replacement. Every setting can be set with `DT_<KEY>`, which wins over files. The app re-reads its settings when a file changes. The Settings page and the Configurator show a setting only while what it belongs to is chosen or on, after the choice that reveals it (#60); hidden ones keep their values, and `check` and the file still list every setting.
 
 ## Profiles
 

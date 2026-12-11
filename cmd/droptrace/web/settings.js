@@ -32,6 +32,12 @@
     return i;
   };
 
+  // A setting's on/off, as the config reads it. LibreSpeed and Ookla each
+  // show their own settings only while they're on (#60).
+  const isOn = s => ["on", "yes", "true", "1"].includes(String(s || "").trim().toLowerCase());
+  const libreOn = v => isOn(v.SPEEDTEST_LIBRESPEED);
+  const ooklaOn = v => isOn(v.SPEEDTEST_OOKLA);
+
   const SECTIONS = [
     { id: "targets", title: "Targets", intro: "What gets pinged to tell whether the internet is up. A dropout is only recorded when every target stops answering at once, so use a few independent ones.",
       fields: [
@@ -58,17 +64,22 @@
         { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
         { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
       ] },
-    { id: "speed", title: "Speed test", intro: "Speed tests only run when you ask: the Overview's card, or droptrace speedtest. A second provider, on another network, helps tell whether a slowdown is on the line or with one provider.",
+    { id: "speed", title: "Speed test", intro: "Speed tests only run when you ask: the Overview's card, or droptrace speedtest. Cloudflare's servers are always there. A second provider, on another network, helps tell whether a slowdown is on the line or with one provider.",
       fields: [
-        { key: "SPEEDTEST_SERVER", label: "LibreSpeed server", type: "text", placeholder: "https://speed.example.com/backend/",
-          note: "Your own LibreSpeed server, or one you trust: the address of the folder holding garbage.php and empty.php. Set, the speed test card offers LibreSpeed beside Cloudflare. Over http:// anything on the way could change the result: https:// is better." },
-        { key: "SPEEDTEST_PROVIDER", label: "Default provider", type: "seg", options: [["cloudflare", "Cloudflare"], ["librespeed", "LibreSpeed"], ["ookla", "Ookla"]],
-          showIf: v => (v.SPEEDTEST_SERVER || "").trim() !== "" || ooklaOffered(v) || v.SPEEDTEST_PROVIDER === "librespeed" },
-        { key: "_OOKLA", label: "Ookla's Speedtest CLI", type: "ookla", showIf: v => !CONF,
-          note: "Many ISPs know speedtest.net results. DropTrace never includes or installs Ookla's program: you install it yourself, and DropTrace runs it only from where an administrator put it." },
-        { key: "SPEEDTEST_OOKLA_ACCEPT", label: "Ookla's terms", type: "ooklaaccept", showIf: v => ooklaOffered(v),
+        { key: "SPEEDTEST_LIBRESPEED", label: "LibreSpeed", type: "provider", provider: "librespeed",
+          note: "A LibreSpeed server, your own or one you trust. On, the speed test card offers it beside Cloudflare." },
+        { key: "SPEEDTEST_SERVER", label: "LibreSpeed server", type: "text", placeholder: "https://speed.example.com/backend/", showIf: libreOn,
+          note: "The address of the folder holding garbage.php and empty.php. Over http:// anything on the way could change the result: https:// is better." },
+        { key: "SPEEDTEST_OOKLA", label: "Ookla", type: "provider", provider: "ookla",
+          note: "Ookla's Speedtest CLI: many ISPs know speedtest.net results. DropTrace never includes or installs it: you install it yourself, and DropTrace runs it only from where an administrator put it. On, the speed test card offers it." },
+        { key: "_OOKLA", label: "Ookla's Speedtest CLI", type: "ookla", showIf: v => !CONF && ooklaOn(v), note: "Whether it's installed on this computer." },
+        { key: "SPEEDTEST_OOKLA_ACCEPT", label: "Ookla's terms", type: "ooklaaccept", showIf: ooklaOn,
           note: "The service runs the card's tests as its own account, which can't answer the question Ookla's program asks the first time. On passes your acceptance on. Ookla's licence is for personal, non-commercial use on a personal computer. Each result goes to Ookla, which gives it a result page." },
-        { key: "SPEEDTEST_OOKLA_SERVER", label: "Ookla server ID", type: "text", placeholder: "Empty: Ookla picks the nearest", showIf: v => ooklaOffered(v) },
+        { key: "SPEEDTEST_OOKLA_SERVER", label: "Ookla server ID", type: "text", placeholder: "Empty: Ookla picks the nearest", showIf: ooklaOn },
+        { key: "SPEEDTEST_PROVIDER", label: "Default provider", type: "seg",
+          options: v => [["cloudflare", "Cloudflare"]].concat(libreOn(v) ? [["librespeed", "LibreSpeed"]] : [], ooklaOn(v) ? [["ookla", "Ookla"]] : []),
+          showIf: v => libreOn(v) || ooklaOn(v) || v.SPEEDTEST_PROVIDER !== "cloudflare",
+          note: "What the speed test card picks first, and what droptrace speedtest uses without --provider." },
       ] },
     { id: "timing", title: "Timing & thresholds", intro: "How often everything is pinged, and what counts as slow or unsteady. Automatic latency and jitter limits come from measuring your connection when it's healthy.",
       fields: [
@@ -119,21 +130,22 @@
 
   // The Configurator also makes the server's and Docker's settings, which the
   // desktop app's page leaves out.
+  // Everything but the port shows only while the page is on (#60).
   const WEB_SECTION = { id: "web", title: "Web page", intro: "The read-only dashboard in a browser (the server edition and Docker). Its password is never set here: set it on the machine with droptrace web-password, or in Docker's .env file.",
     fields: [
-      { key: "WEB_PORT", label: "Port", type: "number", min: 0, max: 65535, unit: "0 turns it off (the Docker Compose file always turns it on, on 443)" },
-      { key: "WEB_TLS", label: "HTTPS", type: "toggle" },
-      { key: "WEB_REDIRECT_PORT", label: "Redirect port", type: "number", min: 0, max: 65535, showIf: v => v.WEB_TLS !== "off" },
-      { key: "WEB_FIREWALL", label: "Open the firewall", type: "toggle", note: "Off unless turned on. On opens the page's ports in Windows Firewall (private and domain networks), firewalld or ufw, and follows them when they change; off leaves the firewall to you." },
-      { key: "WEB_BIND", label: "Listen on", type: "text", placeholder: "0.0.0.0" },
-      { key: "WEB_NO_LOGIN", label: "Login", type: "seg", options: [["no", "Required"], ["yes", "None (anyone who can reach it)"]] },
-      { key: "WEB_USER", label: "User name", type: "text", placeholder: "droptrace", showIf: v => v.WEB_NO_LOGIN !== "yes" },
-      { key: "WEB_LOGIN_ATTEMPTS", label: "Wrong logins before lockout", type: "number", min: 0, max: 1000, showIf: v => v.WEB_NO_LOGIN !== "yes" },
-      { key: "WEB_LOGIN_LOCKOUT", label: "Lockout", type: "text", placeholder: "1h", showIf: v => v.WEB_NO_LOGIN !== "yes" },
-      { key: "WEB_TRUSTED_PROXY", label: "Trusted reverse proxies", type: "list", placeholder: "192.168.1.2" },
-      { key: "WEB_CERT", label: "Your own certificate", type: "text", placeholder: "/etc/ssl/droptrace.pem", showIf: v => v.WEB_TLS !== "off" },
-      { key: "WEB_KEY", label: "Its key", type: "text", placeholder: "/etc/ssl/droptrace.key", showIf: v => v.WEB_TLS !== "off" },
-      { key: "METRICS", label: "Prometheus metrics", type: "toggle" },
+      { key: "WEB_PORT", label: "Port", type: "number", min: 0, max: 65535, redraw: true, unit: "0 turns it off (the Docker Compose file always turns it on, on 443)" },
+      { key: "WEB_TLS", label: "HTTPS", type: "toggle", showIf: v => webOn(v) },
+      { key: "WEB_REDIRECT_PORT", label: "Redirect port", type: "number", min: 0, max: 65535, showIf: v => webOn(v) && isOn(v.WEB_TLS) },
+      { key: "WEB_FIREWALL", label: "Open the firewall", type: "toggle", showIf: v => webOn(v), note: "Off unless turned on. On opens the page's ports in Windows Firewall (private and domain networks), firewalld or ufw, and follows them when they change; off leaves the firewall to you." },
+      { key: "WEB_BIND", label: "Listen on", type: "text", placeholder: "0.0.0.0", showIf: v => webOn(v) },
+      { key: "WEB_NO_LOGIN", label: "Login", type: "seg", options: [["no", "Required"], ["yes", "None (anyone who can reach it)"]], showIf: v => webOn(v) },
+      { key: "WEB_USER", label: "User name", type: "text", placeholder: "droptrace", showIf: v => webLogin(v) },
+      { key: "WEB_LOGIN_ATTEMPTS", label: "Wrong logins before lockout", type: "number", min: 0, max: 1000, showIf: v => webLogin(v) },
+      { key: "WEB_LOGIN_LOCKOUT", label: "Lockout", type: "text", placeholder: "1h", showIf: v => webLogin(v) },
+      { key: "WEB_TRUSTED_PROXY", label: "Trusted reverse proxies", type: "list", placeholder: "192.168.1.2", showIf: v => webOn(v) },
+      { key: "WEB_CERT", label: "Your own certificate", type: "text", placeholder: "/etc/ssl/droptrace.pem", showIf: v => webOn(v) && isOn(v.WEB_TLS) },
+      { key: "WEB_KEY", label: "Its key", type: "text", placeholder: "/etc/ssl/droptrace.key", showIf: v => webOn(v) && isOn(v.WEB_TLS) },
+      { key: "METRICS", label: "Prometheus metrics", type: "toggle", showIf: v => webOn(v) },
     ] };
 
   const SCRIPT_SECTIONS = [
@@ -236,9 +248,6 @@
     return n + " seconds";
   }
   const capFirst = s => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
-  // Ookla's settings show where its CLI is installed, where it's chosen or
-  // accepted, and in the Configurator (for another computer).
-  const ooklaOffered = v => !!CONF || !!(S.data && S.data.ookla && S.data.ookla.path) || v.SPEEDTEST_PROVIDER === "ookla" || v.SPEEDTEST_OOKLA_ACCEPT === "on";
   const OOKLA_TERMS = [["EULA", "https://www.speedtest.net/about/eula"], ["Terms of Use", "https://www.speedtest.net/about/terms"], ["Privacy Policy", "https://www.speedtest.net/about/privacy"]];
   const helpFor = key => (S.data.help[key] || "").replace(/\n/g, " ");
 
@@ -347,7 +356,7 @@
           : "Saved. The service restarted with the new settings."), r.warning ? "bad" : "good");
         S.saving = false;
         await load(true);
-        if (window.loadSpeedTests) window.loadSpeedTests(); // SPEEDTEST_SERVER decides what the card offers
+        if (window.loadSpeedTests) window.loadSpeedTests(); // the speed test settings decide what the card offers
         setTimeout(refreshStatus, 2500);
       }
     } catch (e) {
@@ -802,7 +811,7 @@
     },
 
     seg(f, v) {
-      return segmented(f.options, v, val => set(f.key, val, true));
+      return segmented(typeof f.options === "function" ? f.options(S.values) : f.options, v, val => set(f.key, val, true));
     },
 
     select(f, v) {
@@ -813,8 +822,20 @@
     },
 
     toggle(f, v) {
-      const on = ["on", "yes", "true", "1"].includes((v || "").toLowerCase());
+      const on = isOn(v);
       return h("div", { class: "row" }, toggle(on, val => set(f.key, val ? "on" : "off", true)), h("span", { class: "muted", text: on ? "On" : "Off" }));
+    },
+
+    // SPEEDTEST_LIBRESPEED and SPEEDTEST_OOKLA: turning off the default
+    // provider makes Cloudflare the default, so the two can't disagree.
+    provider(f, v) {
+      const on = isOn(v);
+      const sw = toggle(on, val => {
+        if (!val && S.values.SPEEDTEST_PROVIDER === f.provider) S.values.SPEEDTEST_PROVIDER = "cloudflare";
+        set(f.key, val ? "on" : "off", true);
+      });
+      sw.setAttribute("aria-label", f.label);
+      return h("div", { class: "row" }, sw, h("span", { class: "muted", text: on ? "On" : "Off" }));
     },
 
     // SPEEDTEST_OOKLA_ACCEPT: the person's own acceptance, with the links to
@@ -836,7 +857,11 @@
     },
 
     number(f, v) {
-      return h("div", { class: "row" }, numberInput(v, { min: f.min, max: f.max, step: f.step || 1, class: "num" }, val => set(f.key, val)), h("span", { class: "muted", text: f.unit || "" }));
+      const i = numberInput(v, { min: f.min, max: f.max, step: f.step || 1, class: "num" }, val => set(f.key, val));
+      // A setting others show by (the Configurator's port) redraws once it's
+      // changed, not while it's typed.
+      if (f.redraw) i.addEventListener("change", () => render());
+      return h("div", { class: "row" }, i, h("span", { class: "muted", text: f.unit || "" }));
     },
 
     auto(f, v) {

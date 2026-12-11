@@ -38,17 +38,15 @@ func cmdSpeedtest(cfgPath string, opts []string) int {
 		}
 	}
 	cfg := mustConfig(cfgPath)
-	so := engine.SpeedOptionsFor(cfg, quick, strings.ToLower(provider))
+	so, err := engine.SpeedOptionsFor(cfg, quick, provider)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
+		return 1
+	}
 	name := engine.SpeedProviderName(so.Provider)
 	switch {
-	case name == "":
-		fmt.Fprintf(os.Stderr, "%s: there's no speed test provider called %q (cloudflare, librespeed or ookla)\n", about.Name, provider)
-		return 1
 	case so.Provider == "ookla" && quick:
 		fmt.Fprintf(os.Stderr, "%s: Ookla's test has no --quick: it uses as much data as it needs. Leave out --quick, or use cloudflare or librespeed for a test with a data limit\n", about.Name)
-		return 1
-	case so.Provider == "librespeed" && so.Server == "":
-		fmt.Fprintf(os.Stderr, "%s: LibreSpeed needs a server: set SPEEDTEST_SERVER to its address (docs/dashboard.md#speed-test)\n", about.Name)
 		return 1
 	case so.Provider == "librespeed":
 		name += " (" + so.Server + ")"

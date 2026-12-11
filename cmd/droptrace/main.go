@@ -384,7 +384,7 @@ func cmdCheck(cfgPath string) int {
 	if w := utcWarning(cfg); w != "" {
 		fmt.Println("warning: " + w)
 	}
-	if cfg != nil && strings.HasPrefix(strings.ToLower(cfg.SpeedServer), "http://") {
+	if cfg != nil && cfg.SpeedLibre && strings.HasPrefix(strings.ToLower(cfg.SpeedServer), "http://") {
 		fmt.Println("warning: SPEEDTEST_SERVER uses plain http://, so anything on the way could change a speed test's result. Use https:// if the server has it.")
 	}
 	if err != nil {
@@ -484,21 +484,20 @@ func cmdCheck(cfgPath string) int {
 }
 
 // checkOokla says whether Ookla's Speedtest CLI was found, and its version
-// (#54). It's optional: only a problem with one that's there, or with it
-// chosen, is a warning.
+// (#54), while SPEEDTEST_OOKLA turns it on (#60).
 func checkOokla(cfg *config.Config) {
-	o := engine.FindOokla(context.Background())
-	chosen := cfg.SpeedProvider == "ookla"
-	switch {
+	if !cfg.SpeedOokla {
+		fmt.Println("- Ookla's Speedtest CLI is off (SPEEDTEST_OOKLA): an optional third speed test provider")
+		return
+	}
+	switch o := engine.FindOokla(context.Background()); {
 	case o.Problem == "" && cfg.OoklaAccept:
 		fmt.Printf("✓ Ookla's Speedtest CLI %s at %s; SPEEDTEST_OOKLA_ACCEPT passes on your acceptance of Ookla's terms\n", o.Version, o.Path)
 	case o.Problem == "":
 		fmt.Printf("✓ Ookla's Speedtest CLI %s at %s; SPEEDTEST_OOKLA_ACCEPT is off, so the service's tests (the dashboard's and the desktop app's) won't run until you accept Ookla's terms there\n", o.Version, o.Path)
-	case o.Install != "" && chosen:
-		fmt.Printf("! SPEEDTEST_PROVIDER is ookla, but Ookla's Speedtest CLI isn't installed. %s\n", o.Install)
 	case o.Install != "":
-		fmt.Println("- Ookla's Speedtest CLI isn't installed (optional: a third speed test provider)")
-	case chosen || (!platform.Docker() && !platform.Flatpak()):
+		fmt.Printf("! SPEEDTEST_OOKLA is on, but Ookla's Speedtest CLI isn't installed. %s\n", o.Install)
+	default:
 		fmt.Println("! " + o.Problem)
 	}
 }

@@ -197,12 +197,23 @@ type SpeedOptions struct {
 }
 
 // SpeedOptionsFor are the options cfg gives, with provider in place of its
-// SPEEDTEST_PROVIDER unless empty.
-func SpeedOptionsFor(cfg *config.Config, quick bool, provider string) SpeedOptions {
+// SPEEDTEST_PROVIDER unless empty. A provider cfg doesn't turn on is refused,
+// naming the setting that does (#60): what Settings hides can't be run.
+func SpeedOptionsFor(cfg *config.Config, quick bool, provider string) (SpeedOptions, error) {
+	provider = strings.ToLower(strings.TrimSpace(provider))
 	if provider == "" {
 		provider = cfg.SpeedProvider
 	}
-	return SpeedOptions{Quick: quick, Iface: cfg.Interface, Provider: provider, Server: cfg.SpeedServer, OoklaAccept: cfg.OoklaAccept, OoklaServer: cfg.OoklaServer}
+	o := SpeedOptions{Quick: quick, Iface: cfg.Interface, Provider: provider, Server: cfg.SpeedServer, OoklaAccept: cfg.OoklaAccept, OoklaServer: cfg.OoklaServer}
+	switch {
+	case SpeedProviderName(provider) == "":
+		return o, fmt.Errorf("there's no speed test provider called %q (cloudflare, librespeed or ookla)", provider)
+	case provider == "librespeed" && !cfg.SpeedLibre:
+		return o, errors.New("LibreSpeed is turned off: turn it on, with its server, in Settings, Speed test (SPEEDTEST_LIBRESPEED)")
+	case provider == "ookla" && !cfg.SpeedOokla:
+		return o, errors.New("Ookla is turned off: turn it on in Settings, Speed test (SPEEDTEST_OOKLA)")
+	}
+	return o, nil
 }
 
 // RunSpeedTest runs a whole test: latency, download, then upload.

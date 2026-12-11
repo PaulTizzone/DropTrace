@@ -176,8 +176,8 @@ func (a *App) jobRoutes(mux *http.ServeMux) {
 
 // speedChoice is what the speed test card offers (#39).
 type speedChoice struct {
-	Providers []speedProvider `json:"providers"` // Cloudflare, LibreSpeed when SPEEDTEST_SERVER is set, Ookla when installed
-	Default   string          `json:"provider"`  // SPEEDTEST_PROVIDER, when it's offered
+	Providers []speedProvider `json:"providers"` // Cloudflare, and LibreSpeed and Ookla while they're on (#60)
+	Default   string          `json:"provider"`  // SPEEDTEST_PROVIDER
 }
 
 type speedProvider struct {
@@ -188,19 +188,20 @@ type speedProvider struct {
 	Accept bool              `json:"accept,omitempty"` // SPEEDTEST_OOKLA_ACCEPT
 }
 
-// speedProviders are the providers this profile's settings offer: Ookla's
-// when its CLI is installed, or when it's chosen (so the card says why it
-// can't run).
+// speedProviders are the providers this profile's settings turn on (#60):
+// Cloudflare always, LibreSpeed and Ookla while they're on. Ookla's comes
+// with whether its CLI was found, so the card can say why it can't run.
 func (a *App) speedProviders() speedChoice {
 	out := speedChoice{Providers: []speedProvider{{ID: "cloudflare", Name: "Cloudflare"}}, Default: "cloudflare"}
 	cfg, _ := a.Config()
 	if cfg == nil {
 		return out
 	}
-	if u, err := url.Parse(cfg.SpeedServer); err == nil && cfg.SpeedServer != "" {
+	if u, err := url.Parse(cfg.SpeedServer); err == nil && cfg.SpeedLibre && cfg.SpeedServer != "" {
 		out.Providers = append(out.Providers, speedProvider{ID: "librespeed", Name: "LibreSpeed", Server: u.Host})
 	}
-	if o := ooklaInfo(); o.Path != "" || cfg.SpeedProvider == "ookla" {
+	if cfg.SpeedOokla {
+		o := ooklaInfo()
 		out.Providers = append(out.Providers, speedProvider{ID: "ookla", Name: "Ookla", Server: cfg.OoklaServer, Ookla: &o, Accept: cfg.OoklaAccept})
 	}
 	for _, p := range out.Providers {
@@ -237,9 +238,12 @@ func (a *App) askSpeedTest(test, provider string) error {
 	if provider != "" && engine.SpeedProviderName(provider) == "" {
 		return fmt.Errorf("there's no speed test provider called %q", provider)
 	}
-	if provider == "librespeed" && test != "stop" {
-		if cfg, _ := a.Config(); cfg == nil || cfg.SpeedServer == "" {
-			return errors.New("LibreSpeed needs a server: set one in Settings, Speed test (SPEEDTEST_SERVER)")
+	if test != "stop" {
+		// The service refuses it too; this says so straight away.
+		if cfg, _ := a.Config(); cfg != nil {
+			if _, err := engine.SpeedOptionsFor(cfg, test == "quick", provider); err != nil {
+				return err
+			}
 		}
 	}
 	if provider == "ookla" && test == "quick" {
