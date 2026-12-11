@@ -81,13 +81,14 @@ func cmdUpdate(cfgPath string, opts []string) int {
 	if o.check {
 		return 0
 	}
+	elsewhere := updateElsewhere(info)
 	if !newer && !(o.reinstall && same) {
-		if same {
+		if same && elsewhere == "" {
 			fmt.Printf("To install it again (a repair): %s update --reinstall\n", about.Name)
 		}
 		return 0
 	}
-	if text := updateElsewhere(info); text != "" {
+	if text := elsewhere; text != "" {
 		fmt.Print("\n" + text)
 		return 1
 	}
