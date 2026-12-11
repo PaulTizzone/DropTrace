@@ -23,6 +23,8 @@ const (
 	pageW  = 595.28 // A4 in points
 	pageH  = 841.89
 	margin = 42.0
+
+	pdfTitle = "Internet Fault Report"
 )
 
 var helvW = [95]int{278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584}
@@ -49,9 +51,22 @@ var layerColor = map[string]rgb{"lan": cAmber, "line": cRed, "isp": cPurple, "be
 type pdf struct {
 	pages []*bytes.Buffer
 	cur   *bytes.Buffer
+	pg    int     // the page being drawn on, from 0
 	y     float64 // distance from the top of the page
 	toc   []tocEntry
 	links []pdfLink
+	// The structure tree (pdf_tags.go): its root, the element being drawn,
+	// the contents' place in it, and each page's marked content so far.
+	doc, se, tocElem *selem
+	mcids            []int
+	raw              bool // inside marked content or an artifact already
+}
+
+func newPDF() *pdf {
+	p := &pdf{doc: &selem{tag: "Document"}}
+	p.se = p.doc
+	p.newPage()
+	return p
 }
 
 // tocEntry is a heading, for the contents on page 1 and the bookmarks.
@@ -70,6 +85,8 @@ type pdfLink struct {
 	x, y, w, h float64
 	dest       string
 	uri        string // https only (Ookla's result pages)
+	alt        string // where it goes, in words
+	elem       *selem // its Link element
 }
 
 func toWinAnsi(s string) string {
@@ -138,6 +155,8 @@ func textWidth(s string, size float64, font string) float64 {
 func (p *pdf) newPage() {
 	p.cur = &bytes.Buffer{}
 	p.pages = append(p.pages, p.cur)
+	p.mcids = append(p.mcids, 0)
+	p.pg = len(p.pages) - 1
 	p.y = margin
 }
 
@@ -155,23 +174,31 @@ func (p *pdf) color(c rgb, stroke bool) {
 	fmt.Fprintf(p.cur, "%.3f %.3f %.3f %s\n", c.r, c.g, c.b, op)
 }
 
+// text is content: it belongs to the element being drawn.
 func (p *pdf) text(x, y, size float64, font string, c rgb, s string) {
-	p.color(c, false)
-	fmt.Fprintf(p.cur, "BT /%s %.1f Tf %.2f %.2f Td (%s) Tj ET\n", font, size, x, pageH-y, pdfEsc(s))
+	p.marked(func() {
+		p.color(c, false)
+		fmt.Fprintf(p.cur, "BT /%s %.1f Tf %.2f %.2f Td (%s) Tj ET\n", font, size, x, pageH-y, pdfEsc(s))
+	})
 }
 
 func (p *pdf) textRight(x, y, size float64, font string, c rgb, s string) {
 	p.text(x-textWidth(s, size, font), y, size, font, c, s)
 }
 
+// rect and line are decoration (artifacts), unless drawn inside a figure.
 func (p *pdf) rect(x, y, w, h float64, c rgb) {
-	p.color(c, false)
-	fmt.Fprintf(p.cur, "%.2f %.2f %.2f %.2f re f\n", x, pageH-y-h, w, h)
+	p.artifact(func() {
+		p.color(c, false)
+		fmt.Fprintf(p.cur, "%.2f %.2f %.2f %.2f re f\n", x, pageH-y-h, w, h)
+	})
 }
 
 func (p *pdf) line(x1, y1, x2, y2, width float64, c rgb) {
-	p.color(c, true)
-	fmt.Fprintf(p.cur, "%.2f w %.2f %.2f m %.2f %.2f l S\n", width, x1, pageH-y1, x2, pageH-y2)
+	p.artifact(func() {
+		p.color(c, true)
+		fmt.Fprintf(p.cur, "%.2f w %.2f %.2f m %.2f %.2f l S\n", width, x1, pageH-y1, x2, pageH-y2)
+	})
 }
 
 // wrapText splits text into lines no wider than width.
@@ -218,14 +245,26 @@ func breakWord(w string, width, size float64, font string) []string {
 	return append(out, cur)
 }
 
-// para writes wrapped text at the current position and moves down.
+// spaced ends every line but the last with the space the wrap took out, so
+// text read out or copied from the PDF doesn't run words together.
+func spaced(lines []string) []string {
+	for i := range len(lines) - 1 {
+		lines[i] += " "
+	}
+	return lines
+}
+
+// para writes wrapped text at the current position, as a paragraph, and
+// moves down.
 func (p *pdf) para(x, width, size float64, font string, c rgb, s string) {
 	lh := size * 1.35
-	for _, l := range wrapText(s, width, size, font) {
-		p.ensure(lh)
-		p.text(x, p.y+size, size, font, c, l)
-		p.y += lh
-	}
+	p.in("P", func() {
+		for _, l := range spaced(wrapText(s, width, size, font)) {
+			p.ensure(lh)
+			p.text(x, p.y+size, size, font, c, l)
+			p.y += lh
+		}
+	})
 }
 
 // heading starts a numbered section; name is its named destination.
@@ -233,7 +272,7 @@ func (p *pdf) heading(name, s string) {
 	p.ensure(110) // room for the heading and the start of what follows
 	p.y += 10
 	p.mark(name, s, false)
-	p.text(margin, p.y+13, 13, "F2", cInk, s)
+	p.in("H2", func() { p.text(margin, p.y+13, 13, "F2", cInk, s) })
 	p.y += 20
 	p.line(margin, p.y, pageW-margin, p.y, 0.6, cRule)
 	p.y += 8
@@ -246,9 +285,14 @@ type chartSeries struct {
 	name  string
 }
 
-// chart draws a line chart over the report's time buckets, shading downtime red.
+// chart draws a line chart over the report's time buckets, shading downtime
+// red: one figure, described in words from the same numbers.
 func (p *pdf) chart(rep *Report, title, unit string, series []chartSeries, down []float64, threshold float64, h float64) {
 	p.ensure(h + 34)
+	p.figure(chartAlt(rep, title, unit, series, down, threshold), func() { p.drawChart(rep, title, unit, series, down, threshold, h) })
+}
+
+func (p *pdf) drawChart(rep *Report, title, unit string, series []chartSeries, down []float64, threshold float64, h float64) {
 	x0, w := margin, pageW-2*margin
 	p.text(x0, p.y+10, 9.5, "F2", cInk, title)
 	lx := x0 + textWidth(title, 9.5, "F2") + 12
@@ -371,32 +415,75 @@ func fmtAxis(v float64) string {
 	return fmt.Sprintf("%.1f", v)
 }
 
-func (p *pdf) statBox(x, y, w float64, label, value, sub string, c rgb) {
+// statBox is a number in a panel: its label, value and what it counts, read
+// as one paragraph. With link set, the box goes there (link.dest), and
+// link.alt says where.
+func (p *pdf) statBox(x, y, w float64, label, value, sub string, c rgb, link pdfLink) {
 	p.rect(x, y, w, 52, cPanel)
 	p.rect(x, y, 3, 52, c)
-	p.text(x+10, y+14, 7.5, "F1", cMuted, strings.ToUpper(label))
-	p.text(x+10, y+33, 16, "F2", cInk, value)
-	if sub != "" {
-		p.text(x+10, y+45, 7, "F1", cMuted, sub)
-	}
+	p.in("P", func() {
+		draw := func() {
+			e := p.open("Span")
+			e.actual = label + ": " // drawn in capitals, which a screen reader may spell out
+			p.text(x+10, y+14, 7.5, "F1", cMuted, strings.ToUpper(label))
+			p.close()
+			if sub != "" {
+				value += " "
+			}
+			p.text(x+10, y+33, 16, "F2", cInk, value)
+			if sub != "" {
+				p.text(x+10, y+45, 7, "F1", cMuted, sub)
+			}
+		}
+		if link.dest == "" {
+			draw()
+			return
+		}
+		link.x, link.y, link.w, link.h = x, y, w, 52
+		p.linkTo(link, draw)
+	})
 }
 
-// table draws rows with wrapped cells. widths are fractions of the page width.
-func (p *pdf) table(cols []string, widths []float64, rows [][]string, colors []rgb) {
+// rowMark is the colour bar at the start of a table row. With alt, the
+// colour says something no column does, so it's a figure described by alt;
+// without, it repeats a column, and it's decoration.
+type rowMark struct {
+	c   rgb
+	alt string
+}
+
+// table draws rows with wrapped cells. widths are fractions of the page
+// width. A column's title is drawn in capitals and read as written; one
+// written "shown|read" is drawn as shown and read as read. With rowHead,
+// each row's first cell names it.
+func (p *pdf) table(cols []string, widths []float64, rows [][]string, marks []rowMark, rowHead bool) {
 	full := pageW - 2*margin
 	size := 8.0
 	lh := size * 1.3
-	drawHeader := func() {
+	drawHeader := func(tagged bool) {
 		p.rect(margin, p.y, full, 15, cPanel)
 		x := margin
 		for i, c := range cols {
-			p.text(x+4, p.y+10.5, 7.5, "F2", cMuted, strings.ToUpper(c))
+			shown, read, ok := strings.Cut(c, "|")
+			if !ok {
+				read = shown
+			}
+			if tagged {
+				e := p.open("TH")
+				e.scope, e.actual = "Column", read
+			}
+			p.text(x+4, p.y+10.5, 7.5, "F2", cMuted, strings.ToUpper(shown))
+			if tagged {
+				p.close()
+			}
 			x += widths[i] * full
 		}
 		p.y += 17
 	}
 	p.ensure(40)
-	drawHeader()
+	p.open("Table")
+	defer p.close()
+	p.in("TR", func() { drawHeader(true) })
 	for ri, row := range rows {
 		var cells [][]string
 		maxL := 1
@@ -406,7 +493,7 @@ func (p *pdf) table(cols []string, widths []float64, rows [][]string, colors []r
 				font = "F3"
 				c = c[1:]
 			}
-			ls := wrapText(c, widths[i]*full-8, size, font)
+			ls := spaced(wrapText(c, widths[i]*full-8, size, font))
 			if font == "F3" {
 				for j := range ls {
 					ls[j] = "`" + ls[j]
@@ -420,13 +507,15 @@ func (p *pdf) table(cols []string, widths []float64, rows [][]string, colors []r
 		h := float64(maxL)*lh + 5
 		if p.y+h > pageH-margin-14 {
 			p.newPage()
-			drawHeader()
+			p.artifact(func() { drawHeader(false) }) // the header again, on the next page: read once
 		}
 		x := margin
+		p.open("TR")
 		for i, ls := range cells {
 			col := cInk
-			if i == 0 && colors != nil && ri < len(colors) {
-				p.rect(margin, p.y, 2.5, h-3, colors[ri])
+			e := p.open("TD")
+			if i == 0 && rowHead {
+				e.tag, e.scope = "TH", "Row"
 			}
 			for j, l := range ls {
 				font := "F1"
@@ -435,8 +524,19 @@ func (p *pdf) table(cols []string, widths []float64, rows [][]string, colors []r
 				}
 				p.text(x+5, p.y+size+1+float64(j)*lh, size, font, col, l)
 			}
+			if i == 0 && ri < len(marks) {
+				m := marks[ri]
+				draw := func() { p.rect(margin, p.y, 2.5, h-3, m.c) }
+				if m.alt != "" {
+					p.figure(m.alt, draw)
+				} else {
+					draw()
+				}
+			}
+			p.close()
 			x += widths[i] * full
 		}
+		p.close()
 		p.y += h
 		p.line(margin, p.y-2, margin+full, p.y-2, 0.3, cRule)
 	}
@@ -459,8 +559,7 @@ func RenderPDF(rep *Report) []byte {
 // layoutPDF draws the report, leaving room for a contents of tocRows lines
 // under the title block.
 func layoutPDF(rep *Report, tocRows int) *pdf {
-	p := &pdf{}
-	p.newPage()
+	p := newPDF()
 	tt := rep.Totals
 	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
 	if g := time.Unix(rep.Generated, 0); to.After(g) {
@@ -469,17 +568,20 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 
 	// Title block
 	p.rect(0, 0, pageW, 92, rgb{0.10, 0.13, 0.20})
-	p.text(margin, 38, 20, "F2", rgb{1, 1, 1}, "Internet Fault Report")
-	p.text(margin, 57, 10, "F1", rgb{0.80, 0.84, 0.92}, fmt.Sprintf("%s  to  %s   (%s)", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
+	p.in("H1", func() { p.text(margin, 38, 20, "F2", rgb{1, 1, 1}, pdfTitle) })
+	p.in("P", func() {
+		p.text(margin, 57, 10, "F1", rgb{0.80, 0.84, 0.92}, fmt.Sprintf("%s  to  %s   (%s)", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
+	})
 	sub := "Monitored from " + HostNames(rep)
 	if sv := rep.Service; sv.ISP != "" || sv.ServiceID != "" {
 		sub = strings.Trim(strings.Join([]string{sv.ISP, sv.ServiceID, sv.Connection}, "  ·  "), " ·")
 		sub = strings.ReplaceAll(sub, "  ·    ·  ", "  ·  ")
 	}
-	p.text(margin, 74, 8.5, "F1", rgb{0.65, 0.70, 0.80}, sub)
+	p.in("P", func() { p.text(margin, 74, 8.5, "F1", rgb{0.65, 0.70, 0.80}, sub) })
 	p.y = 108
 	if tocRows > 0 {
 		p.y += contentsHeight(tocRows) + 4
+		p.tocElem = p.in("Div", func() {}) // filled in by contents, once the pages are known
 	}
 
 	// 1 Service details
@@ -573,7 +675,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	p.heading("normal-vs-seen", "3  Normal for this connection vs what was seen")
 	if bl := rep.Baseline; bl != nil {
 		var rows [][]string
-		var colors []rgb
+		var marks []rowMark
 		obs := map[string]ProbeInfo{}
 		for _, pr := range rep.Probes {
 			obs[pr.Key] = pr
@@ -603,23 +705,16 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 				lat, loss, jit, has = o.Avg, o.Loss, o.Jit, o.Sent > 0
 			}
 			seen := []string{"no data", "", ""}
-			col := cGreen
+			mark := rowMark{cMuted, "Grey: no data"}
 			if has {
 				seen = []string{human.Ms(lat) + " ms", fmt.Sprintf("%.2f%%", loss), human.Ms(jit) + " ms"}
-				switch {
-				case lat > b.Severe || loss >= 5:
-					col = cRed
-				case lat > b.High || loss >= 1 || jit > b.JitLimit:
-					col = cAmber
-				}
-			} else {
-				col = cMuted
+				mark = baselineMark(lat, loss, jit, b)
 			}
 			rows = append(rows, []string{name, human.Ms(b.Median) + " ms", human.Ms(b.High) + " / " + human.Ms(b.Severe) + " ms", human.Ms(b.Jitter) + " ms", seen[0], seen[1], seen[2]})
-			colors = append(colors, col)
+			marks = append(marks, mark)
 		}
-		p.table([]string{"", "Normal", "Slow / severe", "Jitter", "Seen", "Seen loss", "Seen jitter"}, []float64{.26, .1, .16, .1, .12, .13, .13}, rows, colors)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, fmt.Sprintf("\"Normal\" and its jitter were measured over %s on %s while the connection was healthy%s, from %d pings to each target. \"Seen\" is the average over this report's period, including slow times; loss for each probe includes dropouts. Green: within normal; amber: above the slow limit or 1%% loss; red: above the severe limit or 5%% loss.",
+		p.table([]string{"|Probe", "Normal", "Slow / severe", "Jitter", "Seen", "Seen loss", "Seen jitter"}, []float64{.26, .1, .16, .1, .12, .13, .13}, rows, marks, true)
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, fmt.Sprintf("\"Normal\" and its jitter were measured over %s on %s while the connection was healthy%s, from %d pings to each target. \"Seen\" is the average over this report's period, including slow times; loss for each probe includes dropouts. Green: within normal; amber: above the slow limit, 1%% loss or the jitter limit; red: above the severe limit or 5%% loss.",
 			human.Dur(time.Duration(bl.Seconds)*time.Second), time.Unix(bl.Measured, 0).Format("2 Jan 2006 15:04"), map[bool]string{true: " over " + bl.Connection, false: ""}[bl.Connection != ""], bl.targetPings()))
 	} else {
 		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "The connection hasn't been measured, so standard limits were used (slow from 150 ms, severe from 400 ms). Averages for this period: latency "+human.Ms(tt.AvgLatency)+" ms, loss "+fmt.Sprintf("%.2f%%", tt.AvgLoss)+", jitter "+human.Ms(tt.AvgJitter)+" ms.")
@@ -643,17 +738,17 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	}
 	p.ensure(124)
 	// The counts jump to their lists: each dropout in 5, each incident in 6.
-	p.link(margin+(bw+8), p.y, 2*bw+8, 52, "what-was-measured")
-	p.link(margin+3*(bw+8), p.y, bw, 52, "incidents")
-	p.statBox(margin, p.y, bw, "Uptime", fmt.Sprintf("%.3f%%", tt.UptimePct), "of the time monitored", upColor)
-	p.statBox(margin+(bw+8), p.y, bw, "Dropouts", fmt.Sprint(tt.Dropouts), "all targets unreachable", dropColor)
-	p.statBox(margin+2*(bw+8), p.y, bw, "Time down", human.Dur(time.Duration(tt.DownSec)*time.Second), "longest "+human.Dur(time.Duration(tt.LongestSec)*time.Second), dropColor)
-	p.statBox(margin+3*(bw+8), p.y, bw, "Incidents", fmt.Sprint(fs.Incidents), fmt.Sprintf("%d critical · %d high", fs.BySeverity["critical"], fs.BySeverity["high"]), sevColor["high"])
+	measured := pdfLink{dest: "what-was-measured", alt: "Each dropout, in 5 What was measured"}
+	p.statBox(margin, p.y, bw, "Uptime", fmt.Sprintf("%.3f%%", tt.UptimePct), "of the time monitored", upColor, pdfLink{})
+	p.statBox(margin+(bw+8), p.y, bw, "Dropouts", fmt.Sprint(tt.Dropouts), "all targets unreachable", dropColor, measured)
+	p.statBox(margin+2*(bw+8), p.y, bw, "Time down", human.Dur(time.Duration(tt.DownSec)*time.Second), "longest "+human.Dur(time.Duration(tt.LongestSec)*time.Second), dropColor, measured)
+	p.statBox(margin+3*(bw+8), p.y, bw, "Incidents", fmt.Sprint(fs.Incidents), fmt.Sprintf("%d critical · %d high", fs.BySeverity["critical"], fs.BySeverity["high"]), sevColor["high"],
+		pdfLink{dest: "incidents", alt: "Each incident, in 6 Every incident"})
 	p.y += 60
-	p.statBox(margin, p.y, bw, "Latency", human.Ms(tt.AvgLatency)+" ms", "95% under "+human.Ms(tt.P95Latency)+" ms", cBlue)
-	p.statBox(margin+(bw+8), p.y, bw, "Packet loss", fmt.Sprintf("%.2f%%", tt.AvgLoss), "while connected", cBlue)
-	p.statBox(margin+2*(bw+8), p.y, bw, "Jitter", human.Ms(tt.AvgJitter)+" ms", "average", cBlue)
-	p.statBox(margin+3*(bw+8), p.y, bw, "Degraded", fmt.Sprintf("%d min", tt.DegradedMin), human.Plural("period", tt.Degraded), cAmber)
+	p.statBox(margin, p.y, bw, "Latency", human.Ms(tt.AvgLatency)+" ms", "95% under "+human.Ms(tt.P95Latency)+" ms", cBlue, pdfLink{})
+	p.statBox(margin+(bw+8), p.y, bw, "Packet loss", fmt.Sprintf("%.2f%%", tt.AvgLoss), "while connected", cBlue, pdfLink{})
+	p.statBox(margin+2*(bw+8), p.y, bw, "Jitter", human.Ms(tt.AvgJitter)+" ms", "average", cBlue, pdfLink{})
+	p.statBox(margin+3*(bw+8), p.y, bw, "Degraded", fmt.Sprintf("%d min", tt.DegradedMin), human.Plural("period", tt.Degraded), cAmber, pdfLink{})
 	p.y += 64
 
 	if fs.Incidents > 0 {
@@ -753,7 +848,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			f := rep.Facts[i]
 			frows = append(frows, []string{time.Unix(f.Start, 0).Format("2006-01-02 15:04:05"), f.Lasted, f.What, f.Measured})
 		}
-		p.table([]string{"When", "Lasted", "What happened", "Measured"}, []float64{.17, .11, .24, .48}, frows, nil)
+		p.table([]string{"When", "Lasted", "What happened", "Measured"}, []float64{.17, .11, .24, .48}, frows, nil, false)
 		if len(rep.Facts) > 400 {
 			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d are listed; the rest are in events.csv in the evidence pack.", len(rep.Facts)))
 		}
@@ -762,7 +857,8 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	// 6 Every incident
 	p.heading("incidents", fmt.Sprintf("6  Every incident (%d)", len(incs)))
 	var rows [][]string
-	var colors []rgb
+	// Each row's bar is the severity's colour, which the Severity column says.
+	var marks []rowMark
 	for i := len(incs) - 1; i >= 0 && len(rows) < 400; i-- { // newest first
 		in := incs[i]
 		end := "still going"
@@ -802,12 +898,12 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		}
 		dur := human.Dur(time.Duration(incEnd(in.Rec, rep.Generated)-in.Start) * time.Second)
 		rows = append(rows, []string{time.Unix(in.Start, 0).Format("2006-01-02 15:04:05") + "\nto " + end, dur, human.CapFirst(in.Sev), what, where})
-		colors = append(colors, sevColor[in.Sev])
+		marks = append(marks, rowMark{c: sevColor[in.Sev]})
 	}
 	if len(incs) == 0 {
 		p.para(margin, pageW-2*margin, 9, "F1", cInk, "No incidents in this period.")
 	} else {
-		p.table([]string{"When", "Lasted", "Severity", "What happened", "Where, and the verdict"}, []float64{.15, .09, .09, .33, .34}, rows, colors)
+		p.table([]string{"When", "Lasted", "Severity", "What happened", "Where, and the verdict"}, []float64{.15, .09, .09, .33, .34}, rows, marks, false)
 		if len(incs) > 400 {
 			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d incidents are listed; the rest are in incidents.csv in the evidence pack.", len(incs)))
 		}
@@ -839,7 +935,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	}
 	p.subheadAs(fmt.Sprintf("Public IP changes %d · route changes %d · DNS outages %d · TCP outages %d · router outages %d", tt.IPChanges, tt.RouteChanges, tt.DNSOutages, tt.TCPOutages, tt.GatewayDowns), "Network changes and outages")
 	if len(rows) > 0 {
-		p.table([]string{"When", "Event", "Lasted", "Details"}, []float64{.17, .23, .11, .49}, rows, nil)
+		p.table([]string{"When", "Event", "Lasted", "Details"}, []float64{.17, .23, .11, .49}, rows, nil, false)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP change can mean the connection to the ISP was set up again (it can also come from the ISP reassigning the address, or a VPN or backup connection), so each change is recorded even if pings barely missed. DNS and TCP failures are counted only while pings to the targets kept working.")
 	} else {
 		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "No other events in this period.")
@@ -867,7 +963,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			}
 			rows = append(rows, []string{time.Unix(s.At, 0).Format("2006-01-02 15:04"), mb(s.DownMbps, s.DownCapped), mb(s.UpMbps, s.UpCapped), lat, via + " · " + s.Mode})
 		}
-		p.table([]string{"When", "Download", "Upload", "Latency idle / loaded", "Via"}, []float64{.15, .15, .15, .27, .28}, rows, nil)
+		p.table([]string{"When", "Download", "Upload", "Latency idle / loaded", "Via"}, []float64{.15, .15, .15, .27, .28}, rows, nil, false)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, speedNote(rep.SpeedTests))
 		var ookla []*logstore.SpeedResult
 		for _, s := range rep.SpeedTests {
@@ -879,7 +975,8 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			p.y += 4
 			p.para(margin, pageW-2*margin, 8.5, "F2", cInk, "Ookla's result pages (Ookla keeps each result: anyone with the link can check it)")
 			for _, s := range ookla {
-				p.webLink(margin, 8, time.Unix(s.At, 0).Format("2006-01-02 15:04")+"   ", s.ResultURL)
+				at := time.Unix(s.At, 0).Format("2006-01-02 15:04")
+				p.webLink(margin, 8, at+"   ", s.ResultURL, "Ookla's result page for the test at "+at)
 			}
 		}
 	}
@@ -893,7 +990,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			kind := map[string]string{"gateway": "Your router", "hop": "Route hop", "target": "Internet target", "target6": "IPv6 target"}[pr.Kind]
 			rows = append(rows, []string{pr.Name, kind, human.Ms(pr.Avg) + " ms", fmt.Sprintf("%.2f%%", pr.Loss), human.Ms(pr.Jit) + " ms", fmt.Sprint(pr.Sent), fmt.Sprint(pr.Recv), fmt.Sprint(pr.Sent - pr.Recv)})
 		}
-		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"}, []float64{.23, .13, .10, .09, .09, .11, .14, .11}, rows, nil)
+		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"}, []float64{.23, .13, .10, .09, .09, .11, .14, .11}, rows, nil, true)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Loss figures include dropouts. Many ISP routers give pings to themselves a low priority, so some loss on a middle hop is normal when the hops after it are fine.")
 	}
 	if len(rep.Days) > 1 {
@@ -907,7 +1004,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			rows = append(rows, []string{d.Day, fmt.Sprint(d.Dropouts), human.Dur(time.Duration(d.DownSec) * time.Second), fmt.Sprintf("%.3f%%", d.UptimePct),
 				human.Ms(d.AvgLatency) + " ms", fmt.Sprintf("%.2f%%", d.Loss), human.Ms(d.Jitter) + " ms", fmt.Sprintf("%d min", d.DegradedMin)})
 		}
-		p.table([]string{"Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.16, .11, .13, .13, .12, .11, .12, .12}, rows, nil)
+		p.table([]string{"Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.16, .11, .13, .13, .12, .11, .12, .12}, rows, nil, true)
 	}
 	if len(rep.Gaps) > 0 {
 		p.subheadAs("No data (monitor not running, the computer asleep, or the log left out)", "No data")
@@ -915,7 +1012,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		for _, g := range rep.Gaps {
 			rows = append(rows, []string{time.Unix(g.Start, 0).Format("2006-01-02 15:04"), time.Unix(g.End, 0).Format("2006-01-02 15:04"), human.Dur(time.Duration(g.End-g.Start) * time.Second), gapWhy(g)})
 		}
-		p.table([]string{"From", "To", "Length", "Why"}, []float64{.25, .25, .2, .3}, rows, nil)
+		p.table([]string{"From", "To", "Length", "Why"}, []float64{.25, .25, .2, .3}, rows, nil, false)
 	}
 	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "The evidence pack (ZIP) has every log line, the per-minute data, and these tables as CSV files.")
 	return p
@@ -932,7 +1029,7 @@ func (p *pdf) subheadAs(s, toc string) {
 	p.ensure(40)
 	p.y += 6
 	p.mark(slug(toc), toc, true)
-	p.text(margin, p.y+9, 9.5, "F2", cInk, s)
+	p.in("H3", func() { p.text(margin, p.y+9, 9.5, "F2", cInk, s) })
 	p.y += 16
 }
 
@@ -951,11 +1048,6 @@ func (p *pdf) mark(name, title string, sub bool) {
 		name = fmt.Sprintf("%s-%d", base, n)
 	}
 	p.toc = append(p.toc, tocEntry{title: title, sub: sub, name: name, page: len(p.pages) - 1, y: p.y})
-}
-
-// link makes a rectangle on the current page jump to the heading named.
-func (p *pdf) link(x, y, w, h float64, dest string) {
-	p.links = append(p.links, pdfLink{page: len(p.pages) - 1, x: x, y: y, w: w, h: h, dest: dest})
 }
 
 // speedNote says how the tests in the table were run, for the providers
@@ -987,14 +1079,18 @@ func speedNote(tests []*logstore.SpeedResult) string {
 	return strings.Join(out, " ")
 }
 
-// webLink writes a line of text, then the web address after it as a link.
-func (p *pdf) webLink(x, size float64, label, uri string) {
+// webLink writes a line of text, then the web address after it as a link;
+// alt says what it opens.
+func (p *pdf) webLink(x, size float64, label, uri, alt string) {
 	lh := size * 1.35
 	p.ensure(lh)
-	p.text(x, p.y+size, size, "F1", cInk, label)
-	ux := x + textWidth(label, size, "F1")
-	p.text(ux, p.y+size, size, "F1", cBlue, uri)
-	p.links = append(p.links, pdfLink{page: len(p.pages) - 1, x: ux, y: p.y, w: textWidth(uri, size, "F1"), h: lh, uri: uri})
+	p.in("P", func() {
+		p.text(x, p.y+size, size, "F1", cInk, label)
+		ux := x + textWidth(label, size, "F1")
+		p.linkTo(pdfLink{x: ux, y: p.y, w: textWidth(uri, size, "F1"), h: lh, uri: uri, alt: alt}, func() {
+			p.text(ux, p.y+size, size, "F1", cBlue, uri)
+		})
+	})
 	p.y += lh
 }
 
@@ -1026,15 +1122,20 @@ func tocColumns(toc []tocEntry) (split, rows int) {
 // contents draws the contents in the room left for rows lines on page 1,
 // once every heading's page is known.
 func (p *pdf) contents(rows int) {
-	if rows == 0 || len(p.toc) == 0 {
+	if rows == 0 || len(p.toc) == 0 || p.tocElem == nil {
 		return
 	}
-	cur := p.cur
-	defer func() { p.cur = cur }()
-	p.cur = p.pages[0]
+	cur, pg, se := p.cur, p.pg, p.se
+	defer func() { p.cur, p.pg, p.se = cur, pg, se }()
+	p.cur, p.pg, p.se = p.pages[0], 0, p.tocElem // read after the title block
 	full := pageW - 2*margin
 	p.rect(margin, tocTop, full, contentsHeight(rows), cPanel)
+	label := p.open("P")
+	label.actual = "Contents"
 	p.text(margin+10, tocTop+14, 7.5, "F1", cMuted, "CONTENTS")
+	p.close()
+	p.open("TOC")
+	defer p.close()
 	split, _ := tocColumns(p.toc)
 	cw := (full - 20 - 18) / 2
 	for col, entries := range [][]tocEntry{p.toc[:split], p.toc[split:]} {
@@ -1056,13 +1157,22 @@ func (p *pdf) contents(rows int) {
 				r := []rune(strings.TrimSuffix(title, "…"))
 				title = strings.TrimSpace(string(r[:len(r)-1])) + "…"
 			}
-			p.text(tx, base, size, font, cInk, title)
-			p.text(numX, base, 8, "F1", cMuted, num)
+			whole := strings.Join(strings.Fields(e.title), " ")
+			p.in("TOCI", func() {
+				p.linkTo(pdfLink{x: x - 3, y: top, w: cw + 6, h: tocLine, dest: e.name, alt: whole + ", page " + num}, func() {
+					t := p.open("Span")
+					t.actual = whole + ", page " // the whole title, where it's cut short
+					p.text(tx, base, size, font, cInk, title)
+					p.close()
+					p.text(numX, base, 8, "F1", cMuted, num)
+				})
+			})
 			if from, to := tx+textWidth(title, size, font)+4, numX-4; to > from {
-				p.color(cMuted, true)
-				fmt.Fprintf(p.cur, "[0.6 2.4] 0 d 0.6 w %.2f %.2f m %.2f %.2f l S [] 0 d\n", from, pageH-base, to, pageH-base)
+				p.artifact(func() {
+					p.color(cMuted, true)
+					fmt.Fprintf(p.cur, "[0.6 2.4] 0 d 0.6 w %.2f %.2f m %.2f %.2f l S [] 0 d\n", from, pageH-base, to, pageH-base)
+				})
 			}
-			p.links = append(p.links, pdfLink{page: 0, x: x - 3, y: top, w: cw + 6, h: tocLine, dest: e.name})
 		}
 	}
 }
@@ -1085,25 +1195,37 @@ func slug(s string) string {
 	return b.String()
 }
 
-// kvTable is label: value rows, without lines.
+// kvTable is label: value rows, without lines: a table of two columns, the
+// first naming each row.
 func (p *pdf) kvTable(rows [][]string) {
 	full := pageW - 2*margin
 	lw := 150.0
+	p.open("Table")
 	for _, r := range rows {
-		ls := wrapText(r[1], full-lw, 8.5, "F1")
+		ls := spaced(wrapText(r[1], full-lw, 8.5, "F1"))
 		p.ensure(float64(len(ls))*11 + 4)
-		p.text(margin, p.y+9, 8.5, "F2", cMuted, r[0])
-		for j, l := range ls {
-			p.text(margin+lw, p.y+9+float64(j)*11, 8.5, "F1", cInk, l)
-		}
+		p.in("TR", func() {
+			e := p.open("TH")
+			e.scope = "Row"
+			p.text(margin, p.y+9, 8.5, "F2", cMuted, r[0])
+			p.close()
+			p.in("TD", func() {
+				for j, l := range ls {
+					p.text(margin+lw, p.y+9+float64(j)*11, 8.5, "F1", cInk, l)
+				}
+			})
+		})
 		p.y += float64(len(ls))*11 + 4
 	}
+	p.close()
 	p.y += 2
 }
 
-// legend draws coloured keys with counts on one line, skipping zero counts.
+// legend draws coloured keys with counts on one line, skipping zero counts:
+// a list, its colours decoration (the bar above it is too).
 func (p *pdf) legend(keys []string, info func(string) (string, rgb, int)) {
 	lx := margin
+	p.open("L")
 	for _, k := range keys {
 		name, c, n := info(k)
 		if n == 0 {
@@ -1116,13 +1238,17 @@ func (p *pdf) legend(keys []string, info func(string) (string, rgb, int)) {
 		}
 		p.ensure(12)
 		p.rect(lx, p.y-6, 7, 7, c)
-		p.text(lx+10, p.y, 8.5, "F1", cInk, s)
+		p.in("LI", func() {
+			p.in("LBody", func() { p.text(lx+10, p.y, 8.5, "F1", cInk, s) })
+		})
 		lx += 26 + textWidth(s, 8.5, "F1")
 	}
+	p.close()
 	p.y += 10
 }
 
-// hourBars shows downtime (red bars) and incidents (amber dots) by hour of day.
+// hourBars shows downtime (red bars) and incidents (amber dots) by hour of
+// day: a figure, described in words.
 func (p *pdf) hourBars(down [24]float64, inc [24]int) {
 	h := 46.0
 	p.ensure(h + 30)
@@ -1133,22 +1259,24 @@ func (p *pdf) hourBars(down [24]float64, inc [24]int) {
 		mx = math.Max(mx, d)
 	}
 	top := p.y
-	p.line(margin, top+h, margin+full, top+h, 0.4, cRule)
-	for i := 0; i < 24; i++ {
-		x := margin + float64(i)*bw
-		if down[i] > 0 && mx > 0 {
-			bh := math.Max(2, h*down[i]/mx)
-			p.rect(x+1.5, top+h-bh, bw-3, bh, cRed)
+	p.figure(hourAlt(down, inc), func() {
+		p.line(margin, top+h, margin+full, top+h, 0.4, cRule)
+		for i := 0; i < 24; i++ {
+			x := margin + float64(i)*bw
+			if down[i] > 0 && mx > 0 {
+				bh := math.Max(2, h*down[i]/mx)
+				p.rect(x+1.5, top+h-bh, bw-3, bh, cRed)
+			}
+			if inc[i] > 0 {
+				s := fmt.Sprint(inc[i])
+				p.rect(x+bw/2-5, top-2, 10, 9, cAmber)
+				p.text(x+bw/2-textWidth(s, 6, "F2")/2, top+5, 6, "F2", rgb{1, 1, 1}, s)
+			}
+			if i%3 == 0 {
+				p.text(x+1, top+h+9, 6.5, "F1", cMuted, fmt.Sprintf("%02d:00", i))
+			}
 		}
-		if inc[i] > 0 {
-			s := fmt.Sprint(inc[i])
-			p.rect(x+bw/2-5, top-2, 10, 9, cAmber)
-			p.text(x+bw/2-textWidth(s, 6, "F2")/2, top+5, 6, "F2", rgb{1, 1, 1}, s)
-		}
-		if i%3 == 0 {
-			p.text(x+1, top+h+9, 6.5, "F1", cMuted, fmt.Sprintf("%02d:00", i))
-		}
-	}
+	})
 	p.y = top + h + 14
 	note := "Red bars: time down in each hour of the day"
 	if mx > 0 {
@@ -1175,19 +1303,28 @@ func (p *pdf) bytes(rep *Report) []byte {
 		offsets = append(offsets, out.Len())
 		fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\n", len(offsets), body)
 	}
-	out.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+	out.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
 	np := len(p.pages)
 	// 1 catalog, 2 pages, 3-5 fonts, 6 info, then page+content pairs, then
-	// the links, then the bookmarks (their root, then one per heading).
+	// the links, then the bookmarks (their root, then one per heading),
+	// then the structure tree.
 	pageObj := func(i int) int { return 7 + 2*i }
 	linkObj := func(i int) int { return 7 + 2*np + i }
 	outlineObj := func(i int) int { return 7 + 2*np + len(p.links) + i } // 0 is the root
+	nOutline := 0
+	if len(p.toc) > 0 {
+		nOutline = 1 + len(p.toc)
+	}
+	tagBase := 7 + 2*np + len(p.links) + nOutline
+	tags := map[int]string{}
+	last := tagBase - 1
+	tagged := p.writeTags(func() int { last++; return last }, func(n int, b string) { tags[n] = b }, pageObj, linkObj, pdfTitle)
 	dests := map[string]string{}
 	for _, e := range p.toc {
 		// A little above the heading, keeping the reader's zoom.
 		dests[e.name] = fmt.Sprintf("[%d 0 R /XYZ 0 %.2f null]", pageObj(e.page), math.Min(pageH, pageH-e.y+6))
 	}
-	catalog := "<< /Type /Catalog /Pages 2 0 R"
+	catalog := "<< /Type /Catalog /Pages 2 0 R" + tagged
 	if len(p.toc) > 0 {
 		names := human.SortedKeys(dests)
 		var tree []string
@@ -1206,13 +1343,17 @@ func (p *pdf) bytes(rep *Report) []byte {
 	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
 	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
 	obj(fmt.Sprintf("<< /Title (%s) /Producer (droptrace %s) /CreationDate (D:%s) >>",
-		pdfEsc("Internet Fault Report"), pdfEsc(about.Version), time.Unix(rep.Generated, 0).UTC().Format("20060102150405Z")))
+		pdfEsc(pdfTitle), pdfEsc(about.Version), time.Unix(rep.Generated, 0).UTC().Format("20060102150405Z")))
 	for i, pg := range p.pages {
 		p.cur = pg
 		foot := fmt.Sprintf("droptrace  ·  %s  ·  page %d of %d", HostNames(rep), i+1, np)
+		pg.WriteString("/Artifact << /Type /Pagination /Subtype /Footer >> BDC\n")
+		p.raw = true
 		p.line(margin, pageH-margin+2, pageW-margin, pageH-margin+2, 0.4, cRule)
 		p.text(margin, pageH-margin+13, 7, "F1", cMuted, foot)
 		p.textRight(pageW-margin, pageH-margin+13, 7, "F1", cMuted, "Generated "+time.Unix(rep.Generated, 0).Format("2006-01-02 15:04"))
+		p.raw = false
+		pg.WriteString("EMC\n")
 		var annots []string
 		for j, l := range p.links {
 			if l.page == i && (dests[l.dest] != "" || l.uri != "") {
@@ -1223,24 +1364,30 @@ func (p *pdf) bytes(rep *Report) []byte {
 		if len(annots) > 0 {
 			annot = " /Annots [" + strings.Join(annots, " ") + "]"
 		}
-		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents %d 0 R%s >>", pageW, pageH, 8+2*i, annot))
+		// /Tabs /S: the tab key goes through the links in reading order.
+		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents %d 0 R%s /StructParents %d /Tabs /S >>", pageW, pageH, 8+2*i, annot, i))
 		obj(fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", pg.Len(), pg.String()))
 	}
 	// Links go straight to their page (explicit destinations open in more
-	// viewers than names do); the names are for links from outside.
-	for _, l := range p.links {
+	// viewers than names do); the names are for links from outside. Each
+	// says where it goes, and is in the structure tree after the pages.
+	for j, l := range p.links {
+		tag := fmt.Sprintf(" /Contents %s /StructParent %d", pdfText(l.alt), np+j)
 		if l.uri != "" {
-			obj(fmt.Sprintf("<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] /Border [0 0 0] /A << /S /URI /URI (%s) >> >>", l.x, pageH-l.y-l.h, l.x+l.w, pageH-l.y, pdfEsc(l.uri)))
+			obj(fmt.Sprintf("<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] /Border [0 0 0] /A << /S /URI /URI (%s) >>%s >>", l.x, pageH-l.y-l.h, l.x+l.w, pageH-l.y, pdfEsc(l.uri), tag))
 			continue
 		}
 		d := dests[l.dest]
 		if d == "" {
 			d = fmt.Sprintf("[%d 0 R /XYZ 0 %.2f null]", pageObj(l.page), pageH) // unreachable: every link names a heading
 		}
-		obj(fmt.Sprintf("<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] /Border [0 0 0] /Dest %s >>", l.x, pageH-l.y-l.h, l.x+l.w, pageH-l.y, d))
+		obj(fmt.Sprintf("<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] /Border [0 0 0] /Dest %s%s >>", l.x, pageH-l.y-l.h, l.x+l.w, pageH-l.y, d, tag))
 	}
 	if len(p.toc) > 0 {
 		p.outline(obj, outlineObj, dests)
+	}
+	for n := tagBase; n <= last; n++ {
+		obj(tags[n])
 	}
 	xref := out.Len()
 	fmt.Fprintf(&out, "xref\n0 %d\n0000000000 65535 f \n", len(offsets)+1)

@@ -21,7 +21,7 @@ func TestPDFIsValid(t *testing.T) {
 		t.Fatalf("dropouts = %d", rep.Totals.Dropouts)
 	}
 	b := RenderPDF(rep)
-	if !bytes.HasPrefix(b, []byte("%PDF-1.4")) || !bytes.HasSuffix(b, []byte("%%EOF\n")) {
+	if !bytes.HasPrefix(b, []byte("%PDF-1.7")) || !bytes.HasSuffix(b, []byte("%%EOF\n")) {
 		t.Fatal("not a PDF")
 	}
 	for _, want := range []string{`Test \(with brackets\)`, `a \\ backslash`, `->`} {

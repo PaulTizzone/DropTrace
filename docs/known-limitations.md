@@ -22,6 +22,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 16 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
 | 17 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
 | 18 | [The scripts can't share a machine with a program](#the-scripts-cant-share-a-machine-with-a-program) | Temporary, until the scripts' rewrite |
+| 19 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
 
 ## The scripts and RMM scripts are on hold for a rewrite
 
@@ -124,3 +125,9 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **What:** the scripts' installers don't check for a program edition already installed. On Linux they install the scripts engine as `/usr/local/bin/droptrace`, replacing the program (CLI, server or desktop app) without a warning. On Windows both put a `droptrace` command on the PATH and keep their files in `C:\ProgramData\DropTrace`; they haven't been tested together.
 **Why:** the scripts are [on hold for a rewrite](#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), which will fix it.
 **Meanwhile:** install one edition per machine. To move from the scripts to a program, install the program over them: it carries on their history. Not the other way round.
+
+## The fault report isn't PDF/UA
+
+**What:** the fault report is a tagged PDF (screen readers read it in order: its headings, tables with their headers, links, and a description of each chart in words), but it doesn't claim PDF/UA, the accessibility standard, so a PDF/UA checker (veraPDF, PAC) fails it: its fonts aren't embedded, and it doesn't say it's PDF/UA.
+**Why:** it uses the fonts every PDF reader has built in (Helvetica and Courier), which keeps the program and each PDF small: embedding means carrying a font in the program and writing the part of it used into each PDF.
+**Meanwhile:** screen readers use the tags whether the fonts are embedded or not (the text uses a standard encoding, so it maps to Unicode). The text summary and the CSV tables in the evidence pack carry the same numbers as plain text.
