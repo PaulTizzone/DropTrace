@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installs (or upgrades) droptrace from the latest GitHub release.
+  Installs (or upgrades) droptrace from the latest GitHub release, or the one -Version names.
 
 .DESCRIPTION
   Run in PowerShell as administrator:
@@ -14,13 +14,21 @@
 
     & ([scriptblock]::Create((irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1))) -Settings @{ WEBHOOK_URL = 'https://ntfy.sh/your-topic' }
 
+  -Version installs that release instead of the latest. Only its X.Y.Z counts
+  (0.4.0 finds v0.4.0-beta); a whole tag picks between two with the same X.Y.Z.
+  Windows doesn't install an older version over a newer one, so that's refused
+  before anything is downloaded:
+
+    & ([scriptblock]::Create((irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1))) -Version 0.4.0
+
   For RMM tools (NinjaOne and others) use DropTrace-RMM.ps1 instead (from the
   release, or packaging/windows/ in the repo):
   it does this and more (status, logs, settings, uninstall) with exit codes.
 #>
 param(
     [hashtable] $Settings = @{},
-    [switch] $NoTray
+    [switch] $NoTray,
+    [string] $Version
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -69,18 +77,57 @@ function Test-SumsSignature([byte[]] $Sums, [byte[]] $Signature, [string] $KeyPe
     try { return $ec.VerifyHash($hash, $raw) } finally { $ec.Dispose(); $key.Dispose() }
 }
 
+# Select-Release picks the release Version names from GitHub's list of
+# releases: its X.Y.Z decides (0.4.0 finds v0.4.0-beta), and a whole tag picks
+# between two with the same X.Y.Z. CI tests it (test-install-ps1.ps1).
+function Select-Release([object[]] $Releases, [string] $Version) {
+    if ($Version -notmatch '^[vV]?(\d+\.\d+\.\d+)') { throw "-Version $Version isn't a version number: give it as X.Y.Z, like -Version 0.5.0. Nothing was installed." }
+    $xyz = $Matches[1]
+    $found = @($Releases | Where-Object { -not $_.draft -and $_.tag_name -match ('^v' + [regex]::Escape($xyz) + '(-|$)') })
+    $exact = @($found | Where-Object { $_.tag_name -eq ('v' + ($Version -replace '^[vV]', '')) })
+    if ($exact.Count -eq 1) { return $exact[0] }
+    if ($found.Count -eq 1) { return $found[0] }
+    if (-not $found) { throw "There's no release $xyz on GitHub. The releases there: $(($Releases | Where-Object { -not $_.draft } | ForEach-Object { $_.tag_name }) -join ', '). Nothing was installed." }
+    throw "More than one release is $xyz ($(($found | ForEach-Object { $_.tag_name }) -join ', ')): give the whole tag, like -Version $($found[0].tag_name). Nothing was installed."
+}
+
+# Test-NewerVersion says whether version A's X.Y.Z is above B's (v0.5.0-beta
+# above v0.4.0-beta). Anything without an X.Y.Z (a dev build) is never newer.
+function Test-NewerVersion([string] $A, [string] $B) {
+    if ($A -notmatch '^[vV]?(\d+\.\d+\.\d+)') { return $false }
+    $x = [version]$Matches[1]
+    if ($B -notmatch '^[vV]?(\d+\.\d+\.\d+)') { return $false }
+    return $x -gt [version]$Matches[1]
+}
+
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { Write-Host 'Please run PowerShell as administrator (right-click > Run as administrator) and try again.' -ForegroundColor Yellow; return }
 
 $arch = $env:PROCESSOR_ARCHITEW6432; if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
 $arch = if ($arch -eq 'ARM64') { 'arm64' } else { 'x64' }
 
-Write-Host 'Finding the latest release...'
-$rel = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/PaulTizzone/droptrace/releases/latest' -Headers @{ 'User-Agent' = 'droptrace-installer' }
+$api = 'https://api.github.com/repos/PaulTizzone/droptrace/releases'
+$headers = @{ 'User-Agent' = 'droptrace-installer' }
+if ($Version) {
+    Write-Host "Finding release $Version..."
+    # Into a variable first: Windows PowerShell 5.1 passes a JSON array on as one object.
+    $list = Invoke-RestMethod -UseBasicParsing -Uri "$($api)?per_page=100" -Headers $headers
+    $rel = Select-Release -Releases $list -Version $Version
+} else {
+    Write-Host 'Finding the latest release...'
+    $rel = Invoke-RestMethod -UseBasicParsing -Uri "$api/latest" -Headers $headers
+}
+# Windows won't install an older version over a newer one (the MSI refuses), so
+# say so before downloading anything.
+$installed = "$env:ProgramFiles\DropTrace\droptrace.exe"
+if (Test-Path -LiteralPath $installed) {
+    $have = ((& $installed version) -split '\s+')[1]
+    if (Test-NewerVersion $have $rel.tag_name) { throw "DropTrace $have is installed, and $($rel.tag_name) is older. Windows doesn't install an older version over a newer one: uninstall DropTrace first (Settings > Apps > Installed apps; the settings and logs are kept), then run this again. Nothing was installed." }
+}
 $asset = $rel.assets | Where-Object { $_.name -like "*-$arch.msi" } | Select-Object -First 1
 $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
 $sumsSig = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS.sig' } | Select-Object -First 1
-if (-not $asset -or -not $sums -or -not $sumsSig) { throw "The latest release ($($rel.tag_name)) is missing the $arch MSI, SHA256SUMS or SHA256SUMS.sig, so it can't be checked. Nothing was installed." }
+if (-not $asset -or -not $sums -or -not $sumsSig) { throw "The release $($rel.tag_name) is missing the $arch MSI, SHA256SUMS or SHA256SUMS.sig, so it can't be checked. Nothing was installed." }
 
 # A download folder only SYSTEM and Administrators can change, so nothing else
 # running on the machine can swap a file between checking it and running it.

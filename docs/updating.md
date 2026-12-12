@@ -23,6 +23,10 @@ Update checks are **off by default** (`UPDATE_CHECK`), and only the desktop apps
 
 To check what's installed: `droptrace version` shows the version, edition and platform.
 
+### An earlier version
+
+`droptrace update` only moves to the latest release. To install a particular one, give the install script its version: `install.sh --version 0.4.0` on Linux, `install.ps1 -Version 0.4.0` on Windows. Only the X.Y.Z counts, so `0.4.0` finds v0.4.0-beta (give the whole tag if two releases share an X.Y.Z). On Linux an older version is installed over a newer one, with a warning. On Windows it's refused before anything is downloaded, because the MSI won't install over a newer version: uninstall first (the settings and logs are kept), then install. Before v1.0 an older version may refuse files a newer one wrote, and says which ([What an update changes](#what-an-update-changes)).
+
 ## What an update changes
 
 Before v1.0, the formats of DropTrace's files can change from one version to the next, and an update doesn't convert them. Each file says which format it's in, so a version that meets a format it doesn't read refuses it and says so, rather than misreading it. The release notes say when a format changes.

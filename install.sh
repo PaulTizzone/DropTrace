@@ -16,6 +16,9 @@
 #                       (run from a cloned repo: sudo ./install.sh --from-source --server)
 #   --no-verify         install even if the download can't be checked against the
 #                       release's signed SHA256SUMS (not recommended)
+#   --version X.Y.Z     install that release instead of the latest; only X.Y.Z
+#                       counts (0.4.0 finds v0.4.0-beta). An older one than the
+#                       installed version is installed over it.
 #   --uninstall [--purge]   remove DropTrace (--purge also deletes the config and logs)
 #
 # Run it again at any time to update: it fetches the latest release and keeps
@@ -43,6 +46,18 @@ UNSIGNED_RELEASES="v0.2.0-alpha"
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'droptrace: %s\n' "$*" >&2; exit 1; }
+# xyz VERSION: its X.Y.Z, without a leading v or what follows (-beta); empty if none.
+xyz() { printf '%s\n' "${1#[vV]}" | grep -Eo '^[0-9]+\.[0-9]+\.[0-9]+' || true; }
+# newer A B: whether version A's X.Y.Z is above B's (v0.5.0-beta above v0.4.0-beta).
+newer() {
+	_a=$(xyz "$1"); _b=$(xyz "$2")
+	[ -n "$_a" ] && [ -n "$_b" ] || return 1
+	for _i in 1 2 3; do
+		_x=$(printf '%s' "$_a" | cut -d. -f$_i); _y=$(printf '%s' "$_b" | cut -d. -f$_i)
+		[ "$_x" -eq "$_y" ] || { [ "$_x" -gt "$_y" ]; return; }
+	done
+	return 1
+}
 
 [ "$(uname -s)" = Linux ] || die "this installer is for Linux. Windows: use the MSI or install.ps1 (see the README)."
 
@@ -57,23 +72,33 @@ edition=cli
 source=0
 uninstall=0
 verify=1
-for a in "$@"; do
+version=
+# The installer's own options are taken out; what's left (KEY=value settings, --server,
+# --http, --no-dynamic-setup, --firewall, --no-start, --purge) goes to droptrace, so
+# "droptrace install --server" turns the web page on.
+n=$#
+while [ "$n" -gt 0 ]; do
+	a=$1; shift; n=$((n - 1))
 	case $a in
 		--cli) edition=cli ;;
-		--server | --http) ;; # passed on: "droptrace install --server" turns the web page on
 		--gui) edition=gui ;;
 		--from-source) source=1 ;;
 		--uninstall) uninstall=1 ;;
 		--no-verify) verify=0 ;;
+		--version=*) version=${a#--version=} ;;
+		--version)
+			[ "$n" -gt 0 ] || die "--version needs a version number, like --version 0.5.0."
+			version=$1; shift; n=$((n - 1)) ;;
+		*) set -- "$@" "$a" ;;
 	esac
 done
-# What's left (KEY=value settings, --server, --http, --no-dynamic-setup, --firewall, --no-start,
-# --purge) goes to droptrace.
-n=$#
-while [ "$n" -gt 0 ]; do
-	a=$1; shift; n=$((n - 1))
-	case $a in --cli | --gui | --from-source | --uninstall | --no-verify) ;; *) set -- "$@" "$a" ;; esac
-done
+# The X.Y.Z of --version: the rest (a leading v, -beta) is left out.
+pick=
+if [ -n "$version" ] && [ $uninstall -eq 0 ]; then
+	[ $source -eq 0 ] || die "--version picks a release to download, and --from-source builds the copy you cloned. To build an earlier version, check out its tag first (git checkout v0.5.0-beta)."
+	pick=$(xyz "$version")
+	[ -n "$pick" ] || die "\"$version\" isn't a version number: give it as X.Y.Z, like --version 0.5.0."
+fi
 
 if [ $uninstall -eq 1 ]; then
 	[ -x "$BIN/droptrace" ] || die "it isn't installed."
@@ -122,17 +147,36 @@ else
 		else die "neither curl nor wget is installed, so nothing can be downloaded."
 		fi
 	}
-	# The latest release's tag, from where GitHub's "latest" link points, so
-	# every file comes from the same release.
-	latest="https://github.com/$REPO/releases/latest"
-	if command -v curl >/dev/null 2>&1; then
-		tag=$(curl -fsSI --proto '=https' --tlsv1.2 -o /dev/null -w '%{redirect_url}' "$latest" 2>/dev/null || true)
+	if [ -n "$pick" ]; then
+		# The release with that X.Y.Z, from GitHub's list of releases (0.5.0
+		# finds v0.5.0-beta). A whole tag picks between two with the same X.Y.Z.
+		fetch "https://api.github.com/repos/$REPO/releases?per_page=100" "$tmp/releases.json" 2>/dev/null ||
+			die "GitHub's list of releases couldn't be downloaded, so $pick can't be found."
+		tags=$(grep -o '"tag_name": *"[^"]*"' "$tmp/releases.json" | sed 's/.*"\([^"]*\)"$/\1/')
+		tag=$(printf '%s\n' "$tags" | grep -E "^v$(printf '%s' "$pick" | sed 's/\./\\./g')(-|\$)" || true)
+		if printf '%s\n' "$tag" | grep -qxF "v${version#[vV]}"; then tag=v${version#[vV]}; fi
+		[ -n "$tag" ] || die "there's no release $pick on GitHub. The releases there: $(printf '%s\n' "$tags" | tr '\n' ' ' | sed 's/ $//')"
+		[ "$(printf '%s\n' "$tag" | wc -l)" -eq 1 ] ||
+			die "more than one release is $pick ($(printf '%s\n' "$tag" | tr '\n' ' ' | sed 's/ $//')): give the whole tag, like --version $(printf '%s\n' "$tag" | head -n 1)."
+		say "Installing $tag (--version $version)"
 	else
-		tag=$(wget -S --spider "$latest" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | head -n 1 || true)
+		# The latest release's tag, from where GitHub's "latest" link points, so
+		# every file comes from the same release.
+		latest="https://github.com/$REPO/releases/latest"
+		if command -v curl >/dev/null 2>&1; then
+			tag=$(curl -fsSI --proto '=https' --tlsv1.2 -o /dev/null -w '%{redirect_url}' "$latest" 2>/dev/null || true)
+		else
+			tag=$(wget -S --spider "$latest" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | head -n 1 || true)
+		fi
+		tag=$(printf '%s' "${tag##*/tag/}" | tr -d '\r\n')
 	fi
-	tag=$(printf '%s' "${tag##*/tag/}" | tr -d '\r\n')
 	printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' ||
 		die "the latest release couldn't be found on GitHub. If no release has been published yet, clone the repo and run: sudo ./install.sh --from-source"
+	# An older version than the one installed is installed over it (--version).
+	have=$("$BIN/droptrace" version 2>/dev/null | cut -d' ' -f2 || true)
+	if newer "$have" "$tag"; then
+		echo "warning: $have is installed, and $tag is older. It's installed over it, keeping the settings and logs; before v1.0 an older version may refuse files a newer one wrote, and says which (docs/updating.md)." >&2
+	fi
 	base="https://github.com/$REPO/releases/download/$tag"
 	# sha256 <file>: its SHA-256, from whichever tool this system has.
 	sha256() {
@@ -164,8 +208,10 @@ else
 	fi
 	get() {   # get <asset> <file>
 		say "Downloading $1 ($tag)"
-		fetch "$base/$1" "$tmp/$2" ||
+		if ! fetch "$base/$1" "$tmp/$2"; then
+			[ -z "$pick" ] || die "$1 couldn't be downloaded from $tag: that release may not have it, or GitHub couldn't be reached."
 			die "the download failed. If no release has been published yet, clone the repo and run: sudo ./install.sh --from-source"
+		fi
 		[ $verify -eq 1 ] || return 0
 		want=$(grep " \*\{0,1\}$1\$" "$tmp/SHA256SUMS" | head -n 1 | cut -d' ' -f1)
 		[ -n "$want" ] || die "$1 isn't listed in the release's SHA256SUMS, so it can't be checked. $nocheck"
