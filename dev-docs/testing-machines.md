@@ -54,7 +54,8 @@ Not a test machine: where Claude works on DropTrace from (Remote Control, SSH wi
 
 - LXC on the same Proxmox host: unprivileged Debian 13, nesting=1, hostname `droptrace-dev`, static address, 8 vCPU / 8 GB / 64 GB, starts at boot. User `paul` with passwordless sudo (`/etc/sudoers.d/90-paul`); Australian time zone and en_AU locale.
 - Go 1.27.5 from the go.dev tarball, matching the releases (Debian's golang is older).
-- Set up by 2026-12-09: SSH keys, base tools, Go and `gh`, Claude Code and its login, the repo cloned to `/home/paul/Projects/DropTrace` with `gh auth` and the git identity. Tailscale isn't set up yet.
+- Set up by 2026-12-09: SSH keys, base tools, Go and `gh`, Claude Code and its login, the repo cloned to `/home/paul/Projects/DropTrace` with the git identity. Tailscale isn't set up yet.
+- GitHub: `gh` (and git through it) signs in with a fine-grained token that reaches only this repository: Contents, Issues, Pull requests, Workflows and Code scanning alerts read and write, Actions read. It expires 2027-03-12; GitHub emails before then. To renew, generate a new one with the same settings and run `gh auth login --with-token` in the container (#67).
 - Remote Control starts at boot: systemd service `claude-remote` runs `claude remote-control --spawn same-dir` as `paul` in a tmux session named `claude`. One session changes files at a time.
 - The full test suite passes in the container; pings needed no added permissions.
 - Set up 2026-12-11 for building and checking more locally: the GTK, WebKitGTK and AppIndicator development packages, Xvfb and ImageMagick, Chromium with Playwright (global npm), shellcheck, traceroute; staticcheck 2026.1 and gosec v2.26.1 built with Go 1.26.12, govulncheck v1.6.0 (CI's versions). The desktop app builds, runs on Xvfb and is screenshotted; the dashboard is driven in Chromium.
