@@ -1,7 +1,23 @@
 # Web page
 
 - In every build, **off by default** (`WEB_PORT="0"`). "Server" is an install option: `install.sh --server` / MSI `WEB_PORT=443` write the port into the config; `--http` gives plain HTTP on 80.
-- Read-only: GET/HEAD only, at most two downloads at once, server timeouts; nosniff, frame DENY, no-referrer and a CSP. Shows the monitored profile only. The speed test can't be run from it.
+- GET/HEAD only, unless web Settings is on (below); at most two downloads at once, server timeouts; nosniff, frame DENY, no-referrer and a CSP. Shows the monitored profile only.
+
+## Settings from the web page (#80, Paul 2026-12-12)
+
+The web page has what the desktop app has (Settings, Profiles, the speed test, Re-measure), apart from notifications and what's fenced off below. The web login counts like a sudo password (Paul): the design keeps it from becoming more than that, and keeps a flaw in the network-facing service from reaching the rest of the system.
+
+- **`WEB_SETTINGS`** (`on` by default, Paul's choice): saving from the web page. Never with `WEB_NO_LOGIN=yes` (no login, no saving). Changed only by `set`, the desktop app or an install: the web page's save refuses it.
+- **Requests:** POST only to the page's own routes, only while saving is allowed; each must carry `X-DropTrace: 1` and `Content-Type: application/json` (so another site can't send one without a CORS preflight, which is never allowed), and an `Origin` or `Sec-Fetch-Site`, when sent, must be this page's own. Bodies capped at 64 KiB.
+- **Secrets** (`WEB_PASSWORD`, `WEBHOOK_URL`) are write-only ("set" / "not set") and refused over plain HTTP. A pasted `WEB_PASSWORD_HASH` is refused: only a typed password, saved as its hash.
+- **Who saves:** never the service. It checks the changes with Settings' own rules and the fences, then writes a request (no paths: the profile's name and the changes) into its requests folder. A root helper (`droptrace apply-web-settings`) applies it and restarts the service; `SETTINGS CHANGED (from the web page, by USER from ADDRESS)` goes in the system log.
+- **The helper trusts nothing from the service:** it reads only regular files the service's account owns (no links), at most 64 KiB, at most two minutes old, deletes each, re-checks `WEB_SETTINGS`, the login and every fence against the current files, and writes only the files it works out itself from the config folder and a checked profile name: droptrace.conf, events.conf, report.conf, secrets.conf, the baseline and the change notes. Answers go in a folder only it writes.
+- **The OS holds the helper to that:**
+  - Linux (systemd only): `droptrace-settings.path` watches the requests folder and starts `droptrace-settings.service` (oneshot, root) with `ProtectSystem=strict` and `ReadWritePaths=` only `/etc/droptrace`, `/var/log/droptrace`, `/var/lib/droptrace` (and `-/etc/ufw -/lib/ufw` for `WEB_FIREWALL` with ufw), `CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_NET_ADMIN`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `NoNewPrivileges`, `RestrictAddressFamilies=AF_UNIX AF_NETLINK`, `SystemCallFilter=@system-service`. Folders: `/var/lib/droptrace/web-settings/in` (droptrace 0700: the service writes) and `out` (root:droptrace 0750: the helper writes).
+  - Windows: a demand-start service `droptrace-settings` (LocalSystem, `SERVICE_SID_TYPE_RESTRICTED`: a write-restricted token, so it can write only where `NT SERVICE\droptrace-settings` is granted: the profiles and logs folders and its `out` folder). The main service may start it (`SERVICE_START` for `NT SERVICE\droptrace`) and nothing else. Made by `install` and `msi-configure`, removed by uninstall. If the restricted token can't change the firewall rule, the firewall settings are command-only on Windows.
+  - Other inits (OpenRC, runit, SysV) and Docker: no helper, so no saving: the page shows the `droptrace set` commands (Docker: the `DT_` lines for docker-compose.yml).
+- **Fences** (`config.WebSaveCheck`, used by the service and again by the helper): `WEB_SETTINGS`, `WEB_CERT`, `WEB_KEY`, `WEB_PASSWORD_HASH` can't be changed; `WEB_TLS` only `on`; `WEB_NO_LOGIN` only `no`; `LOG_DIR` empty or a folder inside the default logs folder (no `..`, no links on the path); ports, `WEB_BIND`, `WEB_FIREWALL`, `WEB_TRUSTED_PROXY`, `LOGS_READABLE_BY` and the rest as the config's own checks allow. Profiles: new, rename, delete, Monitor; not Import… (an upload). Not from the web page: cleanup, service stop/start, Install update (the page shows the update commands).
+- **Speed test and Re-measure:** the service runs them itself (its own monitor); Re-measure's baseline is saved by the helper.
 
 ## HTTPS
 
