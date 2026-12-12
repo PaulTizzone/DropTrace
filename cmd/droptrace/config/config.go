@@ -1422,6 +1422,26 @@ func (c *Config) WebHasLogin() bool {
 	return c.WebUser != "" && (c.WebPassHash != "" || c.WebPassPlain != "")
 }
 
+// WebSaveOff says why this profile's web page can't save (so it can't change
+// the settings or profiles back), or "" when it can (#80, #87).
+func (c *Config) WebSaveOff() string {
+	switch {
+	case c.WebPort == 0:
+		return "the web page is turned off"
+	case !c.WebSettings:
+		return "saving from the web page is turned off (WEB_SETTINGS)"
+	case c.WebNoLogin || !c.WebHasLogin():
+		return "saving from the web page needs its login"
+	}
+	return ""
+}
+
+// WebPageKeys are the web page's own settings and login: what a profile made
+// from the web page with the standard settings keeps of the monitored
+// profile's, so the page can still reach it (#87).
+var WebPageKeys = []string{"WEB_PORT", "WEB_TLS", "WEB_CERT", "WEB_KEY", "WEB_REDIRECT_PORT", "WEB_FIREWALL", "WEB_BIND",
+	"WEB_USER", "WEB_PASSWORD_HASH", "WEB_NO_LOGIN", "WEB_SETTINGS", "WEB_LOGIN_ATTEMPTS", "WEB_LOGIN_LOCKOUT", "WEB_TRUSTED_PROXY"}
+
 // Describe lists every setting with its value and where it came from,
 // grouped by file.
 func (c *Config) Describe() string {

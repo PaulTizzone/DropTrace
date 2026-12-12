@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
@@ -42,7 +43,7 @@ func processWebSaves(cfgPath string) bool {
 		case req.Kind == system.WebSaveSettings:
 			webSaveSettings(active, req, &res)
 		case req.Kind == system.WebSaveProfile:
-			webSaveProfile(req, &res)
+			webSaveProfile(active, req, &res)
 		}
 		if res.OK && res.Restart {
 			restart = true
@@ -71,17 +72,10 @@ func webSaveActivePath(cfgPath string) string {
 // the monitored profile's settings, or "".
 func webSaveRefusal(active string) string {
 	cfg, _, err := config.LoadConfig(active)
-	switch {
-	case cfg == nil || err != nil:
+	if cfg == nil || err != nil {
 		return "the settings have problems: fix them on the computer itself"
-	case cfg.WebPort == 0:
-		return "the web page is turned off"
-	case !cfg.WebSettings:
-		return "saving from the web page is turned off (WEB_SETTINGS)"
-	case cfg.WebNoLogin || !cfg.WebHasLogin():
-		return "saving from the web page needs its login"
 	}
-	return ""
+	return cfg.WebSaveOff()
 }
 
 // webSaveSettings saves changes to the monitored profile's settings, after
@@ -118,8 +112,11 @@ func webSaveSettings(active string, req system.WebSaveRequest, res *system.WebSa
 
 // webSaveProfile makes, renames, deletes or monitors a profile. From the web
 // page: never the monitored profile's rename (the service would stop while
-// the page waits), and a delete never takes the logs (evidence).
-func webSaveProfile(req system.WebSaveRequest, res *system.WebSaveResult) {
+// the page waits), a delete never takes the logs (evidence), and never
+// monitoring a profile whose page couldn't save, which would leave the page
+// no way back (#87). So a profile made with the standard settings keeps the
+// monitored profile's web page settings and login (active).
+func webSaveProfile(active string, req system.WebSaveRequest, res *system.WebSaveResult) {
 	if config.CfgExplicit {
 		res.Error = "profiles aren't used with --config"
 		return
@@ -135,7 +132,10 @@ func webSaveProfile(req system.WebSaveRequest, res *system.WebSaveResult) {
 				break
 			}
 		}
-		_, err = system.ProfileNew(req.Name, from)
+		var made string
+		if made, err = system.ProfileNew(req.Name, from); err == nil && from == "" {
+			err = keepWebPage(active, made, req.By)
+		}
 		what = "made " + req.Name
 	case "rename":
 		if p := config.FindProfile(config.ConfigRoot(), req.Name); p != "" && p == config.ActiveProfile() {
@@ -148,6 +148,9 @@ func webSaveProfile(req system.WebSaveRequest, res *system.WebSaveResult) {
 		err = system.DeleteProfile(req.Name, false) // its logs stay: they're evidence
 		what = "deleted " + req.Name + " (its logs kept)"
 	case "use":
+		if err = webPageStays(req.Name); err != nil {
+			break
+		}
 		var p, old string
 		p, old, err = system.ProfileUseLater(req.Name)
 		res.Restart = err == nil && p != old
@@ -161,4 +164,42 @@ func webSaveProfile(req system.WebSaveRequest, res *system.WebSaveResult) {
 	}
 	res.OK = true
 	platform.LogInfo("Profiles: " + what + ", from the web page by " + req.By)
+}
+
+// webPageStays refuses monitoring a profile from the web page when that
+// profile's page couldn't save: it would close this page, or leave it
+// read-only, with no way back from it (#87).
+func webPageStays(name string) error {
+	p := config.FindProfile(config.ConfigRoot(), name)
+	if p == "" {
+		return nil // ProfileUseLater says there's none
+	}
+	cfg, _, err := config.LoadConfig(config.ProfileConfigPath(p))
+	if cfg == nil || err != nil {
+		return fmt.Errorf("%s's settings have problems: fix them on the computer itself", p)
+	}
+	if why := cfg.WebSaveOff(); why != "" {
+		return fmt.Errorf("%s can't be monitored from the web page: on it, %s, so you couldn't come back from here. Use the computer itself: %s profile use %s", p, why, about.Name, p)
+	}
+	return nil
+}
+
+// keepWebPage gives a profile just made with the standard settings the
+// monitored profile's web page settings and login (#87), so the web page can
+// monitor it and come back. It's saved as any save from the web page is.
+func keepWebPage(active, made, by string) error {
+	vals, _, _ := config.FileValues(active)
+	keep := map[string]string{}
+	for _, k := range config.WebPageKeys {
+		if v, ok := vals[k]; ok && v != config.SettingDefault(k) {
+			keep[k] = v
+		}
+	}
+	if len(keep) == 0 {
+		return nil
+	}
+	if saveSettings(made, keep, config.ChangeWeb, by) != web.ApplyOK {
+		return fmt.Errorf("the profile was made, but its web page settings couldn't be saved: monitor it only from the computer itself")
+	}
+	return nil
 }

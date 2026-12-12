@@ -192,7 +192,7 @@
     let name = "";
     const err = el("div", { class: "field-err small" });
     const from = el("select", { "aria-label": "Start from" },
-      el("option", { value: "", text: "The standard settings" }),
+      el("option", { value: "", text: web() ? "The standard settings, with this web page's" : "The standard settings" }),
       profiles().map(p => el("option", { value: p, text: p + "'s settings", selected: p === shown() || null })));
     const create = el("button", { class: "btn primary", disabled: true, onclick: async () => {
       create.disabled = true;
@@ -206,7 +206,8 @@
     const d = dialog("New profile", el("div", { class: "dlg-body" },
       el("div", { class: "dlg-field" }, el("label", { text: "Name" }), el("div", null, input, err)),
       el("div", { class: "dlg-field" }, el("label", { text: "Start from" }), from),
-      el("div", { class: "muted small", text: "Letters, numbers, - and _ only. It gets its own log folder and its own baseline; nothing is monitored with it until you switch to it." })), [
+      el("div", { class: "muted small", text: "Letters, numbers, - and _ only. It gets its own log folder and its own baseline; nothing is monitored with it until you switch to it." +
+        (web() ? " From the web page, the standard settings keep this page's own (its port, HTTPS and login), so you can monitor the new profile from here and come back." : "") })), [
       el("button", { class: "btn", onclick: () => d.close() }, "Cancel"), create]);
   }
 
