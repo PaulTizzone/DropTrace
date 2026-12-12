@@ -4,6 +4,8 @@ The Viewer shows DropTrace logs from another computer in the same dashboard as t
 
 Nothing is installed, nothing is sent anywhere, and the files you open are never changed.
 
+> **More detail:** the [Viewer page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Viewer) has the AppImage and file-dialog troubleshooting, what's in a Viewer export, how files are unpacked and where it shows.
+
 ## Get it
 
 Download it from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest). It's portable: one file, nothing to install, and nothing left behind.
@@ -17,7 +19,7 @@ Releases list each file's SHA-256 in `SHA256SUMS`, with [signed build provenance
 
 Every other edition has the Viewer built in too: `droptrace viewer FILE`.
 
-If the AppImage won't start (an error about FUSE), run it with `--appimage-extract-and-run`, or install your distribution's `fuse3` (or `fuse`) package. Picking a file needs `kdialog` (KDE) or `zenity` (GNOME and most others); without either, give the file on the command line.
+If the AppImage won't start (an error about FUSE), run it with `--appimage-extract-and-run` or install `fuse3`. Picking a file needs `kdialog` or `zenity`; otherwise give the file on the command line.
 
 ## Make a Viewer export
 
@@ -62,11 +64,7 @@ From the **Export** tab you can make every export again from what you're viewing
 
 ### Where it shows
 
-On **Windows** the dashboard opens in its own window (Microsoft Edge WebView2, part of Windows 11 and up-to-date Windows 10). Without WebView2 (Windows Server out of the box), it uses your browser instead, like Linux.
-
-On **Linux** (and with `--browser` anywhere) it opens in your web browser, served on `127.0.0.1` only (this computer), on a random port, behind a one-time key in the address: other computers can't reach it, and other people on this computer can't open it without that address. It stops a few minutes after you close the page, or with Ctrl+C. `--no-open` just prints the address, e.g. to open it through an SSH tunnel.
-
-The files are unpacked into a private temporary folder (only DropTrace's own files, by name; links are never followed, and there are size limits so a broken file can't fill the disk), which is deleted when the Viewer closes, or the next time it starts if it couldn't be.
+On **Windows** the dashboard opens in its own WebView2 window (or your browser, where WebView2 is missing). On **Linux** (and with `--browser`) it opens in your browser, served on `127.0.0.1` only, on a random port, behind a one-time key, and stops a few minutes after you close the page; `--no-open` just prints the address. Files are unpacked into a private temporary folder that's deleted when the Viewer closes ([how](https://github.com/PaulTizzone/droptrace/wiki/Viewer#where-it-shows)).
 
 ## Limits
 

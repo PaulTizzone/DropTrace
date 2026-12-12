@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Changed
+
+- Documentation slimmed: each guide in `docs/` keeps the essentials and points to its page in the new GitHub Wiki for longer explanations, alternatives and every option. The README's feature list and edition comparison moved there too (#49).
+
 ### Fixed
 
 - An event inside its cooldown that opened a new incident left it with no title and no events: `INCIDENT medium : 0 events` in the events log, and "undefined" on the Overview banner (#72, #65).
