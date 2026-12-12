@@ -568,9 +568,7 @@ func moveOnReboot(path string) error {
 // control, as an administrator, could be pointed elsewhere with a link
 // (docs/known-limitations.md).
 func purgeData() {
-	for _, logDir := range config.AllLogDirs(config.DefaultConfigPath()) {
-		logstore.RemoveLogDir(logDir) // a custom log folder keeps everything but our files
-	}
+	logstore.PurgeLogs(config.AllLogDirs(config.DefaultConfigPath())) // a custom log folder keeps everything but our files
 	os.RemoveAll(config.DataDir())
 }
 

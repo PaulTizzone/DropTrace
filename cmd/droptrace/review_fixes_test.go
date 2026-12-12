@@ -35,6 +35,40 @@ func TestPurgeKeepsOtherFilesInACustomLogDir(t *testing.T) {
 	}
 }
 
+// A purge deletes the whole standard log folder, folders no profile points
+// at included (#83), without following links out of it, and still keeps
+// what isn't DropTrace's in a custom LOG_DIR.
+func TestPurgeLogsDeletesTheStandardLogFolder(t *testing.T) {
+	t.Setenv("DT_USER_MODE", "1")
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := config.LogRoot()
+	for _, d := range []string{"Home", "default", "Work"} { // only Home is a current profile's
+		os.MkdirAll(filepath.Join(root, d), 0o755)
+		os.WriteFile(filepath.Join(root, d, "droptrace-2026-12-01.log"), []byte("x"), 0o644)
+	}
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "precious.txt"), []byte("keep me"), 0o644)
+	if err := os.Symlink(outside, filepath.Join(root, "Work", "link")); err != nil {
+		t.Skip("can't make links here:", err)
+	}
+	custom := t.TempDir()
+	os.WriteFile(filepath.Join(custom, "droptrace-2026-12-01.log"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(custom, "my-notes.txt"), []byte("x"), 0o644)
+	logstore.PurgeLogs([]string{filepath.Join(root, "Home"), custom})
+	if _, err := os.Lstat(root); err == nil {
+		t.Error("the standard log folder was kept")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "precious.txt")); err != nil {
+		t.Error("purge followed a link out of the log folder")
+	}
+	if _, err := os.Stat(filepath.Join(custom, "my-notes.txt")); err != nil {
+		t.Error("purge deleted a file DropTrace didn't write")
+	}
+	if _, err := os.Stat(filepath.Join(custom, "droptrace-2026-12-01.log")); err == nil {
+		t.Error("the custom folder's log was kept")
+	}
+}
+
 func TestPlainHTTPWebhookWarning(t *testing.T) {
 	for u, want := range map[string]bool{
 		"http://ntfy.sh/topic":            true,

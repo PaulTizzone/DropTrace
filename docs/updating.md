@@ -42,7 +42,7 @@ From v1.0, updates will upgrade older files themselves, and every version will r
 
 | Edition | How |
 |---|---|
-| **Linux** (any program edition) | `sudo droptrace uninstall` keeps the config and logs; `--purge` deletes them too. Or `curl -fsSL .../install.sh \| sudo sh -s -- --uninstall --purge`. |
+| **Linux** (any program edition) | `sudo droptrace uninstall` keeps the config and logs; `--purge` deletes them too (all of `/var/log/droptrace`, deleted profiles' logs included; from a custom `LOG_DIR`, only DropTrace's files). Or `curl -fsSL .../install.sh \| sudo sh -s -- --uninstall --purge`. |
 | **Linux desktop app only** | `sudo droptrace desktop-uninstall` removes the app and leaves the service. |
 | **Docker** | `docker compose down`, then delete the folder (the logs are in `./data`). |
 | **Windows** | **Settings → Apps → Installed apps → DropTrace → Uninstall**. The config and logs in `C:\ProgramData\DropTrace` are kept, unless you uninstall with `msiexec /x <msi> PURGE=1`. Each person's dashboard window cache (`%LOCALAPPDATA%\droptrace`) and Welcome Wizard marker are left for them to delete ([why](known-limitations.md#uninstalling-leaves-whats-in-each-persons-own-folders)). Everything else (the service, programs, shortcuts, PATH entry, event log source) is removed. |

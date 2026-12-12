@@ -40,6 +40,17 @@ func RemoveLogDir(dir string) {
 	RemoveOwnLogFiles(dir)
 }
 
+// PurgeLogs deletes the logs for uninstall --purge: each of dirs (as
+// RemoveLogDir does), then the standard log folder whole, so the folders no
+// profile points at any more go too: a deleted profile's, or the one used
+// before LOG_DIR changed (#83). Links in it are removed, never followed.
+func PurgeLogs(dirs []string) {
+	for _, d := range dirs {
+		RemoveLogDir(d)
+	}
+	os.RemoveAll(config.LogRoot())
+}
+
 // removeOwnLogFiles deletes only the files DropTrace writes in a log folder
 // (the daily files and its own state files), then the folder if it's empty.
 // ownLogFile is a file DropTrace keeps in a log folder.

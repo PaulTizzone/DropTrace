@@ -731,10 +731,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 		say("Deleting the config and logs")
 		config.RemoveConfigs(cfgPath)
 		removeRunnerWelcome() // yours only, so the Welcome Wizard shows again
-		for _, logDir := range logDirs {
-			logstore.RemoveLogDir(logDir)
-		}
-		os.Remove(config.LogRoot()) // only if it's now empty
+		logstore.PurgeLogs(logDirs)
 		if d := updatesDir(); d != "" {
 			os.RemoveAll(d)            // root's own, 0700: only update folders
 			os.Remove(filepath.Dir(d)) // /var/lib/droptrace, if now empty
