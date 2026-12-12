@@ -362,9 +362,18 @@ func welcomeMarker() string {
 // RemoveOwnWelcome deletes this account's own Welcome Wizard marker (and its
 // folder, if that's then empty), so the wizard shows again after a purge.
 func RemoveOwnWelcome() {
-	m := welcomeMarker()
-	os.Remove(m)
-	os.Remove(filepath.Dir(m)) // only if it's now empty
+	dir, err := os.UserConfigDir()
+	if err == nil {
+		RemoveWelcomeIn(dir)
+	}
+}
+
+// RemoveWelcomeIn deletes the marker in configDir, a config folder of the
+// account running this (never someone else's).
+func RemoveWelcomeIn(configDir string) {
+	dir := filepath.Join(configDir, WelcomeDirName())
+	os.Remove(filepath.Join(dir, WelcomeMarkerName))
+	os.Remove(dir) // only if it's now empty
 }
 
 // ---- saving into the service's files ----

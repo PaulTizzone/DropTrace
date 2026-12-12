@@ -66,6 +66,7 @@ var (
 	ProcShellExecuteW        = modShell32.NewProc("ShellExecuteW")
 	ProcSHBrowseForFolderW   = modShell32.NewProc("SHBrowseForFolderW")
 	ProcSHGetPathFromIDListW = modShell32.NewProc("SHGetPathFromIDListW")
+	procSHGetKnownFolderPath = modShell32.NewProc("SHGetKnownFolderPath")
 	procIsUserAnAdmin        = modShell32.NewProc("IsUserAnAdmin")
 
 	ProcGetSaveFileNameW = ModComdlg32.NewProc("GetSaveFileNameW")
@@ -169,4 +170,29 @@ func IsElevated() bool {
 func Utf16z(s string) []uint16 {
 	u, _ := syscall.UTF16FromString(strings.ReplaceAll(s, "\x00", ""))
 	return u
+}
+
+// RoamingAppData is this process's account's own Roaming AppData folder, from
+// Windows rather than %APPDATA%: an MSI custom action that runs as the person
+// may not have their environment.
+func RoamingAppData() (string, error) {
+	folderID := syscall.GUID{Data1: 0x3EB685DB, Data2: 0x65F9, Data3: 0x4CF6, Data4: [8]byte{0xA0, 0x3A, 0xE3, 0xEF, 0x65, 0x72, 0x9F, 0x3D}} // FOLDERID_RoamingAppData
+	var p *uint16
+	r, _, _ := procSHGetKnownFolderPath.Call(uintptr(unsafe.Pointer(&folderID)), 0, 0, uintptr(unsafe.Pointer(&p)))
+	if p != nil {
+		defer ProcCoTaskMemFree.Call(uintptr(unsafe.Pointer(p)))
+	}
+	if r != 0 || p == nil {
+		return "", syscall.Errno(r)
+	}
+	return syscall.UTF16ToString(unsafe.Slice(p, wcslen(p))), nil
+}
+
+// wcslen is the length of a NUL-terminated UTF-16 string.
+func wcslen(p *uint16) int {
+	n := 0
+	for ptr := unsafe.Pointer(p); *(*uint16)(ptr) != 0; ptr = unsafe.Add(ptr, 2) {
+		n++
+	}
+	return n
 }

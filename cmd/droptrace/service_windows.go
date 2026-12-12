@@ -33,23 +33,24 @@ import (
 // Windows Installer can't do by itself (writing the config, folder permissions).
 
 var platformCommands = map[string]func(cfgPath string, opts []string) int{
-	"service":         cmdService,
-	"install":         cmdInstall,
-	"uninstall":       cmdUninstall,
-	"start":           func(_ string, _ []string) int { return cmdServiceControl("start") },
-	"stop":            func(_ string, _ []string) int { return cmdServiceControl("stop") },
-	"restart":         func(_ string, _ []string) int { return cmdServiceControl("restart") },
-	"on":              func(_ string, _ []string) int { return cmdServiceControl("start") }, // the scripts' words
-	"off":             func(_ string, _ []string) int { return cmdServiceControl("stop") },
-	"service-control": func(_ string, o []string) int { return cmdServiceControl(strings.Join(o, "")) },
-	"apply-config":    cmdApplyConfig,
-	"set":             cmdSet,
-	"msi-configure":   cmdMSIConfigure,
-	"msi-purge":       cmdMSIPurge,
-	"msi-remove":      cmdMSIRemove,
-	"install-update":  cmdInstallUpdate,
-	"update":          cmdUpdate,
-	"tray":            window.CmdTray,
+	"service":            cmdService,
+	"install":            cmdInstall,
+	"uninstall":          cmdUninstall,
+	"start":              func(_ string, _ []string) int { return cmdServiceControl("start") },
+	"stop":               func(_ string, _ []string) int { return cmdServiceControl("stop") },
+	"restart":            func(_ string, _ []string) int { return cmdServiceControl("restart") },
+	"on":                 func(_ string, _ []string) int { return cmdServiceControl("start") }, // the scripts' words
+	"off":                func(_ string, _ []string) int { return cmdServiceControl("stop") },
+	"service-control":    func(_ string, o []string) int { return cmdServiceControl(strings.Join(o, "")) },
+	"apply-config":       cmdApplyConfig,
+	"set":                cmdSet,
+	"msi-configure":      cmdMSIConfigure,
+	"msi-purge":          cmdMSIPurge,
+	"msi-forget-welcome": cmdMSIForgetWelcome,
+	"msi-remove":         cmdMSIRemove,
+	"install-update":     cmdInstallUpdate,
+	"update":             cmdUpdate,
+	"tray":               window.CmdTray,
 }
 
 // ---- running as a service ----
@@ -481,7 +482,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	removeFromPath(dir)
 	if purge {
 		purgeData()
-		web.RemoveOwnWelcome() // the account running this only (the MSI runs as SYSTEM, and touches nobody's)
+		cmdMSIForgetWelcome("", nil) // the account running this only
 		fmt.Println("Deleted the config and logs.")
 	} else {
 		fmt.Printf("Kept the config and logs in %s (uninstall --purge deletes them).\n", config.DataDir())
@@ -729,6 +730,18 @@ func cmdMSIRemove(_ string, _ []string) int {
 
 func cmdMSIPurge(_ string, _ []string) int {
 	purgeData()
+	return 0
+}
+
+// cmdMSIForgetWelcome is the MSI's custom action on an uninstall with
+// PURGE=1 that runs as the person uninstalling (Impersonate="yes"): it
+// deletes their own Welcome Wizard marker, so the wizard shows again after a
+// reinstall. Run silently as SYSTEM, it's SYSTEM's own (there is none):
+// nobody else's folders are touched.
+func cmdMSIForgetWelcome(_ string, _ []string) int {
+	if dir, err := platform.RoamingAppData(); err == nil {
+		web.RemoveWelcomeIn(dir)
+	}
 	return 0
 }
 

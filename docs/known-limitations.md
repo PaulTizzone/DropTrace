@@ -77,7 +77,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 ## Uninstalling leaves what's in each person's own folders
 
-**What:** a purge deletes the config and logs, but not the dashboard window's cache in each person's `%LOCALAPPDATA%\droptrace`, or other people's Welcome Wizard marker (`%APPDATA%\DropTrace\.welcomed`, `~/.config/droptrace/.welcomed` on Linux), so after a reinstall the wizard doesn't show for them. `droptrace uninstall --purge` deletes the marker of the person who runs it (on Linux, the one behind `sudo` or `pkexec`); the MSI's `PURGE=1` runs as SYSTEM and deletes nobody's.
+**What:** a purge deletes the config and logs, but not the dashboard window's cache in each person's `%LOCALAPPDATA%\droptrace`, or other people's Welcome Wizard marker (`%APPDATA%\DropTrace\.welcomed`, `~/.config/droptrace/.welcomed` on Linux), so after a reinstall the wizard doesn't show for them. A purge deletes the marker of the person who runs it: `droptrace uninstall --purge` (on Linux, the one behind `sudo` or `pkexec`), or `msiexec /x ... PURGE=1` started from their own session. Run silently as SYSTEM (an RMM), the MSI deletes nobody's.
 **Why:** deleting inside folders other people control, as SYSTEM or root, could be redirected with a link to delete something else. Each person can delete their own.
 **Meanwhile:** delete `%LOCALAPPDATA%\droptrace` and the marker as that person, or with your RMM in each user's context.
 

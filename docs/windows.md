@@ -101,7 +101,7 @@ The MSI takes these on the `msiexec` command line (as `NAME=value`, uppercase):
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
 | `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md), over HTTPS with a self-signed certificate made at install (or `WEB_TLS=off` and `80` for plain HTTP), With `WEB_FIREWALL=on` it also adds a firewall rule for its ports (and the redirect on 80) on private and domain networks, which follows later changes and goes on uninstall; by default there's none. `WEB_USER` can go here; the page stays off until the password is set after installing with `droptrace web-password` (see above). The lockout settings and `WEB_TRUSTED_PROXY` work as well. |
 | `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start (see [Baseline](configuration.md#baseline)). |
-| `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs. |
+| `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs, and the Welcome Wizard marker of the person uninstalling (none when run as SYSTEM). |
 
 If the settings given to the installer have problems, the install stops and rolls back; the MSI log says why (`msiexec /i ... /l*v install.log`).
 

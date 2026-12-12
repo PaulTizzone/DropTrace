@@ -193,6 +193,10 @@
     <CustomAction Id="RemoveExtras" FileRef="NtExe" Execute="deferred" Impersonate="no" Return="ignore" ExeCommand="msi-remove" />
     <!-- Uninstall with PURGE=1: delete the config and logs too. -->
     <CustomAction Id="Purge" FileRef="NtExe" Execute="deferred" Impersonate="no" Return="ignore" ExeCommand="msi-purge" />
+    <!-- With PURGE=1, as the person uninstalling (not SYSTEM): delete their own Welcome
+         Wizard marker, so the wizard shows again. Run silently as SYSTEM, it finds none:
+         nobody else's folders are touched. -->
+    <CustomAction Id="ForgetWelcome" FileRef="NtExe" Execute="deferred" Impersonate="yes" Return="ignore" ExeCommand="msi-forget-welcome" />
     <!-- After an interactive install, open the dashboard for the person installing. -->
     <CustomAction Id="LaunchTray" FileRef="TrayExeFile" Execute="immediate" Impersonate="yes" Return="asyncNoWait" ExeCommand="--open" />
 
@@ -200,6 +204,7 @@
       <Custom Action="Configure" After="InstallServices" Condition="NOT REMOVE" />
       <Custom Action="RemoveExtras" Before="RemoveFiles" Condition="REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="Purge" Before="RemoveFiles" Condition="REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND PURGE = &quot;1&quot;" />
+      <Custom Action="ForgetWelcome" Before="RemoveFiles" Condition="REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND PURGE = &quot;1&quot;" />
       <Custom Action="LaunchTray" After="InstallFinalize" Condition="NOT REMOVE AND TRAY = 1 AND UILevel &gt;= 3" />
     </InstallExecuteSequence>
   </Package>
