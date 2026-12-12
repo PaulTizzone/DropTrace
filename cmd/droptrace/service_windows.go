@@ -481,6 +481,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	removeFromPath(dir)
 	if purge {
 		purgeData()
+		web.RemoveOwnWelcome() // the account running this only (the MSI runs as SYSTEM, and touches nobody's)
 		fmt.Println("Deleted the config and logs.")
 	} else {
 		fmt.Printf("Kept the config and logs in %s (uninstall --purge deletes them).\n", config.DataDir())

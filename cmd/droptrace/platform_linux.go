@@ -595,6 +595,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	if purge {
 		say("Deleting the config and logs")
 		config.RemoveConfigs(cfgPath)
+		removeRunnerWelcome() // yours only, so the Welcome Wizard shows again
 		for _, logDir := range logDirs {
 			logstore.RemoveLogDir(logDir)
 		}

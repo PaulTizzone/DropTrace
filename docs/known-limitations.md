@@ -13,7 +13,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 7 | [The web page's login is a password only](#the-web-pages-login-is-a-password-only) | By design |
 | 8 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
 | 9 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
-| 10 | [Uninstalling leaves each person's window cache](#uninstalling-leaves-each-persons-window-cache) | By design |
+| 10 | [Uninstalling leaves what's in each person's own folders](#uninstalling-leaves-whats-in-each-persons-own-folders) | By design |
 | 11 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
 | 12 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
 | 13 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
@@ -75,11 +75,11 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **Why:** UAC shows the program, not its arguments; no program can change that. The helper only saves DropTrace's own settings, through the same checks as `droptrace set`.
 **Meanwhile:** on managed machines install with `TRAY=0` and change settings as an administrator (`droptrace set`), and don't approve DropTrace prompts in someone else's session.
 
-## Uninstalling leaves each person's window cache
+## Uninstalling leaves what's in each person's own folders
 
-**What:** `PURGE=1` (and `droptrace uninstall --purge`) delete the config and logs, but not the dashboard window's cache in each person's `%LOCALAPPDATA%\droptrace`.
-**Why:** deleting inside folders other people control, as SYSTEM, could be redirected with a link to delete something else. Each person can delete their own.
-**Meanwhile:** delete `%LOCALAPPDATA%\droptrace` as that person, or with your RMM in each user's context.
+**What:** a purge deletes the config and logs, but not the dashboard window's cache in each person's `%LOCALAPPDATA%\droptrace`, or other people's Welcome Wizard marker (`%APPDATA%\DropTrace\.welcomed`, `~/.config/droptrace/.welcomed` on Linux), so after a reinstall the wizard doesn't show for them. `droptrace uninstall --purge` deletes the marker of the person who runs it (on Linux, the one behind `sudo` or `pkexec`); the MSI's `PURGE=1` runs as SYSTEM and deletes nobody's.
+**Why:** deleting inside folders other people control, as SYSTEM or root, could be redirected with a link to delete something else. Each person can delete their own.
+**Meanwhile:** delete `%LOCALAPPDATA%\droptrace` and the marker as that person, or with your RMM in each user's context.
 
 ## The speed test ignores INTERFACE
 

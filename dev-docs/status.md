@@ -12,7 +12,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Next
 
-1. Go through the v0.5.1-beta findings with Paul (Open questions below), then fix them: #72 (with #65), #68 (Linux) and four of #76's items are in main, labelled `claude to test`; the rest of #76 and #68's Windows `.welcomed` remain; #71, #74 and #75 change the evidence, so each gets a design walk-through first; #73 is docs (and a decision on winget).
+1. Go through the v0.5.1-beta findings with Paul (Open questions below), then fix them: #72 (with #65), #68 and four of #76's items are in main, labelled `claude to test`; the rest of #76 remains; #71, #74 and #75 change the evidence, so each gets a design walk-through first; #73 is docs (and a decision on winget).
 2. Paul: decide on the test machines' state and the `v0.5.1-beta` snapshot (above), then test what's still untested below, mostly what needs a person: pkexec and UAC prompts, the tray's Install update, Wi-Fi and cable dropouts, webhooks.
 3. Then: #17 code signing, v1.0.0. Last: #20 the scripts' rewrite (writing the new raw log); the RMM scripts become lite network stability monitors, their features decided with Paul then.
 
@@ -24,7 +24,6 @@ All open work: `gh issue list`.
 - #74: should a TCP failure end at the first successful TCP check during the dropout? And should the DNS outage text say it's known only to the nearest DNS check?
 - #75: should the baseline leave out speed-test time, should rounds during a speed test be marked in the report, and what should happen to a result the server throttled?
 - #73: keep looking for Ookla in winget's links folder (and document an ACL fix), or drop winget?
-- #68: delete `%APPDATA%\DropTrace\.welcomed` on uninstall, or document it?
 
 ## Untested on the test machines (try first)
 

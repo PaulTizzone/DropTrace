@@ -9,7 +9,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Fixed
 
 - An event inside its cooldown that opened a new incident left it with no title and no events: `INCIDENT medium : 0 events` in the events log, and "undefined" on the Overview banner (#72, #65).
-- Linux: `uninstall --purge` left `/etc/droptrace` (each profile's change notes) and `/var/lib/droptrace/updates` (#68).
+- Linux: `uninstall --purge` left `/etc/droptrace` (each profile's change notes) and `/var/lib/droptrace/updates` (#68). `uninstall --purge` also deletes the Welcome Wizard marker of the person running it (Linux: the one behind `sudo` or `pkexec`), so the wizard shows again after a reinstall; other people's are left (#68).
 - `export --from/--to` with times says the times it saved, and `update --reinstall` ends with "Reinstalled DropTrace ..." (#76).
 - Windows: `set` and `web-password` list the settings they changed, as on Linux, and `install.ps1` waits for the service's first status before showing it, so a fresh install no longer says "not recording right now" (#76).
 

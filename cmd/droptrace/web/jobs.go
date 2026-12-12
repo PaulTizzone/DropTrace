@@ -337,17 +337,34 @@ func (a *App) runMeasure(ctx context.Context, j *job) (any, error) {
 	return bl, err
 }
 
+// WelcomeMarkerName is the file, in the person's own config folder
+// (WelcomeDirName inside os.UserConfigDir), that says they've seen the
+// Welcome Wizard. A purge deletes the one of the person who runs it.
+const WelcomeMarkerName = ".welcomed"
+
+// WelcomeDirName is DropTrace's folder in the person's config folder.
+func WelcomeDirName() string {
+	if runtime.GOOS == "windows" {
+		return "DropTrace"
+	}
+	return "droptrace"
+}
+
 // welcomeMarker is the file that says this person has seen the Welcome Wizard.
 func welcomeMarker() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		dir = os.TempDir()
 	}
-	name := "droptrace"
-	if runtime.GOOS == "windows" {
-		name = "DropTrace"
-	}
-	return filepath.Join(dir, name, ".welcomed")
+	return filepath.Join(dir, WelcomeDirName(), WelcomeMarkerName)
+}
+
+// RemoveOwnWelcome deletes this account's own Welcome Wizard marker (and its
+// folder, if that's then empty), so the wizard shows again after a purge.
+func RemoveOwnWelcome() {
+	m := welcomeMarker()
+	os.Remove(m)
+	os.Remove(filepath.Dir(m)) // only if it's now empty
 }
 
 // ---- saving into the service's files ----
