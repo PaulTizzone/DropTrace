@@ -138,7 +138,7 @@ func updateProgramFiles(cfgPath string, info *update.ReleaseInfo, dir string) in
 		fmt.Fprintf(os.Stderr, "%s: the update stopped: %v. Run %s update again, or download the release.\n", about.Name, err, about.Name)
 		return 1
 	}
-	fmt.Printf("\nUpdated to DropTrace %s.\n", info.Version)
+	fmt.Printf("\n%s\n", updatedText(info.Version))
 	return 0
 }
 

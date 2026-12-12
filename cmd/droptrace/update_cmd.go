@@ -208,3 +208,12 @@ func installerFailed(cfgPath string, at int64, to, reason string) {
 	noteUpdateStep(engine.UpdateFailed, to, reason)
 	config.MarkUpdateReported(cfgPath, at)
 }
+
+// updatedText is the closing line of an update, or of a reinstall of the
+// same version (#76).
+func updatedText(version string) string {
+	if version == about.Version {
+		return "Reinstalled DropTrace " + version + "."
+	}
+	return "Updated to DropTrace " + version + "."
+}

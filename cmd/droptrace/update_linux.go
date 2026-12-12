@@ -151,7 +151,7 @@ func installRelease(cfgPath string, info *update.ReleaseInfo, _ updateOpts) int 
 			fmt.Println("warning: setting up the desktop app's menu entry:", err)
 		}
 	}
-	fmt.Printf("\nUpdated to DropTrace %s.\n", info.Version)
+	fmt.Printf("\n%s\n", updatedText(info.Version))
 	if withGUI && os.Getenv("PKEXEC_UID") == "" {
 		fmt.Println("If the desktop app is open, quit it from the tray menu and open it again to use the new version.")
 	}

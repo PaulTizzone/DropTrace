@@ -121,7 +121,11 @@ func cmdExport(cfgPath string, opts []string) int {
 		return 1
 	}
 	if out != "-" {
-		fmt.Fprintf(os.Stderr, "Saved %s (%s to %s)\n", out, from.Format("2006-01-02"), to.Add(-time.Second).Format("2006-01-02"))
+		span := from.Format("2006-01-02") + " to " + to.Add(-time.Second).Format("2006-01-02")
+		if fromS != "" && (!from.Equal(human.StartOfDay(from)) || !to.Equal(human.StartOfDay(to))) {
+			span = from.Format("2006-01-02 15:04") + " to " + to.Format("2006-01-02 15:04") // times asked for (#76)
+		}
+		fmt.Fprintf(os.Stderr, "Saved %s (%s)\n", out, span)
 	}
 	return 0
 }
