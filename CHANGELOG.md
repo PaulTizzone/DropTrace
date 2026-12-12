@@ -6,6 +6,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+## v0.5.1-beta - 2026-12-12
+
 ### Added
 
 - The system log records every update attempt and how it ended: `UPDATE STARTED`, `UPDATE CANCELLED` (an administrator prompt cancelled), `UPDATE FAILED` with why, and `REINSTALLED` for the same version. `UPDATE CHECK` says whether the app or the command line asked (#55).
