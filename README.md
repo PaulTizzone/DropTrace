@@ -200,6 +200,7 @@ sudo ./install.sh --from-source --server     # build and install (or --gui, or n
 | [DropTrace Viewer](docs/viewer.md) | Viewing logs from another computer in the same dashboard, read-only: Viewer exports, evidence ZIPs, folders of logs |
 | [Logs and evidence](docs/logs.md) · [Log file format](docs/log-format.md) | Reading the logs, cleanup, and getting evidence your ISP will accept; every line of the raw log |
 | [Updating](docs/updating.md) · [Uninstalling](docs/updating.md#uninstalling) | Keeping every edition up to date, and what an update upgrades for you |
+| [Changelog](CHANGELOG.md) | What changed in each release |
 | [Known limitations](docs/known-limitations.md) | What DropTrace doesn't do (yet), why, and what to do meanwhile |
 | [Building and releasing](docs/building.md) | Building from source, the release workflow, the repository layout |
 | [Developer docs](dev-docs/README.md) | The design and where development is up to |

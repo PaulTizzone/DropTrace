@@ -69,6 +69,8 @@ go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated da
 
 ## Releasing
 
+First, the changelog: in [CHANGELOG.md](../CHANGELOG.md), rename the `## Unreleased` heading to the new tag and today's date (`## v0.5.1-beta - 2026-12-13`), put a new, empty `## Unreleased` above it, and push that to `main` (Claude does this when asked). That section becomes the release's notes, followed by GitHub's link to every commit since the release before. The workflow refuses a tag without a section, before building anything; a test checks the file's headings on every push.
+
 To publish a release (which the installers and the update checks download), either:
 
 - on GitHub, go to **Actions → Release → Run workflow**, pick the branch (usually `main`), type the new tag (like `v0.2.0-alpha`) and click **Run workflow**. The tag is made on that branch's newest commit when the release is published, and the workflow then starts the Docker image and the Configurator for it; or
@@ -107,6 +109,7 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | Path | What it is |
 |---|---|
 | `README.md`, `docs/`, `SECURITY.md` | The documentation, and how to report a security problem |
+| `CHANGELOG.md` | What changed in each release: each release's notes |
 | `dev-docs/` | The design and where development is up to (for contributors) |
 | `CLAUDE.md` | Instructions for Claude, which writes the code |
 | `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` | The default config files, with every setting explained (written by the program) |
@@ -120,7 +123,7 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | `scripts/` | The scripts edition: `droptrace-scripts.conf`, `engine/` (bash and PowerShell), installers, `rmm/` scripts, `tools/build-scripts.sh` |
 | `packaging/windows/` | The MSI (WiX), its build script (which also builds the Viewer's `.exe`), `install.ps1`, the RMM script for the desktop app, and `devvm/`: setup scripts for the Windows development VM (not for installed systems) |
 | `packaging/linux/` | `build-appimage.sh`: the Viewer as an AppImage |
-| `.github/workflows/` | CI, the release, the Docker image, the Configurator's GitHub Pages site, and the scheduled checks |
+| `.github/workflows/` | CI, the release, the Docker image, the Configurator's GitHub Pages site, and the scheduled checks; `.github/release-notes.sh` takes a release's notes from `CHANGELOG.md` |
 
 Inside `cmd/droptrace/`, one Go package per folder. Each one uses only the packages above it in this table:
 

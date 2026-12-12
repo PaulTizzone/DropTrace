@@ -29,7 +29,7 @@ To check what's installed: `droptrace version` shows the version, edition and pl
 
 ## What an update changes
 
-Before v1.0, the formats of DropTrace's files can change from one version to the next, and an update doesn't convert them. Each file says which format it's in, so a version that meets a format it doesn't read refuses it and says so, rather than misreading it. The release notes say when a format changes.
+Before v1.0, the formats of DropTrace's files can change from one version to the next, and an update doesn't convert them. Each file says which format it's in, so a version that meets a format it doesn't read refuses it and says so, rather than misreading it. The [changelog](../CHANGELOG.md) (each release's notes) says when a format changes.
 
 - **Config files** carry a `CONFIG_VERSION` line. A file in another format isn't read or written: the error names the file and what to do (use the version that wrote it, or start again from `droptrace default-config`).
 - **State files** beside the logs carry a format number. A `speedtests.json` or `networks.json` in another format isn't read or written over; a `.settings.json` or `.changes.json` in another format isn't compared with (the system log says so) and is replaced; a `baseline.json` in another format isn't used, and the monitor measures the connection again.

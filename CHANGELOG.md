@@ -1,0 +1,140 @@
+# Changelog
+
+What changed in each release, newest first. Each release's notes on GitHub are its section here; numbers like #55 are GitHub issues. Before v1.0, file formats can change between versions without being converted ([What an update changes](docs/updating.md#what-an-update-changes)): a **Formats** line says when they do.
+
+Releases before v0.4.0-beta are no longer on GitHub; their tags are.
+
+## Unreleased
+
+### Added
+
+- The system log records every update attempt and how it ended: `UPDATE STARTED`, `UPDATE CANCELLED` (an administrator prompt cancelled), `UPDATE FAILED` with why, and `REINSTALLED` for the same version. `UPDATE CHECK` says whether the app or the command line asked (#55).
+- Custom ranges with times, not only dates, on Details, Logs and Export, in the logs' time zone (#53).
+- The PDF report has its contents on page 1, bookmarks, and links between sections (#56), and is tagged for screen readers: headings, tables with their headers, and a description of each chart (#59).
+- Ookla's Speedtest CLI as a third speed test provider, when it's installed (#54).
+- The AI analysis export: the data and logs with a guide that tells an AI what was measured, what was calculated and what DropTrace concluded (Export card, `droptrace export ai`) (#61).
+- The install scripts take a version: `install.sh --version 0.4.0`, `install.ps1 -Version 0.4.0` (#64).
+
+### Changed
+
+- Settings shows only what applies: LibreSpeed and Ookla are each turned on or off, and the speed test card offers only those that are on. The Configurator's Web page section shows only the port while the page is off (#60).
+
+### Fixed
+
+- `droptrace update` no longer suggests `--reinstall` where it can't update (Docker, the Flatpak, a copy that isn't installed).
+
+## v0.5.0-beta - 2026-12-11
+
+### Added
+
+- `droptrace update` updates an install from the command line on Linux and Windows, keeping the edition, settings and logs (`--check`, `--yes`, `--reinstall`). The Linux desktop app's **Install update** runs it (#50).
+- Linux watches network adapters and Wi-Fi as Windows does: Wi-Fi connecting and disconnecting, its signal, and adapters going down (#21).
+- The system log records settings changes (how and by whom; a secret only as set, changed or cleared), updates and update checks (#48). The Logs tab groups its kinds.
+- **Import…** in the desktop app makes a new profile from a Viewer export (#32).
+- LibreSpeed as a second speed test provider (#39).
+- **What was measured**: a facts-only list in the PDF, the text report and the dashboard (#44). **Where the pings stopped** on Details (#42).
+- Connection type takes any text, with common types suggested (#51).
+- A warning when the time zone is UTC only because nothing chose one (#41).
+- With only nftables or iptables on Linux, the exact firewall commands for the web page, and how that system keeps them after a restart (#38).
+
+### Changed
+
+- The desktop app's speed test runs in the service, with no UAC or pkexec prompt (#36).
+- The web page's ports are opened in the firewall only when asked: `WEB_FIREWALL` is off by default, and `install --firewall` replaces `--no-firewall` (#38).
+- Conclusions name the other possible causes, not one, with softer wording and flags for packet loss (#42, #43). A failed DNS check says the lookups failed, not that the server stopped answering.
+- The Probes table splits pings into sent, received and lost (#46).
+- `install.ps1` prints the `msiexec` command, and the WebView2 installer's source, version, signature, switches and result (#34, #35).
+- Built with Go 1.27.5, which fixes four vulnerabilities in Go's standard library.
+
+### Fixed
+
+- Expanded events stay open across the web page's live refreshes (#45).
+- The footer says HTTPS or plain HTTP as the page was served (#47).
+- Linux log folders are setgid, so files the service makes later stay readable by `droptrace-logs` (#40).
+
+### Security
+
+- Saves by root or an administrator into a log folder never write through a link (#30).
+
+## v0.4.0-beta - 2026-12-09
+
+### Changed
+
+- DropTrace is split into the engine (measures, and writes the raw log), the analyser (reads only the log, live or from files) and the front ends. The editions build on each other: CLI, server, desktop app; the Viewer is the analyser and window without the engine (#31).
+- The installed monitor is the server edition, started with `droptrace service`.
+- Docker profiles live in `/config/profiles/<name>` and `/data/<name>`; `DT_PROFILE` picks one.
+
+### Added
+
+- `droptrace import` makes a new profile from a Viewer export.
+- Reports name the computers that recorded the period.
+- `droptrace check` notes changed settings this edition can't use.
+- A `--server` install asks for the web page's login at a terminal (#28).
+- A wrong-network warning for profiles, and a Profiles menu in the tray (#15).
+- A Web page section, with its login, in the desktop app's Settings (#29).
+- The dashboard, reports and `status` say which stretches of the log they left out for being in another format (#33).
+
+### Fixed
+
+- Linux `uninstall --purge` also deletes the upgrade backups, the layout file and the `droptrace-logs` group (#27).
+
+### Removed
+
+- The upgrade code for earlier versions: before v1.0 a file in another format is refused with a message saying what to do.
+
+**Formats:** log format 3, the raw log (what was measured), with the events and system logs beside it. Updating from v0.3.0-alpha or earlier isn't supported: install fresh ([updating](docs/updating.md#updating)).
+
+## v0.3.0-alpha - 2026-12-08
+
+### Added
+
+- Signed checksums: each release's `SHA256SUMS` is signed with DropTrace's release key, and the installers and updater check it (#18). The updater's elevated step checks the signature itself (#16).
+- **Check for updates now** in both desktop apps' tray menu and Settings (#11).
+- The web page's ports opened in firewalld or ufw at install (#12).
+
+### Changed
+
+- MIT licence from this version on.
+- The scripts and RMM scripts are on hold for a rewrite, and left out of releases.
+- `web-password --user` sets the user and password in one step; `WEB_USER` alone is saved, and the page stays off until there's a password (#9).
+- The speed test downloads in 8 MiB requests; a 403 or 429 partway keeps what was measured (#10).
+- Every release's Docker image is tagged `latest`.
+
+### Fixed
+
+- Releases attach only DropTrace's own files (#26).
+
+## v0.2.0-alpha - 2026-12-06
+
+### Added
+
+- The DropTrace Viewer: the Viewer export, and a read-only dashboard for logs from elsewhere, released portable (Windows `.exe`, Linux AppImage). The scripts make Viewer exports too (`collect --viewer`).
+- The Configurator: config files and a Compose file, made in the browser.
+- Updates between versions upgrade the config and state files.
+- The web page logs every sign-in and wrong login.
+- Signed build provenance and an SBOM for each release and the Docker image.
+
+### Changed
+
+- The web password is stored only as a slow hash (`WEB_PASSWORD_HASH`).
+- The Windows service runs as its own account, `NT SERVICE\droptrace`.
+- Verdicts: private ISP hops no longer count as your network, "Past your network" when no ISP hop narrows it down, and a real CGNAT check.
+- Docker: the password never on a command line, resource limits, the build image pinned by digest.
+- The release workflow publishes each release itself.
+- The RMM script is suspended.
+
+**Formats:** config files carry `CONFIG_VERSION`; the state files and the install carry a format number; log format 2.
+
+## v0.1.0-alpha - 2026-12-05
+
+The first release, combining the earlier network-trace projects into one program.
+
+- The monitor: pings every second, a dropout after two missed, TCP checks and a traceroute during each, verdicts on where it happened, incidents, event rules and alerts (desktop notifications, webhooks).
+- Dynamic setup: a 5-minute baseline of the connection on first start.
+- The speed test (Cloudflare, quick or full).
+- The ISP fault report (PDF, text and CSV) and `droptrace export`.
+- The dashboard, with incidents, insights and the baseline; the Welcome Wizard; Settings with an event rules editor.
+- Profiles: separate settings and logs for each network.
+- The web page: off by default, HTTPS with a self-signed certificate, a login with lockout.
+- Editions: the Windows MSI with its tray app and window, the Linux server and desktop app, the Docker image, and the scripts and RMM script.
+- Secrets in `secrets.conf`, readable by administrators only and never on a command line; the Linux service as its own user; `LOGS_READABLE_BY`.

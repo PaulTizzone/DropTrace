@@ -22,6 +22,8 @@ name: Release
 # (Actions > the run > Review deployments). Setup: docs/SIGNING.md.
 # Releases are never marked pre-release: the installers and update checks use
 # "latest". A pre-release is named as one instead (v0.2.0-alpha).
+# The release notes are the tag's section of CHANGELOG.md
+# (.github/release-notes.sh): a tag without one is refused before building.
 on:
   push:
     tags: ["v*"]
@@ -71,6 +73,19 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.check.outputs.sha }}
+          persist-credentials: false
+      - name: The release notes (the tag's section of CHANGELOG.md)
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          if ! .github/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no section for $TAG. Rename its '## Unreleased' heading to '## $TAG - YYYY-MM-DD' on main, then run this again (docs/building.md, Releasing)."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/notes.md"
 
   cli-server:
     name: CLI (Linux, every CPU) and the Viewer AppImages
@@ -247,7 +262,10 @@ jobs:
           for id in $(drafts); do gh api -X DELETE "repos/$repo/releases/$id"; done
           # A draft first, with every file attached; publishing it makes the tag
           # (if it isn't there yet) and, with immutable releases, locks it.
-          gh release create "$TAG" out/* --draft --target "$SHA" --title "$TAG" --generate-notes
+          # The notes are the tag's section of CHANGELOG.md, then GitHub's own
+          # (the link comparing it with the release before).
+          .github/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" out/* --draft --target "$SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
           id=$(drafts | head -n 1)
           [ -n "$id" ] || { echo "::error::The draft release wasn't found."; exit 1; }
           gh api -X PATCH "repos/$repo/releases/$id" \

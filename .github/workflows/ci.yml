@@ -161,7 +161,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shell syntax
         run: |
-          for f in install.sh build.sh packaging/linux/*.sh scripts/*.sh scripts/rmm/linux-macos/*.sh scripts/tools/*.sh; do sh -n "$f" 2>/dev/null || bash -n "$f"; done
+          for f in install.sh build.sh .github/release-notes.sh packaging/linux/*.sh scripts/*.sh scripts/rmm/linux-macos/*.sh scripts/tools/*.sh; do sh -n "$f" 2>/dev/null || bash -n "$f"; done
           bash -n scripts/engine/droptrace.sh
       - name: Generated scripts are up to date
         run: bash scripts/tools/build-scripts.sh --check

@@ -36,9 +36,9 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 - Walk him through design decisions before big changes; small fixes just go ahead. Every decision in dev-docs was agreed with him: ask before deviating.
 - Inside an agreed design, restructure code freely (layout, packages, renames, refactors) and report what was done. Changes to what the program does or writes (formats, evidence, behaviour) still get walked through first.
 - Testing and use are on VMs, LXC and Docker (dev-docs/testing-machines.md). Never say "real hardware" or "bare metal": say "the test machines" in dev-docs and issues, "installed systems" in user docs.
-- Commit as you go, one logical change per commit, with docs in the same commit: README, the affected docs/ pages and the config help text (in `config/config.go`, then regenerate). Keep docs short and current: replace outdated text, don't append history.
+- Commit as you go, one logical change per commit, with docs in the same commit: README, the affected docs/ pages, the config help text (in `config/config.go`, then regenerate), and a line under `## Unreleased` in CHANGELOG.md for anything a user would notice (with its issue number). Keep docs short and current: replace outdated text, don't append history.
 - Track work in GitHub issues: new bugs and requests become issues (labels bug, enhancement, task, security, documentation); commits say `Fixes #N` where they do.
-- Paul tests on five systems (docs/testing.md, dev-docs/testing-machines.md) and does the releases. He's new to Git and editors: explain any step he has to do himself.
+- Paul tests on five systems (docs/testing.md, dev-docs/testing-machines.md) and does the releases. He's new to Git and editors: explain any step he has to do himself. Before he runs a release, rename CHANGELOG.md's `## Unreleased` to `## vX.Y.Z - YYYY-MM-DD` with a new empty `## Unreleased` above, and push it: release.yml refuses a tag without its section (docs/building.md, Releasing).
 
 ## Build and test
 
