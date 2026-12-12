@@ -1,6 +1,6 @@
 # Test machines
 
-The machines behind docs/testing.md's checklists. Every system gets a quick smoke test (install, run, record, upgrade); three get extended testing left running on real data.
+The machines behind docs/testing.md's checklists. Every system gets a quick smoke test (install, run, record, upgrade); three get extended testing left running on real data. For v1.0, a fresh VM of each system tests fresh installs, and these machines test upgrades.
 
 ## Where they run
 
@@ -25,7 +25,7 @@ Notes:
 - Debian container: no NTP inside; DropTrace reads the kernel's sync state, which is the host's. A unit failing with `status=226/NAMESPACE` means nesting is off.
 - Docker: if the container won't start under Compose's read-only root or capability drops, note what fails before loosening anything (a finding for docs/docker.md).
 - RHEL: `ausearch -m avc -ts recent` for SELinux denials.
-- Windows 11 Pro: a local administrator and a standard user (for LOGS_READABLE_BY=admins). Server 2022: Edge and with it WebView2 arrived through Windows Update, so it no longer tests running without WebView2; `slmgr /dlv` for the expiry, `slmgr /rearm` extends it.
+- Windows 11 Pro: a local administrator and a standard user (for LOGS_READABLE_BY=admins). Server 2022: WebView2 came with the install, so nothing tests running without it (the tray app offering it, the Viewer opening the browser) until the v1.0 VMs; `slmgr /dlv` for the expiry, `slmgr /rearm` extends it.
 - CachyOS: Plasma Login signs `droptracer` in at boot (`/etc/plasmalogin.conf`), with no lock, dimming or idle suspend; CachyOS's automatic btrfs snapshots are removed (Proxmox snapshots only). Flatpak with Flathub is installed. WebKitGTK 4.1, Ayatana AppIndicator and fuse2 are left off on purpose: the desktop installer's library check and the AppImage's FUSE note are tests. Claude drives the desktop over SSH as `droptracer` (`XDG_RUNTIME_DIR=/run/user/1000`, the session's `WAYLAND_DISPLAY`): `spectacle -b -n -f -o FILE` for screenshots, `ydotool` (the `ydotoold` service) for typing and clicks.
 - Windows 11 Pro and Server 2022 sign in at boot (Server 2022 through Sysinternals Autologon), with no sleep or lock when idle; Server Manager doesn't open at sign-in. Claude screenshots them through a scheduled task that runs as the signed-in account.
 

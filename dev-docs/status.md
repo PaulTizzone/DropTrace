@@ -26,7 +26,6 @@ All open work: `gh issue list`.
 - Windows 11 Pro: Check for updates now (tray menu, and Check now in Settings → Updates; with UPDATE_CHECK off and on).
 - Arch laptop: the same on the Linux desktop app.
 - Debian container: `web-password --user` after `set WEB_USER=` alone (#9).
-- Server 2022: the Viewer falling back to the browser without WebView2.
 - The install's login prompt (#28) at a real terminal, and its silence without one (only the prompt logic is tested, with a pipe).
 - The wrong-network check (#15) on real networks: the router's MAC from the ARP table on Linux and Windows; the tray Profiles menu on KDE and Windows (built, never clicked).
 - The speed test from the window (#36) on Windows 11 Pro (a standard user too, and `LOGS_READABLE_BY=admins` refusing it) and the Arch laptop: no prompt, progress, Stop, the 5-minute warning, the result in the report; `C:\ProgramData\DropTrace\requests` and `/var/lib/droptrace/requests` made by the install, with the permissions in docs/hardening.md.

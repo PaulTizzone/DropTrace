@@ -11,11 +11,11 @@ DropTrace is free and tested by one person in his spare time, so each test syste
 
 | Test system | Stands in for | What's tested there |
 |---|---|---|
-| **Arch Linux / CachyOS** (KDE Plasma, a real laptop) | Arch, CachyOS, Manjaro, EndeavourOS | Everything on Linux: the desktop app, the service, real dropouts and verdicts, the report |
+| **Arch Linux / CachyOS** (KDE Plasma, a real laptop and a VM) | Arch, CachyOS, Manjaro, EndeavourOS | Everything on Linux: the desktop app, the service, real dropouts and verdicts, the report |
 | **Debian 13** (Proxmox container, no desktop) | Debian, Ubuntu, Mint, Pop!_OS, Raspberry Pi OS | The server edition, the CLI, the scripts, Docker |
 | **Red Hat Enterprise Linux 10** (VM, no desktop) | RHEL, Rocky, AlmaLinux, Oracle Linux, Fedora | The server edition and CLI under SELinux enforcing |
 | **Windows 11 Pro** (VM) | Windows 10 and 11, every edition | Everything on Windows: the MSI, tray app and window, the service, the scripts, application control |
-| **Windows Server 2022**, Desktop Experience (VM) | Windows Server 2016–2025, Server Core | A managed install: silent MSI, the service, the web page, no WebView2 out of the box |
+| **Windows Server 2022**, Desktop Experience (VM) | Windows Server 2016–2025, Server Core | A managed install: silent MSI, the service, the web page |
 
 Tick a box only when it has passed on that system, and add the version it passed in.
 
@@ -96,8 +96,6 @@ Once it's published, before the release counts as done:
 - [x] Upgrade from the previous release by double-clicking the new MSI (v0.2.0-alpha to v0.3.0-alpha)
 - [ ] The service, its pings and traceroutes, `w32tm` clock check, folder permissions
 - [ ] Web page with `WEB_PORT=443` and its firewall rule, reached from another machine
-- [ ] The tray app with no WebView2 installed: it offers to install it, and the bootstrapper's signature is checked
-- [ ] The Viewer exe with no WebView2: it opens the browser instead
 
 ## Supported in theory, not tested
 
