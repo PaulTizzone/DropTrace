@@ -23,11 +23,11 @@ Tick a box only when it has passed on that system, and add the version it passed
 
 Once it's published, before the release counts as done:
 
-- [ ] The release's files: every edition's programs, the MSIs and ZIPs, `install.sh`, `install.ps1`, `SHA256SUMS` and `SHA256SUMS.sig`, the SBOM and the provenance; no scripts ZIP, script engines or `DropTrace-RMM.ps1` while the scripts are [on hold](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)
-- [ ] `openssl dgst -sha256 -verify cmd/droptrace/release-key.pem -signature SHA256SUMS.sig SHA256SUMS` says Verified OK
-- [ ] The Docker image: `latest` and the version's tag are the same image; `docker compose pull && docker compose up -d` runs it
-- [ ] The Configurator page is live for the new version
-- [ ] `install.sh` (Debian and RHEL) and `install.ps1` (Windows 11) install the new version
+- [x] The release's files: every edition's programs, the MSIs and ZIPs, `install.sh`, `install.ps1`, `SHA256SUMS` and `SHA256SUMS.sig`, the SBOM and the provenance; no scripts ZIP, script engines or `DropTrace-RMM.ps1` while the scripts are [on hold](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite) (v0.5.1-beta)
+- [x] `openssl dgst -sha256 -verify cmd/droptrace/release-key.pem -signature SHA256SUMS.sig SHA256SUMS` says Verified OK (v0.5.1-beta)
+- [x] The Docker image: `latest` and the version's tag are the same image; `docker compose pull && docker compose up -d` runs it (v0.5.1-beta)
+- [x] The Configurator page is live for the new version (v0.5.1-beta)
+- [x] `install.sh` (Debian and RHEL) and `install.ps1` (Windows 11) install the new version (v0.5.1-beta)
 - [ ] Upgrades from the previous release on each machine: Windows by running the new MSI (double-clicked, as most people do) and through the tray's **Install update**; Linux by running `install.sh` again
 
 ### Arch Linux / CachyOS
@@ -55,9 +55,9 @@ Once it's published, before the release counts as done:
 ### Debian 13
 
 - [ ] Server edition: `install.sh --server` asking for the login (and, skipped with Enter, the closing line saying the page is off until it has one; not asked again on a reinstall), `web-password --user`, the systemd service, the page over HTTPS from another machine; uninstall with `--purge` leaves no `/etc/droptrace`, `/var/log/droptrace` or `droptrace-logs` group (`getent group droptrace-logs` prints nothing)
-- [ ] CLI: `check`, `set --stdin`, `profile`, every `export` format
+- [x] CLI: `check`, `set --stdin`, `profile`, every `export` format (v0.5.1-beta)
 - [ ] Scripts edition (bash) as a systemd service with its sandboxing; `LOGS_READABLE_BY` both ways; an IPv6 target; `collect`, and `collect --viewer` opened in the Viewer
-- [ ] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match
+- [x] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match (v0.5.1-beta)
 - [ ] The program installing over the scripts carries on their history. (The scripts installing over the program replaces it: a [known limitation](known-limitations.md#the-scripts-cant-share-a-machine-with-a-program) until their rewrite, #20.)
 - [ ] Docker with a Compose file from the Configurator (a few settings changed, a webhook in `.env`): it starts and uses them
 - [ ] Docker with Compose: every capability dropped but two, read-only filesystem, a long PDF and ZIP export within the 256 MB limit, logs in `./data/default/`, a second container with `DT_PROFILE`, and the start-up warning for files from before profiles
@@ -65,7 +65,7 @@ Once it's published, before the release counts as done:
 ### Red Hat Enterprise Linux 10
 
 - [ ] `install.sh --server` after a purge asks for the login at the terminal; through `ssh host 'curl ... | sudo sh -s -- --server'` (no terminal) it doesn't ask and says how
-- [ ] Server edition under SELinux enforcing: the service starts with its capabilities, binds ports 443 and 80, writes its logs; no denials in `ausearch -m avc`
+- [x] Server edition under SELinux enforcing: the service starts with its capabilities, binds ports 443 and 80, writes its logs; no denials in `ausearch -m avc` (v0.5.1-beta)
 - [ ] The install opens 443 and 80 in firewalld and the page is reachable from another machine; `set WEB_PORT=8443` moves it; `uninstall` closes them; without `--firewall` firewalld is left alone; a port opened by hand beforehand (as a port or as the `http`/`https` services) stays open, and nothing is recorded in `/etc/droptrace/firewall`
 - [ ] CLI: `check`, `status`, `export pdf`; uninstall with `--purge` leaves no `/etc/droptrace` or `droptrace-logs` group
 
@@ -93,7 +93,7 @@ Once it's published, before the release counts as done:
 - [ ] Silent MSI install with `TRAY=0` as SYSTEM (the way an RMM tool runs it), and a silent upgrade from the previous release
 - [ ] Upgrade from the previous release by double-clicking the new MSI
 - [ ] The service, its pings and traceroutes, `w32tm` clock check, folder permissions
-- [ ] Web page with `WEB_PORT=443` and its firewall rule, reached from another machine
+- [x] Web page with `WEB_PORT=443` and its firewall rule, reached from another machine (v0.5.1-beta)
 
 ## Supported in theory, not tested
 
