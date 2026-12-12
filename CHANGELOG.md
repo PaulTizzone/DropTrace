@@ -10,9 +10,13 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - Documentation slimmed: each guide in `docs/` keeps the essentials and points to its page in the new GitHub Wiki for longer explanations, alternatives and every option. The README's feature list and edition comparison moved there too (#49).
 - New Troubleshooting page (docs and Wiki), starting with Docker's "permission denied" on a `./data` folder you made yourself (#66).
+- Ookla's Speedtest CLI: DropTrace's own install steps for each system, tested on 12 December 2026, are on the Wiki's new Installing Ookla Speedtest CLI page, linked from `droptrace check`, Settings and the speed test card. On Windows, winget's copy is no longer used (its permissions let the installing account change it): install the zip as the page shows (#73).
+- Settings, Speed test compares the three providers (#79).
 
 ### Fixed
 
+- Settings didn't notice Ookla's Speedtest CLI installed while the app was open: **Check again** beside it looks afresh (#78).
+- Fedora's own `speedtest` program (a different one) was refused with "didn't run: exit status 1"; the message now says it isn't Ookla's and to remove it (#73).
 - An event inside its cooldown that opened a new incident left it with no title and no events: `INCIDENT medium : 0 events` in the events log, and "undefined" on the Overview banner (#72, #65).
 - Linux: `uninstall --purge` left `/etc/droptrace` (each profile's change notes) and `/var/lib/droptrace/updates` (#68). `uninstall --purge` and the MSI's `PURGE=1` also delete the Welcome Wizard marker of the person running them (Linux: the one behind `sudo` or `pkexec`; the MSI: the person who started it, none when it runs as SYSTEM), so the wizard shows again after a reinstall; other people's are left (#68).
 - `export --from/--to` with times says the times it saved, and `update --reinstall` ends with "Reinstalled DropTrace ..." (#76).

@@ -229,6 +229,19 @@ func ooklaInfo() engine.OoklaInfo {
 	return ooklaCache.info
 }
 
+// ooklaRecheck looks for the CLI again, for Settings' Check again (#78):
+// someone who's just installed it needn't wait for the minute to pass.
+func (a *App) ooklaRecheck(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	ooklaCache.Lock()
+	ooklaCache.at = time.Time{}
+	ooklaCache.Unlock()
+	WriteJSON(rw, ooklaInfo())
+}
+
 // speedAskWait is how long the service has to take up a request.
 var speedAskWait = 15 * time.Second
 

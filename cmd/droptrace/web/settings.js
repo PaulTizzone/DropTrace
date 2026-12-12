@@ -64,14 +64,14 @@
         { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
         { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
       ] },
-    { id: "speed", title: "Speed test", intro: "Speed tests only run when you ask: the Overview's card, or droptrace speedtest. Cloudflare's servers are always there. A second provider, on another network, helps tell whether a slowdown is on the line or with one provider.",
+    { id: "speed", title: "Speed test", intro: "Speed tests only run when you ask: the Overview's card, or droptrace speedtest. Cloudflare is always there, with nothing to set up: it tests to Cloudflare's nearest server. LibreSpeed tests to a server you run or one you trust. Ookla is speedtest.net, whose results many ISPs know: you install Ookla's program and accept its licence (personal use only). Each provider tests to its own servers, so results can differ: a second provider helps tell whether a slowdown is on the line or with one provider.",
       fields: [
         { key: "SPEEDTEST_LIBRESPEED", label: "LibreSpeed", type: "provider", provider: "librespeed",
           note: "A LibreSpeed server, your own or one you trust. On, the speed test card offers it beside Cloudflare." },
         { key: "SPEEDTEST_SERVER", label: "LibreSpeed server", type: "text", placeholder: "https://speed.example.com/backend/", showIf: libreOn,
           note: "The address of the folder holding garbage.php and empty.php. Over http:// anything on the way could change the result: https:// is better." },
         { key: "SPEEDTEST_OOKLA", label: "Ookla", type: "provider", provider: "ookla",
-          note: "Ookla's Speedtest CLI: many ISPs know speedtest.net results. DropTrace never includes or installs it: you install it yourself, and DropTrace runs it only from where an administrator put it. On, the speed test card offers it." },
+          note: "Ookla's Speedtest CLI. DropTrace never includes or installs it: you install it yourself (the steps are linked below once it's on), and DropTrace runs it only from where an administrator put it. On, the speed test card offers it." },
         { key: "_OOKLA", label: "Ookla's Speedtest CLI", type: "ookla", showIf: v => !CONF && ooklaOn(v), note: "Whether it's installed on this computer." },
         { key: "SPEEDTEST_OOKLA_ACCEPT", label: "Ookla's terms", type: "ooklaaccept", showIf: ooklaOn,
           note: "The service runs the card's tests as its own account, which can't answer the question Ookla's program asks the first time. On passes your acceptance on. Ookla's licence is for personal, non-commercial use on a personal computer. Each result goes to Ookla, which gives it a result page." },
@@ -849,11 +849,19 @@
     },
 
     // Whether Ookla's CLI is installed here, and its version or why it
-    // can't be used (with how to install it).
+    // can't be used (with the install guide). Check again looks afresh, for
+    // someone who's just installed it (#78).
     ookla() {
       const o = S.data.ookla || {};
-      if (o.path && !o.problem) return h("span", { class: "small", text: "Version " + o.version + ", at " + o.path });
-      return h("div", { class: "small " + (o.path ? "bad" : "muted"), text: (o.problem || "Not found") + (o.install ? ". " + o.install : "") });
+      const again = h("button", { class: "btn small-btn", onclick: async () => {
+        again.disabled = true;
+        try { S.data.ookla = await NT.post("/app/settings/ookla"); render(); }
+        catch (e) { again.disabled = false; toast("Couldn't look for it: " + e.message, "bad"); }
+      } }, "Check again");
+      if (o.path && !o.problem) return h("div", { class: "row" }, h("span", { class: "small", text: "Version " + o.version + ", at " + o.path }), again);
+      const what = o.path ? o.problem : (o.problem || "Not found") + ".";
+      const guide = o.guide ? h("a", { href: o.guide, target: "_blank", rel: "noopener noreferrer" }, "How to install it") : null;
+      return h("div", null, h("div", { class: "small " + (o.path ? "bad" : "muted"), text: what }), h("div", { class: "row" }, guide, again));
     },
 
     number(f, v) {

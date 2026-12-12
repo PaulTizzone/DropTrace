@@ -496,7 +496,9 @@ func checkOokla(cfg *config.Config) {
 	case o.Problem == "":
 		fmt.Printf("✓ Ookla's Speedtest CLI %s at %s; SPEEDTEST_OOKLA_ACCEPT is off, so the service's tests (the dashboard's and the desktop app's) won't run until you accept Ookla's terms there\n", o.Version, o.Path)
 	case o.Install != "":
-		fmt.Printf("! SPEEDTEST_OOKLA is on, but Ookla's Speedtest CLI isn't installed. %s\n", o.Install)
+		fmt.Printf("! SPEEDTEST_OOKLA is on: %s. %s\n", o.Problem, o.Install)
+	case o.Guide != "":
+		fmt.Printf("! %s. Install steps: %s\n", o.Problem, o.Guide)
 	default:
 		fmt.Println("! " + o.Problem)
 	}

@@ -416,6 +416,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("/app/settings", a.settingsGet)
 	mux.HandleFunc("/app/settings/check", a.settingsCheck)
 	mux.HandleFunc("/app/settings/rule", a.ruleCheck)
+	mux.HandleFunc("/app/settings/ookla", a.ooklaRecheck)
 	if a.Native != nil {
 		mux.Handle("/app/native/", a.Native)
 	}

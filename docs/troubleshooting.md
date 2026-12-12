@@ -21,3 +21,11 @@ docker compose up -d
 ```
 
 Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile folders and copy log files in with `sudo` (`sudo mkdir -p data/work`, `sudo cp ...`) so they're root's from the start. Why the container runs as root: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside).
+
+## Ookla: Settings or `droptrace check` says it can't use Ookla's Speedtest CLI
+
+**You see** "from winget isn't used", "can be changed by …", "isn't Ookla's Speedtest CLI", or "isn't installed" just after you installed it.
+
+**Cause:** DropTrace runs the CLI only from fixed places that only administrators can change. winget's copy gives the installing account full control (and each `winget upgrade` does it again); Fedora's own `speedtest` package is another program; Settings keeps its answer for up to a minute.
+
+**Fix:** install it as the Wiki's [Installing Ookla Speedtest CLI](https://github.com/PaulTizzone/droptrace/wiki/Installing-Ookla-Speedtest-CLI) shows for your system (on Windows, the zip, not winget; on Fedora, the download, after `sudo dnf remove speedtest`). Just installed: press **Check again** in Settings, Speed test. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#ookla-settings-or-droptrace-check-says-it-cant-use-ooklas-speedtest-cli).

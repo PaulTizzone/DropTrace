@@ -47,18 +47,23 @@ const (
 	OoklaTermsURL   = "https://www.speedtest.net/about/terms"
 	OoklaPrivacyURL = "https://www.speedtest.net/about/privacy"
 	OoklaMode       = "standard" // the record's mode: Ookla's own test
+	// OoklaGuideURL is DropTrace's own install steps for each system, tested
+	// and dated (#73): Ookla's packages don't cover every system, and some
+	// systems' own "speedtest" is another program.
+	OoklaGuideURL = "https://github.com/PaulTizzone/droptrace/wiki/Installing-Ookla-Speedtest-CLI"
 )
 
 // OoklaPaths are the only places DropTrace runs the CLI from: where Ookla's
-// packages put it, and on Windows the folder the docs name and winget's
-// machine-wide links.
+// packages put it, and on Windows the folder the guide names. Not winget's
+// (#73): its machine-wide install gives the account that ran it the right to
+// change the program, and each winget upgrade does it again.
 func OoklaPaths() []string {
 	if runtime.GOOS == "windows" {
 		pf := os.Getenv("ProgramFiles")
 		if pf == "" {
 			pf = `C:\Program Files`
 		}
-		return []string{filepath.Join(pf, "Ookla", "Speedtest CLI", "speedtest.exe"), filepath.Join(pf, "WinGet", "Links", "speedtest.exe")}
+		return []string{filepath.Join(pf, "Ookla", "Speedtest CLI", "speedtest.exe")}
 	}
 	return []string{"/usr/bin/speedtest", "/usr/local/bin/speedtest"}
 }
@@ -69,6 +74,7 @@ type OoklaInfo struct {
 	Version string `json:"version,omitempty"` // e.g. 1.2.0.84
 	Problem string `json:"problem,omitempty"` // why it can't be used
 	Install string `json:"install,omitempty"` // how to install it here, when it isn't
+	Guide   string `json:"guide,omitempty"`   // OoklaGuideURL, when it isn't installed or isn't Ookla's
 }
 
 // FindOokla looks for the CLI in OoklaPaths, checks only administrators can
@@ -98,14 +104,32 @@ func findOokla(ctx context.Context) OoklaInfo {
 		info := OoklaInfo{Path: real}
 		info.Version, err = ooklaVersion(ctx, real)
 		if err != nil {
-			info.Problem = err.Error()
+			info.Problem, info.Guide = err.Error(), OoklaGuideURL
 		}
 		return info
 	}
 	if refused != nil {
 		return OoklaInfo{Path: refusedPath, Problem: "Ookla's Speedtest CLI can't be used: " + refused.Error() + ". Only an administrator should be able to change it"}
 	}
-	return OoklaInfo{Problem: "Ookla's Speedtest CLI isn't installed", Install: OoklaInstallSteps()}
+	problem := "Ookla's Speedtest CLI isn't installed"
+	if wingetOokla() {
+		problem = "Ookla's Speedtest CLI from winget isn't used: winget lets the account that installed it change it. Uninstall it (winget uninstall Ookla.Speedtest.CLI)"
+	}
+	return OoklaInfo{Problem: problem, Install: OoklaInstallSteps(), Guide: OoklaGuideURL}
+}
+
+// wingetOokla is whether winget's machine-wide install of the CLI is there,
+// to say why it isn't used.
+func wingetOokla() bool {
+	if runtime.GOOS != "windows" {
+		return false
+	}
+	pf := os.Getenv("ProgramFiles")
+	if pf == "" {
+		pf = `C:\Program Files`
+	}
+	_, err := os.Lstat(filepath.Join(pf, "WinGet", "Links", "speedtest.exe"))
+	return err == nil
 }
 
 var ooklaVersionRe = regexp.MustCompile(`^Speedtest by Ookla (\d+)\.(\d+)\.(\d+)(?:\.\d+)?\b`)
@@ -132,54 +156,21 @@ func ooklaVersion(ctx context.Context, path string) (string, error) {
 		return "", fmt.Errorf("DropTrace reads Ookla's Speedtest CLI version 1, and this is %s.%s: look for a DropTrace update, or install version 1 from %s", m[1], m[2], OoklaAppsURL)
 	case strings.HasPrefix(first, "speedtest-cli") || strings.Contains(out.String(), "Python"):
 		return "", fmt.Errorf("%s is the unofficial speedtest-cli (Python), not Ookla's Speedtest CLI: remove it and install Ookla's from %s", path, OoklaAppsURL)
-	case err != nil:
+	case err != nil && (first == "" || !errors.As(err, new(*exec.ExitError))):
 		return "", fmt.Errorf("%s didn't run: %v", path, err)
 	}
-	return "", fmt.Errorf("%s isn't Ookla's Speedtest CLI (it says %q)", path, human.Truncate(first, 80))
+	return "", fmt.Errorf("%s isn't Ookla's Speedtest CLI (it says %q): another program has that name (Fedora's speedtest package is one). Remove it and install Ookla's", path, human.Truncate(first, 80))
 }
 
-// OoklaInstallSteps says how to install the CLI on this system, briefly.
+// OoklaInstallSteps says briefly where DropTrace looks for the CLI and where
+// the steps are. The steps themselves are in the guide (OoklaGuideURL), tested
+// and dated, as Ookla's packages change.
 func OoklaInstallSteps() string {
-	accept := " Then run speedtest once in a terminal, read Ookla's terms and accept them."
-	switch runtime.GOOS {
-	case "windows":
-		return "Install it yourself: download it from " + OoklaAppsURL + " and, as an administrator, put speedtest.exe in C:\\Program Files\\Ookla\\Speedtest CLI\\ (DropTrace runs it only from there or from winget's machine-wide links); or in an administrator's terminal: winget install --id Ookla.Speedtest.CLI --scope machine." + accept
-	case "linux":
-		where := " DropTrace runs it only from /usr/bin/speedtest or /usr/local/bin/speedtest."
-		switch linuxFamily() {
-		case "debian":
-			return "Install it yourself: add Ookla's apt repository as " + OoklaAppsURL + " shows, then: sudo apt install speedtest." + where + accept
-		case "fedora":
-			return "Install it yourself: add Ookla's rpm repository as " + OoklaAppsURL + " shows, then: sudo dnf install speedtest." + where + accept
-		case "arch":
-			return "Install it yourself: the AUR package ookla-speedtest-bin, or Ookla's Linux download from " + OoklaAppsURL + " put in place with: sudo install -m 755 speedtest /usr/local/bin/." + where + accept
-		}
-		return "Install it yourself: download Ookla's Linux build from " + OoklaAppsURL + ", then: sudo install -m 755 speedtest /usr/local/bin/." + where + accept
+	where := "/usr/bin/speedtest or /usr/local/bin/speedtest"
+	if runtime.GOOS == "windows" {
+		where = `C:\Program Files\Ookla\Speedtest CLI\speedtest.exe`
 	}
-	return "Install it yourself from " + OoklaAppsURL + ", owned by root in /usr/local/bin." + accept
-}
-
-// linuxFamily is debian, fedora (Fedora, RHEL and their kin), arch or "",
-// from /etc/os-release.
-func linuxFamily() string {
-	b, _ := os.ReadFile("/etc/os-release")
-	ids := ""
-	for _, l := range strings.Split(string(b), "\n") {
-		if k, v, ok := strings.Cut(l, "="); ok && (k == "ID" || k == "ID_LIKE") {
-			ids += " " + strings.ToLower(strings.Trim(v, `"' `))
-		}
-	}
-	for _, f := range strings.Fields(ids) {
-		switch f {
-		case "debian", "ubuntu":
-			return "debian"
-		case "fedora", "rhel", "centos":
-			return "fedora"
-		case "arch":
-			return "arch"
-		}
-	}
-	return ""
+	return "Install it yourself, as an administrator, so it's at " + where + ", then run it once in a terminal and accept Ookla's terms. Steps for each system: " + OoklaGuideURL + " (Ookla's downloads: " + OoklaAppsURL + ")"
 }
 
 // OoklaTermsError is the CLI refusing to run until Ookla's terms are

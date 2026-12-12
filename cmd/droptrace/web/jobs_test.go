@@ -285,3 +285,29 @@ func TestOoklaTermsLinks(t *testing.T) {
 		}
 	}
 }
+
+// Settings' Check again finds a CLI installed since the last look, without
+// waiting for the minute's cache (#78).
+func TestOoklaRecheck(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "droptrace.conf")
+	config.SaveConfigSet(cfgPath, map[string]string{"LOG_DIR": filepath.Join(dir, "logs"), "SPEEDTEST_OOKLA": "on"}, true)
+	h := NewApp(cfgPath).Routes()
+	stubOokla(t, engine.OoklaInfo{Problem: "Ookla's Speedtest CLI isn't installed"})
+	ooklaInfo() // cached: not installed
+	engine.FindOokla = func(context.Context) engine.OoklaInfo {
+		return engine.OoklaInfo{Path: "/usr/bin/speedtest", Version: "1.2.0.84"}
+	}
+	if ooklaInfo().Version != "" {
+		t.Fatal("the cache should still say not installed")
+	}
+	if code, _, _ := ServeInProcess(h, "GET", "/app/settings/ookla", nil); code != 405 {
+		t.Errorf("GET: %d", code)
+	}
+	code, _, b := ServeInProcess(h, "POST", "/app/settings/ookla", nil)
+	var got engine.OoklaInfo
+	json.Unmarshal(b, &got)
+	if code != 200 || got.Version != "1.2.0.84" || ooklaInfo().Version != "1.2.0.84" {
+		t.Errorf("Check again: %d %s", code, b)
+	}
+}

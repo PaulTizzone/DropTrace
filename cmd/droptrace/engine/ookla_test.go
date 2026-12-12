@@ -172,9 +172,15 @@ func TestOoklaVersion(t *testing.T) {
 		"speedtest-cli 2.1.3\nPython 3.11.2 (main)":                                                                       "unofficial speedtest-cli",
 		"Speedtest by Ookla 2.0.1.5 (abc) Linux":                                                                          "version 1, and this is 2.0",
 		"usage: speedtest [-h]":                                                                                           "isn't Ookla's",
+		"Unknown option --version\nexit 1":                                                                                "Fedora's speedtest package", // Fedora's own speedtest (#73)
 	} {
+		out, code := strings.CutSuffix(out, "\nexit 1")
 		p := filepath.Join(t.TempDir(), "speedtest")
-		os.WriteFile(p, []byte("#!/bin/sh\nprintf '%s\\n' '"+strings.ReplaceAll(out, "\n", "' '")+"'\n"), 0o700)
+		exit := ""
+		if code {
+			exit = "exit 1\n"
+		}
+		os.WriteFile(p, []byte("#!/bin/sh\nprintf '%s\\n' '"+strings.ReplaceAll(out, "\n", "' '")+"'\n"+exit), 0o700)
 		v, err := ooklaVersion(context.Background(), p)
 		got := v
 		if err != nil {
@@ -195,7 +201,7 @@ func TestFindOoklaNotThere(t *testing.T) {
 		}
 	}
 	info := FindOokla(context.Background())
-	if info.Path != "" || !strings.Contains(info.Problem, "isn't installed") || !strings.Contains(info.Install, OoklaAppsURL) {
+	if info.Path != "" || !strings.Contains(info.Problem, "isn't installed") || !strings.Contains(info.Install, OoklaGuideURL) || info.Guide != OoklaGuideURL {
 		t.Errorf("%+v", info)
 	}
 	if _, err := RunSpeedTest(context.Background(), SpeedOptions{Provider: "ookla"}, nil); err == nil || !strings.Contains(err.Error(), "isn't installed") || !strings.Contains(err.Error(), OoklaAppsURL) {

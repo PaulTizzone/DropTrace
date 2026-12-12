@@ -106,7 +106,8 @@
           onclick: () => { speed.pick = p.id; renderSpeed(); } }, p.name))));
     }
     if (inApp() && ookla && !running) {
-      if (ookla.problem) kids.push(el("div", { class: "note warn small", text: ookla.problem + (ookla.install ? ". " + ookla.install : ".") }));
+      if (ookla.problem) kids.push(el("div", { class: "note warn small" }, ookla.problem + (ookla.install ? ". " + ookla.install : ".") + " ",
+        ookla.guide ? el("a", { href: ookla.guide, target: "_blank", rel: "noopener noreferrer" }, "How to install it") : ""));
       else kids.push(el("div", { class: "muted small", text: "Ookla's Speedtest CLI " + ookla.version + ". Its test has no data limit (a gigabyte or more on a fast line), and Ookla keeps each result: DropTrace saves the link to it." }));
     }
     if (inApp()) {
