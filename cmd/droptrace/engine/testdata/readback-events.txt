@@ -701,7 +701,7 @@
 [2026-12-04 09:48:00 +1100] DEGRADED END (lasted 7m 0s)
 [2026-12-04 09:48:20 +1100] EVENT medium Adapter down: Wi-Fi
 [2026-12-04 09:48:25 +1100] EVENT END medium Adapter down: Wi-Fi connected again (lasted 5s)
-[2026-12-04 09:49:25 +1100] INCIDENT medium : 0 events from 09:48:20 to 09:48:25 (5s)
+[2026-12-04 09:49:25 +1100] INCIDENT medium Adapter down: 1 events from 09:48:20 to 09:48:25 (5s)
 [2026-12-04 09:50:00 +1100] *** DNS OUTAGE *** every DNS lookup failed on every server
 [2026-12-04 09:50:00 +1100] EVENT high DNS outage: every DNS lookup failed on every server
 [2026-12-04 09:51:30 +1100] DNS OUTAGE ENDED (lasted 1m 30s)
@@ -731,5 +731,5 @@
 [2026-12-04 09:56:40 +1100] GATEWAY UP gateway 192.168.1.1 (down for 1m 40s)
 [2026-12-04 09:56:40 +1100] EVENT END critical Extended outage: internet, the monitor stopped
 [2026-12-04 09:56:40 +1100] EVENT END high Router unreachable: gateway 192.168.1.1, the monitor stopped
-[2026-12-04 09:56:40 +1100] INCIDENT critical Extended outage: 4 events from 09:55:01 to 09:56:40 (1m 39s)
+[2026-12-04 09:56:40 +1100] INCIDENT critical Extended outage: 5 events from 09:55:01 to 09:56:40 (1m 39s)
 [2026-12-04 09:56:40 +1100] EVENT info Monitor: monitor stopped (ran for 56m 40s)

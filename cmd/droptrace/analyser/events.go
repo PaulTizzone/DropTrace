@@ -500,19 +500,16 @@ func (e *RulesEngine) fire(t time.Time, r config.Rule, s Subject, st *ruleState,
 			in.active[r.Key+"|"+s.Key] = true
 		}
 		in.last = t
-		// A quiet event counts as a repeat of its step, unless this incident
-		// has none (a new incident opened by it, #72): then it's a step.
-		counted := false
-		if quiet {
+		// A quiet event counts as a repeat of its step, unless the incident
+		// has no title yet (one it opened, #72): then it's the opening step.
+		if quiet && in.title != "" {
 			for i := len(in.steps) - 1; i >= 0; i-- {
 				if in.steps[i].Title == r.Title && !in.steps[i].End {
 					in.steps[i].Repeats++
-					counted = true
 					break
 				}
 			}
-		}
-		if !counted {
+		} else {
 			in.add(step)
 			if r.Severity > in.sev || in.title == "" {
 				in.sev, in.title = r.Severity, r.Title
