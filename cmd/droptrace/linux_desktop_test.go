@@ -14,9 +14,16 @@ import (
 // Uninstall closes the desktop app wherever it's still running, its
 // program already deleted or not (#76).
 func TestCloseRunning(t *testing.T) {
-	src, err := os.Open("/bin/sleep")
+	// The stand-in for the desktop app is this test program, copied under
+	// the app's name: a copy of /bin/sleep won't do, as coreutils may be one
+	// program that goes by the name it's started as (Ubuntu 26.04).
+	self, err := os.Executable()
 	if err != nil {
-		t.Skip("no /bin/sleep")
+		t.Skip(err)
+	}
+	src, err := os.Open(self)
+	if err != nil {
+		t.Skip(err)
 	}
 	defer src.Close()
 	bin := filepath.Join(t.TempDir(), "droptrace-gui")
@@ -24,9 +31,12 @@ func TestCloseRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(dst, src)
+	if _, err := io.Copy(dst, src); err != nil {
+		t.Fatal(err)
+	}
 	dst.Close()
-	cmd := exec.Command(bin, "60")
+	cmd := exec.Command(bin, "-test.run=^TestCloseRunningStandIn$")
+	cmd.Env = append(os.Environ(), "DT_STAND_IN=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -43,4 +53,13 @@ func TestCloseRunning(t *testing.T) {
 		cmd.Process.Kill()
 		t.Error("it was still running")
 	}
+}
+
+// TestCloseRunningStandIn is the running "desktop app" TestCloseRunning
+// closes: it only waits.
+func TestCloseRunningStandIn(t *testing.T) {
+	if os.Getenv("DT_STAND_IN") != "1" {
+		t.Skip("run by TestCloseRunning")
+	}
+	time.Sleep(60 * time.Second)
 }
