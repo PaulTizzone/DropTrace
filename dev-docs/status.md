@@ -25,7 +25,6 @@ All open work: `gh issue list`.
 - #75: should the baseline leave out speed-test time, should rounds during a speed test be marked in the report, and what should happen to a result the server throttled?
 - #73: keep looking for Ookla in winget's links folder (and document an ACL fix), or drop winget?
 - #68: delete `%APPDATA%\DropTrace\.welcomed` on uninstall, or document it?
-- #76: is opening the firewall ports while the page has no login intended?
 
 ## Untested on the test machines (try first)
 
