@@ -387,3 +387,35 @@ func TestVerdictTooFewPings(t *testing.T) {
 		t.Errorf("evidence: %s", v.Evidence)
 	}
 }
+
+// A TCP outage ends at the first TCP check that works, the checks every 2 s
+// during a dropout included, not at the next usual check (#74).
+func TestTCPOutageEndsAtFirstWorkingCheck(t *testing.T) {
+	cfg, err := config.BuildConfig(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recs []logstore.Rec
+	a := New(cfg, nil, Out{Rec: func(r logstore.Rec) { recs = append(recs, r) }})
+	at := func(i int) time.Time { return time.Unix(vBase+int64(i), 0) }
+	fail := []logstore.Check{{Label: "1.1.1.1:443", Err: "timed out"}}
+	ok := []logstore.Check{{Label: "1.1.1.1:443", OK: true, Ms: 12}}
+	a.start(at(0), "test")
+	a.tcp(at(10), fail, false)
+	a.tcp(at(28), fail, true)
+	a.tcp(at(30), ok, true)
+	a.tcp(at(32), ok, true)
+	a.tcp(at(60), ok, false)
+	n := 0
+	for _, r := range recs {
+		if r.Type == "tcp" {
+			n++
+			if r.End != vBase+30 {
+				t.Errorf("TCP outage ended at +%d, want +30 (the first check that worked)", r.End-vBase)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d TCP outage records, want 1", n)
+	}
+}

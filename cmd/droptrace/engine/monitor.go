@@ -578,21 +578,34 @@ func (m *Monitor) inetRound(t time.Time, res []PingResult) {
 		if m.canTrace() {
 			started = append(started, "traceroute to "+m.Cfg.Targets[0].IP.String())
 		}
+		if m.Cfg.DNSEvery > 0 {
+			// DNS is checked every DNS_EVERY: one set now ends a DNS outage
+			// within seconds of the connection's return (#74).
+			started = append(started, "DNS lookups")
+		}
 		if m.burstTCP() {
 			stopped = append(stopped, "TCP checks every 2s")
 		}
 		m.Store.Raw(t, logstore.RestoredLine(back, started, stopped))
 		m.dropN++
 		go m.runTrace("restored")
+		if m.Cfg.DNSEvery > 0 && m.Pinger != nil { // no Pinger only in tests
+			go m.checkDNS()
+		}
 	}
 }
 
 // tcpBurst runs the TCP checks every 2 s while dropout n lasts (the usual
 // ones are 30 s apart, so a short dropout would have none). The analyser's
 // verdict uses them to tell a real outage from pings alone being dropped.
+// A set can take up to 5 s (the connect timeout), so they overlap; each line
+// waits for the one before it, so they're written in the order they started
+// (each is stamped with its start, #74).
 func (m *Monitor) tcpBurst(n int) {
 	tk := time.NewTicker(2 * time.Second)
 	defer tk.Stop()
+	prev := make(chan struct{})
+	close(prev)
 	for {
 		m.Mu.RLock()
 		still := m.dropN == n
@@ -601,11 +614,16 @@ func (m *Monitor) tcpBurst(n int) {
 		if !still {
 			return
 		}
-		go func(t0 time.Time) {
-			if res := RunTCPChecks(checks, iface); len(res) > 0 {
+		done := make(chan struct{})
+		go func(t0 time.Time, prev <-chan struct{}, done chan<- struct{}) {
+			defer close(done)
+			res := RunTCPChecks(checks, iface)
+			<-prev
+			if len(res) > 0 {
 				m.Store.Raw(t0, checksLine("TCP "+logstore.DuringDropout, res))
 			}
-		}(time.Now())
+		}(time.Now(), prev, done)
+		prev = done
 		<-tk.C
 	}
 }

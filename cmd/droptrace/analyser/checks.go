@@ -78,6 +78,11 @@ func (a *Analyser) tcp(t time.Time, cs []logstore.Check, duringDropout bool) {
 	}
 	a.tcpHist = append(a.tcpHist, tcpSample{t: t.Unix(), ok: !allFail})
 	if duringDropout {
+		// The checks every 2 s during a dropout end a TCP outage at the first
+		// that works, rather than at the next usual check (#74).
+		if !allFail && a.tcpOut.down && t.After(a.tcpOut.start) {
+			a.trackTCP(t, false)
+		}
 		return
 	}
 	a.tcpNow = lastChecks(cs)
@@ -94,7 +99,11 @@ func (a *Analyser) tcp(t time.Time, cs []logstore.Check, duringDropout bool) {
 		anyText = fmt.Sprintf("%d of %d connections failed: %s", len(failed), len(cs), strings.Join(failed, ", "))
 	}
 	a.Eng.Signal(t, config.WatchTCP, config.CondAnyFails, len(failed) > 0, false, anyText)
-	a.trackOutage(t, &a.tcpOut, allFail, a.inetUp(), "tcp", "TCP FAILING", "TCP connections failing",
+	a.trackTCP(t, allFail)
+}
+
+func (a *Analyser) trackTCP(t time.Time, failing bool) {
+	a.trackOutage(t, &a.tcpOut, failing, a.inetUp(), "tcp", "TCP FAILING", "TCP connections failing",
 		"every TCP connection check failed",
 		"Pings kept working, but every TCP connection check failed to open a connection.")
 }

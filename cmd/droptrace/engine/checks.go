@@ -147,16 +147,20 @@ func sortChecks(c []CheckResult) {
 }
 
 func (m *Monitor) dnsLoop(ctx context.Context) {
-	every(ctx, 5*time.Second, m.Cfg.DNSEvery, func() {
-		t0 := time.Now()
-		res := runDNSChecks(m.Cfg.DNSServers, m.Cfg.DNSNames, m.Cfg.Interface)
-		if len(res) > 0 {
-			m.Store.Raw(t0, checksLine("DNS", res))
-		}
-		m.Mu.Lock()
-		m.processDNS(res)
-		m.Mu.Unlock()
-	})
+	every(ctx, 5*time.Second, m.Cfg.DNSEvery, m.checkDNS)
+}
+
+// checkDNS runs one set of DNS lookups: every DNS_EVERY, and once when a
+// dropout ends.
+func (m *Monitor) checkDNS() {
+	t0 := time.Now()
+	res := runDNSChecks(m.Cfg.DNSServers, m.Cfg.DNSNames, m.Cfg.Interface)
+	if len(res) > 0 {
+		m.Store.Raw(t0, checksLine("DNS", res))
+	}
+	m.Mu.Lock()
+	m.processDNS(res)
+	m.Mu.Unlock()
 }
 
 func (m *Monitor) processDNS(res []CheckResult) {
