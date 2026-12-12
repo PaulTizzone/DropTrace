@@ -6,6 +6,8 @@
 > [!CAUTION]
 > The scripts, and especially the RMM scripts, haven't been run on a real system or in an RMM yet. Try them on one or two test machines first.
 
+> **More detail:** the [Scripts page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Scripts) has every setting's explanation, every file location, the RMM scripts and the Linux service's sandboxing.
+
 The scripts edition is DropTrace with nothing to download but a script: **bash** for Linux and macOS, **PowerShell** for Windows (the Windows PowerShell 5.1 every Windows has). It uses the system's own `ping` and `traceroute`.
 
 It's deliberately basic: it pings **one** target, runs a traceroute on a schedule and at each dropout and recovery, and cleans up old logs. It has no events, severities, alerts or verdicts; the programs add those, plus several targets, your router and ISP hops, DNS / TCP / public IP checks, the dashboard and the ISP report. The scripts have their own small config, **`droptrace-scripts.conf`**, whose settings are the programs' settings of the same names, with the same defaults and syntax.
@@ -84,49 +86,18 @@ Cleanup runs at startup, every hour and at midnight: past days are gzipped, then
 
 The file starts with a `CONFIG_VERSION` line, its format: installing again upgrades a file an older version wrote (see [Updating](updating.md#what-an-update-changes)).
 
-**The Linux service** runs the logger as root (it uses the system's `ping` and `traceroute`, and sets its folders' owners), but systemd fences it in: everything except its log folder is read-only to it, it can't gain more privileges, and it gets no devices, kernel settings or namespaces. A new `LOG_DIR` takes effect after `sudo droptrace install` again, which updates that list. (macOS's launchd has nothing like it.)
-
 ## Where files go
 
-**Service mode, or run as root / administrator:** beside the programs' files ([Configuration: where files go](configuration.md#where-files-go)): `/etc/droptrace/droptrace-scripts.conf` and `/var/log/droptrace/default/` on Linux, `/Library/Application Support/DropTrace/droptrace-scripts.conf` and `/Library/Logs/DropTrace/default/` on macOS, `C:\ProgramData\DropTrace\droptrace-scripts.conf` and `C:\ProgramData\DropTrace\logs\default\` on Windows. The logs go in the same folder as the programs' `default` profile, so a program installed later carries on the history (logs from before, straight in the folder above, are moved there by the next install). On Windows the program itself (`DropTrace.ps1` and the `droptrace` command) goes in `C:\Program Files\DropTrace\scripts\`, which only administrators can change, since the SYSTEM task runs it; `C:\ProgramData\DropTrace` is locked the same way as the programs' (administrators change it, everyone else reads it).
-
-**On-demand or start-at-logon, as a normal user:**
-
-| | Linux | macOS | Windows |
-|---|---|---|---|
-| Program | `~/.local/bin/droptrace` | `~/.local/bin/droptrace` | `%LOCALAPPDATA%\DropTrace\` |
-| Config | `~/.config/droptrace/droptrace-scripts.conf` | `~/Library/Application Support/DropTrace/droptrace-scripts.conf` | `%LOCALAPPDATA%\DropTrace\droptrace-scripts.conf` |
-| Logs | `~/.local/state/droptrace/default/` | `~/Library/Logs/DropTrace/default/` | `%LOCALAPPDATA%\DropTrace\logs\default\` |
+**Service mode, or run as root / administrator:** beside the programs' files ([Configuration: where files go](configuration.md#where-files-go)), with the config as `droptrace-scripts.conf` and the logs in the programs' `default` profile folder, so a program installed later carries on the history. **On-demand or start-at-logon, as a normal user:** the program, config and logs sit in your own folders (`~/.local/...` on Linux and macOS, `%LOCALAPPDATA%\DropTrace\` on Windows). Every path: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Scripts#where-files-go).
 
 ## RMM scripts
 
 > [!WARNING]
-> **The RMM scripts are suspended: don't use them until further notice.** They're being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)).
+> **The RMM scripts are suspended: don't use them until further notice.** Reviews found problems that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)).
 
-The `scripts/rmm` folder has scripts to paste into an RMM tool (NinjaOne, Datto RMM, ConnectWise Automate, N-able, Atera, Syncro, Action1, Intune, Jamf, Kandji and similar). They run silently and need nothing but what the operating system ships with.
+The `scripts/rmm` folder has self-contained scripts to paste into an RMM tool, to install or update, turn on and off, report status (optionally to a NinjaOne custom field), collect logs and uninstall. Exit codes: `0` done (or running), `1` failed (or not running), `2` not installed. Settings come from script parameters, then RMM variables, then the block at the top of each script. The table of scripts, setting names and notes: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Scripts#rmm-scripts). For the Windows desktop app there's one all-in-one script instead: [Windows: RMM script](windows.md#rmm-script-ninjaone-and-others).
 
-| Task | Windows (`rmm/windows/`) | Linux and macOS (`rmm/linux-macos/`) |
-|---|---|---|
-| Install or update, and turn on | `Install-DropTrace.ps1` | `install.sh` |
-| Turn on | `Enable-DropTrace.ps1` | `on.sh` |
-| Turn off | `Disable-DropTrace.ps1` | `off.sh` |
-| Status (optionally to a NinjaOne custom field) | `Get-DropTraceStatus.ps1` | `status.sh` |
-| Collect logs | `Get-DropTraceLogs.ps1` | `collect-logs.sh` |
-| Uninstall | `Uninstall-DropTrace.ps1` | `uninstall.sh` |
-
-**The install scripts are self-contained:** the whole engine is embedded in them (by `scripts/tools/build-scripts.sh`), so nothing is downloaded from GitHub, which client networks often block. The other scripts use the installed copy.
-
-**Settings**, first found wins: script parameters (`-Target 1.1.1.1` on Windows, `--target 1.1.1.1` on Linux/macOS); RMM script variables or environment variables with the same names (NinjaOne: `Target`, `PingEvery`, `KeepDays`, `MaxLogSize`, `DiskMinFree`, `LogsReadableBy`...; Linux/macOS: `target`, `ping_every`, `keep_days`, `max_log_size`, `disk_min_free`, `logs_readable_by`; the older `Targets` still works); the **Settings** block at the top of each script. A setting left empty there keeps what the device already has (the default on a new install, the same as `droptrace-scripts.conf`: one ping a second), so running the install script again to update never resets settings changed since.
-
-**Exit codes:** `0` = done (status: running), `1` = failed (status: not running, so you can alert on it), `2` = not installed.
-
-**NinjaOne custom field:** in the status script, set `$NinjaField` (Windows) or `NINJA_CUSTOM_FIELD` (Linux/macOS) to a text custom field, e.g. `dropTraceStatus`. Each run writes a one-line status to it.
-
-For the Windows desktop app there's one all-in-one RMM script instead: see [Windows: RMM script](windows.md#rmm-script-ninjaone-and-others).
-
-Notes: the scripts always start 64-bit PowerShell, even from a 32-bit agent. Run them as SYSTEM or root. The Windows RMM script stages the engine in `C:\Program Files\DropTrace\scripts\` (never `%TEMP%`, which application control blocks), and the SYSTEM task, `\DropTrace\droptrace`, is visible in Task Scheduler and runs `C:\Program Files\DropTrace\scripts\DropTrace.ps1` without a hidden window. It still uses `-ExecutionPolicy Bypass`, because the scripts aren't signed yet, so EDR products that watch for PowerShell tasks running as SYSTEM may need it allowed.
-
-**For managed fleets, use the program (MSI) instead.** Unsigned scripts can't run under application control (WDAC, or AppLocker script rules): they're held to Constrained Language Mode, which blocks the .NET calls the engine needs. The scripts edition is for unmanaged or one-off machines. See [Hardened and managed installs](hardening.md).
+**For managed fleets, use the program (MSI) instead.** Unsigned scripts can't run under application control: [Hardened and managed installs](hardening.md).
 
 ## Supported systems
 

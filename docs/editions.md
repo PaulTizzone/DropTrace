@@ -10,7 +10,9 @@ DropTrace's programs are one Go program, and each edition builds on the one befo
 | [Viewer](#viewer) | The analyser and the window, without the monitor | A portable `.exe` and an AppImage; `droptrace viewer` in every edition |
 | [Scripts](#scripts) | Their own logger (bash and PowerShell) | Scripts for Linux, macOS and Windows |
 
-`droptrace version` names the edition that's running, and so does the first line of each day's log: `cli` for a command, `server` for the installed monitor, `gui` for the desktop app (when it runs the monitor itself) and `viewer`. The [feature table in the README](../README.md#features-by-edition) compares them side by side. What one packaging can't do (the Flatpak can't trace the route) is a limitation of that packaging, not another edition.
+`droptrace version` names the edition that's running, and so does the first line of each day's log: `cli` for a command, `server` for the installed monitor, `gui` for the desktop app (when it runs the monitor itself) and `viewer`. The [feature table in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Editions#features-by-edition) compares them side by side. What one packaging can't do (the Flatpak can't trace the route) is a limitation of that packaging, not another edition.
+
+> **More detail:** the [Editions page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Editions) describes each edition's runtime account, ports, packaging and variants in full.
 
 ## Which one?
 
@@ -29,32 +31,15 @@ Only one DropTrace runs on a machine: the scripts refuse to install over a progr
 
 ## CLI
 
-The [`droptrace` command](commands.md): one file with no dependencies, and part of every install. It's how you change settings (`droptrace set`), check them, make reports and run every export from the command line (`droptrace export pdf|zip|csv|txt|log|hits|viewer`).
-
-- **Does:** everything the monitor does (several targets, your router and the ISP's hops, traceroutes, IPv6, DNS, TCP and public IP checks, baseline, event rules, incidents, verdicts, speed test, profiles), while `droptrace run` is open in a window (Ctrl+C stops it).
-- **Doesn't:** record when nobody's running it. Install it as the [server](#server) for that.
-- **Get it:** `droptrace-linux-<cpu>` or `droptrace-windows-<cpu>.exe` from a release, or any install's `droptrace`.
-- **More:** [Commands](commands.md), [Configuration](configuration.md).
+The [`droptrace` command](commands.md): one file with no dependencies, part of every install. It does everything the monitor does while `droptrace run` is open in a window, changes settings (`droptrace set`), makes reports and runs every export. It doesn't record when nobody's running it: install it as the [server](#server) for that. Get it from a release (`droptrace-linux-<cpu>`, `droptrace-windows-<cpu>.exe`) or any install's `droptrace`. More: [Commands](commands.md), [Configuration](configuration.md).
 
 ## Server
 
-The CLI installed as a service (systemd, OpenRC, runit or SysV on Linux; a Windows service), recording from boot. It sends [alerts](configuration.md#alerts) by webhook, and its read-only web page shows the [dashboard](dashboard.md) and every download in any browser, over HTTPS (a self-signed certificate, or your own) with a login.
-
-- **Does:** everything the CLI does, all the time, plus webhook alerts, the dashboard as a web page and optional [Prometheus metrics](dashboard.md). The page is read-only: settings are changed in the files or with `droptrace set`.
-- **Runs as:** its own `droptrace` user on Linux, with only the two capabilities it needs; the virtual account `NT SERVICE\droptrace` on Windows.
-- **Opens:** nothing until the web page is turned on; then port 443 (and 80, which only redirects to HTTPS), or 80 with `--http`. Keep it on a trusted network.
-- **Get it:** `install.sh` on Linux (`--server` turns the web page on); the MSI with `TRAY=0` on Windows (`WEB_PORT=443` turns the web page on), or `droptrace install --no-tray`.
-- **More:** [Server install](server.md), [Windows](windows.md).
+The CLI installed as a service (systemd, OpenRC, runit or SysV on Linux; a Windows service), recording from boot, with webhook [alerts](dashboard.md#alerts) and an optional read-only web page (the [dashboard](dashboard.md) and every download) over HTTPS with a login. It runs as its own `droptrace` user on Linux, or `NT SERVICE\droptrace` on Windows, and opens nothing until the web page is turned on (then 443, and 80 only redirecting). Get it with `install.sh --server` on Linux, or the MSI with `TRAY=0` on Windows (`WEB_PORT=443` turns the page on). More: [Server install](server.md), [Windows](windows.md).
 
 ### Docker
 
-The server in a container (`ghcr.io/paultizzone/droptrace`, amd64, arm64 and armv7), on a Linux host with host networking, with the web page on.
-
-- **Does:** what the server does. Settings come from `DT_` environment variables or a read-only `/config` folder; each container monitors one profile (`DT_PROFILE`).
-- **Runs as:** root inside the container, with every capability dropped except the two it needs, no-new-privileges, a read-only filesystem and resource limits ([why](known-limitations.md)).
-- **Doesn't run on:** Docker Desktop (Windows or macOS), which has no real host networking.
-- **Get it:** the repository's `docker-compose.yml`, or one made by the [Configurator](#configurator).
-- **More:** [Docker](docker.md).
+The server in a container (`ghcr.io/paultizzone/droptrace`, amd64, arm64 and armv7) on a Linux host with host networking, with the web page on. Settings come from `DT_` environment variables or a read-only `/config` folder, and each container monitors one profile. It doesn't run on Docker Desktop (no real host networking). More: [Docker](docker.md).
 
 ## Desktop app
 
@@ -66,7 +51,7 @@ The server, plus a **tray icon** that shows the connection's state and sends not
 
 ### Flatpak
 
-Planned, after v1.0: the Linux app in **user mode**. The monitor runs inside the app as you, with your own folders and no service or admin prompts, but without traceroutes and hop pings (the sandbox can't see them). It can be tried now with `DT_USER_MODE=1` ([details](gui-linux.md#user-mode-for-the-flatpak)).
+Planned after v1.0: the Linux app in **user mode**, running the monitor as you with no service or admin prompts, but without traceroutes and hop pings (the sandbox can't see them). Try it now with `DT_USER_MODE=1` ([details](gui-linux.md#user-mode-for-the-flatpak)).
 
 ## Scripts
 

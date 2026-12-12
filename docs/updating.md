@@ -2,26 +2,26 @@
 
 Every edition is released together, from one tag, with one version number. Updating keeps your settings and never touches your logs. Before v1.0, a new version may store things differently and doesn't convert older files (see [What an update changes](#what-an-update-changes)).
 
+> **More detail:** the [Updating and uninstalling page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Updating-and-Uninstalling) has the full update steps for each edition, the system log lines an update writes and the uninstall details.
+
 ## Updating
 
 **From a test release before v0.4.0-beta** (they were withdrawn), install fresh. Almost every format changed in v0.4.0-beta, and updating an earlier install isn't supported. First copy the log folder somewhere safe if you want to keep the old logs (log format 2, which no release reads), then [uninstall with purge](#uninstalling) and install the latest the usual way.
 
 | Edition | How |
 |---|---|
-| **Linux CLI, server, desktop app** | `sudo droptrace update`. It downloads the latest release, checks it against the release's signed `SHA256SUMS`, replaces the program (and the desktop app, if it's installed) and restarts the service. `--check` only says whether there's a newer version; `--yes` doesn't ask first (for scripts); `--reinstall` installs the latest release again when you already have it (a repair). Or run the installer again with the same option: `curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh \| sudo sh -s -- --server` (or `--gui`, or nothing for the CLI). |
+| **Linux CLI, server, desktop app** | `sudo droptrace update`: downloads the latest release, checks it against the signed `SHA256SUMS`, replaces the program and restarts the service. `--check` only reports; `--yes` doesn't ask; `--reinstall` repairs. Or run the installer again with the same option. |
 | **Docker** | `docker compose pull && docker compose up -d`. To update automatically, run [Watchtower](https://containrrr.dev/watchtower/) or similar, or pin a minor version tag (`:1.0`) to take only bug fixes. |
-| **Windows desktop app** | `droptrace update` in PowerShell or Command Prompt run as administrator (the same options as on Linux): it checks the release's MSI and runs it, keeping the tray app's sign-in start (`TRAY`) and the service's account as they were. Or run the newer MSI, or turn on **update checks** (Settings → Updates): the tray app asks GitHub for the latest release when it starts and every six hours, and when there's one, offers **Install update** in its menu. To ask straight away, choose **Check for updates now** in the tray menu or **Check now** in Settings → Updates (turning update checks on also checks straight away). That downloads the MSI and checks it against the release's signed `SHA256SUMS`; then, through UAC, the signature is checked again, the MSI is copied into a folder only administrators can change, checked again there, and run. |
-| **Linux desktop app** | `sudo droptrace update`, as above, or from the app: with update checks on, the tray menu shows **Update available**; **Check for updates now** (tray menu) or **Check now** (Settings → Updates) asks straight away. **Install update** asks for an administrator's password (pkexec), runs `droptrace update`, then opens DropTrace again on the new version. |
+| **Windows desktop app** | `droptrace update` as administrator (same options as Linux), or run the newer MSI, or turn on **update checks** (Settings → Updates): the tray menu then offers **Install update**, which checks the MSI against the signed `SHA256SUMS` and runs it through UAC. |
+| **Linux desktop app** | `sudo droptrace update`, or the tray menu's **Update available** / **Install update** (administrator's password), which then reopens DropTrace on the new version. |
 | **Windows CLI** | `droptrace update` as administrator, as above: it checks and installs the new `droptrace-windows-*.exe` (with the tray app, the portable ZIP's files). Or download the new `.exe` and run its `install` again as administrator. |
 | **Scripts** | Nothing to update for now: they're [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), and no release includes them. |
 | **[Viewer](viewer.md)** (portable) | Download the new `droptrace-viewer-windows-*.exe` or AppImage in place of the old one. A newer Viewer opens every older export. |
 | **Many Windows machines** | Run `droptrace update --yes` from your RMM, or deploy the new MSI with its software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). Either upgrades in place and keeps the settings. (The RMM script is [suspended](known-limitations.md#the-rmm-scripts-are-suspended) for now.) |
 
-Update checks are **off by default** (`UPDATE_CHECK`), and only the desktop apps ever check by themselves: only when it's on. Otherwise DropTrace asks GitHub only when someone asks: **Check for updates now**, **Check now**, or `droptrace update`. The service never goes online for updates. Each check is noted in the system log (`UPDATE CHECK`), and so is each update: when it starts (`UPDATE STARTED`), a cancelled administrator prompt (`UPDATE CANCELLED`), a failure and why (`UPDATE FAILED`), and, when the monitor starts again, what was installed (`UPDATED`, or `REINSTALLED` for the same version). The service writes these lines, so an update made while it isn't running (or, on Windows with `LOGS_READABLE_BY=admins`, a step before the installer runs) appears only from the next start: [the system log](logs.md).
+Update checks are **off by default** (`UPDATE_CHECK`); only the desktop apps ever check by themselves, and only when it's on. Otherwise DropTrace asks GitHub only when someone asks (**Check for updates now**, or `droptrace update`). The service never goes online for updates. Each check and update is noted in the system log ([how](https://github.com/PaulTizzone/droptrace/wiki/Updating-and-Uninstalling#updating)).
 
-`droptrace update` doesn't update Docker or the Flatpak: it says how to (`docker compose pull && docker compose up -d`; `flatpak update`). Run in a copy that isn't installed, it says where to get the new one.
-
-To check what's installed: `droptrace version` shows the version, edition and platform.
+`droptrace update` doesn't update Docker or the Flatpak: it says how to. `droptrace version` shows what's installed.
 
 ### An earlier version
 

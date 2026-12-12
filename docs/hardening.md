@@ -4,6 +4,8 @@ For MSPs and anyone deploying DropTrace to machines under application control, a
 
 > **Not yet:** releases aren't code-signed (no Authenticode publisher to allow), and DropTrace hasn't been tested on installed systems or reviewed by a person. Until then, pilot it on lab machines only. See [Testing status](testing.md). For how it measures up against the Essential Eight and other baselines, see [Security baselines](security-baselines.md); for what it deliberately doesn't do, [Known limitations](known-limitations.md).
 
+> **More detail:** the [Hardened and managed installs page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs) has the complete footprint, Ookla's checks, NinjaOne examples and Defender guidance.
+
 ## Which edition
 
 **Use the program (the MSI on Windows, `install.sh` on Linux) for managed fleets.** It's one executable plus the tray app, runs as a low-privilege service, and needs no scripts at run time.
@@ -33,33 +35,13 @@ Every setting here also works on a normal install; these are the ones worth chan
 
 `DropTrace-RMM.ps1` and `install.ps1` do this for you when the secrets are in `-Settings`. The desktop app's Settings page hands a typed secret to its administrator prompt through a file in `C:\ProgramData\DropTrace\pending\`, not the command line. In NinjaOne, keep them in a secure script variable or custom field rather than typed into the script.
 
-### Example: NinjaOne (or any RMM)
-
-> [!WARNING]
-> **The RMM scripts are suspended: don't use them until further notice.** `DropTrace-RMM.ps1` and the scripts in `scripts/rmm/` are being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)). Deploy the MSI with your RMM's own software deployment instead (`msiexec /i ... /qn TRAY=0 ...`, below).
-
-Once it's back (no release includes it until the rewrite), paste `DropTrace-RMM.ps1` as one script, with script variables `Action` and `Settings`, then run:
-
-```powershell
-.\DropTrace-RMM.ps1 -Action Install -NoTray -Settings "DNS_SERVERS=system; LOGS_READABLE_BY=admins; KEEP_DAYS=180"
-.\DropTrace-RMM.ps1 -Action HealthCheck -NinjaField dropTraceStatus
-```
-
-The script installs only the MSI whose SHA-256 is written into it, and fails cleanly (exit code `2`) on an unknown action or a setting value containing `"`. More: [RMM script](windows.md#rmm-script-ninjaone-and-others).
-
 ### Example: MSI directly
 
 ```powershell
 msiexec /i DropTrace-v1.0.0-x64.msi /qn TRAY=0 DNS_SERVERS=system LOGS_READABLE_BY=admins
 ```
 
-On Linux: `sudo ./install.sh DNS_SERVERS=system LOGS_READABLE_BY=admins`.
-
-### Log folders
-
-A custom `LOG_DIR` gets the same locked-down permissions as the standard one (on Windows: SYSTEM and Administrators full control, the service can write, users can read unless `LOGS_READABLE_BY=admins`). So it must be empty or hold only DropTrace's files; `droptrace check` says if it can't be locked down. Cleanup and compression never follow links, junctions or other reparse points.
-
-The service's account can change its log folders, so what an administrator saves there (a baseline, `droptrace speedtest`, `profile network add`, which run as root or with UAC) never writes through a link: replaced files are written new and renamed into place, log files are opened only if they're plain files with one hard link, and the log folder itself mustn't be a link. On Linux a link made by root is allowed (so `LOG_DIR` can point through one); on Windows the log folder can't be a symbolic link or junction at all: set `LOG_DIR` to the real folder.
+On Linux: `sudo ./install.sh DNS_SERVERS=system LOGS_READABLE_BY=admins`. The RMM script is suspended ([Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)): deploy the MSI with your RMM's own software deployment. NinjaOne examples and the log-folder rules (links, junctions, permissions): [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#example-ninjaone-or-any-rmm).
 
 ## Outbound connections
 
@@ -77,34 +59,19 @@ The service's account can change its log folders, so what an administrator saves
 | Ookla's own | Ookla's servers, as [Ookla's Speedtest CLI](dashboard.md#ookla-speedtest) chooses (or `SPEEDTEST_OOKLA_SERVER`); it sends each result to Ookla | The same, when Ookla is picked, only while `SPEEDTEST_OOKLA` is on, and only if you've installed the CLI yourself | `SPEEDTEST_OOKLA=off` (the default); don't install it |
 | HTTPS | `api.github.com`, `github.com` releases | Desktop app, every six hours with `UPDATE_CHECK=on`, or once when someone chooses **Check for updates now**; `droptrace update`, only when it's run | Off by default |
 
-**Ookla's Speedtest CLI** is the only program DropTrace runs that isn't its own or the system's, and only if you've installed it. It runs it only from fixed places (`/usr/bin/speedtest` or `/usr/local/bin/speedtest`; `C:\Program Files\Ookla\Speedtest CLI\speedtest.exe` or `C:\Program Files\WinGet\Links\speedtest.exe`), never from `PATH`, and only after checking that nobody but administrators can change the program or any folder above it: on Linux each is owned by root and writable by nobody else (a group other than root's can't write), following links first; on Windows each is owned by SYSTEM, Administrators or TrustedInstaller, and nobody else may change it. It's run with an argument list (no shell), with a 3-minute limit and only 4 MB of its output read; Stop ends it. It reads `--version` first and refuses any program that isn't version 1 of Ookla's. On Linux, when the account has no home folder (the service's is `/nonexistent`), the CLI gets `HOME=/nonexistent`, so it keeps nothing. `SPEEDTEST_OOKLA_ACCEPT` is off unless you turn it on: only then does DropTrace pass `--accept-license --accept-gdpr`, for your own acceptance of Ookla's terms.
+**Ookla's Speedtest CLI** is the only program DropTrace runs that isn't its own or the system's, and only if you've installed it. It runs it only from fixed places, never from `PATH`, and only after checking that nobody but administrators can change it or the folders above it. How: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#outbound-connections).
 
 Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT` 80); with `WEB_FIREWALL=on`, the firewall rule `DropTrace-web-page` then allows those ports on private and domain networks only, and on Linux they're opened in firewalld or ufw.
 
 ## Expected footprint (for SOC analysts)
 
-**The program on Windows (MSI):**
+**Windows (MSI):** programs in `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`); data in `C:\ProgramData\DropTrace\` (config, logs, certificate when the web page is on, and `updates\`, `pending\` and `requests\` working folders); the service `droptrace` running as the virtual account **`NT SERVICE\droptrace`**; a sign-in shortcut for the tray app (not with `TRAY=0`); the machine `PATH`; the event log source `droptrace`; the firewall rule `DropTrace-web-page` only while the web page and `WEB_FIREWALL` are on; and child processes `w32tm.exe` (clock check, every 10 minutes) and `netsh.exe` (at install and settings changes), run from System32 by full path.
 
-| Kind | What |
-|---|---|
-| Files | `C:\Program Files\DropTrace\`: `droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`, `LICENSE.txt`, example configs |
-| Data | `C:\ProgramData\DropTrace\`: `profiles\<name>\` (config), `logs\<name>\` (logs, `.status.json`), `web-cert.pem` / `web-key.pem` if the web page is on, `updates\` (updates being installed by `droptrace update` or the desktop app, admin-only), `pending\` (the desktop app's settings on their way to its administrator prompt: users can add files but not list or read anyone else's; each is deleted as it's read, and refused after 5 minutes), `requests\` (the desktop app asking the service for a speed test, and reporting its update checks for the system log: users can add files but not list or read anyone else's, nobody but administrators with `LOGS_READABLE_BY=admins`; the service can read and delete them but write nothing there, reads only a request's first 256 bytes, and deletes any older than a minute unread) |
-| Service | `droptrace` ("DropTrace"), automatic start, runs `droptrace.exe` as its own virtual account **`NT SERVICE\droptrace`**: as unprivileged as LocalService, but shared with no other service, so only DropTrace can read its secrets and change its logs. The folders' permissions name that account's SID (`S-1-5-80-3981340027-2730859088-609921469-1367576150-2363988371`) |
-| Startup | `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\DropTrace.lnk` runs `droptrace-gui.exe --background` at sign-in (not with `TRAY=0`); Start menu shortcut `DropTrace` |
-| Machine `PATH` | `C:\Program Files\DropTrace` added |
-| Registry | `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\droptrace` (event log source), `HKLM\Software\DropTrace\Installer` |
-| Event log | Application, source `droptrace`: start, stop, settings changes and problems, and the web page's sign-ins (event ID 10 signed in, 11 failed, 12 locked out; on Linux the same lines go to the journal) |
-| Firewall | `DropTrace-web-page`, only while the web page and `WEB_FIREWALL` are on |
-| Child processes | `C:\Windows\System32\w32tm.exe /query /status` every 10 minutes (clock sync check). At install and settings changes, as an administrator: `netsh.exe` (firewall rule). All run from System32 by full path. Ookla's `speedtest.exe`, only if you've installed it, as above Shortcuts for installs without the MSI are made through the shell's own COM object, not PowerShell, and `check` says if one is missing |
-| Network | As above. Pings use Windows' own ICMP API (the one `ping.exe` uses), not raw sockets |
+**Linux:** `/usr/local/bin/droptrace`, a `droptrace` user and group, a `droptrace-logs` group, the service, config in `/etc/droptrace/`, logs in `/var/log/droptrace/`, and working folders under `/var/lib/droptrace/`. See [server: security](server.md#security).
 
-**The program on Linux:** `/usr/local/bin/droptrace`, the web page's ports in firewalld or ufw while it and `WEB_FIREWALL` are on (listed in `/etc/droptrace/firewall`), a `droptrace` system user and group (only the service's user is in it), a `droptrace-logs` group for the people who may read the logs, the service (`droptrace.service`, or OpenRC/runit/SysV with `/usr/local/lib/droptrace/droptrace-service` carrying `CAP_NET_RAW` and `CAP_NET_BIND_SERVICE`), config in `/etc/droptrace/`, logs in `/var/log/droptrace/`, `/var/lib/droptrace/updates/` (root's, 0700: `droptrace update`'s downloads, deleted once it's done), and `/var/lib/droptrace/requests/`, where the desktop app asks the service for a speed test and reports its update checks (the service's, mode 1730: the `droptrace-logs` group can add files but not list them or delete anyone else's; 0700 with `LOGS_READABLE_BY=admins`). See [server: security](server.md#security).
+**The [Viewer](viewer.md)** unpacks into a private temporary folder deleted on close, listens on `127.0.0.1` only (or uses a WebView2 window), makes no outbound connections and needs no administrator rights. **The analysis cache** (one gzipped JSON file per day in the user's own cache folder, deleted after 60 days unused) isn't evidence and can be deleted at any time.
 
-**The [Viewer](viewer.md)** (`droptrace viewer`, or the portable `droptrace-viewer`), only while someone has it open: it unpacks the file into a private folder in the user's temp folder (`droptrace-viewer-*`, deleted when it closes), and on Windows shows a WebView2 window with its cache in that same folder. Where it uses the browser instead (Linux, or Windows without WebView2), it listens on `127.0.0.1` only, on a random port, behind a one-time key, and stops a few minutes after the page is closed. It makes no outbound connections and needs no administrator rights.
-
-**The analysis cache:** the desktop app, the CLI's reports and exports, and the Viewer keep what the analyser worked out from finished days' raw logs in the user's own cache folder (`%LOCALAPPDATA%\droptrace\analysis`, `~/.cache/droptrace/analysis`, `~/Library/Caches/droptrace/analysis`): one gzipped JSON file per day, readable only by that user, deleted after 60 days unused. It isn't evidence and can be deleted at any time. The service, Docker, and anything run as root, SYSTEM or a service account keep it in memory only, and the service works out at most two days at a time, so a report after a restart stays small (a week of logs: about 70 MB at its peak).
-
-**The scripts edition on Windows:** `C:\Program Files\DropTrace\scripts\` (`DropTrace.ps1`, `droptrace.cmd`, on the machine `PATH`), config and logs in `C:\ProgramData\DropTrace\`, and a visible scheduled task `\DropTrace\droptrace` running `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\DropTrace\scripts\DropTrace.ps1" run` as SYSTEM at startup. It starts no child processes: pings and traceroutes use .NET's own ping class, and its once-a-second loop calls .NET rather than cmdlets, which keeps PowerShell module logging (event 4103) from writing an event every second; script block logging (4104) still records the script, so keep it on and forwarded. `LOGS_READABLE_BY=admins` works there too (`-LogsReadableBy admins` in the RMM install script). `-ExecutionPolicy Bypass` stays until the scripts are signed.
+The full file, registry, permission and folder listings, the scripts edition's footprint, and the service account's SID: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#expected-footprint-for-soc-analysts).
 
 ## Application control
 
@@ -121,4 +88,4 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
   Hash rules change with every release. Once releases are signed, a FilePublisher rule on the publisher replaces them.
 - **SYSTEM**: AppLocker doesn't apply to processes running as SYSTEM by default; WDAC does. The program's service runs as its own virtual account, so both apply to it.
 
-**Microsoft Defender:** new, unsigned Go programs are a common source of false positives, and the ASR rule "Block executable files from running unless they meet a prevalence, age, or trusted list criterion" may block them until they're signed and seen widely. For a pilot, allow each release by **file hash** (a Defender for Endpoint "Allow" indicator, or through your EDR's console where it manages Defender), never with a path exclusion: attackers add path exclusions to hide malware, EDR tools such as Huntress watch for them, and a path exclusion stays a blind spot. Submit false positives through the Microsoft Security Intelligence portal.
+**Microsoft Defender:** new, unsigned Go programs often draw false positives, and the ASR prevalence rule may block them until they're signed and widely seen. For a pilot, allow each release by **file hash**, never with a path exclusion (attackers use those to hide malware). More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#application-control).

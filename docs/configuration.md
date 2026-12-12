@@ -9,9 +9,9 @@ The programs (CLI, server, Docker and the desktop apps) keep their settings in f
 | [`report.conf`](../report.conf) | Optional service details printed on the ISP report |
 | [`secrets.conf`](../secrets.conf) | `WEBHOOK_URL` and `WEB_PASSWORD_HASH` (the web page's password, hashed). Only root / administrators and the service can read it, so other people using the computer can't see them |
 
-Commented copies with every default are in the repo, and every edition writes exactly those files when it creates them. Each setting has a home file; one found in another still counts, except that a secret found in a file anyone can read is pointed out by `check` and moved to `secrets.conf` by the next save. A setting an edition has no use for (`UPDATE_CHECK` outside the desktop app; the traceroute settings in user mode; `WEB_FIREWALL` and `EVENT_WRONG_NETWORK` in Docker) is skipped there and kept in the file, never an error, so the same files work after a swap. `droptrace check` lists the ones you've changed from their defaults, and points out settings removed in v1.0.
+> **More detail:** the [Configuration page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration) has the long explanations behind each setting, the baseline's arithmetic, every shipped event rule, the profile rules and everything in each log folder.
 
-Each file starts with a `CONFIG_VERSION` line, its format: leave it as it is. A DropTrace that finds another format refuses the file and says why: see [Updating](updating.md#what-an-update-changes).
+Commented copies with every default are in the repo, and every edition writes exactly those files. A setting an edition has no use for is skipped there and kept in the file, never an error. Each file starts with a `CONFIG_VERSION` line: leave it as it is ([Updating](updating.md#what-an-update-changes)). `droptrace check` shows every setting and where it came from. How the files relate and where secrets may live: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#the-files).
 
 **Where settings come from**, last found wins:
 
@@ -87,9 +87,9 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | Setting | Default | What it does |
 |---|---|---|
 | `SPEEDTEST_LIBRESPEED` | `off` | `on` offers a [LibreSpeed](https://github.com/librespeed/speedtest) server for speed tests, beside Cloudflare's. |
-| `SPEEDTEST_SERVER` | empty | The LibreSpeed server, your own or one you trust: the address of the folder holding `garbage.php` and `empty.php`, e.g. `https://speed.example.com/backend/`. Needed, and checked, while `SPEEDTEST_LIBRESPEED` is on. `http://` works, but `check` warns that anything on the way could change the result. |
+| `SPEEDTEST_SERVER` | empty | The LibreSpeed server's address (the folder holding `garbage.php` and `empty.php`). Needed while `SPEEDTEST_LIBRESPEED` is on. |
 | `SPEEDTEST_OOKLA` | `off` | `on` offers [Ookla's Speedtest CLI](dashboard.md#ookla-speedtest), which you install yourself, for speed tests. |
-| `SPEEDTEST_OOKLA_ACCEPT` | `off` | `on` says you've read and accept Ookla's EULA, Terms of Use and Privacy Policy, so DropTrace passes your acceptance to the CLI with each test. The service's tests need it: nobody can answer the CLI's question as the service's account. Ookla's licence is for personal, non-commercial use on a personal computer. |
+| `SPEEDTEST_OOKLA_ACCEPT` | `off` | `on` says you accept Ookla's EULA, Terms and Privacy Policy, so the service's tests can run ([details](dashboard.md#ookla-speedtest)). Personal, non-commercial use only. |
 | `SPEEDTEST_OOKLA_SERVER` | empty | An Ookla server's ID to test against (`speedtest --servers` lists nearby ones). Empty lets Ookla pick the nearest. Checked while `SPEEDTEST_OOKLA` is on. |
 | `SPEEDTEST_PROVIDER` | `cloudflare` | Whose servers a test uses unless another is picked: `cloudflare`, or `librespeed` or `ookla` while it's turned on. |
 
@@ -101,9 +101,9 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `WEB_TLS` | `on` | HTTPS, with a [self-signed certificate](server.md#https) unless `WEB_CERT` and `WEB_KEY` name your own. `off` is plain HTTP. |
 | `WEB_CERT`, `WEB_KEY` | empty | Your own certificate and key (PEM files the service can read), instead of the self-signed one. Set both. |
 | `WEB_REDIRECT_PORT` | `80` | With HTTPS, a plain HTTP port that only sends browsers on to the HTTPS page. `0` turns it off. |
-| `WEB_FIREWALL` | `off` | `off` leaves the firewall to you. `on` (`install --firewall`, MSI `WEB_FIREWALL=on`) opens the page's ports in the firewall (Windows Firewall on private and domain networks; firewalld, or ufw when active, on Linux; with only nftables or iptables it prints the commands to run), moves them when they change, and closes them when turned off or on uninstall. |
+| `WEB_FIREWALL` | `off` | `on` opens the page's ports in Windows Firewall, firewalld or ufw, moves them when they change and closes them on uninstall. `off` leaves the firewall to you. |
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
-| `WEB_USER`, `WEB_PASSWORD_HASH` | empty | The web page's login. The page needs both: without them it doesn't start, unless `WEB_NO_LOGIN` is `yes`. `WEB_USER` may be set first on its own (the page stays off until the password comes). The password is kept only as a salted hash, in `secrets.conf`: set both with `droptrace web-password --user NAME` (or `set WEB_PASSWORD=...`, which saves its hash), or paste in a hash it made. Docker's `DT_WEB_PASSWORD` may be the password itself; it's hashed in memory, never saved. See [Security](server.md#security). |
+| `WEB_USER`, `WEB_PASSWORD_HASH` | empty | The web page's login. Without both the page doesn't start, unless `WEB_NO_LOGIN` is `yes`. The password is kept only as a salted hash in `secrets.conf`: set both with `droptrace web-password --user NAME`. See [Security](server.md#security). |
 | `WEB_NO_LOGIN` | `no` | `yes` serves the web page without a login, to anyone who can reach it. Its reports then leave out your service details. |
 | `WEB_LOGIN_ATTEMPTS` | `5` | Wrong logins from one address before it's locked out. `0` turns the lockout off. |
 | `WEB_LOGIN_LOCKOUT` | `1h` | How long it's locked out, and how long wrong logins are remembered (`15m`, `1h`, `1d`...). A right login clears them; restarting the service clears every lockout. |
@@ -114,12 +114,12 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `LOG_DIR` | *(empty)* | Where logs and report data go. Empty uses the standard place (below). On Windows, `%VARIABLES%` work, and a folder of your own must be empty or hold only DropTrace's files: it's given the same locked-down permissions as the standard one (`check` says if it can't be). |
+| `LOG_DIR` | *(empty)* | Where logs go. Empty uses the standard place ([below](#where-files-go)). A folder of your own must be empty or hold only DropTrace's files, and gets the same locked-down permissions. |
 | `KEEP_DAYS` | `90` | Delete days older than this. `0` keeps them forever. |
 | `DISK_MIN_FREE` | `10%` | Delete the oldest days when the disk's free space drops below this: a percentage (`10%`) or a size (`500M`, `2G`). `0` turns it off. |
 | `MAX_LOG_SIZE` | `0` | The most space the logs may use, e.g. `1G`. `0` means no limit. |
 | `TIMEZONE` | *(empty)* | Time zone for timestamps, e.g. `Australia/Sydney`. Empty uses the system's. See [Time zone](#time-zone). |
-| `LOGS_READABLE_BY` | `users` | Who can read the logs, the live status and the settings (they hold your public IP, router, route and Wi-Fi name). `users`: on Windows every local user, on Linux the `droptrace-logs` group (desktop app users are added to it). `admins`: only administrators (root) and the service, for shared or managed machines. The tray app and dashboard window then only say that administrators can read the logs, so pair it with `TRAY=0`; `check` warns when the tray app still starts at sign-in. The scripts have it too (`droptrace-scripts.conf`). |
+| `LOGS_READABLE_BY` | `users` | Who can read the logs, live status and settings (they hold your public IP, router and route): `users` (every local user; on Linux the `droptrace-logs` group) or `admins` (only administrators and the service; pair with `TRAY=0`). |
 
 **Updates** *(desktop apps only)*
 
@@ -129,29 +129,17 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 
 ## Time zone
 
-Every time in the logs and reports carries its UTC offset, in the zone the service uses: `TIMEZONE`, or the system's when it's empty (`TZ` in Docker). Reports go to your ISP, so use the time zone where the service is. When the zone is UTC only because nothing chose one, `droptrace check`, `status`, the install and the container's start warn, and the Settings page says so beside **Time zone for logs**. Containers and cloud servers are often UTC.
+Every time in the logs and reports carries its UTC offset, in the zone the service uses: `TIMEZONE`, or the system's when empty (`TZ` in Docker). Reports go to your ISP, so use the zone where the service is. Containers and cloud servers are often UTC, and `droptrace check` warns when the zone is UTC only because nothing chose one.
 
-- Linux: `sudo droptrace set TIMEZONE=Australia/Sydney` (it restarts the service).
-- Windows: `droptrace set TIMEZONE=Australia/Sydney` in a terminal run as administrator, or the Settings page.
-- Docker: `TZ: "Australia/Sydney"` in `docker-compose.yml`, then `docker compose up -d` ([Docker](docker.md)).
+- Linux: `sudo droptrace set TIMEZONE=Australia/Sydney`. Windows: the same as administrator, or the Settings page. Docker: `TZ: "Australia/Sydney"` in `docker-compose.yml`.
 
-Lines already written keep their times and offsets: logs are never rewritten. Reports and the dashboard read across the change, since each line says its offset.
+Lines already written keep their times and offsets: logs are never rewritten.
 
 ## Baseline
 
-With `DYNAMIC_SETUP="on"` (the default), the monitor measures the connection from its own pings for its first 5 minutes (long enough for 250 pings to each target, up to 30 minutes if `PING_EVERY` is slow), but only while it's healthy: every target answering, under 2% loss, no wild swings. It saves the result as `baseline.json` beside the logs. If the connection isn't healthy then, it logs `BASELINE postponed` and tries again an hour later (and at every start) until it succeeds once. Then it **locks in**: it never measures again by itself. `droptrace setup` (or Re-measure in the app) measures again, shows the old and new numbers, and asks before saving.
+With `DYNAMIC_SETUP="on"` (the default), the monitor measures the connection for its first 5 minutes, only while it's healthy (every target answering, under 2% loss), and saves it as `baseline.json` beside the logs. If it isn't healthy it logs `BASELINE postponed` and tries again an hour later. Once measured it **locks in** and never measures again by itself: `droptrace setup` (or Re-measure in the app) shows the old and new numbers and asks first.
 
-For each target, your router, the watched hops and the internet as a whole it records the median, 95th percentile and jitter, and works out:
-
-| | |
-|---|---|
-| High latency | the largest of 1.5 × the 95th percentile, the median + 30 ms, or 40 ms |
-| Severe latency | the larger of 2.5 × high, or 100 ms |
-| High jitter | the larger of 3 × the jitter, or 10 ms |
-
-The floors stop a baseline taken on a quiet afternoon from turning ordinary evening congestion into high latency. The number of pings measured is shown with the baseline, in `check` and in the PDF.
-
-`LATENCY_HIGH="auto"`, `LATENCY_SEVERE="auto"` and `JITTER_HIGH="auto"` use these per target, so a rule like `1 reply over LATENCY_HIGH` means "slow for this target". A number set in any of them always wins. The baseline also records DNS lookup and TCP connect times, whether IPv6 works, CGNAT, the first hop past your network, and whether the connection is wired or Wi-Fi. `droptrace check` shows it. Turn it off with `DYNAMIC_SETUP="off"`, `install --no-dynamic-setup`, the MSI's `DYNAMIC_SETUP=off`, or `DT_DYNAMIC_SETUP=off` in Docker.
+`LATENCY_HIGH`, `LATENCY_SEVERE` and `JITTER_HIGH` set to `auto` use it per target, so "slow" means slow for that target; a number always wins. High latency is the largest of 1.5 × the 95th percentile, the median + 30 ms, or 40 ms; severe is the larger of 2.5 × high or 100 ms; high jitter is the larger of 3 × the jitter or 10 ms. What else it records, and how to turn it off: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#baseline).
 
 ## Alerts
 
@@ -177,37 +165,11 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 | Part | Choices |
 |---|---|
 | severity | `info`, `low`, `medium`, `high`, `critical`, `off` |
-| watch | `any target`, `all targets`, `target <ip>`, `router`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter` (Windows and Linux), `system` |
-| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [in a row \| within T]`, `loss over X% for T`, `latency over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> for T`, `jitter over <ms \| JITTER_HIGH> for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `not this profile's network` (router only) |
-| options | `alert=always` or `alert=never` (ignore the severity settings), `cooldown=T` (quiet time before it shows or alerts again) |
+| watch | `any target`, `all targets`, `target <ip>`, `router`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter`, `system` |
+| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [...]`, `loss over X% for T`, `latency over ... for T`, `jitter over ... for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `not this profile's network` |
+| options | `alert=always` or `alert=never`, `cooldown=T` |
 
-Times look like `30s`, `5m`, `1h`. Counted conditions count pings, one every `PING_EVERY`. The shipped rules:
-
-| Rule | Default |
-|---|---|
-| `EVENT_PACKET_LOST` | `low \| any target \| 1 lost` |
-| `EVENT_CONSECUTIVE_LOSS` | `medium \| any target \| 4 lost in a row` |
-| `EVENT_LATENCY_SPIKE` | `low \| any target \| 1 reply over LATENCY_HIGH` |
-| `EVENT_REPEATED_LATENCY_SPIKES` | `medium \| any target \| 4 replies over LATENCY_HIGH within 60s` |
-| `EVENT_SEVERE_LATENCY` | `high \| internet \| latency over LATENCY_SEVERE for 2m` |
-| `EVENT_HEAVY_PACKET_LOSS` | `high \| internet \| loss over 10% for 5m` |
-| `EVENT_HIGH_JITTER` | `low \| internet \| jitter over JITTER_HIGH for 1m` |
-| `EVENT_DROPOUT` | `high \| all targets \| 2 lost in a row` |
-| `EVENT_EXTENDED_OUTAGE` | `critical \| all targets \| down for 60s` |
-| `EVENT_REPEATED_DROPOUTS` | `critical \| internet \| 3 dropouts within 1h` |
-| `EVENT_ROUTER_UNREACHABLE` | `high \| router \| 3 lost in a row` |
-| `EVENT_IPV6_DOWN` | `medium \| ipv6 \| 3 lost in a row` |
-| `EVENT_DNS_OUTAGE` | `high \| dns \| all lookups fail` |
-| `EVENT_DNS_SERVER_FAILING` | `medium \| dns \| system fails` |
-| `EVENT_TCP_FAILING` | `medium \| tcp \| any check fails` |
-| `EVENT_PUBLIC_IP_CHANGED` | `medium \| public ip \| changes` |
-| `EVENT_ROUTE_CHANGED` | `info \| route \| changes` |
-| `EVENT_ADAPTER_DOWN` | `medium \| adapter \| goes down` |
-| `EVENT_CLOCK_NOT_SYNCED` | `low \| system \| clock not synced` |
-| `EVENT_LOW_DISK_SPACE` | `medium \| system \| disk below DISK_MIN_FREE` |
-| `EVENT_MONITOR` | `info \| system \| monitor starts or stops` |
-| `EVENT_WEB_LOCKOUT` | `medium \| system \| web login locked out` |
-| `EVENT_WRONG_NETWORK` | `medium \| router \| not this profile's network` |
+Times look like `30s`, `5m`, `1h`. 23 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, IPv6 down, DNS outages, TCP failures, public IP and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts and the wrong-network warning. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row`.
 
@@ -221,18 +183,12 @@ In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_
 
 ## Profiles
 
-For a device used on more than one network, such as a laptop at home, at work and on a phone hotspot. Each profile has its own settings and logs, so its baseline, its service details on the ISP report, its speed tests and its exports are its own, and one network's dropouts never land in another's evidence.
+For a device used on more than one network, such as a laptop at home, at work and on a hotspot. Each profile has its own settings and logs, so one network's dropouts never land in another's evidence.
 
-- One profile is **active** at a time, and the service monitors that one. `default` always exists, can't be renamed or deleted, and is used when nothing else is chosen.
-- Names use letters, numbers, `-` and `_` only (at most 32, not starting with `-`), so they're safe folder names everywhere. They're compared ignoring case.
-- A new profile copies the active one's settings (or another's, or the standard ones), except `LOG_DIR`, so it always gets its own logs.
-- Switching restarts the service. Profiles don't switch by themselves: switch when the device moves to another network (the tray icon's **Profiles** menu, the profile button, or `profile use`).
-- **Wrong-network warning:** each profile remembers the networks it's used on, by the router's MAC (hardware) address: the first one by itself, and up to 4 in all. With two or more profiles, when the router isn't one of the monitored profile's networks, it records the `EVENT_WRONG_NETWORK` event (medium) and the dashboard says so, with **Switch to** a profile that has been used on it, or **Remember for** this profile (a new router, or a second one at the same place). Recording carries on either way. Only the MAC address counts (Linux can't read the Wi-Fi name yet); on Windows the Wi-Fi name is shown too. No check through a VPN or PPP link with no MAC address, or in Docker.
-- Another profile's settings can be edited at any time; they're used once it's active.
-- Cleanup covers every profile's logs: each keeps to its own `KEEP_DAYS`, and the active profile's `MAX_LOG_SIZE` and `DISK_MIN_FREE` cover them all together, oldest day first.
-- Deleting a profile keeps its logs unless you ask for them to go too; a new profile with the same name picks them up again.
-
-In the desktop app, the profile button at the top right shows which profile the window is showing, and lists them all. The window can show any profile's history, settings and exports while another is being monitored. From the command line:
+- One profile is **active** at a time, and the service monitors that one. `default` always exists and can't be renamed or deleted. Names use letters, numbers, `-` and `_` (at most 32).
+- A new profile copies the active one's settings, except `LOG_DIR`. Switching restarts the service and never happens by itself.
+- **Wrong-network warning:** each profile remembers up to 4 networks by the router's MAC address. With two or more profiles, when the router isn't one of the monitored profile's networks, it records `EVENT_WRONG_NETWORK` and the dashboard offers **Switch to** or **Remember for**. Recording carries on either way.
+- Cleanup covers every profile's logs; deleting a profile keeps its logs unless you ask. More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#profiles).
 
 ```bash
 droptrace profile list                        # * marks the active one
@@ -242,29 +198,20 @@ sudo droptrace profile use Work               # monitor Work from now on (restar
 droptrace --profile default export pdf --days 30
 sudo droptrace profile rename Work Office
 sudo droptrace profile delete Office          # --logs also deletes its logs
-droptrace profile network list                # the networks a profile remembers
-sudo droptrace profile network add            # remember the network the service sees now (for the active profile, or NAME)
-sudo droptrace profile network forget Work    # forget them: it learns the next one it's used on
+droptrace profile network list|add|forget     # the networks a profile remembers
 ```
 
 ### Moving to another computer
 
-Every edition uses the same settings files and folders, so a profile moves to another computer, or another edition, with its history. On the old computer, make a [Viewer export](viewer.md#make-a-viewer-export) covering the days to keep (`droptrace export viewer --days 90`). On the new one:
+Every edition uses the same files, so a profile moves with its history. On the old computer, make a [Viewer export](viewer.md#make-a-viewer-export) (`droptrace export viewer --days 90`). On the new one:
 
 ```bash
 sudo droptrace import droptrace-viewer.zip    # a new profile named after the old computer (--name NAME for another)
-droptrace --profile office-pc check           # its settings, and any this edition doesn't use
-sudo droptrace profile use office-pc          # carry on monitoring it here
+droptrace --profile office-pc check
+sudo droptrace profile use office-pc
 ```
 
-In the desktop app, **Profiles** (top right), then **Import…**, does the same: pick the ZIP, check the name, and approve the administrator prompt.
-
-- Its logs are copied byte for byte, and every file must match the export's manifest (SHA-256), or nothing is imported. The manifest is kept beside them as `imported.json`, and the system log notes the import.
-- Its settings come too, except what a Viewer export never holds: the web page's settings and login, the webhook and `LOG_DIR`. Set those again on the new computer. If the old computer was in another time zone, `TIMEZONE` is set to it, so the times show as they were recorded.
-- Settings this edition can't use are kept, and `check` lists them.
-- Its own `KEEP_DAYS` applies from now, as it did on the old computer.
-- Reports name each computer that recorded the period, from the logs: "office-pc until 4 Dec 2026 09:12, then laptop".
-- In Docker, unzip the export on the host instead ([Docker profiles](docker.md#profiles)).
+In the desktop app, **Profiles → Import…** does the same. Logs are copied byte for byte and every file must match the export's manifest, or nothing is imported. Settings come too, except the web page's settings and login, the webhook and `LOG_DIR`: set those again. In Docker, unzip on the host ([Docker profiles](docker.md#profiles)). Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#moving-to-another-computer).
 
 ## Where files go
 
@@ -282,6 +229,4 @@ For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go
 | Docker | `/config/profiles/<profile>/` (optional, read-only), logs in `/data/<profile>/`, the web page's certificate in `/data`; `DT_PROFILE` picks the profile ([Docker](docker.md#profiles)) | | |
 | Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | | |
 
-`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds `.status.json` (the service's live state, which the desktop apps and `droptrace status` read; never holding secrets), `.speedtest.json` (a speed test the service is running, or its last), `baseline.json` (the [baseline](#baseline)) `speedtests.json` (the last 200 [speed tests](dashboard.md#speed-test)) `networks.json` (the networks the profile remembers, for the [wrong-network warning](#profiles)) and `.settings.json` (the settings and version the monitor last started with, to log what changed: never a secret's value). The config folder also holds `.changes.json`: how and by whom settings were last saved or DropTrace installed (the names of the settings only), which the monitor reads when it starts.
-
-On Windows, Windows itself keeps a few registry entries any installed program has (the service, the Apps & features entry, the event log source, the PATH). Settings are never kept in the registry.
+`<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds the live status, the baseline, saved speed tests, remembered networks and the settings the monitor last started with (never a secret's value): the list is in the [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#where-files-go).
