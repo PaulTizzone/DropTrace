@@ -591,8 +591,8 @@ function renderBanner(s) {
     sub = `No target has answered since ${fmtClockS(s.internet.since)} (${fmtDur(s.now - s.internet.since)}). The verdict appears when it comes back.`;
   } else if (inc && SEV_RANK[inc.sev] >= 2) {
     cls = "warn"; icon = ICONS.warn;
-    title = inc.title + " · " + inc.sev;
-    sub = stepChain(inc) + " · since " + fmtClock(inc.start) + " (" + fmtDur(s.now - inc.start) + ")";
+    title = (inc.title || "Incident") + " · " + inc.sev;
+    sub = [stepChain(inc), "since " + fmtClock(inc.start) + " (" + fmtDur(s.now - inc.start) + ")"].filter(Boolean).join(" · ");
   } else if (deg) {
     cls = "warn"; icon = ICONS.warn;
     title = "Connection degraded";
@@ -665,7 +665,7 @@ function incidentRow(inc, drops, nowSec) {
   const drop = drops.find(d => d.start >= inc.start - 10 && d.start <= end);
   const layer = drop && drop.layer && LAYERS[drop.layer];
   const steps = inc.steps || [];
-  const titleEl = el("div", { class: "ev-title" }, sevChip(inc.sev), inc.title,
+  const titleEl = el("div", { class: "ev-title" }, sevChip(inc.sev), inc.title || "Incident",
     open ? el("span", { class: "badge live", text: "NOW" }) : null, layer ? el("span", { class: "badge", text: layer.name }) : null);
   const body = el("div", null, titleEl,
     el("div", { class: "ev-meta", text: fmtWhen(inc.start) + (inc.end ? " → " + fmtClockS(inc.end) : "") + " · " + stepChain(inc) }));

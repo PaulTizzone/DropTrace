@@ -237,3 +237,31 @@ func TestJitterLimit(t *testing.T) {
 		t.Errorf("the chart's jitter line should follow JITTER_HIGH: %v", te.cfg.DegJitter)
 	}
 }
+
+// A medium event inside its cooldown that opens a new incident still gives
+// it a title and its opening step (#72: "INCIDENT medium : 0 events").
+func TestQuietEventOpensTitledIncident(t *testing.T) {
+	te := newTestEngine(t, nil)
+	loss := func() {
+		for i := 0; i < 5; i++ {
+			te.round(-1, 20)
+		}
+		te.round(20, 20)
+		for i := 0; i < 31; i++ { // a quiet minute closes the incident
+			te.round(20, 20)
+		}
+	}
+	loss()
+	loss() // inside Consecutive loss's cooldown
+	if len(te.incidents) != 2 {
+		t.Fatalf("want 2 incidents, got %d:\n%s", len(te.incidents), strings.Join(te.lines, "\n"))
+	}
+	for _, in := range te.incidents {
+		if in.Title != "Consecutive loss" || len(in.Steps) == 0 {
+			t.Errorf("incident without its title or steps: %+v", in)
+		}
+	}
+	if te.count("INCIDENT medium : ") != 0 {
+		t.Errorf("untitled incident line:\n%s", strings.Join(te.lines, "\n"))
+	}
+}
