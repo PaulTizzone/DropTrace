@@ -125,6 +125,19 @@ func TestChangeLines(t *testing.T) {
 		}
 	}
 
+	if !strings.Contains(got, "DropTrace's version changed: v0.4.0-beta → v0.4.1-beta") {
+		t.Errorf("new and dropped settings don't name the version change:\n%s", got)
+	}
+
+	// An update that only brings a new setting (#88): the version explains it,
+	// not an edit.
+	got = strings.Join(changeLines(&settingsRecord{Version: "v0.5.1-beta", Settings: map[string]string{"A": "1"}},
+		&settingsRecord{Version: "v0.6.0-beta", Settings: map[string]string{"A": "1", "WEB_SETTINGS": "on"}}, nil), "\n")
+	if !strings.Contains(got, "SETTINGS CHANGED since the last start (DropTrace's version changed: v0.5.1-beta → v0.6.0-beta):\n  WEB_SETTINGS: on (new in this version)") ||
+		strings.Contains(got, "not saved through DropTrace") {
+		t.Errorf("a setting new in the version:\n%s", got)
+	}
+
 	// secrets.conf changed with no note: it says the file changed, not which.
 	got = strings.Join(changeLines(prev, &settingsRecord{Version: prev.Version, Settings: prev.Settings,
 		Secrets: prev.Secrets, SecretsFile: &fileStamp{Size: 11, Mod: 3}}, nil), "\n")

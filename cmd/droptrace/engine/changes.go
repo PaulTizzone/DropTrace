@@ -127,7 +127,7 @@ func (m *Monitor) logChanges(now time.Time) {
 func changeLines(prev, cur *settingsRecord, notes []config.ChangeNote) []string {
 	var out []string
 	if diffs, keys := settingsDiff(prev, cur, notes); len(diffs) > 0 {
-		out = append(out, "SETTINGS CHANGED since the last start ("+howSaved(notes, keys)+"):\n"+human.Indent(strings.Join(diffs, "\n")))
+		out = append(out, "SETTINGS CHANGED since the last start ("+howSaved(notes, keys, prev, cur)+"):\n"+human.Indent(strings.Join(diffs, "\n")))
 	}
 	up := lastUpdate(notes)
 	switch {
@@ -274,11 +274,25 @@ func describeNote(n config.ChangeNote, how string) string {
 }
 
 // howSaved says how the changed keys were saved: each note that names one,
+// the version change for settings new in this version or no longer settings,
 // and whether some changed with no note (by hand, the Configurator's files or
 // the environment).
-func howSaved(notes []config.ChangeNote, keys []string) string {
+func howSaved(notes []config.ChangeNote, keys []string, prev, cur *settingsRecord) string {
 	covered := map[string]bool{}
 	var parts []string
+	if prev.Version != "" && prev.Version != cur.Version {
+		hit := false
+		for _, k := range keys {
+			_, had := prev.Settings[k]
+			_, has := cur.Settings[k]
+			if had != has {
+				covered[k], hit = true, true
+			}
+		}
+		if hit {
+			parts = append(parts, "DropTrace's version changed: "+prev.Version+" → "+cur.Version)
+		}
+	}
 	for _, n := range notes {
 		if n.How == config.ChangeUpdate {
 			continue

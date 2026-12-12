@@ -46,7 +46,7 @@ Lines in the system log:
 | Line | When |
 |---|---|
 | `MONITOR STARTED` / `MONITOR STOPPED` | The monitor itself |
-| `SETTINGS CHANGED` | The monitor started with different settings from the last time: each one that changed, from what to what, and how it was changed (the desktop app's Settings page, `droptrace set` or the installer, and by whom), or that it wasn't saved through DropTrace (the files were edited or replaced, or Docker's environment changed). A secret (`WEBHOOK_URL`, the web page's password) only says set, changed or cleared, never its value |
+| `SETTINGS CHANGED` | The monitor started with different settings from the last time: each one that changed, from what to what, and how it was changed (the desktop app's Settings page, `droptrace set` or the installer, and by whom), that DropTrace's version changed (for a setting new in it, or no longer one), or that it wasn't saved through DropTrace (the files were edited or replaced, or Docker's environment changed). A secret (`WEBHOOK_URL`, the web page's password) only says set, changed or cleared, never its value |
 | `UPDATED` | The monitor started on a different version of DropTrace, and how it was installed when that's known (the desktop app's Install update, `droptrace update` or the installer, by whom and when) |
 | `REINSTALLED` | The monitor started again after an update installed the same version again (`droptrace update --reinstall`) |
 | `UPDATE CHECK` | The desktop app, `droptrace update` or the service (for the web page's update banner) checked for updates (automatically or because you asked) and what it found. With `UPDATE_CHECK` off, nothing checks by itself |
