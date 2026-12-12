@@ -287,3 +287,39 @@ func TestUpdateCheckRequests(t *testing.T) {
 		t.Fatalf("%d update checks logged, want 2", n)
 	}
 }
+
+// #88: a save that moves the log folder still says what changed, in the new
+// folder's system log and the old one's.
+func TestLogChangesLogDirMoved(t *testing.T) {
+	profileEnv(t)
+	path := config.ProfileConfigPath(config.DefaultProfile)
+	if err := config.SaveConfigSet(path, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Add(-time.Hour)
+	m := startMonitor(t, path, now)
+	oldDir := m.Cfg.LogDir
+	m.Store.Close()
+
+	newDir := filepath.Join(t.TempDir(), "moved")
+	if err := config.ApplySettingsNotedBy(path, map[string]string{"LOG_DIR": newDir}, config.ChangeWeb, "tester from 192.0.2.7"); err != nil {
+		t.Fatal(err)
+	}
+	m = startMonitor(t, path, now.Add(time.Minute))
+	if m.Cfg.LogDir != newDir {
+		t.Fatalf("LOG_DIR is %s", m.Cfg.LogDir)
+	}
+	want := "LOG_DIR: (empty) → " + newDir
+	for _, dir := range []string{newDir, oldDir} {
+		s := systemLog(t, dir)
+		if !strings.Contains(s, "SETTINGS CHANGED since the last start (saved from the web page by tester from 192.0.2.7") || !strings.Contains(s, want) {
+			t.Errorf("%s's system log:\n%s", dir, s)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(oldDir, config.SettingsRecordFile)); !os.IsNotExist(err) {
+		t.Error("the old folder kept its .settings.json")
+	}
+	if _, err := os.Stat(filepath.Join(newDir, config.SettingsRecordFile)); err != nil {
+		t.Error("no .settings.json in the new folder:", err)
+	}
+}

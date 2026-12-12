@@ -39,6 +39,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Windows: `set` and `web-password` list the settings they changed, as on Linux, and `install.ps1` waits for the service's first status before showing it, so a fresh install no longer says "not recording right now" (#76).
 - A speed test's latency under 1 ms (a server on your network) said "0 ms" in `droptrace speedtest`, the system log and the PDF; it now has one decimal (#88).
 - After an update, a setting new in the version (or no longer a setting) was logged in `SETTINGS CHANGED` as "not saved through DropTrace: the config files were edited or replaced". It now says DropTrace's version changed (#88).
+- A `LOG_DIR` change gave no `SETTINGS CHANGED` line, as the new folder had nothing to compare with. It's now in both folders' system logs, saying where the logs moved, how and by whom (#88).
 
 ## v0.5.1-beta - 2026-12-12
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -107,8 +108,19 @@ func ApplySettingsNoted(path string, changes map[string]string, how string) erro
 // ApplySettingsNotedBy is ApplySettingsNoted, naming who in by: the web
 // page's sign-in and address (#80), which the helper can't see for itself.
 func ApplySettingsNotedBy(path string, changes map[string]string, how, by string) error {
+	logDirWas := ""
+	if _, ok := changes["LOG_DIR"]; ok {
+		if cfg, _, err := LoadConfig(path); err == nil && cfg != nil {
+			logDirWas = cfg.LogDir
+		}
+	}
 	if err := ApplySettings(path, changes); err != nil {
 		return err
+	}
+	if logDirWas != "" {
+		if cfg, _, err := LoadConfig(path); err != nil || cfg == nil || filepath.Clean(cfg.LogDir) == filepath.Clean(logDirWas) {
+			logDirWas = "" // it didn't move
+		}
 	}
 	var keys []string
 	for k := range changes {
@@ -117,7 +129,7 @@ func ApplySettingsNotedBy(path string, changes map[string]string, how, by string
 		}
 		keys = append(keys, k)
 	}
-	NoteChange(path, ChangeNote{At: time.Now().Unix(), How: how, By: by, Keys: keys, Version: about.Version})
+	NoteChange(path, ChangeNote{At: time.Now().Unix(), How: how, By: by, Keys: keys, Version: about.Version, LogDirWas: logDirWas})
 	return nil
 }
 

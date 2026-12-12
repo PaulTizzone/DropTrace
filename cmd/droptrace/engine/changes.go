@@ -11,6 +11,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	releases "github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 )
@@ -96,31 +97,63 @@ func readSettingsRecord(logDir string) (*settingsRecord, error) {
 // compare with, and says nothing.
 func (m *Monitor) logChanges(now time.Time) {
 	cur := recordSettings(m.Cfg, now)
-	prev, err := readSettingsRecord(m.Cfg.LogDir)
-	if err != nil {
-		m.Systemf(now, "WARNING settings and version changes since the last start can't be told: %v", err)
+	prev, recErr := readSettingsRecord(m.Cfg.LogDir)
+	if recErr != nil {
+		m.Systemf(now, "WARNING settings and version changes since the last start can't be told: %v", recErr)
 	}
-	var notes []config.ChangeNote
-	if prev != nil && m.Cfg.Path != "" {
-		all, err := config.ReadChangeNotes(m.Cfg.Path)
-		if err != nil {
+	var all, notes []config.ChangeNote
+	if m.Cfg.Path != "" {
+		var err error
+		if all, err = config.ReadChangeNotes(m.Cfg.Path); err != nil {
 			m.Systemf(now, "WARNING how the settings were changed can't be told: %v", err)
 		}
+	}
+	movedFrom := ""
+	if prev == nil && recErr == nil {
+		prev, movedFrom = movedRecord(all, m.Cfg.LogDir)
+	}
+	if prev != nil {
 		for _, n := range all {
 			if n.At >= prev.Started { // since the last run started
 				notes = append(notes, n)
 			}
 		}
-	}
-	if prev != nil {
-		for _, line := range changeLines(prev, &cur, notes) {
+		lines := changeLines(prev, &cur, notes)
+		for _, line := range lines {
 			m.Systemf(now, "%s", line)
+		}
+		if movedFrom != "" {
+			// The folder the logs moved from says where they went, and its
+			// record goes: it's this folder's now.
+			old := &logstore.Store{Dir: movedFrom}
+			for _, line := range lines {
+				old.System(now, line)
+			}
+			old.Close()
+			os.Remove(filepath.Join(movedFrom, config.SettingsRecordFile))
 		}
 	}
 	b, _ := json.MarshalIndent(cur, "", "  ")
 	if err := platform.WriteNewThenReplace(filepath.Join(m.Cfg.LogDir, config.SettingsRecordFile), append(b, '\n'), 0o640); err != nil {
 		m.Systemf(now, "WARNING couldn't keep this run's settings to compare with the next: %v", err)
 	}
+}
+
+// movedRecord finds the last run's settings when this log folder has none
+// because LOG_DIR moved (#88): in the folder a save moved it from, newest
+// first (it may have moved more than once before this start). It returns the
+// record and its folder, or nil.
+func movedRecord(notes []config.ChangeNote, logDir string) (*settingsRecord, string) {
+	for i := len(notes) - 1; i >= 0; i-- {
+		was := notes[i].LogDirWas
+		if was == "" || filepath.Clean(was) == filepath.Clean(logDir) {
+			continue
+		}
+		if r, err := readSettingsRecord(was); err == nil && r != nil && r.Started <= notes[i].At {
+			return r, was
+		}
+	}
+	return nil, ""
 }
 
 // changeLines are the system log's lines for what changed between two runs.

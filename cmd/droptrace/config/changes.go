@@ -47,6 +47,11 @@ type ChangeNote struct {
 	Keys    []string `json:"keys,omitempty"` // the settings saved (names only)
 	Version string   `json:"version"`        // the DropTrace version that wrote the note
 
+	// A save that moved the log folder (LOG_DIR): the folder before, where
+	// the last run's settings were kept, so the monitor can still tell what
+	// changed, and say so in both folders' system logs (engine/changes.go).
+	LogDirWas string `json:"log_dir_was,omitempty"`
+
 	// An update's own note, left just before the installer runs:
 	From     string `json:"from,omitempty"`     // UpdateFromApp or UpdateFromCommand
 	To       string `json:"to,omitempty"`       // the version being installed
