@@ -85,7 +85,7 @@ func TestMSIProperties(t *testing.T) {
 			t.Errorf("the MSI must not take the secret %s", key)
 		}
 	}
-	for _, key := range []string{"WEB_NO_LOGIN", "LOGS_READABLE_BY", "DNS_SERVERS"} {
+	for _, key := range []string{"WEB_NO_LOGIN", "WEB_SETTINGS", "LOGS_READABLE_BY", "DNS_SERVERS"} {
 		if !strings.Contains(wxs, key+"=["+key+"]") || !strings.Contains(wxs, `Property Id="`+key+`"`) {
 			t.Errorf("the MSI should take %s", key)
 		}

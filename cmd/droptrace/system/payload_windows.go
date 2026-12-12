@@ -31,7 +31,9 @@ import (
 // sddlPending: SYSTEM and Administrators everything; Users may add files and
 // pass through, but not list the folder; each file belongs to whoever made it
 // (CREATOR OWNER), plus SYSTEM and Administrators.
-const sddlPending = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1000a2;;;BU)(A;OICIIO;FA;;;CO)"
+// The settings helper (#80) may change it too, as it may every DropTrace
+// folder, since saving its permissions again is part of a save.
+var sddlPending = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1000a2;;;BU)(A;OICIIO;FA;;;CO)" + platform.SettingsACE()
 
 // PendingMaxAge is how old a payload file may be. It's written just before
 // the UAC prompt shows, so this is how long someone has to answer it

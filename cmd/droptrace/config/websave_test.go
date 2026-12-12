@@ -11,14 +11,17 @@ import (
 // change only one way, and LOG_DIR only inside the standard logs folder.
 func TestWebSaveCheck(t *testing.T) {
 	_, logs := profileEnv(t)
-	cur := map[string]string{"WEB_SETTINGS": "on", "WEB_CERT": "", "WEB_KEY": "", "WEB_PASSWORD_HASH": "pbkdf2-sha256$600000$x$y", "WEB_TLS": "on"}
+	cur := map[string]string{"WEB_SETTINGS": "on", "WEB_CERT": "", "WEB_KEY": "", "WEB_PASSWORD_HASH": "pbkdf2-sha256$600000$x$y", "WEB_TLS": "on", "WEB_PORT": "443", "WEB_FIREWALL": "on"}
 	for _, tc := range []struct {
 		key, val string
 		ok       bool
 	}{
 		{"KEEP_DAYS", "60", true},
 		{"WEBHOOK_URL", "https://ntfy.sh/x", true},
-		{"WEB_PORT", "8443", true},
+		{"WEB_PORT", "8443", false}, // the firewall rule follows it
+		{"WEB_PORT", "443", true},   // unchanged
+		{"WEB_REDIRECT_PORT", "8080", false},
+		{"WEB_FIREWALL", "off", false},
 		{"WEB_FIREWALL", "on", true},
 		{"WEB_USER", "someone", true},
 		{"EVENT_HEAVY_PACKET_LOSS", "medium | loss > 10% for 1m", true},
@@ -30,7 +33,7 @@ func TestWebSaveCheck(t *testing.T) {
 		{"WEB_KEY", "/etc/shadow", false},
 		{"WEB_PASSWORD_HASH", "pbkdf2-sha256$600000$a$b", false},
 		{"WEB_TLS", "off", false},
-		{"WEB_TLS", "on", true},
+		{"WEB_TLS", "on", true}, // unchanged
 		{"WEB_NO_LOGIN", "yes", false},
 		{"WEB_NO_LOGIN", "no", true},
 		{"NOT_A_SETTING", "x", false},

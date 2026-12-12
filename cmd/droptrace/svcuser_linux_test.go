@@ -29,3 +29,29 @@ func TestSystemdUnitIsLockedDown(t *testing.T) {
 		t.Errorf("SysV script doesn't run as droptrace:\n%s", s)
 	}
 }
+
+// The web page's settings helper (#80) runs as root, so systemd holds it to
+// DropTrace's own folders: the rest of the system is read-only to it, it has
+// only the capabilities a save needs, and no network traffic.
+func TestSettingsHelperUnitIsConfined(t *testing.T) {
+	u := settingsServiceUnitText(" --config /etc/x/droptrace.conf")
+	for _, want := range []string{
+		"Type=oneshot", "ExecStart=/usr/local/bin/droptrace apply-web-settings --config /etc/x/droptrace.conf",
+		"ProtectSystem=strict", "ReadWritePaths=-/etc/droptrace -/var/log/droptrace -/var/lib/droptrace\n",
+		"CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH\n",
+		"PrivateNetwork=yes", "RestrictAddressFamilies=AF_UNIX\n", "RestrictSUIDSGID=yes",
+		"NoNewPrivileges=yes", "ProtectHome=yes", "PrivateDevices=yes", "IPAddressDeny=any", "SystemCallFilter=@system-service",
+	} {
+		if !strings.Contains(u, want) {
+			t.Errorf("the helper's unit lacks %q:\n%s", want, u)
+		}
+	}
+	for _, never := range []string{"AmbientCapabilities", "CAP_SYS_ADMIN", "CAP_NET_ADMIN", "ufw"} {
+		if strings.Contains(u, never) {
+			t.Errorf("the helper's unit has %q", never)
+		}
+	}
+	if !strings.Contains(settingsPathUnitText, "PathExistsGlob=/var/lib/droptrace/web-settings/in/*.req") {
+		t.Errorf("the path unit doesn't watch the requests:\n%s", settingsPathUnitText)
+	}
+}

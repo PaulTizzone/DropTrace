@@ -85,28 +85,10 @@ func ProfileImport(name string, fill func(cfgPath, logDir string) error) (string
 // it's running, so it monitors that profile. It refuses a profile whose
 // settings have problems, as the service couldn't start with them.
 func ProfileUse(name string) (string, bool, error) {
-	p := config.FindProfile(config.ConfigRoot(), name)
-	if p == "" {
-		return "", false, fmt.Errorf("there's no profile called %s", name)
-	}
-	path := config.ProfileConfigPath(p)
-	if p == config.DefaultProfile && !human.FileExists(path) {
-		if err := config.SaveConfigSet(path, nil, true); err != nil {
-			return "", false, err
-		}
-	}
-	cfg, _, err := config.LoadConfig(path)
+	p, old, err := ProfileUseLater(name)
 	if err != nil {
-		return "", false, fmt.Errorf("%s's settings have problems, so it can't be monitored:\n%s", p, human.Indent(err.Error()))
-	}
-	if err := prepareProfile(cfg); err != nil {
-		platform.LogWarn(err.Error())
-	}
-	old := config.ActiveProfile()
-	if err := config.SetActiveProfile(p); err != nil {
 		return "", false, err
 	}
-	platform.LogInfo("Active profile: " + p + " (was " + old + ")")
 	if p == old || !profileServiceRunning() {
 		return p, false, nil
 	}
@@ -119,6 +101,35 @@ func ProfileUse(name string) (string, bool, error) {
 		return p, false, fmt.Errorf("switched to %s, but the service didn't restart: %v", p, err)
 	}
 	return p, true, nil
+}
+
+// ProfileUseLater makes a profile the active one without restarting the
+// service (the web page's helper restarts it once it has answered, #80). It
+// returns the profile's name and the one active before.
+func ProfileUseLater(name string) (string, string, error) {
+	p := config.FindProfile(config.ConfigRoot(), name)
+	if p == "" {
+		return "", "", fmt.Errorf("there's no profile called %s", name)
+	}
+	path := config.ProfileConfigPath(p)
+	if p == config.DefaultProfile && !human.FileExists(path) {
+		if err := config.SaveConfigSet(path, nil, true); err != nil {
+			return "", "", err
+		}
+	}
+	cfg, _, err := config.LoadConfig(path)
+	if err != nil {
+		return "", "", fmt.Errorf("%s's settings have problems, so it can't be monitored:\n%s", p, human.Indent(err.Error()))
+	}
+	if err := prepareProfile(cfg); err != nil {
+		platform.LogWarn(err.Error())
+	}
+	old := config.ActiveProfile()
+	if err := config.SetActiveProfile(p); err != nil {
+		return "", "", err
+	}
+	platform.LogInfo("Active profile: " + p + " (was " + old + ")")
+	return p, old, nil
 }
 
 // ProfileRename renames a profile, stopping the service around it when it's

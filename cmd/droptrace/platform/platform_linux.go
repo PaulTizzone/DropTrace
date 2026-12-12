@@ -65,12 +65,16 @@ func ClockStatus() (int, string) {
 // scripts and the desktop app always know where to find it.
 
 const (
-	BinPath      = "/usr/local/bin/droptrace"
-	SystemdUnit  = "/etc/systemd/system/" + about.Name + ".service"
-	OpenrcScript = "/etc/init.d/" + about.Name
-	SysvScript   = "/etc/init.d/" + about.Name
-	RunitDir     = "/etc/sv/" + about.Name
-	ServiceLog   = "/var/log/" + about.Name + ".service.log"
+	BinPath     = "/usr/local/bin/droptrace"
+	SystemdUnit = "/etc/systemd/system/" + about.Name + ".service"
+	// The web page's settings helper (#80): the path unit starts the
+	// oneshot service when a request arrives.
+	SettingsPathUnit    = "/etc/systemd/system/" + about.Name + "-settings.path"
+	SettingsServiceUnit = "/etc/systemd/system/" + about.Name + "-settings.service"
+	OpenrcScript        = "/etc/init.d/" + about.Name
+	SysvScript          = "/etc/init.d/" + about.Name
+	RunitDir            = "/etc/sv/" + about.Name
+	ServiceLog          = "/var/log/" + about.Name + ".service.log"
 )
 
 func DetectInit() string {

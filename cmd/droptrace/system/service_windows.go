@@ -31,7 +31,9 @@ const (
 // ---- service control (start, stop, restart) ----
 
 func OpenService(access uint32) (scm, svc uintptr, err error) {
-	scm, _, err = platform.ProcOpenSCManagerW.Call(0, 0, 0x0001|0x0002) // CONNECT | CREATE_SERVICE
+	// CONNECT is all opening a service needs: the web page's settings helper
+	// (#80), with its write-restricted token, gets nothing more.
+	scm, _, err = platform.ProcOpenSCManagerW.Call(0, 0, 0x0001) // CONNECT
 	if scm == 0 {
 		return 0, 0, err
 	}
@@ -120,8 +122,8 @@ func waitService(svc uintptr, want uint32, max time.Duration) error {
 // back by them (an owner can always change the permissions).
 func folderSDDLs(adminOnly bool) (data, logs string) {
 	svc := platform.ServiceSID(platform.SvcName)
-	data = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;" + svc + ")"
-	logs = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;" + svc + ")"
+	data = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;" + svc + ")" + platform.SettingsACE()
+	logs = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;" + svc + ")" + platform.SettingsACE()
 	if !adminOnly {
 		data += "(A;OICI;0x1200a9;;;BU)"
 		logs += "(A;OICI;0x1200a9;;;BU)"

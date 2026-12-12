@@ -27,18 +27,19 @@ import (
 // the command line or the desktop app, and a few facts only Linux knows.
 
 var platformCommands = map[string]func(cfgPath string, opts []string) int{
-	"install":         cmdInstall,
-	"uninstall":       cmdUninstall,
-	"start":           func(_ string, _ []string) int { return cmdServiceControl("start") },
-	"stop":            func(_ string, _ []string) int { return cmdServiceControl("stop") },
-	"restart":         func(_ string, _ []string) int { return cmdServiceControl("restart") },
-	"on":              func(_ string, _ []string) int { return cmdServiceControl("start") }, // the scripts' words
-	"off":             func(_ string, _ []string) int { return cmdServiceControl("stop") },
-	"service-control": func(_ string, o []string) int { return cmdServiceControl(strings.Join(o, "")) },
-	"set":             cmdSet,
-	"apply-config":    cmdApplyConfig,
-	"update":          cmdUpdate,
-	"logs-access":     cmdLogsAccess,
+	"install":            cmdInstall,
+	"uninstall":          cmdUninstall,
+	"start":              func(_ string, _ []string) int { return cmdServiceControl("start") },
+	"stop":               func(_ string, _ []string) int { return cmdServiceControl("stop") },
+	"restart":            func(_ string, _ []string) int { return cmdServiceControl("restart") },
+	"on":                 func(_ string, _ []string) int { return cmdServiceControl("start") }, // the scripts' words
+	"off":                func(_ string, _ []string) int { return cmdServiceControl("stop") },
+	"service-control":    func(_ string, o []string) int { return cmdServiceControl(strings.Join(o, "")) },
+	"set":                cmdSet,
+	"apply-config":       cmdApplyConfig,
+	"apply-web-settings": cmdApplyWebSettings,
+	"update":             cmdUpdate,
+	"logs-access":        cmdLogsAccess,
 }
 
 const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--firewall] [--no-start]
@@ -135,11 +136,21 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 			delete(changes, k)
 		}
 	}
+	if code := saveSettings(cfgPath, changes, how, platform.ChangedBy()); code != web.ApplyOK {
+		return code
+	}
+	return restartAfterSave(cfgPath)
+}
+
+// saveSettings writes the changes and does what they need as root (the log
+// folder, the certificate, the firewall, the files' owners), without
+// restarting the service: apply-config and the web page's helper (#80).
+func saveSettings(cfgPath string, changes map[string]string, how, by string) int {
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		return web.ApplyWriteFailed
 	}
-	if err := config.ApplySettingsNoted(cfgPath, changes, how); err != nil {
+	if err := config.ApplySettingsNotedBy(cfgPath, changes, how, by); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		if config.IsInvalidSettings(err) {
 			return web.ApplyInvalid
@@ -150,7 +161,9 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 	if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 		os.MkdirAll(cfg.LogDir, 0o750)
 		system.EnsureSelfSigned(cfg)
-		if config.IsActiveConfig(cfgPath) {
+		// Not from the web page (#80): nothing it may change moves the
+		// firewall rule (config.WebSaveCheck), and its helper can't reach it.
+		if config.IsActiveConfig(cfgPath) && how != config.ChangeWeb {
 			did, err := system.SyncFirewall(cfg)
 			for _, d := range did {
 				platform.LogInfo(d)
@@ -164,6 +177,12 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 	// is root's until then, and the service couldn't write or read it.
 	system.ProtectSecrets()
 	system.FixServiceOwnership()
+	return web.ApplyOK
+}
+
+// restartAfterSave restarts the service when cfgPath is the profile it
+// monitors.
+func restartAfterSave(cfgPath string) int {
 	if config.IsActiveConfig(cfgPath) && platform.ServiceStateText() == "running" { // another profile's settings wait until it's used
 		if err := system.ServiceControl("restart"); err != nil {
 			platform.LogError("Settings were saved, but the service didn't restart: " + err.Error())
@@ -326,8 +345,13 @@ func cmdInstall(cfgPath string, opts []string) int {
 	case "systemd":
 		say("Setting up the systemd service")
 		must(os.WriteFile(platform.SystemdUnit, []byte(systemdUnitText(cfgArg, asUser)), 0o644))
+		// The web page's settings helper (#80): started by its path unit
+		// when the service leaves a request.
+		must(os.WriteFile(platform.SettingsServiceUnit, []byte(settingsServiceUnitText(cfgArg)), 0o644))
+		must(os.WriteFile(platform.SettingsPathUnit, []byte(settingsPathUnitText), 0o644))
 		must(platform.RunQuiet("systemctl", "daemon-reload"))
 		must(platform.RunQuiet("systemctl", "enable", about.Name))
+		must(platform.RunQuiet("systemctl", "enable", "--now", about.Name+"-settings.path"))
 		if !noStart {
 			must(platform.RunQuiet("systemctl", "restart", about.Name))
 		}
@@ -526,6 +550,73 @@ WantedBy=multi-user.target
 `, platform.BinPath, cfgArg, user)
 }
 
+// settingsPathUnitText starts the web page's settings helper when the
+// service leaves a request (#80).
+const settingsPathUnitText = `[Unit]
+Description=DropTrace: watch for settings saved on the web page
+
+[Path]
+PathExistsGlob=/var/lib/droptrace/web-settings/in/*.req
+Unit=droptrace-settings.service
+
+[Install]
+WantedBy=multi-user.target
+`
+
+// settingsServiceUnitText is the web page's settings helper: root, but held
+// by systemd to DropTrace's own folders (the rest of the system is
+// read-only to it), with only the capabilities a save needs, no network
+// traffic (the IP families are for iptables' sockets when ufw is used) and
+// no access to people's home folders.
+func settingsServiceUnitText(cfgArg string) string {
+	return fmt.Sprintf(`[Unit]
+Description=DropTrace: save the settings changed on the web page
+StartLimitIntervalSec=60
+StartLimitBurst=30
+
+[Service]
+Type=oneshot
+ExecStart=%s apply-web-settings%s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/etc/droptrace -/var/log/droptrace -/var/lib/droptrace
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0022
+`, platform.BinPath, cfgArg)
+}
+
+// cmdApplyWebSettings is the web page's settings helper (#80): systemd's
+// droptrace-settings.service runs it as root when a request arrives.
+func cmdApplyWebSettings(cfgPath string, opts []string) int {
+	if os.Geteuid() != 0 || len(opts) > 0 {
+		fmt.Fprintln(os.Stderr, about.Name+": apply-web-settings is for systemd to run (droptrace-settings.service), as root")
+		return 1
+	}
+	// Once, then again for a request that came in meanwhile.
+	for i := 0; i < 2 && processWebSaves(cfgPath); i++ {
+	}
+	return 0
+}
+
 func cmdServiceControl(action string) int {
 	platform.NeedRoot(action)
 	if err := system.ServiceControl(action); err != nil {
@@ -582,8 +673,14 @@ func cmdUninstall(cfgPath string, opts []string) int {
 			say("Removing the systemd service")
 			platform.RunQuiet("systemctl", "disable", "--now", about.Name)
 			os.Remove(platform.SystemdUnit)
-			platform.RunQuiet("systemctl", "daemon-reload")
 		}
+		if human.FileExists(platform.SettingsPathUnit) || human.FileExists(platform.SettingsServiceUnit) {
+			platform.RunQuiet("systemctl", "disable", "--now", about.Name+"-settings.path")
+			os.Remove(platform.SettingsPathUnit)
+			os.Remove(platform.SettingsServiceUnit)
+		}
+		platform.RunQuiet("systemctl", "daemon-reload")
+		system.RemoveWebSave()
 	case "openrc":
 		if human.FileExists(platform.OpenrcScript) {
 			say("Removing the OpenRC service")

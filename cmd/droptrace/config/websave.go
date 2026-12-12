@@ -14,13 +14,29 @@ import (
 // page, and the helper doesn't trust the service.
 
 // webFixed can't be changed from the web page at all: saving from the page
-// itself, and the files the service reads as its certificate. A password
-// hash is only ever made from a typed password (WEB_PASSWORD).
+// itself, the files the service reads as its certificate, and what the
+// firewall rule follows (the helper doesn't touch the firewall: on Windows
+// its restricted token can't). A password hash is only ever made from a
+// typed password (WEB_PASSWORD).
 var webFixed = map[string]string{
 	"WEB_SETTINGS":      "saving from the web page is turned on or off only on the computer itself",
 	"WEB_CERT":          "the certificate's files can be changed only on the computer itself",
 	"WEB_KEY":           "the certificate's files can be changed only on the computer itself",
 	"WEB_PASSWORD_HASH": "type the new password instead: a hash can't be pasted in from the web page",
+	"WEB_TLS":           "HTTPS is turned on or off only on the computer itself",
+	"WEB_PORT":          "the web page's port (and the firewall rule for it) is changed only on the computer itself",
+	"WEB_REDIRECT_PORT": "the web page's ports (and the firewall rule for them) are changed only on the computer itself",
+	"WEB_FIREWALL":      "the firewall rule is changed only on the computer itself",
+}
+
+// WebFixed are the settings the web page can't change, and why, for the
+// page to show them read-only.
+func WebFixed() map[string]string {
+	out := map[string]string{}
+	for k, v := range webFixed {
+		out[k] = v
+	}
+	return out
 }
 
 // WebSaveCheck says which of changes the web page may not save, and why
@@ -41,10 +57,6 @@ func WebSaveCheck(changes, cur map[string]string) map[string]string {
 			continue
 		}
 		switch k {
-		case "WEB_TLS":
-			if !strings.EqualFold(v, "on") {
-				bad[k] = "HTTPS can be turned off only on the computer itself: the password would cross the network readable"
-			}
 		case "WEB_NO_LOGIN":
 			if !strings.EqualFold(v, "no") {
 				bad[k] = "the login can be turned off only on the computer itself"

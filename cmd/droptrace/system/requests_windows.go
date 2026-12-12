@@ -23,7 +23,7 @@ import (
 // files, whatever the file's own permissions say.
 func requestsSDDL(adminOnly bool) string {
 	svc := platform.ServiceSID(platform.SvcName)
-	s := "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1300e9;;;" + svc + ")(A;OICIIO;FA;;;CO)"
+	s := "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1300e9;;;" + svc + ")(A;OICIIO;FA;;;CO)" + platform.SettingsACE()
 	if !adminOnly {
 		s += "(A;;0x1000a2;;;BU)"
 	}

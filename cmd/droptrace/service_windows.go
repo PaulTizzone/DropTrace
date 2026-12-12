@@ -43,6 +43,7 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"off":                func(_ string, _ []string) int { return cmdServiceControl("stop") },
 	"service-control":    func(_ string, o []string) int { return cmdServiceControl(strings.Join(o, "")) },
 	"apply-config":       cmdApplyConfig,
+	"settings-service":   cmdSettingsService,
 	"set":                cmdSet,
 	"msi-configure":      cmdMSIConfigure,
 	"msi-purge":          cmdMSIPurge,
@@ -354,6 +355,9 @@ func cmdInstall(cfgPath string, opts []string) int {
 		fmt.Fprintln(os.Stderr, "creating the service failed:", err)
 		return 1
 	}
+	if err := system.InstallSettingsService(exe); err != nil {
+		fmt.Fprintln(os.Stderr, "warning: the web page's settings helper wasn't set up, so the web page can't save:", err)
+	}
 	addToPath(dir)
 	platform.RegSet(uninstallKey, "DisplayName", regSZ, "DropTrace")
 	platform.RegSet(uninstallKey, "DisplayVersion", regSZ, about.Version)
@@ -472,6 +476,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 	if err := deleteService(); err != nil {
 		fmt.Fprintln(os.Stderr, "removing the service failed:", err)
 	}
+	system.RemoveSettingsService()
 	killTray()
 	os.Remove(system.StartupShortcut())
 	os.Remove(system.StartMenuShortcut())
@@ -710,6 +715,11 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 		setServiceExtras(svc)
 		system.CloseService(scm, svc)
 	}
+	if exe, err := os.Executable(); err == nil {
+		if err := system.InstallSettingsService(exe); err != nil {
+			platform.LogWarn("DropTrace install: the web page's settings helper wasn't set up, so the web page can't save: " + err.Error())
+		}
+	}
 	if start {
 		if err := system.StartService(); err != nil {
 			// Not fatal: the install itself worked. The event log says why.
@@ -725,6 +735,7 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 // what Windows keeps outside the program's files (the firewall rule).
 func cmdMSIRemove(_ string, _ []string) int {
 	system.SyncFirewall(nil)
+	system.RemoveSettingsService() // made by msi-configure, not the MSI's tables
 	return 0
 }
 
@@ -812,29 +823,53 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 			delete(changes, k)
 		}
 	}
+	if code := saveSettings(cfgPath, changes, how, platform.ChangedBy()); code != web.ApplyOK {
+		return code
+	}
+	return restartAfterSave(cfgPath)
+}
+
+// saveSettings writes the changes and does what they need as an
+// administrator (the folders' permissions, the firewall), without
+// restarting the service: apply-config and the web page's helper (#80).
+func saveSettings(cfgPath string, changes map[string]string, how, by string) int {
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		return web.ApplyWriteFailed
 	}
-	if err := config.ApplySettingsNoted(cfgPath, changes, how); err != nil {
+	if err := config.ApplySettingsNotedBy(cfgPath, changes, how, by); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		if config.IsInvalidSettings(err) {
 			return web.ApplyInvalid
 		}
 		return web.ApplyWriteFailed
 	}
-	platform.LogInfo("Settings changed in the tray app: " + strings.Join(human.SortedKeys(changes), ", "))
-	active := config.IsActiveConfig(cfgPath) // another profile's settings wait until it's used
+	where := map[string]string{config.ChangeCommand: "from the command line", config.ChangeWeb: "from the web page",
+		config.ChangeInstall: "by the installer", config.ChangeUpdate: "by the update"}[how]
+	if where == "" {
+		where = "in the tray app"
+	}
+	platform.LogInfo("Settings changed " + where + ": " + strings.Join(human.SortedKeys(changes), ", "))
 	if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 		if e := system.PrepareFolders(cfg); e != nil {
 			platform.LogWarn(e.Error())
 		}
-		if active {
+		// Not from the web page (#80): nothing it may change moves the
+		// firewall rule (config.WebSaveCheck), and its helper's restricted
+		// token can't reach the firewall.
+		if config.IsActiveConfig(cfgPath) && how != config.ChangeWeb {
 			if e := system.SyncFirewall(cfg); e != nil {
 				platform.LogWarn(e.Error())
 			}
 		}
 	}
+	return web.ApplyOK
+}
+
+// restartAfterSave restarts the service when cfgPath is the profile it
+// monitors (another profile's settings wait until it's used).
+func restartAfterSave(cfgPath string) int {
+	active := config.IsActiveConfig(cfgPath)
 	if st, _ := platform.QueryServiceState(); active && (st == platform.SvcRunning || st == platform.SvcStartPending) {
 		err := system.StopService()
 		if err == nil {

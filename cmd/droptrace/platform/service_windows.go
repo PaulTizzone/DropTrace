@@ -151,7 +151,7 @@ func CopyFile(src, dst string) error {
 // sddlSecretFile is secrets.conf: SYSTEM and Administrators, and the service
 // (by its service SID) may read it. Not Users, unlike the other config files.
 func sddlSecretFile() string {
-	return "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;" + ServiceSID(SvcName) + ")"
+	return "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;" + ServiceSID(SvcName) + ")(A;;FA;;;" + ServiceSID(SettingsSvcName) + ")"
 }
 
 // ProtectSecretFile sets secrets.conf's permissions. Run elevated (or as the

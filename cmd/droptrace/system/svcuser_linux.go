@@ -182,6 +182,7 @@ func FixServiceOwnership() {
 		}
 	}
 	fail(prepareRequests(uid, logGID, gid, adminOnly))
+	fail(prepareWebSave(uid, gid))
 	confGID, confMode := 0, os.FileMode(0o644)
 	if adminOnly {
 		confGID, confMode = gid, 0o640
@@ -298,12 +299,23 @@ func fdOwnerMode(fd int, p string, uid, gid int, mode os.FileMode) error {
 	if t := st.Mode & syscall.S_IFMT; t != syscall.S_IFREG && t != syscall.S_IFDIR {
 		return nil
 	}
-	if err := syscall.Fchown(fd, uid, gid); err != nil {
-		return &os.PathError{Op: "chown", Path: p, Err: err}
+	// Only what differs is changed: the web page's settings helper (#80)
+	// can't set a setgid bit at all (RestrictSUIDSGID), and a log folder it
+	// makes inside the logs folder inherits it anyway.
+	if int(st.Uid) != uid || int(st.Gid) != gid {
+		if err := syscall.Fchown(fd, uid, gid); err != nil {
+			return &os.PathError{Op: "chown", Path: p, Err: err}
+		}
+		if err := syscall.Fstat(fd, &st); err != nil { // a chown can clear setgid
+			return &os.PathError{Op: "stat", Path: p, Err: err}
+		}
 	}
 	bits := uint32(mode.Perm())
 	if mode&os.ModeSetgid != 0 && st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
 		bits |= syscall.S_ISGID
+	}
+	if st.Mode&(0o777|syscall.S_ISGID|syscall.S_ISUID|syscall.S_ISVTX) == bits {
+		return nil
 	}
 	if err := syscall.Fchmod(fd, bits); err != nil {
 		return &os.PathError{Op: "chmod", Path: p, Err: err}
