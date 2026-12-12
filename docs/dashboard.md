@@ -38,7 +38,7 @@ Left out: your name and service number, passwords, the webhook address, the web 
 
 ## Welcome wizard
 
-The desktop apps open a short wizard the first time each person starts them: **Welcome**, **Your service** (the report's details), **Measure** (the [baseline](configuration.md#baseline), or standard limits of 150 / 400 ms) and **Alerts**. Everything is saved once at **Finish**, with one administrator prompt. **Skip setup** keeps the defaults; reopen it from the top of Settings. **Re-measure** on the Overview measures again and shows the old and new numbers before you save.
+The desktop apps open a short wizard the first time each administrator starts them (an account in Administrators on Windows, or wheel, sudo or admin on Linux; anyone with a user-mode install): **Welcome**, **Your service** (the report's details), **Measure** (the [baseline](configuration.md#baseline), or standard limits of 150 / 400 ms) and **Alerts**. Everything is saved once at **Finish**, with one administrator prompt. **Skip setup** keeps the defaults; reopen it from the top of Settings. **Re-measure** on the Overview measures again and shows the old and new numbers before you save.
 
 ## Speed test
 

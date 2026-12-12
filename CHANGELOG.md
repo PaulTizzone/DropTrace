@@ -41,6 +41,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - After an update, a setting new in the version (or no longer a setting) was logged in `SETTINGS CHANGED` as "not saved through DropTrace: the config files were edited or replaced". It now says DropTrace's version changed (#88).
 - A `LOG_DIR` change gave no `SETTINGS CHANGED` line, as the new folder had nothing to compare with. It's now in both folders' system logs, saying where the logs moved, how and by whom (#88).
 - Windows: the Overview kept saying "clock not synced" when Windows Time was checked just as it started, before its first sync. It's now believed only when two checks 10 minutes apart say so, and a clock whose state can't be told says why ("Windows Time only runs while it syncs") in Details and `droptrace status` (#88).
+- The desktop app's Welcome Wizard opened by itself for standard accounts too, which can't save it without an administrator. It now opens by itself only for administrators; anyone can still open it from the top of Settings (#88).
 
 ## v0.5.1-beta - 2026-12-12
 

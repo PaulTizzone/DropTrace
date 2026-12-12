@@ -134,8 +134,11 @@ func (a *App) jobRoutes(mux *http.ServeMux) {
 			WriteJSON(rw, map[string]any{"ok": err == nil})
 			return
 		}
+		// It opens by itself only for an account that can save what it
+		// asks: an administrator's, or the person's own install (#88).
 		_, err := os.Stat(welcomeMarker())
-		WriteJSON(rw, map[string]any{"show": os.IsNotExist(err), "user_mode": platform.UserMode(), "preview": PreviewService != ""})
+		show := os.IsNotExist(err) && (platform.UserMode() || PreviewService != "" || platform.AdminAccount())
+		WriteJSON(rw, map[string]any{"show": show, "user_mode": platform.UserMode(), "preview": PreviewService != ""})
 	})
 }
 
