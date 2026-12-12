@@ -96,6 +96,9 @@ const (
 
 	UpdateFromApp     = config.UpdateFromApp     // the desktop app's Install update
 	UpdateFromCommand = config.UpdateFromCommand // `droptrace update`
+	// UpdateFromService is the service's own check for the web page's banner
+	// (#81): logged by the service itself, never taken from a request.
+	UpdateFromService = "service"
 )
 
 // UpdateFailReasons words each reason an update can fail for, in the system

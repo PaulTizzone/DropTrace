@@ -110,7 +110,7 @@ Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 - **The service runs as its own virtual account**, `NT SERVICE\droptrace`: low-privilege, not SYSTEM, shared with no other service.
 - **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators change everything; the service reads the config and writes the logs; users read but change nothing (`LOGS_READABLE_BY=admins` stops even that). `secrets.conf` is readable only by administrators, SYSTEM and the service.
 - **Only administrators can change settings**, through UAC to a short-lived helper. The tray app never has administrator rights.
-- **Outgoing connections:** the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, a speed test only when someone runs one, and GitHub only if update checks are on.
+- **Outgoing connections:** the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, a speed test only when someone runs one, and GitHub only if update checks are on (the tray app's, and the service's while the web page is on).
 
 How permissions are applied, the pending/requests folders and system tools loaded by full path: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Windows#security-and-permissions).
 

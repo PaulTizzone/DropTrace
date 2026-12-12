@@ -33,6 +33,13 @@ func TestUnusedSettings(t *testing.T) {
 		t.Errorf("installed: %v, want %v", got, want)
 	}
 
+	// With the web page on, the service checks for its banner (#81).
+	vals["WEB_PORT"] = "8443"
+	if got := unused(); len(got) != 0 {
+		t.Errorf("installed, with the web page: %v, want none", got)
+	}
+	delete(vals, "WEB_PORT")
+
 	t.Setenv("DT_USER_MODE", "1")
 	if got, want := unused(), []string{"TRACE_EVERY", "WEB_FIREWALL", "UPDATE_CHECK"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("user mode: %v, want %v", got, want)

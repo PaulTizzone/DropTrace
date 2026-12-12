@@ -186,6 +186,7 @@ func newLinuxDesktop(cfgPath string, ui desktopUI) *linuxDesktop {
 	update.StepReporter = d.app.NoteUpdateStep
 	d.app.Fixed = config.ProfileOf(cfgPath) == "" // --config: no profiles; otherwise the window follows them
 	d.app.Native = d.nativeHandler()
+	d.app.UpdateReady = func() bool { return d.update.Load() != nil && canInstallUpdates() }
 	return d
 }
 

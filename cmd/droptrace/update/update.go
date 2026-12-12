@@ -147,10 +147,13 @@ func ReportStep(step, to, reason string) {
 // latest is the newest release's version when the check worked.
 var Reporter func(asked bool, latest string, failed bool)
 
-// Check asks GitHub for the latest release, like FetchLatestRelease, and
-// tells Reporter how it went.
+// Check asks GitHub for the latest release, like FetchLatestRelease, keeps
+// it for the dashboard's banner (Available) and tells Reporter how it went.
 func Check(asked bool) (*ReleaseInfo, error) {
 	info, err := FetchLatestRelease()
+	if err == nil {
+		Remember(info)
+	}
 	if Reporter != nil {
 		latest := ""
 		if err == nil {

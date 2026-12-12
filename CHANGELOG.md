@@ -12,6 +12,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - New Troubleshooting page (docs and Wiki), starting with Docker's "permission denied" on a `./data` folder you made yourself (#66).
 - Ookla's Speedtest CLI: DropTrace's own install steps for each system, tested on 12 December 2026, are on the Wiki's new Installing Ookla Speedtest CLI page, linked from `droptrace check`, Settings and the speed test card. On Windows, winget's copy is no longer used (its permissions let the installing account change it): install the zip as the page shows (#73).
 - Settings, Speed test compares the three providers (#79).
+- With update checks on (`UPDATE_CHECK=on`), the dashboard shows a banner while a newer release is out, with **More info** on how to update this install (and **Install update** in the desktop app). The web page and Docker get it too: with the web page on, the service now checks GitHub for the latest version every six hours (off by default, as before) (#81).
 
 ### Fixed
 

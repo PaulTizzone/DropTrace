@@ -69,6 +69,10 @@ type App struct {
 
 	importFile string // the export picked for Import… (#32)
 
+	// UpdateReady says the desktop app can install the newer release now
+	// (its Install update would run): the banner then has the button (#81).
+	UpdateReady func() bool `json:"-"`
+
 	Viewer *analyser.ViewerSource `json:"-"` // the Viewer: a file's logs, not this machine's (analyser/viewer.go)
 
 	viewerOnce sync.Once
@@ -409,6 +413,7 @@ func (a *App) Routes() http.Handler {
 		a.viewerRoutes(mux)
 		return mux
 	}
+	mux.HandleFunc("/app/update", a.updateBanner)
 	if a.ReadOnly {
 		return mux
 	}

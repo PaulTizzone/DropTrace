@@ -863,8 +863,11 @@ func (m *Monitor) UpdateChecked(t time.Time, u UpdateCheck) {
 
 // updateFrom words where an update check or step ran.
 func updateFrom(from string) string {
-	if from == UpdateFromCommand {
+	switch from {
+	case UpdateFromCommand:
 		return "from the command line"
+	case UpdateFromService:
+		return "by the service, for the web page"
 	}
 	return "from the desktop app"
 }

@@ -200,7 +200,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 
 	// Updates
 	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",
-		Help: "Desktop app only: on or off. When on, the app checks GitHub every six hours\nfor a new release and offers to install it (Check for updates now in its menu\nasks straight away, on or off). The service never goes online for this."},
+		Help: "On or off. When on, the desktop app checks GitHub every six hours for a new\nrelease and offers to install it (Check for updates now in its menu asks\nstraight away, on or off). With the web page on, the service checks too, every\nsix hours, for the dashboard's update banner: it only asks GitHub for the\nlatest version, and installs nothing."},
 })
 
 var eventDefs = withFile(FileEvents, append([]settingDef{
@@ -281,7 +281,7 @@ var removedKeys = map[string]string{
 func UnusedKeys() map[string]string {
 	out := map[string]string{}
 	if !about.HasGUI {
-		out["UPDATE_CHECK"] = "only the desktop app checks for updates"
+		out["UPDATE_CHECK"] = "without the desktop app, only the web page's update banner uses it, and the web page is off"
 		out["NOTIFY_SEVERITY"] = "only the desktop app shows notifications"
 	}
 	if platform.Docker() {
@@ -304,6 +304,9 @@ func UnusedKeys() map[string]string {
 // list every setting, so being in a file says nothing.)
 func (c *Config) Unused() []string {
 	unused := UnusedKeys()
+	if c.WebPort != 0 {
+		delete(unused, "UPDATE_CHECK") // the service checks for the web page's banner (#81)
+	}
 	var keys []string
 	for _, d := range SettingDefs {
 		if _, skip := unused[d.Key]; skip && !strings.EqualFold(strings.TrimSpace(c.Raw[d.Key]), d.Default) {

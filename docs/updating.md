@@ -19,7 +19,7 @@ Every edition is released together, from one tag, with one version number. Updat
 | **[Viewer](viewer.md)** (portable) | Download the new `droptrace-viewer-windows-*.exe` or AppImage in place of the old one. A newer Viewer opens every older export. |
 | **Many Windows machines** | Run `droptrace update --yes` from your RMM, or deploy the new MSI with its software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). Either upgrades in place and keeps the settings. (The RMM script is [suspended](known-limitations.md#the-rmm-scripts-are-suspended) for now.) |
 
-Update checks are **off by default** (`UPDATE_CHECK`); only the desktop apps ever check by themselves, and only when it's on. Otherwise DropTrace asks GitHub only when someone asks (**Check for updates now**, or `droptrace update`). The service never goes online for updates. Each check and update is noted in the system log ([how](https://github.com/PaulTizzone/droptrace/wiki/Updating-and-Uninstalling#updating)).
+Update checks are **off by default** (`UPDATE_CHECK`). When it's on, the desktop app checks every six hours and offers to install, and with the web page on the service checks too, for the dashboard's [update banner](dashboard.md) (it only asks GitHub for the latest version and installs nothing; in Docker, `DT_UPDATE_CHECK=on`). Otherwise DropTrace asks GitHub only when someone asks (**Check for updates now**, or `droptrace update`). Each check and update is noted in the system log ([how](https://github.com/PaulTizzone/droptrace/wiki/Updating-and-Uninstalling#updating)).
 
 `droptrace update` doesn't update Docker or the Flatpak: it says how to. `droptrace version` shows what's installed.
 

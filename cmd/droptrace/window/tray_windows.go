@@ -187,6 +187,10 @@ func CmdTray(cfgPath string, opts []string) int {
 	update.StepReporter = tray.app.NoteUpdateStep
 	tray.app.Fixed = config.ProfileOf(cfgPath) == "" // --config: no profiles; otherwise the window follows them
 	tray.app.Native = nativeHandler()
+	tray.app.UpdateReady = func() (ready bool) {
+		onUI(func() { ready = tray.update != nil })
+		return ready
+	}
 	tray.instance, _, _ = platform.ProcGetModuleHandleW.Call(0)
 	tray.icons = map[IconState]uintptr{}
 	tray.state = -1

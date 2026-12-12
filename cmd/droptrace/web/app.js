@@ -1262,8 +1262,56 @@ for (const [p, go] of [["cr", "#cr-go"], ["lg", "#lg-go"]]) {
   $("#" + p + "-from").closest(".custom").addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.matches("input")) $(go).click(); });
 }
 
+/* ---------- the update banner (#81) ---------- */
+
+// Shown on the Overview while a newer release is out, from the last update
+// check (the desktop app's, or the service's for the web page; both only with
+// UPDATE_CHECK on). It stays until DropTrace is updated.
+async function loadUpdateBanner() {
+  const b = $("#update-banner");
+  let u = null;
+  try { u = await NT.get("/app/update"); } catch (e) { u = null; }
+  if (!u || !u.available) { b.hidden = true; return; }
+  $("#update-title").textContent = "DropTrace " + u.latest + " is available";
+  $("#update-sub").textContent = "You have " + u.current + ".";
+  const btns = $("#update-btns");
+  btns.replaceChildren(el("button", { class: "btn", onclick: () => updateInfo(u) }, "More info"));
+  if (u.install) btns.append(el("button", { class: "btn primary", onclick: () => NT.native("install-update") }, "Install update"));
+  b.hidden = false;
+}
+
+// More info: how to update this install, its commands set apart, and the
+// release page.
+function updateInfo(u) {
+  const body = el("div", { class: "dlg-body" });
+  let cmds = null;
+  for (const line of (u.how && u.how.text || "").split("\n")) {
+    if (line.startsWith("  ")) {
+      if (!cmds) { cmds = el("pre", { class: "update-cmd" }); body.append(cmds); }
+      cmds.textContent += (cmds.textContent ? "\n" : "") + line.slice(2);
+    } else if (line.trim()) { cmds = null; body.append(el("p", { text: line })); }
+  }
+  body.append(el("p", null, "What's new: ", el("a", { href: u.url, target: "_blank", rel: "noopener noreferrer" }, "the release notes for " + u.latest), "."));
+  const box = el("div", { class: "card dlg update-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "update-dlg-title" },
+    el("h2", { id: "update-dlg-title", text: "Updating to " + u.latest }), body);
+  const back = el("div", { class: "dlg-back" }, box);
+  const onKey = e => { if (e.key === "Escape") close(); };
+  function close() { document.removeEventListener("keydown", onKey); back.remove(); }
+  const btns = el("div", { class: "dlg-btns" });
+  if (u.install) btns.append(el("button", { class: "btn primary", onclick: () => { close(); NT.native("install-update"); } }, "Install update"));
+  const done = el("button", { class: "btn", onclick: close }, "Close");
+  btns.append(done);
+  box.append(btns);
+  back.addEventListener("click", e => { if (e.target === back) close(); });
+  document.addEventListener("keydown", onKey);
+  document.body.append(back);
+  done.focus();
+}
+
 showTab();
 refreshStatus();
+loadUpdateBanner();
+setInterval(() => { if (!document.hidden) loadUpdateBanner(); }, 10 * 60000);
 setInterval(refreshStatus, 5000);
 setInterval(() => {
   if (document.hidden) return;

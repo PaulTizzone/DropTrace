@@ -15,12 +15,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
@@ -133,6 +135,10 @@ func cmdPreview(_ string, opts []string) int {
 	for _, o := range opts {
 		if o == "wrong-network" { // `preview wrong-network`: the wrong-network banner (#15)
 			m.Network = &engine.NetworkLive{Router: "192.168.1.1", MAC: "aa:bb:cc:00:11:22", Wifi: "HomeNet", Wrong: true, Match: "Work", Count: 1}
+		}
+		if o == "update-available" { // `preview update-available`: the update banner (#81)
+			about.Version = "v0.5.1-beta"
+			update.Remember(&update.ReleaseInfo{Version: "v0.6.0-beta", URL: "https://github.com/PaulTizzone/droptrace/releases/tag/v0.6.0-beta"})
 		}
 	}
 
@@ -279,7 +285,7 @@ func cmdPreview(_ string, opts []string) int {
 	a.Native = previewNative(a)
 	addr := "127.0.0.1:8765"
 	for _, o := range opts {
-		if o != "wrong-network" {
+		if o != "wrong-network" && o != "update-available" {
 			addr = o
 		}
 	}

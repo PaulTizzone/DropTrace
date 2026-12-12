@@ -125,7 +125,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `UPDATE_CHECK` | `off` | `on`: the desktop app asks GitHub once a day for a new release and offers it. The service never goes online for this. See [Updating](updating.md). |
+| `UPDATE_CHECK` | `off` | `on`: the desktop app asks GitHub every six hours for a new release and offers it; with the web page on, the service asks too, for the dashboard's update banner (it installs nothing). See [Updating](updating.md). |
 
 ## Time zone
 

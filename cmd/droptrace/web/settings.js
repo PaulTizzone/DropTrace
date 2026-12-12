@@ -124,7 +124,7 @@
       ] },
     { id: "updates", title: "Updates",
       fields: [
-        { key: "UPDATE_CHECK", label: "Check for updates", type: "toggle", action: "update", note: "Every few hours the desktop app asks GitHub for the latest release and offers to install it (with an administrator's OK). Off by default. Check now asks straight away, whether this is on or off." },
+        { key: "UPDATE_CHECK", label: "Check for updates", type: "toggle", action: "update", note: "Every six hours the desktop app asks GitHub for the latest release and offers to install it (with an administrator's OK); with the web page on, the service asks too, for the dashboard's update banner. Off by default. Check now asks straight away, whether this is on or off." },
       ] },
   ];
 

@@ -35,9 +35,9 @@ import (
 func updateElsewhere(info *update.ReleaseInfo) string {
 	switch {
 	case platform.Docker():
-		return dockerUpdateText
-	case os.Getenv("FLATPAK_ID") != "":
-		return "This is the Flatpak: Flatpak updates it.\n  flatpak update " + platform.AppID + "\n"
+		return update.DockerText
+	case platform.Flatpak():
+		return update.FlatpakText
 	}
 	if self := selfPath(); self != platform.BinPath && self != guiBinPath {
 		return fmt.Sprintf(`This copy (%s) isn't an installed DropTrace, so it isn't updated in place.
@@ -50,14 +50,6 @@ For a copy you run yourself, download droptrace-linux-%s from %s
 	}
 	return ""
 }
-
-const dockerUpdateText = `This is the Docker image: update the container from the host, not from inside it.
-With Docker Compose, in the folder with docker-compose.yml:
-  docker compose pull && docker compose up -d
-With docker run: pull the new image, remove the container, then run your docker run command again:
-  docker pull ghcr.io/paultizzone/droptrace:latest
-  docker rm -f droptrace
-`
 
 func updateAsAdmin() bool {
 	platform.NeedRoot("update")

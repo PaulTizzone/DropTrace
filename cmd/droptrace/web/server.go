@@ -17,6 +17,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 )
 
 // The web page: the same dashboard as the desktop apps, served over HTTP by
@@ -103,7 +104,13 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 		mon.Mu.Unlock()
 	}
 	fmt.Printf("%s %s: report page on %s\n", about.Name, about.Version, WebPageURL(cfg))
+	stopChecks := make(chan struct{})
+	if cfg.UpdateCheck {
+		go webUpdateChecks(mon, stopChecks)
+	}
+	var once sync.Once
 	return func() {
+		once.Do(func() { close(stopChecks) })
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		srv.Shutdown(ctx)
 		if redirect != nil {
@@ -572,3 +579,38 @@ func limitExports(next http.Handler) http.Handler {
 		}
 	})
 }
+
+// webUpdateChecks is the service's update check for the web page's banner
+// (#81), with UPDATE_CHECK on: as the desktop app does it, 20 seconds after
+// the page starts, then every six hours, until stop closes. It only asks
+// GitHub for the latest release's version; it downloads and installs nothing.
+func webUpdateChecks(mon *engine.Monitor, stop <-chan struct{}) {
+	if about.Version == "dev" || about.Version == "" {
+		return
+	}
+	wait := time.NewTimer(webUpdateFirst)
+	defer wait.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-wait.C:
+		}
+		info, err := update.Check(false)
+		if mon != nil {
+			u := engine.UpdateCheck{Result: "current", From: engine.UpdateFromService}
+			switch {
+			case err != nil:
+				u.Result = "failed"
+			case update.NewerVersion(info.Version, about.Version):
+				u.Result, u.Latest = "available", info.Version
+			default:
+				u.Latest = info.Version
+			}
+			mon.UpdateChecked(time.Now(), u)
+		}
+		wait.Reset(webUpdateEvery)
+	}
+}
+
+var webUpdateFirst, webUpdateEvery = 20 * time.Second, 6 * time.Hour

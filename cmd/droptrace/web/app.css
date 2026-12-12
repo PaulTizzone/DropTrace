@@ -177,6 +177,12 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 8px; }
 .banner.up { background: linear-gradient(100deg, var(--good-bg), var(--surface) 70%); }
 .banner.down { background: linear-gradient(100deg, var(--bad-bg), var(--surface) 75%); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 .banner.warn { background: linear-gradient(100deg, var(--warn-bg), var(--surface) 75%); }
+.banner.update { background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), var(--surface) 75%); padding: 12px 20px; }
+.banner.update .banner-title { font-size: 15px; }
+.update-btns { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.update-dlg p { margin: 0; }
+.update-dlg h2 { margin: 0; font-size: 17px; }
+pre.update-cmd { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); overflow-x: auto; user-select: all; }
 .banner-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--surface-2); }
 .banner-icon svg { width: 24px; height: 24px; }
 .banner.up .banner-icon { background: var(--good); color: #fff; }
