@@ -192,6 +192,14 @@ func TestOoklaVersion(t *testing.T) {
 	}
 }
 
+// The install guide's address is fixed (#82): Settings, the wizard and check
+// link to it, and the Wiki page carries a note not to rename it.
+func TestOoklaGuideURLFixed(t *testing.T) {
+	if OoklaGuideURL != "https://github.com/PaulTizzone/droptrace/wiki/Installing-Ookla-Speedtest-CLI" {
+		t.Errorf("OoklaGuideURL changed to %q: the Wiki page must be renamed to match, and old links break", OoklaGuideURL)
+	}
+}
+
 // Without the CLI in its fixed places, the message says so and how to install
 // it; in Docker, that it can't be there.
 func TestFindOoklaNotThere(t *testing.T) {
