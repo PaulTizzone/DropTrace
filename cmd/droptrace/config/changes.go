@@ -30,6 +30,7 @@ const (
 	ChangeCommand  = "command"  // `droptrace set` or `droptrace web-password`
 	ChangeInstall  = "install"  // the install script, `droptrace install` or the MSI
 	ChangeUpdate   = "update"   // the desktop app's Install update or `droptrace update`
+	ChangeWeb      = "web"      // the web page's Settings, saved by the root helper (#80)
 )
 
 // Where an update ran: a ChangeUpdate note's From.
@@ -41,7 +42,7 @@ const (
 // ChangeNote is one save or install.
 type ChangeNote struct {
 	At      int64    `json:"at"`             // when (Unix)
-	How     string   `json:"how"`            // ChangeSettings, ChangeCommand, ChangeInstall or ChangeUpdate
+	How     string   `json:"how"`            // ChangeSettings, ChangeCommand, ChangeInstall, ChangeUpdate or ChangeWeb
 	By      string   `json:"by,omitempty"`   // the account that did it, when known
 	Keys    []string `json:"keys,omitempty"` // the settings saved (names only)
 	Version string   `json:"version"`        // the DropTrace version that wrote the note

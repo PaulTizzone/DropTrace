@@ -262,6 +262,7 @@ var changeHow = map[string]string{
 	config.ChangeCommand:  "saved from the command line",
 	config.ChangeInstall:  "saved by the installer",
 	config.ChangeUpdate:   "installed by DropTrace's updater",
+	config.ChangeWeb:      "saved from the web page",
 }
 
 func describeNote(n config.ChangeNote, how string) string {

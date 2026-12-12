@@ -101,6 +101,12 @@ func ApplySettings(path string, changes map[string]string) error {
 // ApplySettingsNoted is ApplySettings, then a change note (changes.go) saying
 // how and by whom, which the monitor reads when it next starts.
 func ApplySettingsNoted(path string, changes map[string]string, how string) error {
+	return ApplySettingsNotedBy(path, changes, how, platform.ChangedBy())
+}
+
+// ApplySettingsNotedBy is ApplySettingsNoted, naming who in by: the web
+// page's sign-in and address (#80), which the helper can't see for itself.
+func ApplySettingsNotedBy(path string, changes map[string]string, how, by string) error {
 	if err := ApplySettings(path, changes); err != nil {
 		return err
 	}
@@ -111,7 +117,7 @@ func ApplySettingsNoted(path string, changes map[string]string, how string) erro
 		}
 		keys = append(keys, k)
 	}
-	NoteChange(path, ChangeNote{At: time.Now().Unix(), How: how, By: platform.ChangedBy(), Keys: keys, Version: about.Version})
+	NoteChange(path, ChangeNote{At: time.Now().Unix(), How: how, By: by, Keys: keys, Version: about.Version})
 	return nil
 }
 

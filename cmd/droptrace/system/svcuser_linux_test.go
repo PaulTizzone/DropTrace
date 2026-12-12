@@ -57,3 +57,51 @@ func TestLogFolderGroupIsInherited(t *testing.T) {
 		t.Errorf("file mode %v", fi.Mode())
 	}
 }
+
+// Root's walk of the log folders never follows a link (#80): the service's
+// user owns them and could swap a folder for a link to root's files at any
+// moment, so folders are reached with openat and O_NOFOLLOW, and files from
+// the folder's handle.
+func TestLogWalkFollowsNoLinks(t *testing.T) {
+	root := t.TempDir()
+	target := t.TempDir() // stands for one of root's folders
+	secret := filepath.Join(target, "droptrace.conf")
+	os.WriteFile(secret, []byte("x"), 0o600)
+	os.Symlink(target, filepath.Join(root, "evil"))
+	os.MkdirAll(filepath.Join(root, "real", "deeper"), 0o700)
+	log := filepath.Join(root, "real", "droptrace-2026-12-12.raw.log")
+	os.WriteFile(log, nil, 0o600)
+	os.Symlink(secret, filepath.Join(root, "real", "droptrace-2026-12-13.raw.log"))
+
+	if fd, err := openBelow(root, "evil"); err == nil {
+		syscall.Close(fd)
+		t.Error("openBelow went through a link")
+	}
+	if fd, err := openBelow(root, filepath.Join("evil", "x")); err == nil {
+		syscall.Close(fd)
+		t.Error("openBelow went through a link part-way")
+	}
+	if _, err := openBelow(root, ".."); err == nil {
+		t.Error("openBelow went up")
+	}
+	fd, err := openBelow(root, "real")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	var fails []error
+	fixLogFolder(fd, filepath.Join(root, "real"), false, os.Getuid(), os.Getgid(), os.Getgid(), 0o750, 0o640, func(err error) {
+		if err != nil {
+			fails = append(fails, err)
+		}
+	})
+	if len(fails) > 0 {
+		t.Fatal(fails)
+	}
+	if fi, _ := os.Stat(log); fi.Mode().Perm() != 0o640 {
+		t.Errorf("the log file is %v, want 0640", fi.Mode().Perm())
+	}
+	if fi, _ := os.Stat(secret); fi.Mode().Perm() != 0o600 {
+		t.Errorf("a file behind a link was changed to %v", fi.Mode().Perm())
+	}
+}

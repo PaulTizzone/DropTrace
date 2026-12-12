@@ -1,0 +1,91 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Saving from the web page (#80, dev-docs/design/web-page.md). The service
+// checks a save with WebSaveCheck before asking the root helper, and the
+// helper checks it again against the files as they are: neither trusts the
+// page, and the helper doesn't trust the service.
+
+// webFixed can't be changed from the web page at all: saving from the page
+// itself, and the files the service reads as its certificate. A password
+// hash is only ever made from a typed password (WEB_PASSWORD).
+var webFixed = map[string]string{
+	"WEB_SETTINGS":      "saving from the web page is turned on or off only on the computer itself",
+	"WEB_CERT":          "the certificate's files can be changed only on the computer itself",
+	"WEB_KEY":           "the certificate's files can be changed only on the computer itself",
+	"WEB_PASSWORD_HASH": "type the new password instead: a hash can't be pasted in from the web page",
+}
+
+// WebSaveCheck says which of changes the web page may not save, and why
+// (nothing when all of them may be saved). cur is the profile's current
+// values, as ReadConfigSet's Merged gives them.
+func WebSaveCheck(changes, cur map[string]string) map[string]string {
+	bad := map[string]string{}
+	for k, v := range changes {
+		v = strings.TrimSpace(v)
+		if k != PlainPasswordKey && !IsKnownKey(k) {
+			bad[k] = "not a setting"
+			continue
+		}
+		if why, ok := webFixed[k]; ok {
+			if v != strings.TrimSpace(cur[k]) {
+				bad[k] = why
+			}
+			continue
+		}
+		switch k {
+		case "WEB_TLS":
+			if !strings.EqualFold(v, "on") {
+				bad[k] = "HTTPS can be turned off only on the computer itself: the password would cross the network readable"
+			}
+		case "WEB_NO_LOGIN":
+			if !strings.EqualFold(v, "no") {
+				bad[k] = "the login can be turned off only on the computer itself"
+			}
+		case PlainPasswordKey:
+			if v == "" {
+				bad[k] = "the password can be removed only on the computer itself"
+			}
+		case "LOG_DIR":
+			if err := WebLogDirOK(v); err != nil {
+				bad[k] = err.Error()
+			}
+		}
+	}
+	return bad
+}
+
+// WebLogDirOK says whether the web page may set LOG_DIR to dir: empty (the
+// standard place), or one folder directly inside the standard logs folder,
+// named as a profile may be (dir/name, written out in full), that isn't a
+// link. Anything else could have root make, and hand the service, a folder
+// elsewhere on the system. (The service's user owns the logs folder, so
+// root reaches it only through open handles: system.FixServiceOwnership.)
+func WebLogDirOK(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	root := LogRoot()
+	outside := fmt.Errorf("from the web page, the logs can go only in a folder directly inside %s, named with letters, numbers, - and _ (or leave it empty for the standard place)", root)
+	if filepath.Dir(dir) != root || dir != filepath.Join(root, filepath.Base(dir)) || ValidProfileName(filepath.Base(dir)) != nil {
+		return outside
+	}
+	fi, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("can't check %s: %v", dir, err)
+	}
+	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return fmt.Errorf("%s is a link or not a folder", dir)
+	}
+	return nil
+}

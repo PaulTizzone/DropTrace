@@ -5,7 +5,6 @@ package system
 import (
 	"encoding/binary"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -200,40 +199,116 @@ func FixServiceOwnership() {
 			}
 		}
 	}
+	// The log folders: the service's user owns them, so it could swap any
+	// folder in them for a link at any moment. Everything below the logs
+	// folder is reached through open folder handles (openat, never
+	// following a link), not by path, so root can't be led anywhere else.
 	root := config.LogRoot()
-	dirs := append([]string{root}, config.AllLogDirs(config.DefaultConfigPath())...)
-	for _, dir := range dirs {
-		fi, err := os.Lstat(dir)
-		if err != nil || !fi.IsDir() {
+	rootFD, err := syscall.Open(root, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err == nil {
+		fixLogFolder(rootFD, root, true, uid, gid, logGID, logDirMode, logFileMode, fail)
+		syscall.Close(rootFD)
+	}
+	for _, dir := range config.AllLogDirs(config.DefaultConfigPath()) {
+		var fd int
+		var err error
+		rel, rerr := filepath.Rel(root, dir)
+		inRoot := rerr == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)
+		if inRoot {
+			fd, err = openBelow(root, rel)
+		} else {
+			// A LOG_DIR outside the logs folder: one an administrator set,
+			// in folders the service doesn't own; only its last part could
+			// be the service's, and that isn't followed.
+			fd, err = syscall.Open(dir, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+		}
+		if err != nil {
+			continue // not there yet, or a link: never followed as root
+		}
+		fixLogFolder(fd, dir, inRoot, uid, gid, logGID, logDirMode, logFileMode, fail)
+		syscall.Close(fd)
+	}
+}
+
+// openBelow opens the folder rel below root one part at a time, each with
+// openat and O_NOFOLLOW, so no part of the way can be a link.
+func openBelow(root, rel string) (int, error) {
+	fd, err := syscall.Open(root, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, err
+	}
+	for _, part := range strings.Split(filepath.Clean(rel), string(filepath.Separator)) {
+		if part == "" || part == "." || part == ".." {
+			syscall.Close(fd)
+			return -1, syscall.EINVAL
+		}
+		next, err := syscall.Openat(fd, part, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+		syscall.Close(fd)
+		if err != nil {
+			return -1, err
+		}
+		fd = next
+	}
+	return fd, nil
+}
+
+// fixLogFolder gives the open folder dirFD, and DropTrace's files in it, to
+// the service (every file, inRoot: the logs folder's own). Files are opened
+// from the folder's handle without following links; sub-folders are left
+// for their own turn.
+func fixLogFolder(dirFD int, name string, inRoot bool, uid, gid, logGID int, dirMode, fileMode os.FileMode, fail func(error)) {
+	fail(fdOwnerMode(dirFD, name, uid, logGID, dirMode))
+	dup, err := syscall.Dup(dirFD)
+	if err != nil {
+		fail(err)
+		return
+	}
+	d := os.NewFile(uintptr(dup), name)
+	entries, _ := d.ReadDir(-1)
+	d.Close()
+	for _, e := range entries {
+		n := e.Name()
+		if !e.Type().IsRegular() || (!inRoot && !logstore.OwnLogFile(n)) {
+			continue // links, folders and other people's files
+		}
+		mode, g := fileMode, logGID
+		if n == config.KeyFileName {
+			mode, g = 0o600, gid
+		}
+		fd, err := syscall.Openat(dirFD, n, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+		if err == syscall.ELOOP || err == syscall.ENOENT {
 			continue
 		}
-		set(dir, uid, logGID, logDirMode)
-		inRoot := false
-		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
-			inRoot = true
+		if err != nil {
+			fail(&os.PathError{Op: "open", Path: filepath.Join(name, n), Err: err})
+			continue
 		}
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			name := e.Name()
-			if e.Type()&fs.ModeSymlink != 0 {
-				continue // never follow a link as root
-			}
-			if e.IsDir() {
-				if dir == root && config.ValidProfileName(name) == nil {
-					continue // a profile's folder: its own turn in the loop
-				}
-				continue
-			}
-			if !inRoot && !logstore.OwnLogFile(name) {
-				continue
-			}
-			mode, g := logFileMode, logGID
-			if name == config.KeyFileName {
-				mode, g = 0o600, gid
-			}
-			set(filepath.Join(dir, name), uid, g, mode)
-		}
+		fail(fdOwnerMode(fd, filepath.Join(name, n), uid, g, mode))
+		syscall.Close(fd)
 	}
+}
+
+// fdOwnerMode sets an open file's or folder's owner and mode (with setgid,
+// for a folder, when mode has it). Anything but a file or folder is left.
+func fdOwnerMode(fd int, p string, uid, gid int, mode os.FileMode) error {
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err != nil {
+		return &os.PathError{Op: "stat", Path: p, Err: err}
+	}
+	if t := st.Mode & syscall.S_IFMT; t != syscall.S_IFREG && t != syscall.S_IFDIR {
+		return nil
+	}
+	if err := syscall.Fchown(fd, uid, gid); err != nil {
+		return &os.PathError{Op: "chown", Path: p, Err: err}
+	}
+	bits := uint32(mode.Perm())
+	if mode&os.ModeSetgid != 0 && st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
+		bits |= syscall.S_ISGID
+	}
+	if err := syscall.Fchmod(fd, bits); err != nil {
+		return &os.PathError{Op: "chmod", Path: p, Err: err}
+	}
+	return nil
 }
 
 // setOwnerMode sets a file's or folder's owner and mode (with setgid, for a
@@ -249,24 +324,7 @@ func setOwnerMode(p string, uid, gid int, mode os.FileMode) error {
 		return &os.PathError{Op: "open", Path: p, Err: err}
 	}
 	defer syscall.Close(fd)
-	var st syscall.Stat_t
-	if err := syscall.Fstat(fd, &st); err != nil {
-		return &os.PathError{Op: "stat", Path: p, Err: err}
-	}
-	if t := st.Mode & syscall.S_IFMT; t != syscall.S_IFREG && t != syscall.S_IFDIR {
-		return nil // only files and folders
-	}
-	if err := syscall.Fchown(fd, uid, gid); err != nil {
-		return &os.PathError{Op: "chown", Path: p, Err: err}
-	}
-	bits := uint32(mode.Perm())
-	if mode&os.ModeSetgid != 0 && st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
-		bits |= syscall.S_ISGID
-	}
-	if err := syscall.Fchmod(fd, bits); err != nil {
-		return &os.PathError{Op: "chmod", Path: p, Err: err}
-	}
-	return nil
+	return fdOwnerMode(fd, p, uid, gid, mode)
 }
 
 // AddToLogGroup lets a person read the logs (the desktop app's dashboard):
