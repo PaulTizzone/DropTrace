@@ -9,6 +9,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Changed
 
 - Documentation slimmed: each guide in `docs/` keeps the essentials and points to its page in the new GitHub Wiki for longer explanations, alternatives and every option. The README's feature list and edition comparison moved there too (#49).
+- New Troubleshooting page (docs and Wiki), starting with Docker's "permission denied" on a `./data` folder you made yourself (#66).
 
 ### Fixed
 

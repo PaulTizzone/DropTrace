@@ -45,7 +45,7 @@ Each container monitors one [profile](configuration.md#profiles): `default`, unl
 | Settings (optional) | `/config/profiles/<profile>/` | `./config/profiles/<profile>/` |
 | Logs and data | `/data/<profile>/` | `./data/<profile>/` |
 
-Profiles aren't made, switched or imported from inside a container (`/config` is read-only): set them up on the host. A second profile at the same time is a second container using the same folders ([how](https://github.com/PaulTizzone/droptrace/wiki/Docker#profiles)). Ookla's Speedtest CLI isn't in the image (its licence doesn't allow it); Cloudflare and LibreSpeed work.
+Profiles aren't made, switched or imported from inside a container (`/config` is read-only): set them up on the host, making folders and copying logs in with `sudo` (the container's root can't write to files your own user owns: [fix](troubleshooting.md#docker-the-container-stops-with-permission-denied-on-data)). A second profile at the same time is a second container using the same folders ([how](https://github.com/PaulTizzone/droptrace/wiki/Docker#profiles)). Ookla's Speedtest CLI isn't in the image (its licence doesn't allow it); Cloudflare and LibreSpeed work.
 
 ## Commands
 

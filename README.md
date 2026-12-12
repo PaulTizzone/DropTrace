@@ -135,6 +135,7 @@ The short guides are in [`docs/`](docs/). Longer explanations, alternatives, eve
 | Logs and evidence | [Logs](docs/logs.md) · [Log file format](docs/log-format.md) | |
 | Security | [Hardened and managed installs](docs/hardening.md) · [Security baselines](docs/security-baselines.md) | [Hardened installs](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs) · [Baselines](https://github.com/PaulTizzone/droptrace/wiki/Security-Baselines) |
 | Keeping up | [Updating and uninstalling](docs/updating.md) · [Changelog](CHANGELOG.md) | [Updating](https://github.com/PaulTizzone/droptrace/wiki/Updating-and-Uninstalling) |
+| Problems | [Troubleshooting](docs/troubleshooting.md) | [Troubleshooting](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting) |
 | Limits and status | [Known limitations](docs/known-limitations.md) · [Testing status](docs/testing.md) | |
 | Scripts | [Scripts](docs/scripts.md) | [Scripts](https://github.com/PaulTizzone/droptrace/wiki/Scripts) |
 | Developing | [Building and releasing](docs/building.md) · [Developer docs](dev-docs/README.md) · [Moving from network-trace](docs/migrating.md) | |
