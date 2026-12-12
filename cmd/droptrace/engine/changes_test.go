@@ -11,11 +11,17 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 )
 
-// systemLog is everything in today's system log.
+// systemLog is everything in the system logs, oldest day first: a test that
+// writes an hour back runs into yesterday's file just after midnight.
 func systemLog(t *testing.T, logDir string) string {
 	t.Helper()
-	b, _ := os.ReadFile(filepath.Join(logDir, logstore.FilePrefix+time.Now().Format("2006-01-02")+logstore.SystemExt))
-	return string(b)
+	files, _ := filepath.Glob(filepath.Join(logDir, logstore.FilePrefix+"*"+logstore.SystemExt))
+	var s strings.Builder
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		s.Write(b)
+	}
+	return s.String()
 }
 
 func startMonitor(t *testing.T, path string, now time.Time) *Monitor {
