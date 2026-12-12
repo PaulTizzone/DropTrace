@@ -58,13 +58,14 @@ const (
 	nifInfo       = 0x10
 	nifShowTip    = 0x80
 
-	mbOK          = 0x0
-	mbYesNo       = 0x4
-	mbIconError   = 0x10
-	mbIconWarning = 0x30
-	mbIconInfo    = 0x40
-	mbTopMost     = 0x40000
-	idYes         = 6
+	mbOK            = 0x0
+	mbYesNo         = 0x4
+	mbIconError     = 0x10
+	mbIconWarning   = 0x30
+	mbIconInfo      = 0x40
+	mbSetForeground = 0x10000
+	mbTopMost       = 0x40000
+	idYes           = 6
 
 	trayClass = "DropTraceTray"
 	dashClass = "DropTraceDashboard"
@@ -539,7 +540,14 @@ func offerWebView2Install() {
 	}()
 }
 
+// messageBox asks or tells something in a Windows message box. One with no
+// owner window is opened on top: the page's buttons and the tray menu ask
+// from another thread, and Windows would otherwise put the box behind the
+// dashboard, where Install update looked as if it did nothing.
 func messageBox(owner uintptr, text string, flags uint32) int {
+	if owner == 0 {
+		flags |= mbSetForeground | mbTopMost
+	}
 	r, _, _ := platform.ProcMessageBoxW.Call(owner, uintptr(unsafe.Pointer(platform.U16(text))), uintptr(unsafe.Pointer(platform.U16("DropTrace"))), uintptr(flags))
 	return int(r)
 }
