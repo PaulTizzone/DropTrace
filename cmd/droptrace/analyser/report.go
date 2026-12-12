@@ -136,7 +136,7 @@ type Unread struct {
 	From   int64  `json:"from"`
 	To     int64  `json:"to"` // the last entry left out
 	Format int    `json:"format"`
-	By     string `json:"by"`             // what wrote it: "DropTrace v0.3.0-alpha, app"
+	By     string `json:"by"`             // what wrote it: "DropTrace v0.5.0-beta, app"
 	Text   string `json:"text,omitempty"` // what to say about it (UnreadText)
 }
 
@@ -146,8 +146,6 @@ func UnreadText(u Unread) string {
 	switch {
 	case u.Format > config.LogFormat:
 		return fmt.Sprintf("%s, the log was written by a newer DropTrace (%s, log format %d) and is left out: the newest DropTrace reads it.", when, u.By, u.Format)
-	case u.Format == 2:
-		return fmt.Sprintf("%s, the log is in log format 2 (%s) and is left out: this version reads log format %d only. The v0.3.0-alpha Viewer reads format 2.", when, u.By, config.LogFormat)
 	}
 	return fmt.Sprintf("%s, the log is in log format %d (%s) and is left out: this version reads log format %d only.", when, u.Format, u.By, config.LogFormat)
 }

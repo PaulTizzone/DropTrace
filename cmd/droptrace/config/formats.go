@@ -60,7 +60,7 @@ func FormatError(name string, n int) error {
 	case n < 0:
 		return fmt.Errorf("%s: %s isn't a number", name, VersionKey)
 	case n == 0:
-		return fmt.Errorf("%s has no %s line (v0.1.0-alpha wrote none, or it was written by hand), and this version reads config format %d only: add the line %s=\"%d\" if its settings are current, or start again from `droptrace default-config`", name, VersionKey, ConfigVersion, VersionKey, ConfigVersion)
+		return fmt.Errorf("%s has no %s line (it was written by hand, or by the first test release), and this version reads config format %d only: add the line %s=\"%d\" if its settings are current, or start again from `droptrace default-config`", name, VersionKey, ConfigVersion, VersionKey, ConfigVersion)
 	}
 	return fmt.Errorf("%s is in config format %d, from another DropTrace version, and this version reads config format %d only: use the version that wrote it, or start again from `droptrace default-config`", name, n, ConfigVersion)
 }

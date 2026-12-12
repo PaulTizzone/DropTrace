@@ -8,27 +8,26 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 2 | [The RMM scripts are suspended](#the-rmm-scripts-are-suspended) | Temporary |
 | 3 | [The desktop app's update isn't checked for a publisher](#the-desktop-apps-update-isnt-checked-for-a-publisher) | Temporary, until releases are signed |
 | 4 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
-| 5 | [v0.1.0-alpha can't be installed with the one-line installers](#v010-alpha-cant-be-installed-with-the-one-line-installers) | Fixed from v0.2.0 |
-| 6 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
-| 7 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
-| 8 | [The web page's login is a password only](#the-web-pages-login-is-a-password-only) | By design |
-| 9 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
-| 10 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
-| 11 | [Uninstalling leaves each person's window cache](#uninstalling-leaves-each-persons-window-cache) | By design |
-| 12 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
-| 13 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
-| 14 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
-| 15 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
-| 16 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
-| 17 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
-| 18 | [The scripts can't share a machine with a program](#the-scripts-cant-share-a-machine-with-a-program) | Temporary, until the scripts' rewrite |
-| 19 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
+| 5 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
+| 6 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
+| 7 | [The web page's login is a password only](#the-web-pages-login-is-a-password-only) | By design |
+| 8 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
+| 9 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
+| 10 | [Uninstalling leaves each person's window cache](#uninstalling-leaves-each-persons-window-cache) | By design |
+| 11 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
+| 12 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
+| 13 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
+| 14 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
+| 15 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
+| 16 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
+| 17 | [The scripts can't share a machine with a program](#the-scripts-cant-share-a-machine-with-a-program) | Temporary, until the scripts' rewrite |
+| 18 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
 
 ## The scripts and RMM scripts are on hold for a rewrite
 
-**What:** the [scripts edition](scripts.md) (standalone bash / PowerShell scripts that monitor without the programs) and the RMM scripts get no new features or fixes, and releases after v0.2.0-alpha don't include them (no scripts ZIP, engines or `DropTrace-RMM.ps1`). The scripts' one-line installers fetch them from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha). This doesn't include the programs' install scripts (`install.sh`, `install.ps1`), which are kept up to date.
+**What:** the [scripts edition](scripts.md) (standalone bash / PowerShell scripts that monitor without the programs) and the RMM scripts get no new features or fixes, and no release includes them (no scripts ZIP, engines or `DropTrace-RMM.ps1`): the earlier test releases that had them were withdrawn, so they can't be installed until the rewrite. This doesn't include the programs' install scripts (`install.sh`, `install.ps1`), which are kept up to date.
 **Why:** both will be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them.
-**Meanwhile:** use the [programs](editions.md) for anything new. Machines already running the scripts keep logging. Their logs (format 2) stay in a program's log views and exports, but from v0.4.0-beta its reports, charts and Viewer read only format 3; the v0.3.0-alpha Viewer opens them.
+**Meanwhile:** use the [programs](editions.md) for anything new. Machines already running the scripts keep logging. Their logs (format 2) stay in a program's log views and exports, but from v0.4.0-beta its reports, charts and Viewer read only format 3.
 
 ## The RMM scripts are suspended
 
@@ -47,12 +46,6 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **What:** the programs, the MSI and the PowerShell scripts carry no Authenticode signature, so application control can only allow them by hash and SmartScreen warns about downloads. Every release file does carry signed build provenance (`gh attestation verify FILE --repo PaulTizzone/droptrace`), which proves where it was built, but Windows and application control don't read it.
 **Why:** signing costs money or needs a sponsor; the plan is in [SIGNING.md](SIGNING.md).
 **Meanwhile:** allow releases by hash, or sign builds you've reviewed with your own certificate. See [Hardened and managed installs](hardening.md#application-control).
-
-## v0.1.0-alpha can't be installed with the one-line installers
-
-**What:** `install.sh`, `install.ps1` and the RMM script download GitHub's "latest release", and v0.1.0-alpha is marked as a pre-release, which GitHub never counts as latest.
-**Why:** a slip when the alpha was published. From v0.2.0, releases aren't marked as pre-releases (a pre-release says so in its name instead, such as `v0.2.0-alpha.1`).
-**Meanwhile:** download v0.1.0-alpha's files from its release page, or [build from source](building.md).
 
 ## The self-signed certificate lasts 10 years
 

@@ -20,9 +20,8 @@ read it.
 Each release's `SHA256SUMS` is signed with DropTrace's release key (ECDSA
 P-256), as `SHA256SUMS.sig`. `install.sh`, `install.ps1` and the Windows app's
 **Install update** check the signature before they trust the checksums, and
-stop if it's missing or wrong (`install.sh` needs `openssl` for this). Releases
-up to v0.2.0-alpha aren't signed; `install.sh` checks those against
-`SHA256SUMS` only. To check a download by hand:
+stop if it's missing or wrong (`install.sh` needs `openssl` for this). To check
+a download by hand:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/PaulTizzone/droptrace/main/cmd/droptrace/release-key.pem

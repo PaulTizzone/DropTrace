@@ -71,7 +71,7 @@ The speed test uses Cloudflare or LibreSpeed: [Ookla's Speedtest CLI](dashboard.
 
 **Another profile at the same time** (for example a second connection on another network card, with `DT_INTERFACE`) is another container using the same two folders. In `docker-compose.yml`, copy the whole `droptrace:` service below itself and rename the copy (`droptrace-work:`, with `container_name: droptrace-work`). In the copy's `environment:`, add `DT_PROFILE: "work"` and give its page other ports (`DT_WEB_PORT: "8443"` and `DT_WEB_REDIRECT_PORT: "0"`), or none (`DT_WEB_PORT: "0"`).
 
-**From before profiles** (v0.3.0-alpha and earlier), the logs were at the top of `./data`, and a mounted config at `/config/droptrace.conf`. They aren't moved or read; the log says so when the container starts. To keep them with the `default` profile:
+**From before profiles** (the withdrawn test releases before v0.4.0-beta), the logs were at the top of `./data`, and a mounted config at `/config/droptrace.conf`. They aren't moved or read; the log says so when the container starts. To keep them with the `default` profile:
 
 ```bash
 docker compose down
@@ -90,6 +90,6 @@ docker logs droptrace                      # its start-up messages
 docker compose pull && docker compose up -d   # update to the latest version
 ```
 
-Image tags: `latest` (the newest release), the exact version (e.g. `1.0.0`), and the minor version (e.g. `1.0`, which follows bug-fix releases; not made for pre-release versions like `0.2.0-alpha`).
+Image tags: `latest` (the newest release), the exact version (e.g. `1.0.0`), and the minor version (e.g. `1.0`, which follows bug-fix releases; not made for pre-release versions like `0.5.0-beta`).
 
 The first time the image is published, GitHub makes the package private. Make it public once so anyone can pull it without logging in: on GitHub, **Packages → droptrace → Package settings → Change visibility → Public**.

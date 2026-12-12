@@ -4,7 +4,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Where we are
 
-- **Released:** v0.5.0-beta (latest, 2026-12-11; everything below up to #51). v0.3.0-alpha is the last release that reads log format 2. v0.2.0-alpha is the last release with the scripts and RMM script. v0.1.0-alpha is marked pre-release by mistake (install it by file name).
+- **Released:** v0.5.0-beta (latest, 2026-12-11; everything below up to #51). The test releases before v0.4.0-beta were withdrawn (#69): releases, tags and Docker images.
 - **In main, not released:** #55 (the system log records every update: UPDATE STARTED, UPDATE CANCELLED, UPDATE FAILED with why, and REINSTALLED; UPDATE CHECK says whether the app or the command line checked); `droptrace update` no longer suggests `--reinstall` in Docker; #53 (Custom ranges with times on Details, Logs and Export, in the logs' time zone); #56 (the PDF's contents on page 1, bookmarks and links); #54 (Ookla's Speedtest CLI as a third speed test provider, when the person installs it); #60 (Settings shows only what applies: LibreSpeed and Ookla each turned on or off, the speed test card offering only those on, the Configurator's Web page section only Port while the page is off); #61 (the AI analysis export); #59 (the PDF tagged for screen readers); #63 (the Configurator smoke test fails when a check fails); #64 (`install.sh --version`, `install.ps1 -Version`); #58 (CHANGELOG.md, and the release notes taken from it).
 - **Focus:** testing v0.5.0-beta (the list below), and v0.5.1-beta with #55 to test the update lines. Before v1.0 formats change freely (releases.md). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.5.0-beta updated from v0.4.0-beta on the five machines (Install update on Windows 11 Pro, the silent MSI on Server 2022, install.sh on the Debian container and RHEL, `docker compose pull` in Docker); `droptrace update --reinstall` worked on the Debian container, RHEL, Windows 11 Pro and Server 2022, and in Docker it prints how to update the container. v0.4.0-beta passed on fresh installs on the five machines (#31).
@@ -19,7 +19,7 @@ All open work: `gh issue list`.
 
 ## Open questions for Paul
 
-- #69: were v0.1.0-alpha to v0.3.0-alpha removed from GitHub on purpose? The scripts' installers and some docs still use them.
+- None.
 
 ## Untested on the test machines (try first)
 
@@ -33,7 +33,7 @@ All open work: `gh issue list`.
 - Settings → Web page (#29) saving through pkexec and UAC (only the Settings API and the save are tested); the firewall switch now off by default (#38).
 - #30 on Windows: saving a baseline and a speed test from the window still works (the no-follow open is vetted, not run); on Linux, a `LOG_DIR` that's root's own link still works.
 - OpenRC, runit and SysV starting the monitor with `service` (no test machine has them).
-- #33: the dashboard, reports and `status` saying from when to when they left out days in log format 2 (needs a v0.3.0-alpha log copied into a profile's folder).
+- #33: the dashboard, reports and `status` saying from when to when they left out days in log format 2 (needs a log format 2 day copied into a profile's folder).
 - #41: `droptrace check`, `status` and the install warn on a UTC machine with `TIMEZONE` empty (the Debian container; Windows set to UTC), and not with it set; a Docker container without `TZ` warns at start; Settings shows "Now: … (the system's)" beside Time zone for logs.
 - #32: Import… in the Profiles dialog on Windows 11 Pro (UAC) and the Arch laptop (pkexec; kdialog or zenity): a non-export refused before the prompt, a taken name refused, the summary, then the new profile shown.
 - #39: a LibreSpeed server (the LibreSpeed Docker image on the LAN is enough): LibreSpeed turned on in Settings with its server (`SPEEDTEST_LIBRESPEED`, `SPEEDTEST_SERVER`), the card's Cloudflare | LibreSpeed choice, a result naming the server in the report, `droptrace speedtest --provider librespeed`, and `check`'s http warning.

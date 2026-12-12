@@ -6,10 +6,10 @@ name: Release
 # General > Releases): it builds, makes a draft, attaches every file, and only
 # then publishes it. Either of these starts it:
 #   - Actions > Release > Run workflow: pick the branch, type the new tag
-#     (v0.2.0-alpha). The tag is made when the release is published, on the
+#     (v0.5.1-beta). The tag is made when the release is published, on the
 #     commit the run started from; docker.yml and pages.yml are then started
 #     for it (a tag made by the workflow doesn't start them by itself).
-#   - pushing a tag:  git tag v0.2.0-alpha && git push origin v0.2.0-alpha
+#   - pushing a tag:  git tag v0.5.1-beta && git push origin v0.5.1-beta
 #     (docker.yml and pages.yml start from the tag push themselves).
 # Don't publish a release on GitHub's website: with immutable releases, a
 # release published before its files are attached can't be given them.
@@ -21,7 +21,7 @@ name: Release
 # "release" environment, so the publish job waits for Paul to approve it
 # (Actions > the run > Review deployments). Setup: docs/SIGNING.md.
 # Releases are never marked pre-release: the installers and update checks use
-# "latest". A pre-release is named as one instead (v0.2.0-alpha).
+# "latest". A pre-release is named as one instead (v0.5.0-beta).
 # The release notes are the tag's section of CHANGELOG.md
 # (.github/release-notes.sh): a tag without one is refused before building.
 on:
@@ -30,7 +30,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "New version tag, like v0.2.0-alpha (made when the release is published, on the branch's newest commit)"
+        description: "New version tag, like v0.5.1-beta (made when the release is published, on the branch's newest commit)"
         required: true
         type: string
 
@@ -58,7 +58,7 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then tag=$INPUT_TAG; else tag=$GITHUB_REF_NAME; fi
           if ! printf '%s' "$tag" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::'$tag' isn't a version tag like v0.2.0 or v0.2.0-alpha."
+            echo "::error::'$tag' isn't a version tag like v1.0.0 or v0.5.1-beta."
             exit 1
           fi
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] &&
@@ -107,7 +107,7 @@ jobs:
       - name: Build
         run: VERSION="$TAG" sh build.sh --all
       # The scripts and RMM scripts are on hold for a complete rewrite, so
-      # releases don't include them for now (v0.2.0-alpha is the last that does).
+      # releases don't include them for now.
       - name: The Viewer as a portable AppImage
         run: |
           bash packaging/linux/build-appimage.sh "$TAG" amd64

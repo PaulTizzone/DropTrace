@@ -27,7 +27,7 @@ import (
 
 // Update checks. Only the tray app does this, only when UPDATE_CHECK is on,
 // and only by asking GitHub for the latest release (the newest one,
-// pre-releases included, when this is a pre-release such as v0.2.0-alpha.1:
+// pre-releases included, when this is a pre-release such as v1.0.0-beta.1:
 // someone testing those wants the next one). Installing an update
 // downloads the MSI, checks SHA256SUMS's signature (SHA256SUMS.sig) and the
 // MSI against SHA256SUMS, and runs it through UAC: nothing is installed

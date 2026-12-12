@@ -29,7 +29,6 @@ Once it's published, before the release counts as done:
 - [ ] The Configurator page is live for the new version
 - [ ] `install.sh` (Debian and RHEL) and `install.ps1` (Windows 11) install the new version
 - [ ] Upgrades from the previous release on each machine: Windows by running the new MSI (double-clicked, as most people do) and through the tray's **Install update**; Linux by running `install.sh` again
-- [ ] The scripts' one-line installer still fetches v0.2.0-alpha's engine (`==> Downloading droptrace from release v0.2.0-alpha`, then `Checksum OK`). On an empty machine only: [it replaces the program](known-limitations.md#the-scripts-cant-share-a-machine-with-a-program)
 
 ### Arch Linux / CachyOS
 
@@ -67,12 +66,12 @@ Once it's published, before the release counts as done:
 
 - [ ] `install.sh --server` after a purge asks for the login at the terminal; through `ssh host 'curl ... | sudo sh -s -- --server'` (no terminal) it doesn't ask and says how
 - [ ] Server edition under SELinux enforcing: the service starts with its capabilities, binds ports 443 and 80, writes its logs; no denials in `ausearch -m avc`
-- [x] The install opens 443 and 80 in firewalld and the page is reachable from another machine; `set WEB_PORT=8443` moves it; `uninstall` closes them; without `--firewall` firewalld is left alone; a port opened by hand beforehand (as a port or as the `http`/`https` services) stays open, and nothing is recorded in `/etc/droptrace/firewall` (v0.3.0-alpha)
+- [ ] The install opens 443 and 80 in firewalld and the page is reachable from another machine; `set WEB_PORT=8443` moves it; `uninstall` closes them; without `--firewall` firewalld is left alone; a port opened by hand beforehand (as a port or as the `http`/`https` services) stays open, and nothing is recorded in `/etc/droptrace/firewall`
 - [ ] CLI: `check`, `status`, `export pdf`; uninstall with `--purge` leaves no `/etc/droptrace` or `droptrace-logs` group
 
 ### Windows 11 Pro
 
-- [ ] MSI: install, upgrade from the previous release's MSI by double-clicking it, repair, uninstall, uninstall with `PURGE=1` (upgrades from v0.1.0-alpha aren't supported: #13)
+- [ ] MSI: install, upgrade from the previous release's MSI by double-clicking it, repair, uninstall, uninstall with `PURGE=1`
 - [ ] The service as `NT SERVICE\droptrace`; folder permissions by its SID; `secrets.conf` and the web key locked down
 - [ ] The window (WebView2) opens and works (test this early: its handlers answer only their own interfaces); tray icon, notifications, the welcome wizard, the speed test with no UAC prompt (the service runs it, through `ProgramData\DropTrace\requests\`), as a standard user too
 - [ ] Saving settings through UAC, with the settings passed through `ProgramData\DropTrace\pending\`, as a standard user and as an administrator
@@ -86,14 +85,13 @@ Once it's published, before the release counts as done:
 - [ ] `droptrace web-password` in a console
 - [ ] Scripts edition: the engine in Program Files as the SYSTEM task, the ProgramData lock-down, `off`, `collect`, `collect -Viewer` opened in the Viewer; PowerShell module logging volume (event 4103)
 - [ ] The Viewer exe: double-click and pick a file, drag a ZIP onto it, the window, Save As for each export, Open another file; under WDAC and SmartScreen
-- [x] Updating from the tray from the previous release (downloaded, checked against the signed SHA256SUMS, installed through the admin-only folder) (v0.2.0-alpha to v0.3.0-alpha)
-- [ ] Updating from the tray from v0.3.0-alpha to the next release: the first through the administrator step's own signature check (#16)
+- [x] Updating from the tray from the previous release (downloaded, checked against the signed SHA256SUMS, installed through the admin-only folder, where the administrator step checks the signature itself: #16) (v0.4.0-beta to v0.5.0-beta)
 - [ ] With an App Control for Business (WDAC) policy enforced and Defender's ASR rules in block mode, using the hash rules in [Hardened and managed installs](hardening.md)
 
 ### Windows Server 2022
 
 - [ ] Silent MSI install with `TRAY=0` as SYSTEM (the way an RMM tool runs it), and a silent upgrade from the previous release
-- [x] Upgrade from the previous release by double-clicking the new MSI (v0.2.0-alpha to v0.3.0-alpha)
+- [ ] Upgrade from the previous release by double-clicking the new MSI
 - [ ] The service, its pings and traceroutes, `w32tm` clock check, folder permissions
 - [ ] Web page with `WEB_PORT=443` and its firewall rule, reached from another machine
 

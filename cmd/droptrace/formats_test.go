@@ -30,7 +30,7 @@ func TestConfigFormatLine(t *testing.T) {
 	}
 }
 
-// A config file in another format (newer, or v0.1.0-alpha's with no number)
+// A config file in another format (newer, or the first test release's with no number)
 // is refused with what to do, and never written.
 func TestOtherConfigFormatsRefused(t *testing.T) {
 	for _, c := range []struct{ file, text, want string }{
@@ -166,7 +166,7 @@ func TestStateFormats(t *testing.T) {
 			t.Errorf("%s was written over", other)
 		}
 	}
-	os.WriteFile(sp, []byte(`[{"down_mbps":100}]`), 0o640) // v0.1.0-alpha's bare list: damaged now
+	os.WriteFile(sp, []byte(`[{"down_mbps":100}]`), 0o640) // the first test release's bare list: damaged now
 	if err := analyser.AppendSpeedTest(dir, &logstore.SpeedResult{}); err != nil || len(analyser.LoadSpeedTests(dir)) != 1 {
 		t.Errorf("a damaged speedtests.json wasn't replaced: %v", err)
 	}

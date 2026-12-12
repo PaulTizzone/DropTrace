@@ -23,7 +23,7 @@
   <Package Name="DropTrace" Manufacturer="DropTrace (github.com/PaulTizzone)" Version="$(Version)"
            UpgradeCode="0d00930a-d590-4e20-b136-ee0003fa2052" Scope="perMachine" InstallerVersion="500" Compressed="yes">
     <SummaryInformation Description="DropTrace: logs internet dropouts as evidence for your ISP" />
-    <!-- Pre-releases share their MSI version with the release (v0.2.0-alpha.1 and v0.2.0 are both 0.2.0), so the same version upgrades too. -->
+    <!-- Pre-releases share their MSI version with the release (v1.0.0-beta.1 and v1.0.0 are both 1.0.0), so the same version upgrades too. -->
     <MajorUpgrade DowngradeErrorMessage="A newer version of DropTrace is already installed." Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" />
     <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="DropTrace needs 64-bit Windows 10 or Windows Server 2016 or later." />

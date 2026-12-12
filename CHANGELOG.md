@@ -2,7 +2,7 @@
 
 What changed in each release, newest first. Each release's notes on GitHub are its section here; numbers like #55 are GitHub issues. Before v1.0, file formats can change between versions without being converted ([What an update changes](docs/updating.md#what-an-update-changes)): a **Formats** line says when they do.
 
-Releases before v0.4.0-beta are no longer on GitHub; their tags are.
+The test releases before v0.4.0-beta were withdrawn: they're listed here as history, and can't be downloaded.
 
 ## Unreleased
 
@@ -22,6 +22,10 @@ Releases before v0.4.0-beta are no longer on GitHub; their tags are.
 ### Fixed
 
 - `droptrace update` no longer suggests `--reinstall` where it can't update (Docker, the Flatpak, a copy that isn't installed).
+
+### Removed
+
+- The test releases before v0.4.0-beta were withdrawn, with their Docker images. The messages and docs that pointed to them are gone, including the v0.3.0-alpha Viewer for log format 2 (#69).
 
 ## v0.5.0-beta - 2026-12-11
 
@@ -82,9 +86,9 @@ Releases before v0.4.0-beta are no longer on GitHub; their tags are.
 
 - The upgrade code for earlier versions: before v1.0 a file in another format is refused with a message saying what to do.
 
-**Formats:** log format 3, the raw log (what was measured), with the events and system logs beside it. Updating from v0.3.0-alpha or earlier isn't supported: install fresh ([updating](docs/updating.md#updating)).
+**Formats:** log format 3, the raw log (what was measured), with the events and system logs beside it. Updating from the test releases before it isn't supported: install fresh ([updating](docs/updating.md#updating)).
 
-## v0.3.0-alpha - 2026-12-08
+## v0.3.0-alpha - 2026-12-08 (withdrawn)
 
 ### Added
 
@@ -104,7 +108,7 @@ Releases before v0.4.0-beta are no longer on GitHub; their tags are.
 
 - Releases attach only DropTrace's own files (#26).
 
-## v0.2.0-alpha - 2026-12-06
+## v0.2.0-alpha - 2026-12-06 (withdrawn)
 
 ### Added
 
@@ -125,7 +129,7 @@ Releases before v0.4.0-beta are no longer on GitHub; their tags are.
 
 **Formats:** config files carry `CONFIG_VERSION`; the state files and the install carry a format number; log format 2.
 
-## v0.1.0-alpha - 2026-12-05
+## v0.1.0-alpha - 2026-12-05 (withdrawn)
 
 The first release, combining the earlier network-trace projects into one program.
 

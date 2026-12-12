@@ -121,7 +121,7 @@ msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1
 > [!WARNING]
 > **The RMM scripts are suspended: don't use them until further notice.** This script and the ones in `scripts/rmm/` are being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)). Until then, deploy the MSI with your RMM's own software deployment (`msiexec /i ... /qn TRAY=0 ...`).
 
-`DropTrace-RMM.ps1` (attached to releases up to v0.2.0-alpha; [on hold](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite) since) is one self-contained script for the desktop app: paste the whole file in as a single script in your RMM. Choose what it does with `-Action`, or in NinjaOne with a script variable called **Action** (a drop-down works well). Every parameter can also be a NinjaOne script variable with the same name. It relaunches itself as 64-bit PowerShell when a 32-bit agent starts it.
+`DropTrace-RMM.ps1` ([on hold](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), and in no release until its rewrite) is one self-contained script for the desktop app: paste the whole file in as a single script in your RMM. Choose what it does with `-Action`, or in NinjaOne with a script variable called **Action** (a drop-down works well). Every parameter can also be a NinjaOne script variable with the same name. It relaunches itself as 64-bit PowerShell when a 32-bit agent starts it.
 
 | Action | What it does |
 |---|---|

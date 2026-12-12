@@ -17,7 +17,7 @@ The design as agreed with Paul. Ask before deviating. When a decision changes, e
 
 ## Licence
 
-- MIT, `Copyright (c) 2026 Paul Tizzone` (from 28b38fb). Releases up to v0.2.0-alpha stay under The Unlicense.
+- MIT, `Copyright (c) 2026 Paul Tizzone` (from 28b38fb). Commits before it stay under The Unlicense.
 - The change was silent: no changelog or notice anywhere. "Free" in the sense of no cost stays.
 - The licence is named in LICENSE, the README's Caution box, the Windows tray About box, the Docker image label (LICENSE is copied into the image as /LICENSE), docs/SIGNING.md and docs/security-baselines.md (PA3). Keep them in step.
 

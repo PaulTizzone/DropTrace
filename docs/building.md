@@ -73,16 +73,16 @@ First, the changelog: in [CHANGELOG.md](../CHANGELOG.md), rename the `## Unrelea
 
 To publish a release (which the installers and the update checks download), either:
 
-- on GitHub, go to **Actions → Release → Run workflow**, pick the branch (usually `main`), type the new tag (like `v0.2.0-alpha`) and click **Run workflow**. The tag is made on that branch's newest commit when the release is published, and the workflow then starts the Docker image and the Configurator for it; or
-- from a clone: `git tag v0.2.0-alpha && git push origin v0.2.0-alpha`.
+- on GitHub, go to **Actions → Release → Run workflow**, pick the branch (usually `main`), type the new tag (like `v0.5.1-beta`) and click **Run workflow**. The tag is made on that branch's newest commit when the release is published, and the workflow then starts the Docker image and the Configurator for it; or
+- from a clone: `git tag v0.5.1-beta && git push origin v0.5.1-beta`.
 
 When the builds are done, the **Publish the release** job waits for you: open the run in the **Actions** tab, click **Review deployments**, tick `release` and click **Approve and deploy**. That job signs `SHA256SUMS` with the release key, which only it can use ([SIGNING.md](SIGNING.md#signed-checksums)).
 
 Don't publish a release on the website (**Draft a new release**): the workflow makes the release itself, as a draft with every file attached, and publishes it only once they're all there. That's what lets releases be **immutable** (Settings → General → Releases): once published, nobody can change or swap a release's files or move its tag. A failed run leaves only a draft (and, for a pushed tag, the tag): re-run it, or delete the draft and start again. A tag that already has a published release is refused.
 
-The scripts and RMM scripts are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), so releases don't include them for now; their installers fetch them from v0.2.0-alpha. CI still checks them.
+The scripts and RMM scripts are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), so releases don't include them for now, and they can't be installed until then. CI still checks them.
 
-Releases are never marked pre-release, because the installers and update checks use GitHub's "latest". A test release says so in its name instead (`v0.2.0-alpha`, `v0.2.0-alpha.1`).
+Releases are never marked pre-release, because the installers and update checks use GitHub's "latest". A test release says so in its name instead (`v0.5.0-beta`, `v1.0.0-beta.1`).
 
 GitHub Actions then tests everything and builds, in parallel:
 

@@ -358,11 +358,7 @@ func checkLogFormats(logDir string, days []logstore.DayFile, what string) error 
 			if f > config.LogFormat {
 				return fmt.Errorf("its logs were written by a newer DropTrace (%s, log format %d); get the newest %s to read them", by, f, what)
 			}
-			msg := fmt.Sprintf("its logs are in log format %d (%s), and this %s reads log format %d only", f, by, what, config.LogFormat)
-			if f == 2 {
-				msg += "; the v0.3.0-alpha Viewer reads format 2"
-			}
-			return errors.New(msg)
+			return fmt.Errorf("its logs are in log format %d (%s), and this %s reads log format %d only", f, by, what, config.LogFormat)
 		}
 	}
 	return nil
@@ -428,7 +424,7 @@ func logFormat(logDir, day string) (format int, by string) {
 	return format, by
 }
 
-// monitorStartedRe is the line log format 2 (v0.3.0-alpha and the scripts)
+// monitorStartedRe is the line log format 2 (the withdrawn test releases and the scripts)
 // starts with, after its time.
 var monitorStartedRe = regexp.MustCompile(`^MONITOR STARTED \(DropTrace (\S+), ([^,;]+), log format (\d+)`)
 

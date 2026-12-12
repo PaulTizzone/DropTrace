@@ -1,7 +1,7 @@
 # Scripts edition (Linux, macOS, Windows)
 
 > [!WARNING]
-> **The scripts and the RMM scripts are on hold.** They'll be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them. Until then they get no new features or fixes, and releases after v0.2.0-alpha don't include them: the installers below fetch them from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha). For anything new, use the [programs](editions.md). See [Known limitations](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite). Don't install them on a machine that has a program edition: on Linux they [replace it](known-limitations.md#the-scripts-cant-share-a-machine-with-a-program).
+> **The scripts and the RMM scripts are on hold.** They'll be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them. Until then they get no new features or fixes, and no release includes them: the earlier test releases that had them were withdrawn, so they can't be installed until the rewrite. This page describes them for machines already running them. For anything new, use the [programs](editions.md). See [Known limitations](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite). Don't install them on a machine that has a program edition: on Linux they [replace it](known-limitations.md#the-scripts-cant-share-a-machine-with-a-program).
 
 > [!CAUTION]
 > The scripts, and especially the RMM scripts, haven't been run on a real system or in an RMM yet. Try them on one or two test machines first.
@@ -30,66 +30,7 @@ They're the right choice for: machines you can't install a program on, quick one
 
 ## Install
 
-**Prerequisites:** Linux needs bash and `curl` or `wget`; setup installs `ping`, `traceroute`, `gzip` and `awk` if they're missing (apt, dnf, yum, pacman or zypper), and service mode needs systemd. To install them yourself: `sudo pacman -S --needed iputils traceroute gzip gawk` (Arch, CachyOS), `sudo apt install iputils-ping traceroute gzip gawk` (Debian, Ubuntu), `sudo dnf install iputils traceroute gzip gawk` (Fedora). macOS 12+ and Windows (PowerShell 5.1) need nothing extra.
-
-> [!NOTE]
-> Run on their own (the one-liners below), the installers fetch the engine (`droptrace.sh` or `DropTrace.ps1`) from release v0.2.0-alpha and check it against the release's `SHA256SUMS`, stopping if it doesn't match (`--no-verify` / `-NoVerify` skips the check; not recommended).
-
-### Linux
-
-```bash
-git clone https://github.com/PaulTizzone/droptrace.git
-cd droptrace/scripts && ./install-linux.sh
-```
-
-or without cloning:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/install-linux.sh | sudo bash -s -- --mode service
-```
-
-### macOS
-
-Download the scripts ZIP from [release v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha) (`droptrace-scripts-v0.2.0-alpha.zip`) and unzip it, then in Terminal:
-
-```bash
-cd ~/Downloads/droptrace-scripts && bash install-macos.sh
-```
-
-### Windows
-
-Download and extract the scripts ZIP from [v0.2.0-alpha](https://github.com/PaulTizzone/droptrace/releases/tag/v0.2.0-alpha), then right-click **install-windows.ps1** and choose **Run with PowerShell**. Or, in PowerShell as administrator, without downloading anything first:
-
-```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/install-windows.ps1))) -Mode Service
-```
-
-Setup asks whether you want it running in the background or only when you start it, and which addresses to ping. Afterwards these work in a new terminal on every system:
-
-```
-droptrace status     is it running, and today's dropouts
-droptrace off        stop it (and don't start it automatically)   (also: stop)
-droptrace on         start it again                               (also: start)
-droptrace run        log in this window until Ctrl+C
-```
-
-## Installing without questions
-
-Every option is optional; with any of them, setup asks nothing.
-
-```bash
-# Linux
-sudo ./install-linux.sh --mode service --target 1.1.1.1 --keep-days 30
-# macOS
-sudo bash install-macos.sh --mode service --target 1.1.1.1 --keep-days 30
-```
-
-```powershell
-# Windows (PowerShell as administrator)
-powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Mode Service -Target '1.1.1.1 Cloudflare' -KeepDays 30
-```
-
-Options: one for each [setting](#settings), e.g. `--ping-every 1` / `-PingEvery 1` or `--disk-min-free 2G` / `-DiskMinFree 2G`, and `--mode` / `-Mode`. They're saved into the config. `--target` / `-Target` (or `--targets` / `-Targets`) sets `TARGETS`.
+The scripts can't be installed until their rewrite ([#20](https://github.com/PaulTizzone/droptrace/issues/20)): no release includes them, and the earlier test releases that had them were withdrawn.
 
 ## Ways to run it
 
@@ -115,7 +56,7 @@ On Windows, options use PowerShell style: `-Short` rather than `--short`.
 | `droptrace restart` | Off and on again, e.g. after editing the config |
 | `droptrace status` | Whether it's running, today's dropouts and the last minute's summary. `--short` gives one line. Exit code 0 means running. |
 | `droptrace check` | Check the config and show the settings in use |
-| `droptrace collect` | Print recent dropouts and minutes with loss, and save the logs to an archive. `--days 14 --out FILE`. Add `--viewer` (`-Viewer` on Windows) for a [DropTrace Viewer export](viewer.md), to see them in the dashboard on any computer (with the v0.3.0-alpha Viewer, until the scripts are rewritten) |
+| `droptrace collect` | Print recent dropouts and minutes with loss, and save the logs to an archive. `--days 14 --out FILE`. Add `--viewer` (`-Viewer` on Windows) for a [DropTrace Viewer export](viewer.md), to see them in the dashboard on any computer (once the scripts are rewritten: until then they write log format 2, which the Viewer refuses) |
 | `droptrace install` / `uninstall` | What setup runs; `uninstall --purge` also deletes the config and logs |
 | `droptrace cleanup` | Compress and prune old logs now (it also happens automatically) |
 | `droptrace default-config` | Print the default `droptrace-scripts.conf` |
@@ -160,7 +101,7 @@ The file starts with a `CONFIG_VERSION` line, its format: installing again upgra
 ## RMM scripts
 
 > [!WARNING]
-> **The RMM scripts are suspended: don't use them until further notice.** They're being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)). The setup commands above still work on each machine.
+> **The RMM scripts are suspended: don't use them until further notice.** They're being reviewed and their requirements rewritten; reviews found problems in them that aren't fixed yet (see [Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)).
 
 The `scripts/rmm` folder has scripts to paste into an RMM tool (NinjaOne, Datto RMM, ConnectWise Automate, N-able, Atera, Syncro, Action1, Intune, Jamf, Kandji and similar). They run silently and need nothing but what the operating system ships with.
 

@@ -245,7 +245,7 @@ func (a *Analyser) Feed(e logstore.RawEntry) {
 		a.seen(e.T)
 		return
 	case "":
-		// The first line of log format 2 (v0.3.0-alpha and the scripts), whose
+		// The first line of log format 2 (the withdrawn test releases and the scripts), whose
 		// other lines can look like this format's.
 		if m := monitorStartedRe.FindStringSubmatch(e.Text); m != nil {
 			f, _ := strconv.Atoi(m[3])

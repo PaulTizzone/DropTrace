@@ -10,13 +10,14 @@ import (
 // CHANGELOG.md is each release's notes: release.yml publishes a tag's section
 // (.github/release-notes.sh) and refuses a tag without one. Its sections are
 // "## Unreleased" first, then "## vX.Y.Z - YYYY-MM-DD", newest first, none
-// empty, so a slip shows here rather than on release day.
+// empty, so a slip shows here rather than on release day. A withdrawn
+// release's heading ends " (withdrawn)".
 func TestChangelog(t *testing.T) {
 	raw, err := os.ReadFile("../../CHANGELOG.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	heading := regexp.MustCompile(`^## (v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?) - ([0-9]{4}-[0-9]{2}-[0-9]{2})$`)
+	heading := regexp.MustCompile(`^## (v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?) - ([0-9]{4}-[0-9]{2}-[0-9]{2})( \(withdrawn\))?$`)
 	type section struct{ title, date, body string }
 	var secs []section
 	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {

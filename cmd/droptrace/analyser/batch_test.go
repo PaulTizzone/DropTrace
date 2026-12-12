@@ -415,7 +415,7 @@ func TestOtherLogFormatIsLeftOutAndSaid(t *testing.T) {
 
 	rep := BuildReport(lg.cfg, lg.store, at(1, 0, 0), at(3, 0, 0), nil)
 	if len(rep.Unread) != 2 || !strings.Contains(rep.Unread[0].Text, "log format 2 (DropTrace v0.3.0-alpha, app)") ||
-		!strings.Contains(rep.Unread[0].Text, "this version reads log format 3 only") || !strings.Contains(rep.Unread[0].Text, "v0.3.0-alpha Viewer") {
+		!strings.Contains(rep.Unread[0].Text, "this version reads log format 3 only") || strings.Contains(rep.Unread[0].Text, "Viewer") {
 		t.Fatalf("the report says %+v", rep.Unread)
 	}
 	if len(rep.Gaps) != 1 || rep.Gaps[0].Why != "unread" || rep.Totals.NoDataSec != 0 {

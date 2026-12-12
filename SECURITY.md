@@ -8,7 +8,7 @@ Fixes are released as soon as they're ready, and the advisory is published with 
 
 ## Supported versions
 
-Only the latest release is supported. DropTrace is pre-release: the first, v0.1.0-alpha, is for testing.
+Only the latest release is supported. DropTrace is in beta: releases before v1.0 are for testing.
 
 ## What to know first
 

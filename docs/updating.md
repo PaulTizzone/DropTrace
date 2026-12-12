@@ -4,7 +4,7 @@ Every edition is released together, from one tag, with one version number. Updat
 
 ## Updating
 
-**From v0.3.0-alpha or earlier, install v0.4 fresh.** Almost every format changed in v0.4.0-beta, and updating an earlier install isn't tested. First copy the log folder somewhere safe if you want the old logs: v0.4 doesn't read them (log format 2), but the v0.3.0-alpha Viewer does. Then [uninstall with purge](#uninstalling) and install v0.4 the usual way.
+**From a test release before v0.4.0-beta** (they were withdrawn), install fresh. Almost every format changed in v0.4.0-beta, and updating an earlier install isn't supported. First copy the log folder somewhere safe if you want to keep the old logs (log format 2, which no release reads), then [uninstall with purge](#uninstalling) and install the latest the usual way.
 
 | Edition | How |
 |---|---|
@@ -13,7 +13,7 @@ Every edition is released together, from one tag, with one version number. Updat
 | **Windows desktop app** | `droptrace update` in PowerShell or Command Prompt run as administrator (the same options as on Linux): it checks the release's MSI and runs it, keeping the tray app's sign-in start (`TRAY`) and the service's account as they were. Or run the newer MSI, or turn on **update checks** (Settings → Updates): the tray app asks GitHub for the latest release when it starts and every six hours, and when there's one, offers **Install update** in its menu. To ask straight away, choose **Check for updates now** in the tray menu or **Check now** in Settings → Updates (turning update checks on also checks straight away). That downloads the MSI and checks it against the release's signed `SHA256SUMS`; then, through UAC, the signature is checked again, the MSI is copied into a folder only administrators can change, checked again there, and run. |
 | **Linux desktop app** | `sudo droptrace update`, as above, or from the app: with update checks on, the tray menu shows **Update available**; **Check for updates now** (tray menu) or **Check now** (Settings → Updates) asks straight away. **Install update** asks for an administrator's password (pkexec), runs `droptrace update`, then opens DropTrace again on the new version. |
 | **Windows CLI** | `droptrace update` as administrator, as above: it checks and installs the new `droptrace-windows-*.exe` (with the tray app, the portable ZIP's files). Or download the new `.exe` and run its `install` again as administrator. |
-| **Scripts** | Nothing to update for now: they're [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite) and v0.2.0-alpha is the last release with them. Running the setup again reinstalls that version and keeps the config. |
+| **Scripts** | Nothing to update for now: they're [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), and no release includes them. |
 | **[Viewer](viewer.md)** (portable) | Download the new `droptrace-viewer-windows-*.exe` or AppImage in place of the old one. A newer Viewer opens every older export. |
 | **Many Windows machines** | Run `droptrace update --yes` from your RMM, or deploy the new MSI with its software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). Either upgrades in place and keeps the settings. (The RMM script is [suspended](known-limitations.md#the-rmm-scripts-are-suspended) for now.) |
 
@@ -34,7 +34,7 @@ Before v1.0, the formats of DropTrace's files can change from one version to the
 - **Config files** carry a `CONFIG_VERSION` line. A file in another format isn't read or written: the error names the file and what to do (use the version that wrote it, or start again from `droptrace default-config`).
 - **State files** beside the logs carry a format number. A `speedtests.json` or `networks.json` in another format isn't read or written over; a `.settings.json` or `.changes.json` in another format isn't compared with (the system log says so) and is replaced; a `baseline.json` in another format isn't used, and the monitor measures the connection again.
 - **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`). The installers refuse an install laid out by another version.
-- **Logs are never rewritten**: they're the evidence. Each log file says which [log format](log-format.md#log-format-versions) it uses, and this version reads only its own: days in an older format stay on disk but aren't shown or reported. The dashboard, reports and `status` say which stretch they left out, from when to when, and its format (the v0.3.0-alpha Viewer still reads format 2).
+- **Logs are never rewritten**: they're the evidence. Each log file says which [log format](log-format.md#log-format-versions) it uses, and this version reads only its own: days in an older format stay on disk but aren't shown or reported. The dashboard, reports and `status` say which stretch they left out, from when to when, and its format.
 
 From v1.0, updates will upgrade older files themselves, and every version will read the formats before it.
 

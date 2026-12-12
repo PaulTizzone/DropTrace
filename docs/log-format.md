@@ -10,7 +10,7 @@ DropTrace writes three logs a day in `LOG_DIR`. Past days are compressed (`.gz`)
 
 This page describes the raw log, which is log format 3. Every line in it states what was measured, never a guess at why. The exports (the evidence ZIP, the Viewer export and the AI analysis export) carry the raw and events logs but never the system log. [Logs and evidence](logs.md) describes the events and system logs.
 
-The [scripts](scripts.md) still write format 2 (a `.log` and a `.hits.log`) until they're rewritten to write this one (#20). Until then the reports, charts and [Viewer](viewer.md) don't read format 2 (the dashboard, reports and `status` say from when to when they left it out); the v0.3.0-alpha Viewer does.
+The [scripts](scripts.md) still write format 2 (a `.log` and a `.hits.log`) until they're rewritten to write this one (#20). Until then the reports, charts and [Viewer](viewer.md) don't read format 2 (the dashboard, reports and `status` say from when to when they left it out).
 
 ## Lines
 
@@ -73,6 +73,6 @@ Logs are never rewritten: they're the evidence. Each file's `DROPTRACE` line, an
 
 | Format | Written by |
 |---|---|
-| 1 | v0.1.0-alpha |
-| 2 | v0.2.0-alpha and v0.3.0-alpha, and the scripts: `MONITOR STARTED`, `MISSED`, `SUMMARY` and others, with a `.hits.log` beside it ([described here](https://github.com/PaulTizzone/droptrace/blob/v0.3.0-alpha/docs/log-format.md)) |
+| 1 | The first test release (withdrawn) |
+| 2 | The test releases before v0.4.0-beta (withdrawn), and the scripts: `MONITOR STARTED`, `MISSED`, `SUMMARY` and others, with a `.hits.log` beside it ([described here](https://github.com/PaulTizzone/droptrace/blob/eabcdb50aa52a58fc44ce6694b8b81278e91c529/docs/log-format.md)) |
 | 3 | v0.4.0-beta and later |

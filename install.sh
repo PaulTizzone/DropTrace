@@ -41,8 +41,6 @@ RELEASE_KEY='-----BEGIN PUBLIC KEY-----
 MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErk0mPGJsq5mCwI0CsnMszp/UDq5a
 7ukdWQZvDuDdCKTPWp0vVqOP4XVRayvM2Yygsg9ewwQ0Z3eeOrU+rGH7iA==
 -----END PUBLIC KEY-----'
-# Released before checksums were signed (#18): checked against SHA256SUMS only.
-UNSIGNED_RELEASES="v0.2.0-alpha"
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'droptrace: %s\n' "$*" >&2; exit 1; }
@@ -192,19 +190,14 @@ else
 			die "the checksums (SHA256SUMS) couldn't be downloaded, so the download can't be checked. $nocheck"
 		[ -n "$(sha256 "$tmp/SHA256SUMS")" ] ||
 			die "no SHA-256 tool was found (sha256sum, busybox, openssl or shasum), so the download can't be checked. $nocheck"
-		case " $UNSIGNED_RELEASES " in
-		*" $tag "*) say "$tag was released before checksums were signed: checking against SHA256SUMS only" ;;
-		*)
-			command -v openssl >/dev/null 2>&1 ||
-				die "openssl isn't installed, so the release's signature can't be checked. Install it (Debian/Ubuntu: apt install openssl; Fedora: dnf install openssl; Alpine: apk add openssl), then run this again. $nocheck"
-			fetch "$base/SHA256SUMS.sig" "$tmp/SHA256SUMS.sig" 2>/dev/null ||
-				die "the checksums' signature (SHA256SUMS.sig) couldn't be downloaded, so the download can't be checked. $nocheck"
-			printf '%s\n' "$RELEASE_KEY" > "$tmp/release-key.pem"
-			openssl dgst -sha256 -verify "$tmp/release-key.pem" -signature "$tmp/SHA256SUMS.sig" "$tmp/SHA256SUMS" >/dev/null 2>&1 ||
-				die "$tag's checksums (SHA256SUMS) aren't signed with DropTrace's release key, so nothing was installed. Please report this: https://github.com/$REPO/security"
-			say "Release signature OK ($tag)"
-			;;
-		esac
+		command -v openssl >/dev/null 2>&1 ||
+			die "openssl isn't installed, so the release's signature can't be checked. Install it (Debian/Ubuntu: apt install openssl; Fedora: dnf install openssl; Alpine: apk add openssl), then run this again. $nocheck"
+		fetch "$base/SHA256SUMS.sig" "$tmp/SHA256SUMS.sig" 2>/dev/null ||
+			die "the checksums' signature (SHA256SUMS.sig) couldn't be downloaded, so the download can't be checked. $nocheck"
+		printf '%s\n' "$RELEASE_KEY" > "$tmp/release-key.pem"
+		openssl dgst -sha256 -verify "$tmp/release-key.pem" -signature "$tmp/SHA256SUMS.sig" "$tmp/SHA256SUMS" >/dev/null 2>&1 ||
+			die "$tag's checksums (SHA256SUMS) aren't signed with DropTrace's release key, so nothing was installed. Please report this: https://github.com/$REPO/security"
+		say "Release signature OK ($tag)"
 	fi
 	get() {   # get <asset> <file>
 		say "Downloading $1 ($tag)"

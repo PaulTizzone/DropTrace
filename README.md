@@ -72,7 +72,7 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | **[Server](docs/server.md)** | The CLI installed as a service, recording from boot, with webhook alerts and, when you turn it on, a read-only **web page** (HTTPS): graphs, every incident and its verdict, and every export. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
 | **[Desktop app](docs/gui-linux.md)** | The server, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
 | **[Viewer](docs/viewer.md)** | The analysis and window without the monitor. Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or a folder of logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
-| **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar. **On hold:** both will be completely rewritten to match the programs, and aren't in releases after v0.2.0-alpha ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)). | ✓ | ✓ | ✓ |
+| **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar. **On hold:** both will be completely rewritten to match the programs, and no release includes them ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)). | ✓ | ✓ | ✓ |
 
 macOS has the scripts for now; [the programs are to come](docs/testing.md#macos). [Editions](docs/editions.md) describes each one in more detail.
 
@@ -164,7 +164,7 @@ Each edition's page has the full steps, every installer option, and how to insta
 - **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), or the CLI's portable `.exe` (`droptrace install --no-tray` installs it as the server). (The [RMM script](docs/windows.md#rmm-script-ninjaone-and-others) is suspended for now: see [Known limitations](docs/known-limitations.md#the-rmm-scripts-are-suspended).)
 - **Managed fleets** (RMM, EDR, application control): [Hardened and managed installs](docs/hardening.md).
 - **Docker**: [Docker](docs/docker.md).
-- **Scripts**: on hold for a complete rewrite ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)); [Scripts](docs/scripts.md#install) installs v0.2.0-alpha's.
+- **Scripts**: on hold for a complete rewrite ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)); they can't be installed until then.
 
 Then check it's working with `droptrace status` and `droptrace check`, and see [Configuration](docs/configuration.md) to change anything.
 

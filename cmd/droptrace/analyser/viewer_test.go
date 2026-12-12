@@ -209,7 +209,7 @@ func TestViewerRefusesOtherFormats(t *testing.T) {
 	p := filepath.Join(dir, "droptrace-2026-12-04.log")
 	os.WriteFile(p, []byte(scriptsDay), 0o644)
 	_, err := OpenViewerSource(dir)
-	if err == nil || !strings.Contains(err.Error(), "log format 2 (DropTrace v0.2.0, scripts)") || !strings.Contains(err.Error(), "v0.3.0-alpha Viewer") {
+	if err == nil || !strings.Contains(err.Error(), "log format 2 (DropTrace v0.2.0, scripts)") || !strings.Contains(err.Error(), "reads log format 3 only") || strings.Contains(err.Error(), "alpha") {
 		t.Errorf("format 2: %v", err)
 	}
 	now := fmt.Sprintf("DROPTRACE log format %d;", config.LogFormat)
