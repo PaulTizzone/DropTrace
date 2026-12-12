@@ -21,8 +21,9 @@ import (
 )
 
 // The web page: the same dashboard as the desktop apps, served over HTTP by
-// the service, read-only (no Settings tab, nothing can be changed from the
-// page), with live data straight from the running monitor. It needs a login
+// the service, with live data straight from the running monitor. Read-only,
+// unless WEB_SETTINGS lets it save settings and profiles through the root
+// helper (websave.go, #80). It needs a login
 // (WEB_USER and WEB_PASSWORD_HASH) unless WEB_NO_LOGIN is yes; without one it
 // leaves the service details out of its reports. HTTPS unless WEB_TLS is off;
 // for a trusted network only either way.
@@ -42,11 +43,6 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 	a.mon, a.ReadOnly = mon, true
 	a.hideService = !cfg.WebHasLogin()
 	a.webLogin = cfg.WebHasLogin()
-	page := http.NewServeMux()
-	page.Handle("/", a.Routes())
-	if cfg.Metrics {
-		page.HandleFunc("/metrics", func(rw http.ResponseWriter, _ *http.Request) { writeMetrics(rw, mon) })
-	}
 	lock := newLockout(cfg, func(ip string, n int) {
 		if m := mon; m != nil {
 			m.WebLockedOut(time.Now(), ip, n, cfg.LoginLockout)
@@ -64,10 +60,21 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 			}
 		},
 	}
+	if a.webSave = webSaveState(cfg); a.webSave.On {
+		// Its settings and profiles: the ones this service monitors. Saving
+		// one that changes it restarts the service, and this page with it.
+		a.cfgPath = cfg.Path
+		a.Native = &webSaver{a: a, user: cfg.WebUser, lock: lock}
+	}
+	page := http.NewServeMux()
+	page.Handle("/", a.Routes())
+	if cfg.Metrics {
+		page.HandleFunc("/metrics", func(rw http.ResponseWriter, _ *http.Request) { writeMetrics(rw, mon) })
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/", withLogin(loginUser(cfg), NewWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, limitExports(page)))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
-	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux),
+	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux, a.webSave.On),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 10 * time.Minute,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	var note string
@@ -320,14 +327,24 @@ func WebPageLine(cfg *config.Config) string {
 // webGuard makes the page answer GET and HEAD only (it's read-only; the
 // desktop apps' POST routes don't exist here) and adds the usual browser
 // security headers to every response.
-func webGuard(next http.Handler) http.Handler {
+func webGuard(next http.Handler, saves bool) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		h := rw.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		switch {
+		case r.Method == http.MethodGet || r.Method == http.MethodHead:
+		case r.Method == http.MethodPost && saves && webPostAllowed(r.URL.Path):
+			// Saving from the page (#80): only from the page itself, and
+			// never much.
+			if !sameSite(r) {
+				http.Error(rw, "Refused: this request didn't come from DropTrace's own page.", http.StatusForbidden)
+				return
+			}
+			r.Body = http.MaxBytesReader(rw, r.Body, webSaveMaxBody)
+		default:
 			h.Set("Allow", "GET, HEAD")
 			http.Error(rw, "This page is read-only.", http.StatusMethodNotAllowed)
 			return

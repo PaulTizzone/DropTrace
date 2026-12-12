@@ -1,6 +1,6 @@
 # Server install (Linux)
 
-The server edition is the CLI installed as a service, with webhook alerts and, here, its read-only web page turned on (`WEB_PORT`), over HTTPS. It runs all the time on a small machine (a Proxmox container, a VM, a Raspberry Pi or any Linux box). Open its address in any browser for graphs, every dropout with a verdict on **where** it happened, and downloads of the PDF report, the logs or a ZIP of everything.
+The server edition is the CLI installed as a service, with webhook alerts and, here, its web page turned on (`WEB_PORT`), over HTTPS. It runs all the time on a small machine (a Proxmox container, a VM, a Raspberry Pi or any Linux box). Open its address in any browser for graphs, every dropout with a verdict on **where** it happened, and downloads of the PDF report, the logs or a ZIP of everything.
 
 It's one program with no dependencies, so the same file runs on any distro. It's also a [Docker image](docker.md). On Windows, the MSI with `WEB_PORT=443` does the same ([installer options](windows.md#installer-options)).
 
@@ -34,7 +34,11 @@ Each dropout gets a verdict on where the pings stopped: **Local network**, **Rou
 
 ## The web page
 
-HTTPS on port 443 unless you set `WEB_PORT`, with plain HTTP on port 80 only redirecting (`WEB_REDIRECT_PORT`, `0` to turn it off), behind a login. It loads nothing from outside, so it works during a dropout. It's **read-only**: change settings in `/etc/droptrace/` or with `sudo droptrace set KEY=value`, then `sudo droptrace restart`. What's on it: [Dashboard, exports and alerts](dashboard.md).
+HTTPS on port 443 unless you set `WEB_PORT`, with plain HTTP on port 80 only redirecting (`WEB_REDIRECT_PORT`, `0` to turn it off), behind a login. It loads nothing from outside, so it works during a dropout. What's on it: [Dashboard, exports and alerts](dashboard.md). Settings also change in `/etc/droptrace/` or with `sudo droptrace set KEY=value` (then `sudo droptrace restart`).
+
+### Settings from the web page
+
+Signed in, the page has Settings and Profiles, and runs the speed test and Re-measure, as the desktop app does (`WEB_SETTINGS`, on by default). **Treat its login like an administrator's password.** Saving hands the changes to DropTrace's settings helper, which checks them again, writes only DropTrace's own files and restarts the service; systemd confines it to `/etc/droptrace`, `/var/log/droptrace` and `/var/lib/droptrace`, with no network (on Windows, the `droptrace-settings` service, whose restricted token can write only DropTrace's folders). Some things are done only on the machine itself: `WEB_SETTINGS`, HTTPS, the ports and firewall rule (`WEB_TLS`, `WEB_PORT`, `WEB_REDIRECT_PORT`, `WEB_FIREWALL`), turning the login off, your own certificate, a log folder outside `/var/log/droptrace`, deleting logs, cleanup and updates. Secrets (the password, the webhook) change only over HTTPS. Each save is in the system log with the user and address. It needs systemd: with OpenRC, runit or SysV, or in Docker, the page stays read-only and says so. `sudo droptrace set WEB_SETTINGS=off` makes it read-only. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Server-Install#settings-from-the-web-page).
 
 ## HTTPS
 

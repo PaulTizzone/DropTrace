@@ -156,7 +156,7 @@ func TestWebPageHidesServiceWithoutLogin(t *testing.T) {
 
 // The web page answers GET and HEAD only, with security headers.
 func TestWebGuard(t *testing.T) {
-	h := webGuard(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok")) }))
+	h := webGuard(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok")) }), false)
 	for method, want := range map[string]int{"GET": 200, "HEAD": 200, "POST": 405, "DELETE": 405, "PUT": 405} {
 		rw := httptest.NewRecorder()
 		h.ServeHTTP(rw, httptest.NewRequest(method, "/api/status", nil))

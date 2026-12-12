@@ -180,7 +180,7 @@
   const webOn = v => String(v.WEB_PORT || "0").trim() !== "0";
   const webLogin = v => webOn(v) && v.WEB_NO_LOGIN !== "yes";
   const webMore = v => webOn(v);
-  const DESKTOP_WEB_SECTION = { id: "web", title: "Web page", intro: "The same read-only dashboard in a browser, from other computers on your network. Anyone with the login can see your public IP, router and route, and download the reports. Off by default: nothing listens until it's turned on. Saving it opens its ports in the firewall (Windows: private and domain networks only).",
+  const DESKTOP_WEB_SECTION = { id: "web", title: "Web page", intro: "The same dashboard in a browser, from other computers on your network. Anyone with the login can see your public IP, router and route, download the reports and, unless Settings from the page is off under More, change the settings. Off by default: nothing listens until it's turned on. Saving it opens its ports in the firewall (Windows: private and domain networks only).",
     fields: [
       { key: "_WEB_ON", label: "Web page", type: "webon", note: "Turns the page on, on the port under More (443 for HTTPS unless changed)." },
       { key: "WEB_USER", label: "User name", type: "text", placeholder: "droptrace", showIf: webLogin, note: "For the browser's login box. No colons." },
@@ -193,6 +193,8 @@
       { key: "WEB_BIND", label: "Listen on", type: "text", placeholder: "0.0.0.0", more: true, showIf: webMore },
       { key: "WEB_NO_LOGIN", label: "Login", type: "seg", options: [["no", "Required"], ["yes", "None (anyone who can reach it)"]], more: true, showIf: webMore,
         note: "With no login, anyone on your network sees the page (your public IP, router and route), and its reports leave your service details out." },
+      { key: "WEB_SETTINGS", label: "Settings from the page", type: "toggle", more: true, showIf: webLogin,
+        note: "Lets someone signed in change the settings and profiles, run a speed test and re-measure, as here. Its login then counts like an administrator's password. Off: the page is read-only." },
       { key: "WEB_LOGIN_ATTEMPTS", label: "Wrong logins before lockout", type: "number", min: 0, max: 1000, more: true, showIf: webLogin },
       { key: "WEB_LOGIN_LOCKOUT", label: "Lockout", type: "text", placeholder: "1h", more: true, showIf: webLogin },
       { key: "WEB_TRUSTED_PROXY", label: "Trusted reverse proxies", type: "list", placeholder: "192.168.1.2", more: true, showIf: webMore },
@@ -288,6 +290,18 @@
   // Another profile was picked: what was being edited belongs to the old one.
   window.resetSettings = () => { S.data = null; if (currentTab() === "settings") load(true); };
   const otherProfile = () => S.data && S.data.profile && S.data.profile !== S.data.active_profile;
+  // The service's web page, saving through DropTrace's settings helper (#80):
+  // what it can't change, and secrets only over HTTPS.
+  const WEB = () => (S.data && S.data.web) || null;
+  const SECRET_FIELDS = ["WEB_PASSWORD", "WEBHOOK_URL"];
+  function webLocked(key) {
+    const w = WEB();
+    if (!w) return "";
+    if (w.fixed && w.fixed[key]) return capFirst(w.fixed[key]) + ". On the computer: droptrace set " + key + "=…";
+    if (SECRET_FIELDS.includes(key) && !w.secrets) return "Secrets can be changed from the web page only over HTTPS (WEB_TLS on).";
+    return "";
+  }
+
   // The window may open straight onto Settings (the tray menu's "Settings"),
   // before this script had loaded.
   if (currentTab() === "settings") load();
@@ -346,7 +360,18 @@
     S.saving = true;
     updateFooter();
     try {
+      const was = state.status && state.status.started;
       const r = await NT.native("save-settings", { values: S.values });
+      if (r.ok && r.restarting && WEB()) {
+        toast("Saved. The service is restarting with the new settings…", "good");
+        if (!await waitForService(was)) toast("The service hasn't come back yet. If the page stays unreachable, check it on the computer: droptrace status", "bad");
+        S.saving = false;
+        await load(true);
+        refreshStatus();
+        if (window.loadSpeedTests) window.loadSpeedTests();
+        updateFooter();
+        return;
+      }
       if (r.cancelled) toast("Not saved: the administrator prompt was cancelled.", "bad");
       else if (r.errors) { S.errors = r.errors; showErrors(); toast("Fix the marked settings first.", "bad"); }
       else if (r.error) toast(r.error, "bad");
@@ -385,6 +410,8 @@
           NT.inApp ? h("button", { class: "btn", onclick: () => NT.native("open-config").then(r => r.error && toast(r.error, "bad")) }, "View config file") : null)),
       otherProfile() ? h("div", { class: "note warn" }, "These are the settings of the profile " + d.profile + ", which isn't being monitored (" + d.active_profile +
         " is). Saving them doesn't restart anything: they're used once you switch to " + d.profile + ".") : null,
+      WEB() ? h("div", { class: "note" }, "Saving here hands the changes to DropTrace's settings helper on the computer, which checks them again, saves them into these files only, and restarts the service. " +
+        "Settings shown greyed out can be changed only on the computer itself." + (WEB().secrets ? "" : " Secrets (the password, the webhook) need HTTPS.")) :
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + ". Scripts and the RMM script can change the same file."),
       (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; ")) : null,
       d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null);
@@ -414,9 +441,11 @@
   function renderField(f) {
     const v = S.values[f.key] ?? "";
     const def = S.data.defaults[f.key];
-    const control = (CONTROLS[f.type] || CONTROLS.text)(f, v);
+    const locked = webLocked(f.key);
+    let control = (CONTROLS[f.type] || CONTROLS.text)(f, v);
     if (f.type === "rules") return control;
-    const reset = def !== undefined && v !== def && f.type !== "webhook" ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
+    if (locked) control = h("div", null, h("fieldset", { class: "set-locked", disabled: true }, control), h("div", { class: "small muted", text: locked }));
+    const reset = !locked && def !== undefined && v !== def && f.type !== "webhook" ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
     const env = S.data.env && S.data.env[f.key] !== undefined ? h("div", { class: "note warn small", text: "Overridden by DT_" + f.key + "=" + S.data.env[f.key] }) : null;
     return h("div", { class: "set-field", "data-key": f.key },
       h("div", { class: "set-label" },
@@ -513,7 +542,7 @@
     if (CONF) return null; // tests need the program on the machine
     const out = h("span", { class: "test-out small" });
     const btn = h("button", { class: "btn small-btn", onclick: async () => {
-      if (!NT.inApp) { out.textContent = "Tests run in the app"; return; }
+      if (!NT.inApp && !WEB()) { out.textContent = "Tests run in the app"; return; }
       btn.disabled = true;
       out.className = "test-out small";
       out.textContent = "Testing…";
@@ -744,7 +773,7 @@
       if (d.web_state === "login") return h("span", { class: "small bad", text: "Off until it has a login: set the user name and password, then save." });
       if (!d.web_url) return h("span", { class: "muted small", text: "Shown here once it's saved." });
       return h("div", { class: "row" }, h("span", { class: "mono", text: d.web_url }),
-        h("button", { class: "btn small-btn", onclick: () => NT.native("open-url", { url: d.web_url }).then(r => r && r.error && toast(r.error, "bad")) }, "Open"));
+        WEB() ? null : h("button", { class: "btn small-btn", onclick: () => NT.native("open-url", { url: d.web_url }).then(r => r && r.error && toast(r.error, "bad")) }, "Open"));
     },
 
     text(f, v) {
@@ -985,8 +1014,9 @@
         const r = await NT.native("cleanup", {});
         if (r.ok) { toast("Cleanup done.", "good"); load(true); } else if (r.cancelled) toast("Cleanup cancelled."); else toast("Cleanup failed.", "bad");
       } }, h("span", { class: "shield", html: SHIELD }), "Run cleanup now");
-      return h("div", null, h("div", { class: "row" }, i, browse, open), usage, NT.inApp ? h("div", { class: "row" }, clean) : null,
-        h("div", { class: "small muted", text: "Pick a folder of its own: the service is given write access to it. Moving the folder doesn't move old logs." }));
+      return h("div", null, h("div", { class: "row" }, i, NT.inApp ? browse : null, NT.inApp ? open : null), usage, NT.inApp ? h("div", { class: "row" }, clean) : null,
+        h("div", { class: "small muted", text: WEB() ? "From the web page: empty (the standard place), or a folder of its own directly inside " + WEB().log_root + ", such as " + WEB().log_root + (S.data.os === "windows" ? "\\" : "/") + "Home. Moving the folder doesn't move old logs."
+          : "Pick a folder of its own: the service is given write access to it. Moving the folder doesn't move old logs." }));
     },
 
     keep(f, v) {

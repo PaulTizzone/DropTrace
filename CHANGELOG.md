@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- The web page can change the settings too: signed in, it has Settings, Profiles, the speed test and Re-measure, as in the desktop app (`WEB_SETTINGS`, on by default; Linux with systemd, and Windows). Saves are made by a separate helper that the system confines to DropTrace's own folders, with no network, and each one is logged with who saved it and from where. A few things stay on the machine itself: the page's HTTPS, ports, firewall rule and login, `WEB_SETTINGS`, your own certificate, a log folder elsewhere, and deleting logs. Secrets change only over HTTPS. `WEB_SETTINGS=off` keeps the page read-only. In Docker, and with OpenRC, runit or SysV, the page stays read-only (#80).
+
 ### Changed
 
 - Documentation slimmed: each guide in `docs/` keeps the essentials and points to its page in the new GitHub Wiki for longer explanations, alternatives and every option. The README's feature list and edition comparison moved there too (#49).

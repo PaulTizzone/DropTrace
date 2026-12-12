@@ -65,6 +65,16 @@ type SettingsPayload struct {
 	// Ookla's Speedtest CLI (#54): found, or why it can't be used. Not in
 	// the Configurator.
 	Ookla *engine.OoklaInfo `json:"ookla,omitempty"`
+	// Saving from the service's web page (#80): what it can't change, and
+	// whether secrets can be (only over HTTPS). Nil in the desktop apps.
+	Web *WebSavePayload `json:"web,omitempty"`
+}
+
+// WebSavePayload is what the Settings page needs to know on the web page.
+type WebSavePayload struct {
+	Fixed   map[string]string `json:"fixed"`    // settings it can't change, and why
+	Secrets bool              `json:"secrets"`  // secrets can be changed: the page is HTTPS
+	LogRoot string            `json:"log_root"` // LOG_DIR may only be a folder directly inside it
 }
 
 func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
@@ -172,6 +182,11 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		p.LogBytes += d.Size
 	}
 	p.DiskFree, p.DiskTotal, _ = platform.DiskSpace(cfg.LogDir)
+	if a.ReadOnly {
+		p.Web = &WebSavePayload{Fixed: config.WebFixed(), Secrets: r.TLS != nil, LogRoot: config.LogRoot()}
+		// What config.WebSaveCheck allows only one way (it's that way here).
+		p.Web.Fixed["WEB_NO_LOGIN"] = "the login can be turned off only on the computer itself"
+	}
 	WriteJSON(rw, p)
 }
 

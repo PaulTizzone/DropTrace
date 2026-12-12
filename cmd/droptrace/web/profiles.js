@@ -1,7 +1,10 @@
 /* DropTrace: profiles. Separate settings and logs for each network this
    computer is used on (a laptop at home, at work, on a hotspot). One profile
-   is monitored at a time; the window can show any of them. Only the desktop
-   apps have this: the server's web page shows the profile it's monitoring. */
+   is monitored at a time; the window can show any of them. The server's web
+   page shows the profile it's monitoring; while it may save (WEB_SETTINGS,
+   #80) it can also make, monitor, rename and delete them, but not show
+   another, import, remember a network, rename the one being monitored or
+   delete logs. */
 "use strict";
 
 (function () {
@@ -12,6 +15,7 @@
   const profiles = () => (state.status && state.status.profiles) || [];
   const shown = () => (state.status && state.status.profile) || "";
   const active = () => (state.status && state.status.active_profile) || "";
+  const web = () => !!(state.status && state.status.web_page);
 
   // nameProblem says what's wrong with a name, or "" when it's fine.
   function nameProblem(name, except) {
@@ -58,11 +62,13 @@
   // run sends one change to the app (which asks for an administrator on a
   // system install) and refreshes everything shown.
   async function run(args, okText) {
+    const was = state.status && state.status.started;
     let r;
     try { r = await NT.native("profile", args); } catch (e) { r = { error: e.message }; }
     if (r.cancelled) return false;
     if (r.error) { toast(r.error, "bad"); return false; }
     if (okText) toast(okText, "good");
+    if (r.restarting && web() && !await waitForService(was)) toast("The service hasn't come back yet. If the page stays unreachable, check it on the computer: droptrace status", "bad");
     await reloadAll();
     return true;
   }
@@ -87,7 +93,7 @@
   window.renderProfileButton = function (s) {
     let b = $("#profile-btn");
     const list = s.profiles || [];
-    if (!list.length || s.web_page || s.viewer) { if (b) b.hidden = true; return; }
+    if (!list.length || !canChange(s)) { if (b) b.hidden = true; return; }
     if (!b) {
       b = el("button", { class: "profile-btn", id: "profile-btn", title: "Profiles: settings and logs for each network", onclick: openProfiles });
       $(".top-right").prepend(b);
@@ -124,9 +130,9 @@
     let sub = "The router here, " + router + ", isn't one " + p + " has been used on. Recording carries on, into " + p + "'s logs.";
     if (n.match) sub += " " + n.match + " has been used on it.";
     const side = [];
-    if ((s.profiles || []).length && !s.web_page) { // the desktop apps, as for the profile button
+    if ((s.profiles || []).length && canChange(s)) { // as for the profile button
       if (n.match) side.push(el("button", { class: "btn primary", onclick: () => confirmUse(n.match) }, "Switch to " + n.match));
-      side.push(el("button", { class: "btn" + (n.match ? "" : " primary"), onclick: () => confirmRemember(p, router, n.count) }, "Remember for " + p));
+      if (!s.web_page) side.push(el("button", { class: "btn" + (n.match ? "" : " primary"), onclick: () => confirmRemember(p, router, n.count) }, "Remember for " + p));
     }
     return { title: "Not " + p + "'s network", sub, side };
   };
@@ -151,15 +157,15 @@
       el("div", { class: "muted small", text: "Each profile has its own settings and logs, so a laptop used on several networks keeps each network's evidence apart. One is monitored at a time." }),
       list), [
       el("button", { class: "btn", onclick: () => { d.close(); openNew(); } }, "New profile"),
-      el("button", { class: "btn", title: "A new profile from a Viewer export: another computer's settings and logs", onclick: () => { d.close(); openImport(); } }, "Import…"),
+      web() ? null : el("button", { class: "btn", title: "A new profile from a Viewer export: another computer's settings and logs", onclick: () => { d.close(); openImport(); } }, "Import…"),
       el("button", { class: "btn primary", onclick: () => d.close() }, "Close")]);
     for (const p of profiles()) {
       const isActive = p === active(), isShown = p === shown();
       const btns = [];
-      if (!isShown) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); view(isActive ? "" : p); } }, "Show"));
+      if (!isShown && !web()) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); view(isActive ? "" : p); } }, "Show"));
       if (!isActive) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); confirmUse(p); } }, "Monitor"));
       if (p !== "default") {
-        btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); openRename(p); } }, "Rename"));
+        if (!isActive || !web()) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); openRename(p); } }, "Rename"));
         if (!isActive) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); openDelete(p); } }, "Delete"));
       }
       list.append(el("div", { class: "profile-row" + (isShown ? " shown" : "") },
@@ -173,7 +179,7 @@
   function confirmUse(name) {
     const d = dialog("Monitor " + name + "?", el("div", { class: "dlg-body" },
       el("p", { text: "The service stops monitoring " + active() + " and starts monitoring " + name + ", with " + name + "'s settings and logs. Do this when the computer is on " + name + "'s network: anything recorded goes into " + name + "'s evidence." }),
-      el("p", { class: "muted small", text: "This restarts the service, so it asks for an administrator on a system install." })), [
+      el("p", { class: "muted small", text: web() ? "This restarts the service: the page comes back once it has." : "This restarts the service, so it asks for an administrator on a system install." })), [
       el("button", { class: "btn", onclick: () => d.close() }, "Cancel"),
       el("button", { class: "btn primary", onclick: async ev => {
         ev.target.disabled = true;
@@ -193,7 +199,7 @@
       const ok = await run({ action: "new", name, from: from.value }, "Made the profile " + name + ".");
       if (!ok) { create.disabled = false; return; }
       d.close();
-      afterNew(name);
+      if (!web()) afterNew(name); // the web page shows only the profile being monitored
     } }, "Make it");
     const input = nameInput("", v => { name = v; const p = nameProblem(v); err.textContent = v ? p : ""; create.disabled = !!p; });
     input.addEventListener("keydown", e => { if (e.key === "Enter" && !create.disabled) create.click(); });
@@ -276,8 +282,9 @@
   function openDelete(name) {
     const logs = el("input", { type: "checkbox", id: "del-logs" });
     const d = dialog("Delete " + name + "?", el("div", { class: "dlg-body" },
-      el("p", { text: "This deletes " + name + "'s settings. Its logs are kept unless you tick the box below; a new profile with the same name would pick them up again." }),
-      el("label", { class: "row", for: "del-logs" }, logs, el("span", { text: "Also delete its logs (the evidence). This can't be undone." }))), [
+      web() ? el("p", { text: "This deletes " + name + "'s settings. Its logs are kept (they're evidence: only the computer itself can delete them); a new profile with the same name would pick them up again." })
+        : el("p", { text: "This deletes " + name + "'s settings. Its logs are kept unless you tick the box below; a new profile with the same name would pick them up again." }),
+      web() ? null : el("label", { class: "row", for: "del-logs" }, logs, el("span", { text: "Also delete its logs (the evidence). This can't be undone." }))), [
       el("button", { class: "btn", onclick: () => d.close() }, "Cancel"),
       el("button", { class: "btn primary", onclick: async ev => {
         ev.target.disabled = true;

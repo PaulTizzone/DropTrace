@@ -3,7 +3,7 @@
 > [!NOTE]
 > **Releases aren't code-signed yet**, so Windows may show a SmartScreen warning for a downloaded installer: choose **More info → Run anyway**. Installs pushed by an RMM agent aren't affected ([Code signing](#code-signing-and-smartscreen)).
 
-On Windows, DropTrace is a **service** (`droptrace`) that monitors from boot whether anyone's signed in or not, a **tray icon** that opens the **dashboard** (the same one as the server's web page, in its own window), a **Settings page** (saving asks for UAC) and an **MSI installer** with options for silent installs. No ports are open unless you turn on the read-only [web page](server.md) (`WEB_PORT`).
+On Windows, DropTrace is a **service** (`droptrace`) that monitors from boot whether anyone's signed in or not, a **tray icon** that opens the **dashboard** (the same one as the server's web page, in its own window), a **Settings page** (saving asks for UAC) and an **MSI installer** with options for silent installs. No ports are open unless you turn on the [web page](server.md) (`WEB_PORT`).
 
 It runs on Windows 10, Windows 11 and Windows Server 2016 or later, on x64 and ARM64.
 
@@ -57,7 +57,7 @@ Hover for details. **Click** it to open the dashboard; **right-click** for Setti
 
 ## Settings
 
-The Settings tab edits the config files one section at a time (Targets, Router & route, Checks, Timing & thresholds, Alerts, Event rules, Your service, Web page, Storage, Advanced, Updates). Changes are checked as you type, and every setting has **Reset to default**. **Anyone can look and try changes; saving needs an administrator** (UAC), and only the lines you changed are written: comments and order are kept. The **Web page** section turns on the read-only dashboard for other computers, with a login that's saved only as a hash; it can't be turned on without a login unless you choose that on purpose ([Hardening](hardening.md)). A section-by-section tour: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Windows#settings).
+The Settings tab edits the config files one section at a time (Targets, Router & route, Checks, Timing & thresholds, Alerts, Event rules, Your service, Web page, Storage, Advanced, Updates). Changes are checked as you type, and every setting has **Reset to default**. **Anyone can look and try changes; saving needs an administrator** (UAC), and only the lines you changed are written: comments and order are kept. The **Web page** section turns on the dashboard for other computers (with Settings too, unless **Settings from the page** is off), with a login that's saved only as a hash; it can't be turned on without a login unless you choose that on purpose ([Hardening](hardening.md)). A section-by-section tour: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Windows#settings).
 
 ## Installer options
 
@@ -70,7 +70,7 @@ The MSI takes these on the `msiexec` command line (`NAME=value`, uppercase):
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). |
 | `SERVICE_ACCOUNT` | `Service` | `Service` is the virtual account `NT SERVICE\droptrace`; `LocalService` or `LocalSystem` if something needs them. |
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
-| `WEB_PORT` | `0` | `443` (or another port) turns on the read-only [web page](server.md) over HTTPS. `WEB_FIREWALL=on` also adds a Windows Firewall rule for private and domain networks. The page stays off until a password is set with `droptrace web-password`. |
+| `WEB_PORT` | `0` | `443` (or another port) turns on the [web page](server.md) over HTTPS. `WEB_SETTINGS=off` makes it read-only. `WEB_FIREWALL=on` also adds a Windows Firewall rule for private and domain networks. The page stays off until a password is set with `droptrace web-password`. |
 | `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start ([Baseline](configuration.md#baseline)). |
 | `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs and your Welcome Wizard marker. |
 

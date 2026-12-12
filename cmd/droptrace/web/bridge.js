@@ -36,7 +36,7 @@ const NT = (() => {
   async function request(method, path, body) {
     const text = body === undefined ? "" : JSON.stringify(body);
     if (!app) {
-      const r = await fetch(path, { method, cache: "no-store", body: method === "GET" ? undefined : text, headers: { "Content-Type": "application/json" } });
+      const r = await fetch(path, { method, cache: "no-store", body: method === "GET" ? undefined : text, headers: { "Content-Type": "application/json", "X-DropTrace": "1" } }); // the web page refuses a POST without both (#80)
       return { status: r.status, body: await r.text() };
     }
     const m = await call({ op: "req", method, path, body: text });

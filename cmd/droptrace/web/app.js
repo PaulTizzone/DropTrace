@@ -27,6 +27,22 @@ function el(tag, attrs, ...kids) {
   return n;
 }
 
+// canChange: this page may change things (Settings, Profiles, the speed
+// test, Re-measure): the desktop apps, and the web page while it may save
+// (WEB_SETTINGS, #80). Never the Viewer.
+function canChange(s) { return !!s && !s.viewer && (!s.web_page || !!s.web_settings); }
+
+// waitForService: after a save from the web page that restarts it, the
+// service (and the page with it) is gone for a few seconds. Back when it
+// answers with a new start time (was is the old one), or false after a minute.
+async function waitForService(was) {
+  for (let i = 0; i < 60; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try { const st = await NT.get("/api/status"); if (st.started && st.started !== was) return true; } catch (e) { /* still restarting */ }
+  }
+  return false;
+}
+
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -463,11 +479,13 @@ function renderStatus() {
   $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
   const server = !!s.web_page;
   $("#foot-note").textContent = s.viewer ? "DropTrace Viewer: shows " + s.viewer.file + " read-only. Nothing is installed, changed or uploaded."
-    : server ? "Read-only page " + (s.web_login ? "with a login" : "with no login") + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ": keep it on your own network."
+    : server && s.web_settings ? "Web page with a login" + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ". Settings can be changed here: treat its password like an administrator's, and keep the page on your own network."
+    : server ? "Read-only page " + (s.web_login ? "with a login" : "with no login") + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ": keep it on your own network." +
+      (s.web_settings_no ? " Settings can't be changed here: " + s.web_settings_no + "." : "")
     : "Reads this computer's logs directly: nothing is served on the network, and the logs aren't uploaded.";
   const setTab = document.querySelector('[data-tab="settings"]');
-  if (setTab) setTab.hidden = server || !!s.viewer;
-  if ((server || s.viewer) && currentTab() === "settings") location.hash = "overview";
+  if (setTab) setTab.hidden = !canChange(s);
+  if (!canChange(s) && currentTab() === "settings") location.hash = "overview";
   const exNote = $("#ex-note");
   if (exNote && s.viewer) exNote.textContent = "Pick a period, then save. Everything comes from " + s.viewer.file + ", as it was when it was exported.";
   // The Viewer's logs have no system log (exports leave it behind).
@@ -683,7 +701,7 @@ function renderBaseline(s) {
   } else if (s.baseline_state === "off") {
     parts = [el("b", { text: "No baseline:" }), el("span", { text: "standard limits (slow from 150 ms, severe from 400 ms, jitter from 30 ms). DYNAMIC_SETUP is off." })];
   }
-  if (parts && !s.web_page && !s.viewer && window.openRemeasure && s.baseline_state !== "measuring")
+  if (parts && canChange(s) && window.openRemeasure && s.baseline_state !== "measuring")
     parts.push(el("span", { class: "grow" }), el("button", { class: "btn small-btn", onclick: () => window.openRemeasure() }, b ? "Re-measure" : "Measure now"));
   box.hidden = !parts || s.stale;
   if (parts) box.replaceChildren(...parts);

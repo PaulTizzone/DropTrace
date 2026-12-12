@@ -61,7 +61,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 ## The web page's login is a password only
 
 **What:** the page uses one user name and password (HTTP basic authentication): no second factor, no sessions or logout.
-**Why:** the page is read-only, off unless you turn it on, and meant for your own network. Only a salted hash of the password is stored (`WEB_PASSWORD_HASH`), and wrong tries lock an address out.
+**Why:** the page is off unless you turn it on, and meant for your own network. What it can change is fenced in (`WEB_SETTINGS`; [server](server.md#settings-from-the-web-page)), and `WEB_SETTINGS=off` makes it read-only. Only a salted hash of the password is stored (`WEB_PASSWORD_HASH`), and wrong tries lock an address out.
 **Meanwhile:** where a second factor is needed (Essential Eight asks for it on anything reachable from the internet), keep `WEB_BIND` on `127.0.0.1` and put the page behind a proxy that does multi-factor sign-in (Microsoft Entra application proxy, Cloudflare Access, Authentik), with `WEB_TRUSTED_PROXY` set.
 
 ## The HTTP redirect uses whatever host name was asked for

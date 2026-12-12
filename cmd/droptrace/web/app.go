@@ -63,9 +63,10 @@ type App struct {
 	speedAsked  time.Time // when this window asked, until the service takes it up
 
 	mon         *engine.Monitor // the running monitor, when this process runs it (the service, or the app in user mode)
-	ReadOnly    bool            `json:"-"` // no Settings page at all (the server's web page)
+	ReadOnly    bool            `json:"-"` // the server's web page: no Settings page unless webSave.On
 	hideService bool            // leave report.conf's details out (a web page with no login)
 	webLogin    bool            // the web page asks for WEB_USER and a password
+	webSave     WebSaveState    // the web page may save settings and profiles (#80)
 
 	importFile string // the export picked for Import… (#32)
 
@@ -242,7 +243,8 @@ func (a *App) Routes() http.Handler {
 		}
 		s.WebPage = a.ReadOnly && a.Viewer == nil
 		s.WebLogin = a.webLogin
-		if !a.Fixed {
+		s.WebSettings, s.WebSettingsNo = a.webSave.On, a.webSave.Why
+		if !a.Fixed || (a.webSave.On && !config.CfgExplicit) {
 			s.Profile, s.ActiveProfile, s.Profiles = config.ProfileOf(a.Path()), config.ActiveProfile(), config.ListProfiles()
 			if s.Profile != s.ActiveProfile {
 				s.Stale = true // not being monitored: its status file is history
@@ -415,9 +417,18 @@ func (a *App) Routes() http.Handler {
 	}
 	mux.HandleFunc("/app/update", a.updateBanner)
 	if a.ReadOnly {
+		if a.webSave.On { // the service's web page, saving through the root helper (#80)
+			a.measureRoutes(mux)
+			mux.HandleFunc("/app/settings", a.settingsGet)
+			mux.HandleFunc("/app/settings/check", a.settingsCheck)
+			mux.HandleFunc("/app/settings/rule", a.ruleCheck)
+			mux.HandleFunc("/app/settings/ookla", a.ooklaRecheck)
+			mux.Handle("/app/native/", a.Native)
+		}
 		return mux
 	}
 	a.jobRoutes(mux)
+	a.measureRoutes(mux)
 	mux.HandleFunc("/app/profile/view", a.profileView)
 	mux.HandleFunc("/app/settings", a.settingsGet)
 	mux.HandleFunc("/app/settings/check", a.settingsCheck)

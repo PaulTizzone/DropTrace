@@ -137,6 +137,11 @@ func (a *App) jobRoutes(mux *http.ServeMux) {
 		_, err := os.Stat(welcomeMarker())
 		WriteJSON(rw, map[string]any{"show": os.IsNotExist(err), "user_mode": platform.UserMode(), "preview": PreviewService != ""})
 	})
+}
+
+// measureRoutes are Re-measure and the speed test: the desktop app's, and
+// the web page's when it may save (#80). Both run in the monitor.
+func (a *App) measureRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/app/remeasure", func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
 			if r.URL.Query().Get("stop") != "" {

@@ -2,12 +2,14 @@
    Re-measure runs in the desktop app itself (as you); saving into the
    service's files asks for an administrator on a system install. The speed
    test is run and saved by the service, which the app asks (no administrator
-   needed), or by the app's own monitor in user mode. The server's read-only
-   web page only shows saved speed tests. */
+   needed), or by the app's own monitor in user mode. The server's web page
+   runs both in the service while it may save (WEB_SETTINGS, #80); read-only,
+   it only shows saved speed tests. */
 "use strict";
 
 (function () {
-  const inApp = () => !(state.status && (state.status.web_page || state.status.viewer));
+  // inApp: this page runs the speed test and Re-measure (canChange, app.js).
+  const inApp = () => canChange(state.status);
   const capFirst = s => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
   let userMode = false;
   const WZ_ICONS = {
@@ -269,7 +271,7 @@
         const st = state.status || {};
         m.box.replaceChildren(head, compareGrid(j.old, j.result),
           st.settings && [st.settings.latency_high, st.settings.latency_severe, st.settings.jitter_high].some(v => v && !/^auto/.test(v)) ? el("div", { class: "note small", text: "Some latency or jitter limits are set to numbers in Settings, which win over measured limits." }) : null,
-          el("div", { class: "muted small", text: userMode ? "" : "Saving asks for an administrator, because the baseline belongs to the service." }),
+          el("div", { class: "muted small", text: userMode || st.web_page ? "" : "Saving asks for an administrator, because the baseline belongs to the service." }),
           el("div", { class: "dlg-btns" }, el("button", { class: "btn", onclick: m.close }, "Keep the old one"), save));
       }
     };
@@ -413,7 +415,7 @@
   /* ---------- start-up ---------- */
 
   async function maybeWelcome() {
-    if (!inApp()) return;
+    if (!inApp() || state.status.web_page) return; // the wizard is the desktop app's
     let r;
     try { r = await NT.get("/app/wizard"); } catch (e) { return; }
     userMode = !!r.user_mode;

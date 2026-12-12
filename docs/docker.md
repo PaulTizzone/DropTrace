@@ -23,7 +23,7 @@ Then open `https://<host's IP>/` and accept the self-signed certificate once (`d
 
 ## Docker Compose (recommended)
 
-Download [docker-compose.yml](../docker-compose.yml) (or make one with the [Configurator](configurator.md)), change its `environment:` section if you like, and give the web page a password in `.env` beside it (Compose won't start without one). The user name is `droptrace` (`DT_WEB_USER`). The `read` line above keeps the password out of your command line and shell history.
+Download [docker-compose.yml](../docker-compose.yml) (or make one with the [Configurator](configurator.md)), change its `environment:` section if you like, and give the web page a password in `.env` beside it (Compose won't start without one). The user name is `droptrace` (`DT_WEB_USER`). The `read` line above keeps the password out of your command line and shell history. The page is read-only in Docker: settings change in `docker-compose.yml`.
 
 ## Settings and data
 

@@ -13,7 +13,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Next
 
 0. Docs (#49): the GitHub Wiki exists and the guides in `docs/` are slimmed, each linking to its Wiki page (the Wiki is its own git repo, `droptrace.wiki.git`). Still to do before release: an overall review, and the `TODO(check against code)` placeholders in the Wiki's Features and Configuration pages. Docs changes now touch both the guide and its Wiki page.
-1. The v0.5.1-beta findings are all fixed in main: #72, #65, #68, #73, #78 and #79 tested and closed; #71, #74, #75, #76 and #77 fixed as agreed with Paul on 2026-12-12 and labelled `claude to test` (`install.ps1`'s wait and `update --reinstall` from #76 still to see after the next release; #76's Windows window items and #77's Give access need the test machines). The Installation Instructions button in Settings is #82, for later.
+1. The v0.5.1-beta findings are all fixed in main: #72, #65, #68, #73, #78 and #79 tested and closed; #71, #74, #75, #76 and #77 fixed as agreed with Paul on 2026-12-12 and labelled `claude to test` (`install.ps1`'s wait and `update --reinstall` from #76 still to see after the next release; #76's Windows window items and #77's Give access need the test machines). #82 (Ookla's guide link, pinned) is closed; #81 (the update banner) and #80 (Settings from the web page: the root helper, tested on this container and the Windows dev VM) are labelled `claude to test`.
 2. Paul: decide on the test machines' state and the `v0.5.1-beta` snapshot (above), then test what's still untested below, mostly what needs a person: pkexec and UAC prompts, the tray's Install update, Wi-Fi and cable dropouts, webhooks.
 3. Then: #17 code signing, v1.0.0. Last: #20 the scripts' rewrite (writing the new raw log); the RMM scripts become lite network stability monitors, their features decided with Paul then.
 
@@ -28,6 +28,7 @@ All open work: `gh issue list`.
 - Windows 11 Pro: Check for updates now (tray menu, and Check now in Settings → Updates; with UPDATE_CHECK off and on).
 - Arch laptop: the same on the Linux desktop app.
 - Debian container: `web-password --user` after `set WEB_USER=` alone (#9).
+- #80 on the Debian container, RHEL and Server 2022: save settings, a secret and a profile change from the web page; the fenced settings refused; the service restarts; the save in the system log. RHEL's SELinux with the helper's unit.
 - The install's login prompt (#28) at a real terminal, and its silence without one (only the prompt logic is tested, with a pipe).
 - The wrong-network check (#15) on real networks: the router's MAC from the ARP table on Linux and Windows; the tray Profiles menu on KDE and Windows (built, never clicked).
 - The speed test from the window (#36) on Windows 11 Pro (a standard user too, and `LOGS_READABLE_BY=admins` refusing it) and the Arch laptop: no prompt, progress, Stop, the 5-minute warning, the result in the report; `C:\ProgramData\DropTrace\requests` and `/var/lib/droptrace/requests` made by the install, with the permissions in docs/hardening.md.

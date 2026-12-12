@@ -97,7 +97,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `WEB_PORT` | `0` | Port for the read-only web page, e.g. `443`. `0` turns it off. Installing with `--server` (or the MSI's `WEB_PORT=443`) sets 443; `--http` sets 80 with `WEB_TLS` off. |
+| `WEB_PORT` | `0` | Port for the web page, e.g. `443`. `0` turns it off. Installing with `--server` (or the MSI's `WEB_PORT=443`) sets 443; `--http` sets 80 with `WEB_TLS` off. |
 | `WEB_TLS` | `on` | HTTPS, with a [self-signed certificate](server.md#https) unless `WEB_CERT` and `WEB_KEY` name your own. `off` is plain HTTP. |
 | `WEB_CERT`, `WEB_KEY` | empty | Your own certificate and key (PEM files the service can read), instead of the self-signed one. Set both. |
 | `WEB_REDIRECT_PORT` | `80` | With HTTPS, a plain HTTP port that only sends browsers on to the HTTPS page. `0` turns it off. |
@@ -105,6 +105,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
 | `WEB_USER`, `WEB_PASSWORD_HASH` | empty | The web page's login. Without both the page doesn't start, unless `WEB_NO_LOGIN` is `yes`. The password is kept only as a salted hash in `secrets.conf`: set both with `droptrace web-password --user NAME`. See [Security](server.md#security). |
 | `WEB_NO_LOGIN` | `no` | `yes` serves the web page without a login, to anyone who can reach it. Its reports then leave out your service details. |
+| `WEB_SETTINGS` | `on` | Someone signed in to the web page can change the settings and profiles, run a speed test and re-measure. A few settings are changed only on the machine ([server](server.md#settings-from-the-web-page)). Needs the login, and systemd or Windows. `off`: the page is read-only. Never changed from the page. |
 | `WEB_LOGIN_ATTEMPTS` | `5` | Wrong logins from one address before it's locked out. `0` turns the lockout off. |
 | `WEB_LOGIN_LOCKOUT` | `1h` | How long it's locked out, and how long wrong logins are remembered (`15m`, `1h`, `1d`...). A right login clears them; restarting the service clears every lockout. |
 | `WEB_TRUSTED_PROXY` | empty | Reverse proxies in front of the page (IPs or ranges like `192.168.1.0/24`). From them, the visitor's address comes from `X-Forwarded-For`, so the lockout locks out the visitor, not the proxy. |

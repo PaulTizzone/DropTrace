@@ -1,0 +1,277 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+)
+
+// Saving from the web page (#80, dev-docs/design/web-page.md). The page's
+// Settings, Profiles, speed test and Re-measure send the same requests as in
+// the desktop app; on the web page they come here, in the service. Nothing
+// here writes a setting: settings and profiles go to the root helper as a
+// request (system.SubmitWebSave), after the same checks the desktop app
+// makes and the web page's fences (config.WebSaveCheck), which the helper
+// makes again. The speed test and Re-measure run in the service itself, and
+// the baseline is saved in its own log folder.
+
+// webSaveMaxBody is the most a request from the page may send.
+const webSaveMaxBody = 64 << 10
+
+// WebSaveState is whether the web page may save, and why not, for the page.
+type WebSaveState struct {
+	On  bool   `json:"on"`
+	Why string `json:"why,omitempty"` // why it can't, when WEB_SETTINGS is on
+}
+
+// webSaveState says whether this web page may save: WEB_SETTINGS on, a
+// login, and the helper installed.
+func webSaveState(cfg *config.Config) WebSaveState {
+	switch {
+	case !cfg.WebSettings:
+		return WebSaveState{}
+	case cfg.WebNoLogin || !cfg.WebHasLogin():
+		return WebSaveState{Why: "saving from the web page needs its login"}
+	}
+	if ok, why := system.WebSaveAvailable(); !ok {
+		return WebSaveState{Why: why}
+	}
+	return WebSaveState{On: true}
+}
+
+// sameSite says a POST came from this page itself: the page always sends
+// X-DropTrace and JSON, which another site can't without a CORS preflight
+// (never answered), and a browser's Origin and Sec-Fetch-Site, when sent,
+// must be this page's.
+func sameSite(r *http.Request) bool {
+	if r.Header.Get("X-DropTrace") != "1" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		return false
+	}
+	if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" {
+		return false
+	}
+	if o := r.Header.Get("Origin"); o != "" {
+		u, err := url.Parse(o)
+		if err != nil || !strings.EqualFold(u.Host, r.Host) {
+			return false
+		}
+	}
+	return true
+}
+
+// webPostAllowed: the page's POST routes the web page answers while it may
+// save; any other POST is refused.
+func webPostAllowed(path string) bool {
+	switch path {
+	case "/app/settings/check", "/app/settings/rule", "/app/settings/ookla", "/app/remeasure", "/app/speedtest":
+		return true
+	}
+	return strings.HasPrefix(path, "/app/native/")
+}
+
+// webSaver is the web page's /app/native/ handler.
+type webSaver struct {
+	a    *App
+	user string // WEB_USER, for the change notes
+	lock *lockout
+	mu   sync.Mutex // one save at a time
+}
+
+func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
+	what := strings.TrimPrefix(r.URL.Path, "/app/native/")
+	var in map[string]any
+	json.NewDecoder(io.LimitReader(r.Body, webSaveMaxBody)).Decode(&in)
+	str := func(k string) string { v, _ := in[k].(string); return strings.TrimSpace(v) }
+	by := s.user + " from " + s.lock.client(r)
+	out := map[string]any{}
+	switch what {
+	case "save-settings":
+		out = s.saveSettings(r, in, by)
+	case "profile":
+		out = s.profile(r.Context(), in, by)
+	case "save-baseline":
+		out = SaveRecordNative(what, in, s.a.Path(), true, false, nil)
+	case "test-ping":
+		ip := net.ParseIP(strings.Trim(str("ip"), "[] "))
+		if ip == nil {
+			out["error"] = "not an IP address"
+			break
+		}
+		p, err := netprobe.NewPinger("", ip.To4() == nil)
+		if err != nil {
+			out["error"] = err.Error()
+			break
+		}
+		best := -1.0
+		for i := 0; i < 3; i++ {
+			if r, ok, _ := p.Probe(ip, 0, 2*time.Second); ok && r.Kind == netprobe.KindEcho {
+				if ms := float64(r.RTT.Microseconds()) / 1000; best < 0 || ms < best {
+					best = ms
+				}
+			}
+		}
+		p.Close()
+		if best >= 0 {
+			out["ok"], out["ms"] = true, human.Round1(best)
+		} else {
+			out["error"] = "no reply"
+		}
+	case "test-dns":
+		name := str("name")
+		if name == "" {
+			name = "google.com"
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		start := time.Now()
+		_, err := engine.ResolverFor(str("server"), "").LookupIP(ctx, "ip4", name)
+		cancel()
+		if err != nil {
+			out["error"] = engine.ShortErr(err)
+		} else {
+			out["ok"], out["ms"] = true, human.Round1(float64(time.Since(start).Microseconds())/1000)
+		}
+	case "test-tcp":
+		res := engine.RunTCPChecks([]string{str("hostport")}, "")
+		if res[0].OK {
+			out["ok"], out["ms"] = true, res[0].Ms
+		} else {
+			out["error"] = res[0].Err
+		}
+	case "test-webhook":
+		u, format := str("url"), str("format")
+		if u == "" { // the saved one: the service can read it
+			if cfg, _ := s.a.Config(); cfg != nil {
+				u, format = cfg.WebhookURL, cfg.WebhookFormat
+			}
+		}
+		if u == "" {
+			out["error"] = "no webhook URL is saved"
+		} else if err := analyser.SendTestAlert(u, format); err != nil {
+			out["error"] = err.Error()
+		} else {
+			out["ok"] = true
+		}
+	case "test-publicip":
+		ip, err := engine.FetchPublicIP([]string{str("url")}, "")
+		if err != nil {
+			out["error"] = engine.ShortErr(err)
+		} else {
+			out["ok"], out["ip"] = true, ip
+		}
+	default:
+		http.Error(rw, "the web page can't do that: use the desktop app, or droptrace on the computer itself", http.StatusNotFound)
+		return
+	}
+	WriteJSON(rw, out)
+}
+
+// saveSettings checks the Settings page's values as the desktop app does,
+// then with the web page's fences, and has the helper save them.
+func (s *webSaver) saveSettings(r *http.Request, in map[string]any, by string) map[string]any {
+	out := map[string]any{}
+	values := map[string]string{}
+	if m, ok := in["values"].(map[string]any); ok {
+		for k, v := range m {
+			if v, ok := v.(string); ok {
+				values[k] = v
+			}
+		}
+	}
+	path := s.a.Path()
+	changes, check := config.PendingSettings(path, values)
+	if len(changes) == 0 {
+		out["ok"], out["nothing"] = true, true
+		return out
+	}
+	if r.TLS == nil {
+		for k := range changes {
+			if config.IsSecretKey(k) {
+				out["errors"] = map[string]string{k: "secrets can be changed from the web page only over HTTPS"}
+				return out
+			}
+		}
+	}
+	if _, err := config.BuildConfig(check, false); err != nil {
+		out["errors"] = config.ErrorsByKey(err)
+		return out
+	}
+	vals, _, _ := config.FileValues(path)
+	if bad := config.WebSaveCheck(changes, vals); len(bad) > 0 {
+		out["errors"] = bad
+		return out
+	}
+	res, err := s.submit(r.Context(), system.WebSaveRequest{Kind: system.WebSaveSettings, Profile: config.ProfileOf(path), Changes: changes, By: by})
+	switch {
+	case err != nil:
+		out["error"] = err.Error()
+	case len(res.Errors) > 0:
+		out["errors"] = res.Errors
+	case !res.OK:
+		out["error"] = res.Error
+	default:
+		out["ok"], out["changed"], out["restarting"] = true, len(changes), res.Restart
+	}
+	return out
+}
+
+// profile makes, renames, deletes or monitors a profile through the helper.
+// Not Import… (an upload) nor the wrong-network banner's "remember".
+func (s *webSaver) profile(ctx context.Context, in map[string]any, by string) map[string]any {
+	str := func(k string) string { v, _ := in[k].(string); return strings.TrimSpace(v) }
+	out := map[string]any{}
+	req := system.WebSaveRequest{Kind: system.WebSaveProfile, Action: str("action"), Name: str("name"), By: by}
+	var check error
+	switch req.Action {
+	case "new":
+		check = config.ValidProfileName(req.Name)
+		if check == nil && config.FindProfile(config.ConfigRoot(), req.Name) != "" {
+			check = fmt.Errorf("there's already a profile called %s", config.FindProfile(config.ConfigRoot(), req.Name))
+		}
+		req.Profile = str("from")
+	case "rename":
+		req.NewName = str("to")
+		check = config.ValidProfileName(req.NewName)
+	case "delete":
+		if b, _ := in["logs"].(bool); b {
+			check = errors.New("a profile's logs are evidence: they can be deleted only on the computer itself (droptrace profile delete NAME --logs)")
+		}
+	case "use":
+	default:
+		check = errors.New("the web page can't do that: use the desktop app, or droptrace profile on the computer itself")
+	}
+	if check != nil {
+		out["error"] = check.Error()
+		return out
+	}
+	res, err := s.submit(ctx, req)
+	switch {
+	case err != nil:
+		out["error"] = err.Error()
+	case !res.OK:
+		out["error"] = res.Error
+	default:
+		out["ok"], out["profile"], out["active"], out["restarting"] = true, config.ActiveProfile(), config.ActiveProfile(), res.Restart
+	}
+	return out
+}
+
+func (s *webSaver) submit(ctx context.Context, req system.WebSaveRequest) (*system.WebSaveResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return system.SubmitWebSave(ctx, req)
+}

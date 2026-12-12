@@ -116,7 +116,7 @@ func TestWebPageServesHTTPS(t *testing.T) {
 	// is made here rather than by an http.Client (whose connections close in
 	// goroutines of their own): nothing is left running for a later test that
 	// changes time.Local.
-	ts := httptest.NewUnstartedServer(webGuard(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok")) })))
+	ts := httptest.NewUnstartedServer(webGuard(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok")) }), false))
 	ts.TLS = tc
 	ts.StartTLS()
 	defer ts.Close()
