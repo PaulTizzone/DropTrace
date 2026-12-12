@@ -1,2 +1,0 @@
-These files are drafts of the DropTrace GitHub Wiki (one .md file per page; _Sidebar.md is the sidebar).
-Delete this file and the folder's contents are what go in the Wiki. See issue #49 for the steps.
