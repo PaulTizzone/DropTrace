@@ -29,6 +29,14 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 		r, n := p.rate(base, from)
 		return n >= 30 && r >= 0.8
 	}
+	// few is a probe pinged too few times before the dropout to judge (the
+	// monitor had only just started for the first time, or had been off):
+	// that isn't the same as not answering (#71).
+	before := func(p *probe) int {
+		_, n := p.rate(base, from)
+		return n
+	}
+	few := func(p *probe) bool { return before(p) < 30 }
 	answered := func(p *probe) bool {
 		r, n := p.rate(from, to)
 		return n > 0 && r >= 0.5
@@ -46,7 +54,10 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 	tallyOf := func(name string, p *probe) {
 		ok, n := p.tally(from, to)
 		s := fmt.Sprintf("%s %d/%d", name, ok, n)
-		if !reliable(p) {
+		switch {
+		case few(p):
+			s += fmt.Sprintf(" (pinged %d times in the 10 minutes before: too few to judge)", before(p))
+		case !reliable(p):
 			s += " (not answering reliably before)"
 		}
 		ev = append(ev, s)
@@ -64,15 +75,23 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 		}
 	}
 	var home, isp []*probe
+	ispPinged, ispFew := 0, 0 // ISP hops pinged at all, and those too new to judge
 	for _, p := range a.order {
 		if p.kind != "hop" || isRouter(p) {
 			continue
 		}
 		tallyOf(fmt.Sprintf("hop %d %s", p.ttl, p.ip), p)
+		homeHop := netprobe.HomeAddr(p.ip) && (ispFrom == 0 || p.ttl < ispFrom)
+		if !homeHop {
+			ispPinged++
+			if few(p) {
+				ispFew++
+			}
+		}
 		if !reliable(p) {
 			continue
 		}
-		if netprobe.HomeAddr(p.ip) && (ispFrom == 0 || p.ttl < ispFrom) {
+		if homeHop {
 			home = append(home, p)
 		} else {
 			isp = append(isp, p)
@@ -162,10 +181,22 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 	}
 	if len(isp) == 0 {
 		if side != "" {
-			return v("beyond", fmt.Sprintf("%s kept answering, but none of the internet targets did, so the pings appear to have stopped past your network. No ISP hop had answered pings reliably beforehand, so it can't be placed more precisely (between your premises and the ISP, or inside the ISP).", human.CapFirst(side)))
+			why := "No ISP hop had answered pings reliably beforehand"
+			switch {
+			case a.cfg.HopCount == 0:
+				why = "Hop monitoring is off (HOP_COUNT=0)"
+			case ispPinged == 0:
+				why = "No ISP hop was being pinged at the time"
+			case ispFew == ispPinged:
+				why = "The ISP's hops had been pinged too few times beforehand to judge"
+			}
+			return v("beyond", fmt.Sprintf("%s kept answering, but none of the internet targets did, so the pings appear to have stopped past your network. %s, so it can't be placed more precisely (between your premises and the ISP, or inside the ISP).", human.CapFirst(side), why))
 		}
 		if gp == nil {
 			return v("unknown", "Router monitoring is off, so there's no reading to place the dropout.")
+		}
+		if few(gp) {
+			return v("unknown", fmt.Sprintf("Your router had been pinged only %d times in the 10 minutes before the dropout, too few to judge whether it was answering reliably, so there's no reading to place it.", before(gp)))
 		}
 		return v("unknown", "Your router wasn't answering pings reliably before the dropout, so there's no reading to place it.")
 	}

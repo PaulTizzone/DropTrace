@@ -321,3 +321,69 @@ func TestVerdictLossFlags(t *testing.T) {
 		t.Errorf("clean break flagged: %s", v.Text)
 	}
 }
+
+// A restart keeps the probes' reply history (#71): a dropout soon after one
+// is placed with the replies from before it, and the router doesn't read as
+// "not answering reliably" when it was.
+func TestVerdictAfterRestart(t *testing.T) {
+	cfg, err := config.BuildConfig(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recs []logstore.Rec
+	a := New(cfg, nil, Out{Rec: func(r logstore.Rec) { recs = append(recs, r) }})
+	at := func(i int) time.Time { return time.Unix(vBase+int64(i), 0) }
+	round := func(i int, targets bool) {
+		r := func(probe, ip string, ok bool) logstore.Reply {
+			if ok {
+				return logstore.Reply{Probe: probe, IP: ip, RTT: 5}
+			}
+			return logstore.Reply{Probe: probe, IP: ip, Fail: logstore.NoReply}
+		}
+		a.ping(at(i), []logstore.Reply{r("", "8.8.8.8", targets), r("", "1.1.1.1", targets), r("router", "192.168.1.1", true)})
+	}
+	a.start(at(0), "test")
+	for i := 0; i < 420; i++ {
+		round(i, true)
+	}
+	a.stop(at(420), "7m")
+	a.start(at(425), "test")
+	for i := 425; i < 436; i++ {
+		round(i, true)
+	}
+	for i := 436; i < 466; i++ {
+		round(i, false)
+	}
+	round(466, true)
+	var d *logstore.Rec
+	for i := range recs {
+		if recs[i].Type == "dropout" {
+			d = &recs[i]
+		}
+	}
+	if d == nil {
+		t.Fatal("no dropout record")
+	}
+	if d.Layer != "beyond" || strings.Contains(d.Evidence, "reliably") || !strings.Contains(d.Verdict, "No ISP hop was being pinged") {
+		t.Errorf("after a restart: layer %q, verdict %q, evidence %q", d.Layer, d.Verdict, d.Evidence)
+	}
+}
+
+// Too few pings before a dropout is said as that, not as a probe that wasn't
+// answering (#71).
+func TestVerdictTooFewPings(t *testing.T) {
+	a, gw, _, tgts := fakeAnalyser(t)
+	a.order = []*probe{gw, tgts[0], tgts[1]}
+	fill(gw, vStart-11, vEnd, true)
+	for _, p := range tgts {
+		fill(p, vStart-11, vStart, true)
+		fill(p, vStart, vEnd, false)
+	}
+	v := a.dropoutVerdict(vStart, vEnd)
+	if v.Layer != "unknown" || !strings.Contains(v.Text, "pinged only 11 times") || strings.Contains(v.Text, "wasn't answering") {
+		t.Errorf("too few pings: got %s (%s)", v.Layer, v.Text)
+	}
+	if !strings.Contains(v.Evidence, "router 192.168.1.1 60/60 (pinged 11 times in the 10 minutes before: too few to judge)") {
+		t.Errorf("evidence: %s", v.Evidence)
+	}
+}

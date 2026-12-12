@@ -2,14 +2,14 @@
 
 ## Verdicts (where the pings stopped during a dropout)
 
-From what kept answering; hops must have answered reliably in the 10 minutes before.
+From what kept answering; hops must have answered reliably in the 10 minutes before (30+ pings, 80%). The reply history carries over a monitor restart (#71: every settings change and update restarts it); a probe pinged too few times before says so ("too few to judge"), not that it wasn't answering.
 - Private hops past the router and **before** the first public or CGNAT-range (100.64.0.0/10) hop (ISP modem, a second router) are the customer's side: one going quiet = **Local network**.
 - The first public or CGNAT-range hop is the ISP, and so is every hop after it, private addresses included (ISPs often number core routers privately).
 - Router side up but the first ISP hop down = **Router to ISP**; a later ISP hop down, or all up = **Inside the ISP or beyond**; your side up but no ISP hop answering reliably beforehand = **Past your network** (layer `beyond`: could be the line or the ISP).
 - Layer keys: lan, line, isp, beyond, icmp, unknown (plus ongoing in reports); names in `layerNames` and the dashboard's LAYERS.
 - TCP checks run every 2 s during a dropout; "Pings only" needs ≥2 checks and a majority working.
 - Every verdict carries its evidence (replies per probe during the dropout, TCP x/y, window) in the events log, dashboard, PDF, text summary and CSVs. Texts state replies per probe and where the pings appear to have stopped, nothing more. Each probe's pings are separate packets, so the verdict text says when the probe that placed it answered some of its pings, or a later hop kept answering: possible packet loss or rate limiting, not an outage (#42). The evidence stays numbers only (replies per probe, the targets' total, TCP), as What was measured shows it (#44). The dashboard card, PDF and text report head this "Where the pings stopped" with the same note (`PingNote`, `PING_NOTE`).
-- A hop whose address changes keeps its reply history. Verdicts already in the logs keep their old wording.
+- A hop whose address changes keeps its reply history, and so does a probe that stops being pinged and comes back (a restart, a hop found again); a new router address starts fresh. Verdicts already in the logs keep their old wording.
 - Wi-Fi and adapter events (#21 for Linux): one loop for both (engine/linkwatch.go: every 3 s, adapters that have carried a default route, `INTERFACE` respected; Wi-Fi every 10 s), so both write the same ADAPTER and WIFI lines. Windows reads GetAdaptersAddresses and the WLAN API; Linux reads /sys/class/net (type 1 only: no loopback or tunnels; VPN-named adapters skipped on both; operstate, or carrier when it's unknown), /proc/net/route and ipv6_route, and nl80211 over generic netlink (standard library: the SSID from GET_INTERFACE, the access point's signal from a GET_STATION dump), no rights needed. Signal as a percentage on Windows' scale (-100 dBm 0%, -50 dBm 100%). macOS has none.
 - Ping replies count only from the address pinged; ICMP errors must quote a packet sent to it; random echo ID.
 

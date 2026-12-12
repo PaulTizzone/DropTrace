@@ -58,6 +58,7 @@ type Analyser struct {
 	probes      map[string]*probe // by slot: "t:IP", "t6:IP", "router", "hop2"
 	order       []*probe          // the probes in the last PING line: router, hops, targets
 	gwIP        net.IP
+	gone        map[string]*probe // probes no longer pinged (or from the last run), kept for their reply history (#71)
 	labels      map[string]string // target IP: its label (SETTINGS)
 	hopsWatched int
 	ids         map[string]int // event IDs given out this run, to keep them unique
@@ -109,12 +110,24 @@ func New(cfg *config.Config, base *Baseline, out Out) *Analyser {
 }
 
 // resetRun starts afresh for a monitor that's starting: everything but the
-// public IP and the route, which carry on from one run to the next.
+// public IP, the route and the probes' reply history, which carry on from one
+// run to the next. A restart (after every settings change and update) doesn't
+// change the network, and a verdict soon after it needs the 10 minutes of
+// replies before the dropout (#71); the history is timestamped, so only
+// replies that really were in those 10 minutes count.
 func (a *Analyser) resetRun(t time.Time) {
 	a.Started = t
 	a.pause = trigger.Pause{Every: a.cfg.PingEvery}
 	a.inet = dgroup{evType: "dropout"}
 	a.inet6 = dgroup{evType: "ipv6"}
+	if a.gone == nil {
+		a.gone = map[string]*probe{}
+	}
+	for slot, p := range a.probes {
+		p.st.Clear()
+		p.now = recent{}
+		a.gone[slot] = p
+	}
 	a.probes, a.order, a.gwIP, a.hopsWatched = map[string]*probe{}, nil, nil, 0
 	a.ids = map[string]int{}
 	a.minute = 0
@@ -519,7 +532,16 @@ func (a *Analyser) probesFor(rs []logstore.Reply) []*probe {
 		}
 		p := a.probes[slot]
 		if p == nil {
-			p = &probe{kind: kind, ttl: ttl}
+			if p = a.gone[slot]; p != nil {
+				// Back again (after a restart, or a hop found again): its
+				// history still counts for verdicts.
+				delete(a.gone, slot)
+				if p.kind == "gateway" && p.ip.Equal(ip) {
+					a.gwIP = ip
+				}
+			} else {
+				p = &probe{kind: kind, ttl: ttl}
+			}
 			a.probes[slot] = p
 		}
 		if !p.ip.Equal(ip) {
@@ -527,9 +549,12 @@ func (a *Analyser) probesFor(rs []logstore.Reply) []*probe {
 		}
 		ps[i], in[slot] = p, true
 	}
-	for slot := range a.probes {
+	for slot, p := range a.probes {
 		if !in[slot] {
 			delete(a.probes, slot)
+			p.st.Clear()
+			p.now = recent{}
+			a.gone[slot] = p
 		}
 	}
 	a.order = append(a.order[:0], ps...)
