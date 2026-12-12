@@ -141,11 +141,7 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 		}
 		return web.ApplyWriteFailed
 	}
-	var keys []string
-	for k := range changes {
-		keys = append(keys, k)
-	}
-	platform.LogInfo("Settings changed: " + strings.Join(keys, ", "))
+	platform.LogInfo("Settings changed: " + strings.Join(human.SortedKeys(changes), ", "))
 	if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 		os.MkdirAll(cfg.LogDir, 0o750)
 		system.EnsureSelfSigned(cfg)

@@ -222,6 +222,13 @@ try {
         if ($LASTEXITCODE) { Write-Warning 'Saving WEBHOOK_URL / WEB_PASSWORD failed; set them with: droptrace set --stdin' }
     }
     Write-Host ''
+    # The service writes its first status a few seconds after it starts:
+    # wait for it (up to 20 s), so a fresh install doesn't report "not recording".
+    for ($i = 0; $i -lt 20; $i++) {
+        & $exe status *> $null
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep -Seconds 1
+    }
     & $exe status
     Write-Host "`nInstalled. Open 'DropTrace' from the Start menu for the dashboard." -ForegroundColor Green
 } finally {

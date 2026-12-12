@@ -751,6 +751,8 @@ func cmdSet(cfgPath string, opts []string) int {
 	code := applyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)}, config.ChangeCommand)
 	switch code {
 	case web.ApplyOK:
+		// Linux prints this line from applyConfig; here that goes to the event log (#76).
+		fmt.Println("Settings changed:", strings.Join(human.SortedKeys(changes), ", "))
 		fmt.Println("Saved. Service:", platform.ServiceStateText())
 		if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 			if n := web.WebLoginNotice(cfg); n != "" {
@@ -807,11 +809,7 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 		}
 		return web.ApplyWriteFailed
 	}
-	var keys []string
-	for k := range changes {
-		keys = append(keys, k)
-	}
-	platform.LogInfo("Settings changed in the tray app: " + strings.Join(keys, ", "))
+	platform.LogInfo("Settings changed in the tray app: " + strings.Join(human.SortedKeys(changes), ", "))
 	active := config.IsActiveConfig(cfgPath) // another profile's settings wait until it's used
 	if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 		if e := system.PrepareFolders(cfg); e != nil {
