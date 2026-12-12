@@ -14,6 +14,7 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
    | Design decisions, reviews, a release's worth of changes | Opus | high or xhigh |
 
 2. **Read only what the task needs.** `dev-docs/status.md` (one page) says where things are. Read the one design file for the area you're changing in `dev-docs/design/` before changing it. Don't read every file up front; use grep. Open work is in GitHub issues (`gh issue list`, `gh issue view N`).
+3. **Ask every question first, then work through.** Once you've read what the task needs, ask Paul all its questions in one go (AskUserQuestion, recommended option first), design walk-throughs included, then carry the work through without stopping. If a question only Paul can answer comes up partway, take the option closest to the agreed design, note it and carry on; list each such choice in the end-of-task report so he can reverse it. Still stop and ask before anything hard to undo: a format, the evidence, security, the standalone scripts, a release, or departing from dev-docs.
 
 ## Hard rules
 
