@@ -396,7 +396,12 @@ func TestTCPOutageEndsAtFirstWorkingCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	var recs []logstore.Rec
-	a := New(cfg, nil, Out{Rec: func(r logstore.Rec) { recs = append(recs, r) }})
+	ruleEnd := int64(-1)
+	a := New(cfg, nil, Out{Rec: func(r logstore.Rec) { recs = append(recs, r) }, Line: func(t time.Time, l string) {
+		if strings.HasPrefix(l, "EVENT END medium TCP failing") && ruleEnd < 0 {
+			ruleEnd = t.Unix() - vBase
+		}
+	}})
 	at := func(i int) time.Time { return time.Unix(vBase+int64(i), 0) }
 	fail := []logstore.Check{{Label: "1.1.1.1:443", Err: "timed out"}}
 	ok := []logstore.Check{{Label: "1.1.1.1:443", OK: true, Ms: 12}}
@@ -404,6 +409,9 @@ func TestTCPOutageEndsAtFirstWorkingCheck(t *testing.T) {
 	a.tcp(at(10), fail, false)
 	a.tcp(at(28), fail, true)
 	a.tcp(at(30), ok, true)
+	if ruleEnd != 30 {
+		t.Errorf("the TCP failing rule's event ended at +%d, want +30 (the first check that worked)", ruleEnd)
+	}
 	a.tcp(at(32), ok, true)
 	a.tcp(at(60), ok, false)
 	n := 0

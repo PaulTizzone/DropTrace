@@ -79,9 +79,13 @@ func (a *Analyser) tcp(t time.Time, cs []logstore.Check, duringDropout bool) {
 	a.tcpHist = append(a.tcpHist, tcpSample{t: t.Unix(), ok: !allFail})
 	if duringDropout {
 		// The checks every 2 s during a dropout end a TCP outage at the first
-		// that works, rather than at the next usual check (#74).
+		// that works, rather than at the next usual check (#74), and the
+		// "any check fails" rule's event once every connection works.
 		if !allFail && a.tcpOut.down && t.After(a.tcpOut.start) {
 			a.trackTCP(t, false)
+		}
+		if len(failedText(cs)) == 0 {
+			a.Eng.Signal(t, config.WatchTCP, config.CondAnyFails, false, false, "TCP connections working again")
 		}
 		return
 	}
