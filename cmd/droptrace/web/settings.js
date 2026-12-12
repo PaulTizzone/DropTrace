@@ -472,6 +472,7 @@
         out.textContent = r.text || r.error || "No answer";
         if (r.install) more.append(h("button", { class: "btn small-btn primary", onclick: () => NT.native("install-update") }, "Install update"));
         else if (r.url) more.append(h("button", { class: "btn small-btn", onclick: () => NT.native("open-url", { url: r.url }) }, "Release page"));
+        if (typeof loadUpdateBanner === "function") loadUpdateBanner(); // the Overview's banner (#81) shows it now, not at its next refresh
       } catch (e) { out.className = "test-out small bad"; out.textContent = e.message; }
       btn.disabled = false;
     } }, "Check now");
