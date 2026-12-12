@@ -6,6 +6,9 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Fixed
+
+- The standalone installers (`scripts/install-linux.sh`, `scripts/install-macos.sh`, `scripts/install-windows.ps1`) stop with a message saying where to get the scripts when they are started without the scripts folder. They used to fetch the engine from v0.2.0-alpha, a release that was withdrawn, so the download answered 404 (#69).
 ## v0.5.1-beta - 2026-12-12
 
 ### Added

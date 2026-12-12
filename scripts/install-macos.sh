@@ -6,24 +6,17 @@
 #   sudo ./install-macos.sh --mode service --target 1.1.1.1 --keep-days 30
 #   sudo ./install-macos.sh --uninstall [--purge]
 #
-# Without downloading the repo:
-#   curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/install-macos.sh | sudo bash -s -- --mode service
-#   (this fetches the engine from release v0.2.0-alpha, the last with the scripts in
-#   it while they're on hold for a rewrite, and checks it against its
-#   SHA256SUMS; --no-verify skips the check, not recommended)
+# This installer needs the repo or the ZIP next to it: it runs scripts/engine/droptrace.sh,
+# and no published release ships the scripts while they're on hold for a rewrite
+# (#20). Running it on its own, without that folder, stops and says so.
 #
 # Every other option is passed to "droptrace install". Run "droptrace help" to see them all.
 # Nothing extra is installed: ping, traceroute and gzip come with macOS.
 
-REPO="PaulTizzone/droptrace"
-# The scripts are on hold for a complete rewrite and aren't in newer releases,
-# so the engine comes from the last release that has it.
-SCRIPTS_RELEASE="v0.2.0-alpha"
-
 [ "$(uname -s)" = Darwin ] || { echo "This installer is for macOS. On Linux use install-linux.sh; on Windows, install-windows.ps1." >&2; exit 1; }
 
-# --no-verify (ours, not the engine's): install even if the download can't be
-# checked against the release's SHA256SUMS. Not recommended.
+# --no-verify is still accepted so older command lines keep working: there is no
+# download left to check.
 verify=1
 n=$#
 while [ "$n" -gt 0 ]; do
@@ -35,28 +28,12 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)
 engine="$here/engine/droptrace.sh"
 
 if [ ! -f "$engine" ]; then
-  # Running on its own (e.g. piped from curl): fetch the engine from
-  # $SCRIPTS_RELEASE, and check it against the release's checksums.
-  tmp=$(mktemp -d) || exit 1
-  trap 'rm -rf "$tmp"' EXIT   # so no exec below: the folder goes when this ends
-  base="https://github.com/$REPO/releases/download/$SCRIPTS_RELEASE"
-  echo "==> Downloading droptrace from release $SCRIPTS_RELEASE on github.com/$REPO"
-  curl -fsSL --proto '=https' --tlsv1.2 "$base/droptrace.sh" -o "$tmp/droptrace.sh" \
-    || { echo "The download failed. If no release has been published yet, download the repo and run scripts/install-macos.sh from it." >&2; exit 1; }
-  if [ $verify -eq 1 ]; then
-    curl -fsSL --proto '=https' --tlsv1.2 "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" \
-      || { echo "The checksums (SHA256SUMS) couldn't be downloaded, so the download can't be checked. --no-verify installs anyway (not recommended)." >&2; exit 1; }
-    want=$(grep ' \*\{0,1\}droptrace\.sh$' "$tmp/SHA256SUMS" | head -n 1 | cut -d' ' -f1)
-    got=$(shasum -a 256 "$tmp/droptrace.sh" | cut -d' ' -f1)
-    if [ -z "$want" ] || [ "$got" != "$want" ]; then
-      echo "droptrace.sh doesn't match the release's SHA256SUMS, so it wasn't run. Try again; --no-verify installs anyway (not recommended)." >&2
-      exit 1
-    fi
-    echo "==> Checksum OK"
-  fi
-  engine="$tmp/droptrace.sh"
+  # The engine ships with the scripts, not with a release (#69, #20), so there is
+  # nothing to download here. Say how to get it instead of failing at a 404.
+  echo "The installer needs the scripts folder: it runs engine/droptrace.sh from beside itself." >&2
+  echo "Download the repo or the ZIP (GitHub: Code > Download ZIP) and run scripts/install-macos.sh from it." >&2
+  exit 1
 fi
-
 # Files downloaded in a browser are quarantined by macOS; clear that so it can run
 xattr -d com.apple.quarantine "$engine" 2>/dev/null
 

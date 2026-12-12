@@ -9,11 +9,9 @@
     powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Mode Service -Target 1.1.1.1 -KeepDays 30
     powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Uninstall [-Purge]
 
-  Without downloading anything first (PowerShell as Administrator):
-    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/PaulTizzone/droptrace/main/scripts/install-windows.ps1))) -Mode Service
-  This fetches the engine from release v0.2.0-alpha (the last with the scripts in it
-  while they're on hold for a rewrite) and checks it against its
-  SHA256SUMS (-NoVerify skips the check; not recommended).
+  This installer needs the ZIP extracted: it runs scripts\engine\DropTrace.ps1, and no
+  published release ships the scripts while they're on hold for a rewrite (#20). Started
+  without that folder, it stops and says so.
 
   -Mode Service       runs as SYSTEM in the background and starts with Windows (needs administrator)
   -Mode StartAtLogon  runs as you in the background, from when you sign in
@@ -58,37 +56,10 @@ function Exit-Install([int] $Code) {
 }
 if ($PSScriptRoot) { $engine = Join-Path $PSScriptRoot 'engine\DropTrace.ps1' }
 if (-not $engine -or -not (Test-Path -LiteralPath $engine)) {
-    # Running on its own (e.g. from irm): fetch the engine from the last
-    # release with the scripts in it (they're on hold for a rewrite), and check it against the release's checksums.
-    $ScriptsRelease = 'v0.2.0-alpha'
-    Write-Output "==> Downloading droptrace from release $ScriptsRelease on github.com/$Repo"
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $tmp = Join-Path $env:TEMP ('droptrace-' + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $tmp -Force | Out-Null
-    $engine = Join-Path $tmp 'DropTrace.ps1'
-    $base = "https://github.com/$Repo/releases/download/$ScriptsRelease"
-    try {
-        Invoke-WebRequest -UseBasicParsing -Uri "$base/DropTrace.ps1" -OutFile $engine
-    } catch {
-        Write-Error "The download failed: $($_.Exception.Message). If no release has been published yet, download the repo and run scripts\install-windows.ps1 from it."
-        Exit-Install 1
-    }
-    if (-not $NoVerify) {
-        $sums = Join-Path $tmp 'SHA256SUMS'
-        try {
-            Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $sums
-        } catch {
-            Write-Error "The checksums (SHA256SUMS) couldn't be downloaded, so the download can't be checked. -NoVerify installs anyway (not recommended)."
-            Exit-Install 1
-        }
-        $want = Get-Content $sums | Where-Object { $_ -match '\s\*?DropTrace\.ps1$' } | ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1
-        $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $engine).Hash
-        if (-not $want -or $want.ToUpper() -ne $got.ToUpper()) {
-            Write-Error "DropTrace.ps1 doesn't match the release's SHA256SUMS, so it wasn't run. Try again; -NoVerify installs anyway (not recommended)."
-            Exit-Install 1
-        }
-        Write-Output '==> Checksum OK'
-    }
+    # The engine ships with the scripts, not with a release (#69, #20), so there is
+    # nothing to download here. Say how to get it instead of failing at a 404.
+    Write-Error "The installer needs the scripts folder: it runs engine\DropTrace.ps1 from beside itself. Download the ZIP (GitHub: Code > Download ZIP), extract it, and run scripts\install-windows.ps1 from there."
+    Exit-Install 1
 }
 Unblock-File -LiteralPath $engine -ErrorAction SilentlyContinue
 
