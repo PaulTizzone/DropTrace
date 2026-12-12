@@ -3,6 +3,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -31,5 +33,23 @@ func TestUpdateOptions(t *testing.T) {
 		if code := cmdUpdate("", bad); code != 2 {
 			t.Errorf("update %v: exit %d, want 2 (refused before going online)", bad, code)
 		}
+	}
+}
+
+// From the desktop app's Install update the updater runs under pkexec; the
+// downloaded program mustn't see PKEXEC_UID, or its pkexec guard refuses
+// even "version" and the update fails.
+func TestNewProgramWithoutPkexec(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "droptrace-new")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n[ -z \"$PKEXEC_UID$SUDO_USER\" ]\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PKEXEC_UID", "1001")
+	t.Setenv("SUDO_USER", "someone")
+	if err := newRuns(bin); err != nil {
+		t.Errorf("the new program saw pkexec's variables: %v", err)
+	}
+	if err := runNew(bin); err != nil {
+		t.Errorf("runNew passed on pkexec's variables: %v", err)
 	}
 }

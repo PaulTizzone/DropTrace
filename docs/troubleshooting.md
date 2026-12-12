@@ -30,6 +30,14 @@ Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile
 
 **Fix:** press **Give access** in the app (an administrator's password), or run `sudo droptrace logs-access` from that account. Then log out and back in once (or restart). Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#linux-desktop-app-this-account-cant-read-droptraces-logs-yet).
 
+## Linux desktop app: Install update says "the downloaded program won't run on this machine"
+
+**You see** it after typing the administrator's password, and DropTrace stays on the old version.
+
+**Cause:** in v0.5.1-beta and earlier, the desktop app's updater refused its own download when started through the password prompt. Nothing is changed.
+
+**Fix:** update once in a terminal: `sudo droptrace update`. Later versions update from the app again. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#linux-desktop-app-install-update-says-the-downloaded-program-wont-run-on-this-machine).
+
 ## Ookla: Settings or `droptrace check` says it can't use Ookla's Speedtest CLI
 
 **You see** "from winget isn't used", "can be changed by …", "isn't Ookla's Speedtest CLI", or "isn't installed" just after you installed it.

@@ -108,7 +108,7 @@ func installRelease(cfgPath string, info *update.ReleaseInfo, _ updateOpts) int 
 			updateFailed(to, "other", "%v", err)
 		}
 	}
-	if err := exec.Command(newCore, "version").Run(); err != nil {
+	if err := newRuns(newCore); err != nil {
 		updateFailed(to, "wont-run", "nothing was changed: the downloaded program won't run on this machine (%v)", err)
 	}
 
@@ -156,14 +156,29 @@ func installRelease(cfgPath string, info *update.ReleaseInfo, _ updateOpts) int 
 func runNew(bin string, args ...string) error {
 	cmd := exec.Command(bin, args...) // #nosec G204 -- the checked download or the installed program, fixed arguments, no shell
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Env = newProgramEnv()
+	return cmd.Run()
+}
+
+// newRuns checks that the downloaded program starts on this machine.
+func newRuns(bin string) error {
+	cmd := exec.Command(bin, "version") // #nosec G204 -- the checked download, a fixed argument, no shell
+	cmd.Env = newProgramEnv()
+	return cmd.Run()
+}
+
+// newProgramEnv is this environment without PKEXEC_UID and SUDO_USER: from
+// the desktop app's Install update (pkexec), the new program would otherwise
+// take itself for one the app started through pkexec, and its guard refuses
+// everything but the app's own commands, version and install included.
+func newProgramEnv() []string {
 	var env []string
 	for _, e := range os.Environ() {
 		if !strings.HasPrefix(e, "PKEXEC_UID=") && !strings.HasPrefix(e, "SUDO_USER=") {
 			env = append(env, e)
 		}
 	}
-	cmd.Env = env
-	return cmd.Run()
+	return env
 }
 
 // updatesDir holds the update folders: /var/lib/droptrace/updates. Empty
