@@ -69,13 +69,10 @@ func main() {
 		useAnalysisCache("viewer")
 		exitAfter(cmdViewer(rest[1:]))
 	}
+	rest = withDefaultCommand(rest)
 	if len(rest) == 0 {
-		if about.DefaultCommand != "" {
-			rest = []string{about.DefaultCommand} // the tray build opens the tray app
-		} else {
-			usage()
-			os.Exit(0)
-		}
+		usage()
+		os.Exit(0)
 	}
 	cmd, opts := rest[0], rest[1:]
 	about.Service = cmd == "service"

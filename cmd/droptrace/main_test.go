@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 )
 
@@ -107,5 +108,31 @@ func TestPkexecAllowed(t *testing.T) {
 		if err := pkexecAllowed(c.cfg, c.args); (err == nil) != c.ok {
 			t.Errorf("%s %v: got %v, want ok=%v", c.cfg, c.args, err, c.ok)
 		}
+	}
+}
+
+// The tray build's options alone open the tray: the autostart entry runs
+// `droptrace-gui --background`.
+func TestWithDefaultCommand(t *testing.T) {
+	was := about.DefaultCommand
+	defer func() { about.DefaultCommand = was }()
+	about.DefaultCommand = "tray"
+	for in, want := range map[string]string{
+		"":                "tray",
+		"--background":    "tray --background",
+		"--settings":      "tray --settings",
+		"--open":          "tray --open",
+		"tray --settings": "tray --settings",
+		"status":          "status",
+		"--version":       "--version",
+		"--help":          "--help",
+	} {
+		if got := strings.Join(withDefaultCommand(strings.Fields(in)), " "); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	about.DefaultCommand = ""
+	if got := withDefaultCommand([]string{"--background"}); len(got) != 1 || got[0] != "--background" {
+		t.Errorf("the CLI build changed its arguments: %v", got)
 	}
 }

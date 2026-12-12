@@ -680,3 +680,24 @@ func plainHTTPOffLAN(raw string) bool {
 	}
 	return true
 }
+
+// withDefaultCommand puts the build's default command (the tray build's
+// "tray") in front when it's given no command, or only its options: the
+// autostart entry and the startup shortcut run `droptrace-gui --background`,
+// the menu's Settings action `--settings`, the installer `--open`.
+func withDefaultCommand(rest []string) []string {
+	if about.DefaultCommand == "" {
+		return rest
+	}
+	if len(rest) == 0 {
+		return []string{about.DefaultCommand}
+	}
+	switch rest[0] {
+	case "--version", "-v", "--help", "-h":
+		return rest
+	}
+	if strings.HasPrefix(rest[0], "-") {
+		return append([]string{about.DefaultCommand}, rest...)
+	}
+	return rest
+}

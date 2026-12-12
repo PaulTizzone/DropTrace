@@ -20,6 +20,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Fixed
 
+- The desktop app didn't start at sign-in, and its menu's Settings entry didn't open: given only its own options (`--background`, `--settings`, the installer's `--open`), `droptrace-gui` refused them as an unknown command (#85).
 - Linux desktop app: it said "Only administrators can read DropTrace's logs (LOGS_READABLE_BY=admins)" whenever it couldn't read them, including when the account just wasn't in the `droptrace-logs` group yet, or was added since it logged in. It now says which, and **Give access** (or `sudo droptrace logs-access`) adds the account with an administrator's password (#77).
 
 - Settings didn't notice Ookla's Speedtest CLI installed while the app was open: **Check again** beside it looks afresh (#78).
