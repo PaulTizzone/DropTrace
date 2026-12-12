@@ -98,6 +98,8 @@ func TestPkexecAllowed(t *testing.T) {
 		{good, []string{"update"}, false},
 		{good, []string{"update", "--yes", "--reinstall"}, false},
 		{good, []string{"update", "--check"}, false},
+		{good, []string{"logs-access"}, true},
+		{good, []string{"logs-access", "someone"}, false},
 		{good, nil, false},
 		{"/tmp/evil/droptrace.conf", []string{"apply-config", "e30"}, false},
 		{filepath.Join(filepath.Dir(good), "events.conf"), []string{"apply-config", "e30"}, false},

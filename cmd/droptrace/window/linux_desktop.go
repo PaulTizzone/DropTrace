@@ -478,6 +478,15 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			} else {
 				out["cancelled"] = true
 			}
+		case "logs-access":
+			// This account into droptrace-logs, with an administrator's
+			// password (#77); it reads the logs once the person logs in again.
+			code, text, err := d.asAdminOut("logs-access")
+			fail(err)
+			if err == nil && code != 0 {
+				out["error"] = strings.TrimPrefix(LastLines(text, 2), about.Name+": ")
+			}
+			out["ok"] = err == nil && code == 0
 		case "service":
 			action := str("action")
 			if action != "start" && action != "stop" && action != "restart" {

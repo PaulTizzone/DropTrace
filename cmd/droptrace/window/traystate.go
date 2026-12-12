@@ -61,6 +61,12 @@ func trayView(s *engine.StatusSnapshot, svc string) (state IconState, tip string
 	switch {
 	case svc == "not installed":
 		state, tip = IconStopped, "DropTrace: the service isn't installed"
+	case s.NoAccess && s.NoAccessWhy == "not-in-group":
+		state, tip = IconStopped, "DropTrace: this account isn't in the droptrace-logs group, which reads the logs"
+	case s.NoAccess && s.NoAccessWhy == "log-in-again":
+		state, tip = IconStopped, "DropTrace: log out and back in to see the logs"
+	case s.NoAccess && s.NoAccessWhy == "unreadable":
+		state, tip = IconStopped, "DropTrace: this account can't read the logs"
 	case s.NoAccess:
 		state, tip = IconStopped, "DropTrace: only administrators can read the logs on this machine"
 	case svc != "running" && svc != "starting":

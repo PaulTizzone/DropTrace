@@ -22,6 +22,14 @@ docker compose up -d
 
 Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile folders and copy log files in with `sudo` (`sudo mkdir -p data/work`, `sudo cp ...`) so they're root's from the start. Why the container runs as root: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside).
 
+## Linux desktop app: "This account can't read DropTrace's logs yet"
+
+**You see** a grey tray icon and an empty dashboard with "can't read DropTrace's logs yet" or "Log out and back in to see DropTrace's logs".
+
+**Cause:** the app reads the logs through the `droptrace-logs` group. The install adds only the account that ran it, and a group added to an account only takes effect when it next logs in.
+
+**Fix:** press **Give access** in the app (an administrator's password), or run `sudo droptrace logs-access` from that account. Then log out and back in once (or restart). Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#linux-desktop-app-this-account-cant-read-droptraces-logs-yet).
+
 ## Ookla: Settings or `droptrace check` says it can't use Ookla's Speedtest CLI
 
 **You see** "from winget isn't used", "can be changed by …", "isn't Ookla's Speedtest CLI", or "isn't installed" just after you installed it.

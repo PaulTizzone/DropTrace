@@ -13,7 +13,7 @@ The desktop app is the [Windows desktop app](windows.md) for Linux: the `droptra
 curl -fsSL https://raw.githubusercontent.com/PaulTizzone/droptrace/main/install.sh | sudo sh -s -- --gui
 ```
 
-This installs the service and the app (`/usr/local/bin/droptrace-gui`), adds you to the `droptrace-logs` group (so the dashboard can read the logs: log out and back in once), and adds an applications menu entry, tray autostart, the polkit prompt and icons. Prebuilt for x86-64 and ARM64; on other CPUs, [build it yourself](building.md). Other people on the computer join the group with `sudo usermod -aG droptrace-logs <user>`.
+This installs the service and the app (`/usr/local/bin/droptrace-gui`), adds you to the `droptrace-logs` group (so the dashboard can read the logs: log out and back in once), and adds an applications menu entry, tray autostart, the polkit prompt and icons. Prebuilt for x86-64 and ARM64; on other CPUs, [build it yourself](building.md). Other people on the computer press **Give access** in the app (an administrator types their password), or run `sudo droptrace logs-access` from their own account; then they log out and back in once.
 
 **Libraries:** GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator, plus `pkexec` for saving. If any are missing the installer stops and says so.
 

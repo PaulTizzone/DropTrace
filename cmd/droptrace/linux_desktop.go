@@ -85,7 +85,7 @@ func cmdDesktopInstall(_ string, opts []string) int {
 			}
 		}
 	}
-	fmt.Printf("Anyone else who uses the desktop app needs: sudo usermod -aG %s <their user name>\n", platform.LogGroup)
+	fmt.Printf("Anyone else who uses the desktop app presses Give access in it, or runs sudo %s logs-access, then logs out and back in once.\n", about.Name)
 	if window.PkexecPath() == "" {
 		fmt.Println("Note: pkexec (polkit) isn't installed, so the Settings page can't save. Install polkit, or use: sudo droptrace set KEY=value")
 	}

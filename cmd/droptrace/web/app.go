@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -200,8 +201,8 @@ func (a *App) live() (*engine.StatusSnapshot, analyser.LiveView) {
 	if s == nil {
 		host, _ := os.Hostname()
 		zone, _ := time.Now().Zone()
-		s = &engine.StatusSnapshot{Version: about.Version, Host: host, Now: time.Now().Unix(), TZ: zone, Clock: -1, Stale: true, Settings: map[string]string{}, OS: runtime.GOOS,
-			NoAccess: engine.LogsLocked(cfg.LogDir)}
+		s = &engine.StatusSnapshot{Version: about.Version, Host: host, Now: time.Now().Unix(), TZ: zone, Clock: -1, Stale: true, Settings: map[string]string{}, OS: runtime.GOOS}
+		noAccess(s, cfg)
 		return s, nil
 	}
 	if !fresh {
@@ -576,6 +577,16 @@ func parseRange(r *http.Request) (time.Time, time.Time, error) {
 	}
 }
 
+// noAccess says whether this account is refused the logs, and why (#77).
+func noAccess(s *engine.StatusSnapshot, cfg *config.Config) {
+	if s.NoAccess = engine.LogsLocked(cfg.LogDir); s.NoAccess {
+		s.NoAccessWhy = engine.LogsLockedWhy(cfg)
+		if u, err := user.Current(); err == nil {
+			s.User = u.Username
+		}
+	}
+}
+
 // TrayStatus is the monitored profile's live status and settings, for the
 // tray icon and notifications, whichever profile the window is showing.
 func (a *App) TrayStatus() (*engine.StatusSnapshot, *config.Config) {
@@ -600,7 +611,8 @@ func (a *App) TrayStatus() (*engine.StatusSnapshot, *config.Config) {
 	}
 	s, fresh := engine.ReadStatus(cfg.LogDir)
 	if s == nil {
-		s = &engine.StatusSnapshot{Stale: true, NoAccess: engine.LogsLocked(cfg.LogDir)}
+		s = &engine.StatusSnapshot{Stale: true}
+		noAccess(s, cfg)
 	} else if !fresh {
 		s.Stale = true
 	}

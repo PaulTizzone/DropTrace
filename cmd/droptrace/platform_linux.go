@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"time"
@@ -37,6 +38,7 @@ var platformCommands = map[string]func(cfgPath string, opts []string) int{
 	"set":             cmdSet,
 	"apply-config":    cmdApplyConfig,
 	"update":          cmdUpdate,
+	"logs-access":     cmdLogsAccess,
 }
 
 const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--firewall] [--no-start]
@@ -58,6 +60,9 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
   set KEY=value [KEY=value ...]
                       Change settings (as root) and restart the service. Only
                       those lines of the config change.
+  logs-access         Let your account read the logs (sudo droptrace logs-access):
+                      adds it to the droptrace-logs group. Log out and back in
+                      once for it to take effect.
   desktop-install     Add the desktop app (droptrace-gui) to the applications menu,
                       autostart and the admin prompt (as root; install.sh --gui does it).
   desktop-uninstall   Remove the desktop app, leaving the service.
@@ -527,6 +532,36 @@ func cmdServiceControl(action string) int {
 		platform.Die("%v", err)
 	}
 	fmt.Printf("%s: %s done. Service: %s\n", about.Name, action, platform.ServiceStateText())
+	return 0
+}
+
+// cmdLogsAccess lets the person asking read the logs (#77): it adds the
+// account behind pkexec (the desktop app's Give access, with an
+// administrator's password) or sudo to the droptrace-logs group. Only that
+// account: there's nothing to name.
+func cmdLogsAccess(_ string, opts []string) int {
+	platform.NeedRoot("logs-access")
+	if len(opts) > 0 {
+		platform.Die("logs-access takes no options: it gives the account behind sudo (or the desktop app) access")
+	}
+	uid := os.Getenv("PKEXEC_UID")
+	if uid == "" {
+		uid = os.Getenv("SUDO_UID")
+	}
+	u, err := user.LookupId(uid)
+	if uid == "" || err != nil || u.Uid == "0" {
+		platform.Die("run it as sudo %s logs-access from the account that should read the logs (root reads them already)", about.Name)
+	}
+	if system.ActiveLogsAdminOnly() {
+		platform.Die("LOGS_READABLE_BY is admins, so only administrators can read the logs. Set LOGS_READABLE_BY=users first (Settings, Logs and cleanup)")
+	}
+	if err := system.EnsureServiceUser(); err != nil {
+		platform.Die("%v", err)
+	}
+	if err := system.AddToLogGroup(u.Username); err != nil {
+		platform.Die("%v", err)
+	}
+	fmt.Printf("Added %s to the %s group, which reads the logs: log out and back in once for it to take effect.\n", u.Username, platform.LogGroup)
 	return 0
 }
 

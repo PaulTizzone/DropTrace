@@ -15,6 +15,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Fixed
 
+- Linux desktop app: it said "Only administrators can read DropTrace's logs (LOGS_READABLE_BY=admins)" whenever it couldn't read them, including when the account just wasn't in the `droptrace-logs` group yet, or was added since it logged in. It now says which, and **Give access** (or `sudo droptrace logs-access`) adds the account with an administrator's password (#77).
+
 - Settings didn't notice Ookla's Speedtest CLI installed while the app was open: **Check again** beside it looks afresh (#78).
 - Fedora's own `speedtest` program (a different one) was refused with "didn't run: exit status 1"; the message now says it isn't Ookla's and to remove it (#73).
 - An event inside its cooldown that opened a new incident left it with no title and no events: `INCIDENT medium : 0 events` in the events log, and "undefined" on the Overview banner (#72, #65).

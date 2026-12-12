@@ -447,7 +447,7 @@ async function refreshStatus() {
 // notRecording says why there's no live data, or "" when the service is recording.
 function notRecording(s) {
   if (s.viewer) return "Viewer: read-only";
-  if (s.no_access) return "Administrators only";
+  if (s.no_access) return s.no_access_why && s.no_access_why !== "admins" ? "No access yet" : "Administrators only";
   if (s.service === "not monitored") return "Not monitored";
   if (s.service && s.service !== "running" && s.service !== "starting") return s.service === "not installed" ? "Not installed" : "Service " + s.service;
   if (s.asleep) return "Paused (asleep)";
@@ -550,7 +550,30 @@ function renderBanner(s) {
   }
   if (off) {
     let title = "Monitoring is stopped", sub = "The DropTrace service isn't running, so nothing is being recorded. The history below is still here.", side = [];
-    if (s.no_access) {
+    const who = s.user || "This account";
+    if (s.no_access && s.no_access_why === "not-in-group") {
+      // Linux: people read the logs through the droptrace-logs group (#77).
+      title = "This account can't read DropTrace's logs yet";
+      sub = who + " isn't in the droptrace-logs group, which reads them. Monitoring carries on as normal. " +
+        (NT.inApp ? "Give access below (it asks for an administrator's password), or an administrator runs" : "An administrator runs") +
+        " sudo usermod -aG droptrace-logs " + (s.user || "NAME") + "; then log out and back in once.";
+      if (NT.inApp) side = [el("button", { class: "btn primary", onclick: async ev => {
+        ev.target.disabled = true;
+        try {
+          const r = await NT.native("logs-access");
+          if (r.ok) toast("Done. Log out and back in once to see the logs.", "good");
+          else if (r.error) toast(r.error, "bad");
+        } catch (e) { toast(e.message, "bad"); }
+        ev.target.disabled = false;
+        refreshStatus();
+      } }, "Give access")];
+    } else if (s.no_access && s.no_access_why === "log-in-again") {
+      title = "Log out and back in to see DropTrace's logs";
+      sub = who + " was added to the droptrace-logs group, which reads them, after you logged in. Linux applies a new group from the next login (or a restart). Monitoring carries on as normal.";
+    } else if (s.no_access && s.no_access_why === "unreadable") {
+      title = "This account can't read DropTrace's logs";
+      sub = who + " is in the droptrace-logs group, but the log folder still refuses it. Restarting the service (sudo droptrace restart) sets its permissions again. Monitoring carries on as normal.";
+    } else if (s.no_access) {
       title = "Only administrators can read DropTrace's logs on this machine";
       sub = "It's set up that way (LOGS_READABLE_BY=admins), so this window can't show anything. Monitoring carries on as normal. " +
         (s.os === "windows" ? "An administrator can see it with droptrace status, or the RMM script." : "Run sudo droptrace status to see it.");

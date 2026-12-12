@@ -16,6 +16,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
 // Analysed is what the analyser has worked out from the raw log so far
@@ -97,7 +98,12 @@ type StatusSnapshot struct {
 	// Filled in by the tray app, not the service.
 	Service  string `json:"service,omitempty"`   // running, stopped, not installed, ...
 	Stale    bool   `json:"stale,omitempty"`     // the status file stopped being updated
-	NoAccess bool   `json:"no_access,omitempty"` // this user can't read the logs (LOGS_READABLE_BY=admins)
+	NoAccess bool   `json:"no_access,omitempty"` // this user can't read the logs
+	// Why not (#77): admins (LOGS_READABLE_BY=admins), not-in-group (Linux:
+	// this account isn't in droptrace-logs), log-in-again (added to it since
+	// logging in), unreadable (in it, and still can't read them).
+	NoAccessWhy string `json:"no_access_why,omitempty"`
+	User        string `json:"user,omitempty"` // the account, with NoAccessWhy
 }
 
 // Snapshot is the live status: the connection as the analyser reads it from
@@ -213,6 +219,27 @@ func ReadStatus(logDir string) (s *StatusSnapshot, fresh bool) {
 	}
 	age := time.Since(time.Unix(st.Now, 0))
 	return &st, !st.Stopped && age < 15*time.Second && age > -time.Minute
+}
+
+// LogsLockedWhy is why this account can't read the logs, when LogsLocked
+// (see StatusSnapshot.NoAccessWhy). cfg is the config the logs' folder came
+// from: unreadable itself, it's LOGS_READABLE_BY=admins.
+func LogsLockedWhy(cfg *config.Config) string {
+	if runtime.GOOS != "linux" || cfg.LogsAdminOnly {
+		return "admins"
+	}
+	if f, err := os.Open(cfg.Path); err != nil && errors.Is(err, fs.ErrPermission) {
+		return "admins"
+	} else if err == nil {
+		f.Close()
+	}
+	switch listed, effective := platform.LogGroupMember(); {
+	case !listed:
+		return "not-in-group"
+	case !effective:
+		return "log-in-again"
+	}
+	return "unreadable"
 }
 
 // LogsLocked reports whether this user is refused the service's status file
