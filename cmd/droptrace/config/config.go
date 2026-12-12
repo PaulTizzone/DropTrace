@@ -159,7 +159,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 
 	// Web page
 	{Key: "WEB_PORT", Default: "0", Section: "Web page",
-		Help: "Port for the read-only web page (the dashboard in a browser), e.g. 443. 0 turns\nit off. Installing with --server (or the MSI's WEB_PORT=443) sets it to 443;\n--http sets 80 with WEB_TLS off."},
+		Help: "Port for the web page (the dashboard in a browser), e.g. 443. 0 turns it\noff. Installing with --server (or the MSI's WEB_PORT=443) sets it to 443;\n--http sets 80 with WEB_TLS off."},
 	{Key: "WEB_TLS", Default: "on", Section: "Web page",
 		Help: "on or off. On serves the page over HTTPS, with a self-signed certificate made\nfor this machine (browsers warn about it once) unless WEB_CERT and WEB_KEY name\nyour own. Off serves plain HTTP: simpler, but passwords and pages cross the\nnetwork readable."},
 	{Key: "WEB_CERT", Default: "", Section: "Web page",

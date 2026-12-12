@@ -251,7 +251,9 @@
   }
   const capFirst = s => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
   const OOKLA_TERMS = [["EULA", "https://www.speedtest.net/about/eula"], ["Terms of Use", "https://www.speedtest.net/about/terms"], ["Privacy Policy", "https://www.speedtest.net/about/privacy"]];
-  const helpFor = key => (S.data.help[key] || "").replace(/\n/g, " ");
+  // A setting's help from the config file, without its leading "on or off."
+  // (the switch beside it says that).
+  const helpFor = key => (S.data.help[key] || "").replace(/\n/g, " ").replace(/^on or off\.\s*/, "");
 
   // secrets.conf's settings: "set", "not set" or "unknown" (never the value)
   function secretState(key) { return (S.data && S.data.secrets && S.data.secrets[key]) || "unknown"; }

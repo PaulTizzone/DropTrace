@@ -422,6 +422,8 @@ a.busy { opacity: 0.6; pointer-events: none; cursor: progress; }
 .set-sec .set-field:first-of-type { border-top: 0; }
 .set-label label { font-weight: 600; display: block; }
 .set-help { margin-top: 3px; line-height: 1.4; }
+/* A setting the web page can't change: its control, disabled, with no box of its own. */
+.set-locked { border: 0; margin: 0; padding: 0; min-width: 0; }
 .set-control { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .set-error { color: var(--bad); font-weight: 550; }
 .set-error:empty { display: none; }
