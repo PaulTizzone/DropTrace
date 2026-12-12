@@ -445,6 +445,7 @@ func RemoveConfigs(cfgPath string) {
 		for _, f := range ConfigPaths(path) {
 			os.Remove(f)
 		}
+		os.Remove(filepath.Join(filepath.Dir(path), ChangesFile))
 		os.Remove(filepath.Dir(path)) // only if it's now empty
 	}
 	if !CfgExplicit {

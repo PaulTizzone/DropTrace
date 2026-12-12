@@ -174,11 +174,23 @@ func runNew(bin string, args ...string) error {
 	return cmd.Run()
 }
 
+// updatesDir holds the update folders: /var/lib/droptrace/updates. Empty
+// where there's no system data folder (Docker, a user's own copy).
+func updatesDir() string {
+	if config.RequestsDir() == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(config.RequestsDir()), "updates")
+}
+
 // updateFolder is a new folder in /var/lib/droptrace/updates, which only
 // root can open: never /tmp, where anyone could swap a file between its
 // check and its use.
 func updateFolder() (string, error) {
-	parent := filepath.Join(filepath.Dir(config.RequestsDir()), "updates")
+	parent := updatesDir()
+	if parent == "" {
+		return "", errors.New("no system data folder for the update")
+	}
 	if err := os.MkdirAll(filepath.Dir(parent), 0o755); err != nil {
 		return "", err
 	}

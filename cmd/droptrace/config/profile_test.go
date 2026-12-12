@@ -169,6 +169,9 @@ func TestRemoveConfigsLeavesNothing(t *testing.T) {
 	for _, f := range []string{LayoutFileName, CertFileName, KeyFileName} {
 		os.WriteFile(filepath.Join(root, f), []byte("x\n"), 0o600)
 	}
+	// The change notes beside each profile's config (#68).
+	NoteInstall(ProfileConfigPath(DefaultProfile), "install", map[string]string{"KEEP_DAYS": "30"}, "test")
+	NoteInstall(ProfileConfigPath("work"), "install", nil, "test")
 	if err := SetActiveProfile("work"); err != nil {
 		t.Fatal(err)
 	}

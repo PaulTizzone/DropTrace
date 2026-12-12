@@ -603,6 +603,10 @@ func cmdUninstall(cfgPath string, opts []string) int {
 			logstore.RemoveLogDir(logDir)
 		}
 		os.Remove(config.LogRoot()) // only if it's now empty
+		if d := updatesDir(); d != "" {
+			os.RemoveAll(d)            // root's own, 0700: only update folders
+			os.Remove(filepath.Dir(d)) // /var/lib/droptrace, if now empty
+		}
 		if _, _, ok := platform.ServiceIDs(); ok {
 			say("Removing the %s user", platform.SvcUser)
 			if platform.HaveCmd("userdel") {
