@@ -5,7 +5,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Where we are
 
 - **Released:** v0.5.1-beta (latest, 2026-12-12): #55 (the update lines in the system log), #53, #56, #54 (Ookla), #60, #61, #59, #63, #64, #58. v0.5.0-beta before it (2026-12-11). The test releases before v0.4.0-beta were withdrawn (#69): releases, tags and Docker images.
-- **In main, not released:** #72, #65, #68, part of #76; #73, #78, #79 (Ookla install guide on the Wiki, winget dropped, Settings' Check again, the providers compared: tested and closed).
+- **In main, not released:** #72, #65, #68; #73, #78, #79 (Ookla install guide on the Wiki, winget dropped, Settings' Check again, the providers compared: tested and closed); #71, #74, #75, #76, #77 (to test).
 - **Focus:** the v0.5.1-beta test run's findings (#71–#76, with #68 and #65), then the rest of the list below. Before v1.0 formats change freely (releases.md). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.5.1-beta tested on the six test machines on 2026-12-12 (Debian container, Docker, RHEL 10, CachyOS, Windows 11 Pro, Server 2022). Fresh installs (`install.sh --server` / `--gui`, Compose, `install.ps1`, the silent MSI as SYSTEM with `TRAY=0`), dropouts made with a firewall rule in each machine (past the router only), real dropouts on the line at 14:55–15:00, every export, the Viewer, all three speed test providers, the lockout; then uninstall with purge. Then v0.5.0-beta installed with `--version 0.5.0` / `-Version 0.5.0` (Docker on the `0.5.0-beta` tag) and updated with `droptrace update` (Docker: `docker compose pull`): `UPDATED v0.5.0-beta → v0.5.1-beta` on all six. Passed boxes are ticked in docs/testing.md. Found: #71 (verdicts after a restart), #72 (an incident with no title; maybe #65), #68 (purge leftovers, still there; Windows' `.welcomed` too), #73 (Ookla: winget refused, no RHEL 10 rpm), #74 (TCP/DNS outages end late), #75 (speed tests in the evidence), #76 (small fixes).
 - **The test machines now:** v0.5.1-beta installed on all six (updated from v0.5.0-beta), web login `tester` (Docker: `droptrace`). Added by the test run and not in `base`: Ookla's CLI with its terms accepted on the Debian container (Ookla's apt repository), RHEL (`/usr/local/bin/speedtest`) and Windows 11 Pro (winget, plus a copy in `C:\Program Files\Ookla\Speedtest CLI`); GTK, WebKitGTK and AppIndicator on CachyOS (left off `base` on purpose). Roll back to `base` before snapshotting `v0.5.1-beta` if those shouldn't be in it.
@@ -13,7 +13,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Next
 
 0. Docs (#49): the GitHub Wiki exists and the guides in `docs/` are slimmed, each linking to its Wiki page (the Wiki is its own git repo, `droptrace.wiki.git`). Still to do before release: an overall review, and the `TODO(check against code)` placeholders in the Wiki's Features and Configuration pages. Docs changes now touch both the guide and its Wiki page.
-1. Go through the v0.5.1-beta findings with Paul (Open questions below), then fix them: #72, #65 and #68 are fixed, tested and closed; four of #76's items are in main and pass their tests (`install.ps1`'s wait and `update --reinstall` still to see after the next release), the rest of #76 remains; #71, #74 and #75 change the evidence, so each gets a design walk-through first; #73, #78 and #79 are tested and closed (the Installation Instructions button in Settings is #82, for later).
+1. The v0.5.1-beta findings are all fixed in main: #72, #65, #68, #73, #78 and #79 tested and closed; #71, #74, #75, #76 and #77 fixed as agreed with Paul on 2026-12-12 and labelled `claude to test` (`install.ps1`'s wait and `update --reinstall` from #76 still to see after the next release; #76's Windows window items and #77's Give access need the test machines). The Installation Instructions button in Settings is #82, for later.
 2. Paul: decide on the test machines' state and the `v0.5.1-beta` snapshot (above), then test what's still untested below, mostly what needs a person: pkexec and UAC prompts, the tray's Install update, Wi-Fi and cable dropouts, webhooks.
 3. Then: #17 code signing, v1.0.0. Last: #20 the scripts' rewrite (writing the new raw log); the RMM scripts become lite network stability monitors, their features decided with Paul then.
 
@@ -21,9 +21,7 @@ All open work: `gh issue list`.
 
 ## Open questions for Paul
 
-- #71: should the verdict's "answering reliably before" history carry over a restart, or should the text say there was too little data since the monitor started?
-- #74: should a TCP failure end at the first successful TCP check during the dropout? And should the DNS outage text say it's known only to the nearest DNS check?
-- #75: should the baseline leave out speed-test time, should rounds during a speed test be marked in the report, and what should happen to a result the server throttled?
+- None.
 
 ## Untested on the test machines (try first)
 
