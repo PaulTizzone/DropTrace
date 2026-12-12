@@ -90,9 +90,14 @@ func Mbps(v float64, capped bool) string {
 	return s
 }
 
+// MsShort is a speed test's latency: whole milliseconds, with one decimal
+// under 1 ms (a server on the LAN), and "?" when it wasn't measured.
 func MsShort(v float64) string {
-	if v <= 0 {
+	switch {
+	case v <= 0:
 		return "?"
+	case v < 1:
+		return fmt.Sprintf("%.1f ms", v)
 	}
 	return fmt.Sprintf("%.0f ms", v)
 }
