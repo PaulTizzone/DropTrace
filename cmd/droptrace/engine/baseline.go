@@ -358,3 +358,12 @@ func speedTestDuring(logDir string, running *SpeedTests, from, to time.Time) boo
 	}
 	return false
 }
+
+// SpeedTestDuring is speedTestDuring for Re-measure, which measures outside
+// the monitor: a test the service is running counts through its status file.
+func SpeedTestDuring(logDir string, from, to time.Time) bool {
+	if s, err := ReadSpeedStatus(logDir); err == nil && s.State == "running" {
+		return true
+	}
+	return speedTestDuring(logDir, nil, from, to)
+}

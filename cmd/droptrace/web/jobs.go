@@ -346,13 +346,23 @@ func (a *App) runMeasure(ctx context.Context, j *job) (any, error) {
 	cfg, _ := a.Config()
 	old, _ := analyser.LoadBaseline(cfg.LogDir)
 	j.set(func(j *job) { j.Old, j.Secs = old, int64(analyser.BaselineFor(cfg).Seconds()) })
-	bl, err := MeasureRunner(ctx, cfg, old, func(frac float64, note string) {
-		j.set(func(j *job) { j.Frac, j.Note = frac, note })
-	})
-	if errors.Is(err, engine.ErrCantPing) {
-		return nil, errors.New("this computer doesn't let a normal user ping, so the app can't measure. Run in a terminal: sudo droptrace setup")
+	// A speed test while it measures would skew the connection's normal, so
+	// it measures again, as the monitor's own baseline does (#75).
+	again := ""
+	for {
+		start := time.Now()
+		bl, err := MeasureRunner(ctx, cfg, old, func(frac float64, note string) {
+			j.set(func(j *job) { j.Frac, j.Note = frac, again+note })
+		})
+		if errors.Is(err, engine.ErrCantPing) {
+			return nil, errors.New("this computer doesn't let a normal user ping, so the app can't measure. Run in a terminal: sudo droptrace setup")
+		}
+		if err != nil || !engine.SpeedTestDuring(cfg.LogDir, start, time.Now()) {
+			return bl, err
+		}
+		again = "measuring again (a speed test ran while it measured): "
+		j.set(func(j *job) { j.Start, j.Frac, j.Note = time.Now().Unix(), 0, again })
 	}
-	return bl, err
 }
 
 // WelcomeMarkerName is the file, in the person's own config folder

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
@@ -32,14 +33,23 @@ func cmdSetup(cfgPath string, opts []string) int {
 	cfg := mustConfig(cfgPath)
 	old, _ := analyser.LoadBaseline(cfg.LogDir)
 	fmt.Printf("Measuring the connection for %s (pinging every %s)", human.Dur(analyser.BaselineFor(cfg)), human.Secs(cfg.PingEvery))
-	dots := 0
-	bl, err := engine.MeasureBaseline(context.Background(), cfg, old, func(frac float64, _ string) {
-		if n := int(frac * 12); n > dots {
-			fmt.Print(strings.Repeat(".", n-dots))
-			dots = n
+	var bl *analyser.Baseline
+	var err error
+	for {
+		dots, start := 0, time.Now()
+		bl, err = engine.MeasureBaseline(context.Background(), cfg, old, func(frac float64, _ string) {
+			if n := int(frac * 12); n > dots {
+				fmt.Print(strings.Repeat(".", n-dots))
+				dots = n
+			}
+		})
+		fmt.Println()
+		// A speed test while it measured would skew the normal (#75).
+		if err != nil || !engine.SpeedTestDuring(cfg.LogDir, start, time.Now()) {
+			break
 		}
-	})
-	fmt.Println()
+		fmt.Print("A speed test ran while it measured, which would skew the connection's normal: measuring again")
+	}
 	if errors.Is(err, engine.ErrCantPing) {
 		fmt.Fprintf(os.Stderr, "%s: can't ping: %v\n(run it as root or an administrator)\n", about.Name, err)
 		return 1

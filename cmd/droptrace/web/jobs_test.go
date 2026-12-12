@@ -311,3 +311,41 @@ func TestOoklaRecheck(t *testing.T) {
 		t.Errorf("Check again: %d %s", code, b)
 	}
 }
+
+// A speed test while Re-measure measures skews it, so it measures again, as
+// the monitor's own baseline does (#75).
+func TestRemeasureAgainAfterSpeedTest(t *testing.T) {
+	dir := t.TempDir()
+	logs := filepath.Join(dir, "logs")
+	cfgPath := filepath.Join(dir, "droptrace.conf")
+	config.SaveConfigSet(cfgPath, map[string]string{"LOG_DIR": logs}, true)
+	runs := 0
+	MeasureRunner = func(ctx context.Context, cfg *config.Config, old *analyser.Baseline, progress func(float64, string)) (*analyser.Baseline, error) {
+		runs++
+		progress(0.5, "pinging")
+		switch runs {
+		case 1: // a test from the terminal, ending as the first try starts
+			os.MkdirAll(logs, 0o755)
+			analyser.AppendSpeedTest(logs, &logstore.SpeedResult{At: time.Now().Unix() - 1, Secs: 1, Mode: "quick"})
+			time.Sleep(1100 * time.Millisecond) // the second try starts after it
+		case 5:
+			return nil, context.Canceled
+		}
+		return &analyser.Baseline{Measured: int64(runs)}, nil
+	}
+	defer func() { MeasureRunner = engine.MeasureBaseline }()
+	h := NewApp(cfgPath).Routes()
+	ServeInProcess(h, "POST", "/app/remeasure", nil)
+	var j map[string]any
+	for i := 0; i < 150 && j["state"] != "done"; i++ {
+		time.Sleep(20 * time.Millisecond)
+		_, _, b := ServeInProcess(h, "GET", "/app/remeasure", nil)
+		json.Unmarshal(b, &j)
+	}
+	if j["state"] != "done" || runs != 2 {
+		t.Fatalf("measured %d times, want 2 (again after the speed test): %v", runs, j)
+	}
+	if note, _ := j["note"].(string); !strings.HasPrefix(note, "measuring again") {
+		t.Errorf("note %q doesn't say it measured again", note)
+	}
+}
