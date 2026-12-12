@@ -60,12 +60,15 @@
       el("div", { class: "speed-num" }, el("b", { text: mbps === null ? "–" : fmtMbps(mbps) + (capped ? "+" : "") }), el("span", { class: "muted small", text: " Mbps" })));
   }
 
+  // A latency of 0 wasn't measured (a test too quick to sample it, #75).
+  const fmtLat = v => (v > 0 ? fmtMs(v) : "?");
+
   function fmtMbps(v) { return v >= 100 ? Math.round(v).toString() : v.toFixed(1); }
   const DOWN = '<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 4v15m-6-6 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const UP = '<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 20V5m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function speedMeta(r) {
-    const parts = ["latency " + fmtMs(r.idle_ms) + " ms idle", fmtMs(r.down_load_ms) + " down", fmtMs(r.up_load_ms) + " up"];
+    const parts = ["latency " + fmtLat(r.idle_ms) + " ms idle", fmtLat(r.down_load_ms) + " down", fmtLat(r.up_load_ms) + " up"];
     if (r.jitter_ms) parts.push("jitter " + fmtMs(r.jitter_ms) + " ms");
     if (r.loss_pct !== undefined && r.loss_pct !== null) parts.push("loss " + r.loss_pct + "%");
     if (r.connection) parts.push(r.connection);
@@ -197,7 +200,7 @@
     if (!list.length) return;
     $("#dt-speed").replaceChildren(table(["When", "Download", "Upload", "Latency idle / loaded", "Jitter, loss", "Via", "Test"], list.map(x => [
       fmtWhen(x.at), num(fmtMbps(x.down_mbps) + (x.down_capped ? "+" : "") + " Mbps"), num(fmtMbps(x.up_mbps) + (x.up_capped ? "+" : "") + " Mbps"),
-      num(fmtMs(x.idle_ms) + " / " + fmtMs(Math.max(x.down_load_ms, x.up_load_ms)) + " ms"),
+      num(fmtLat(x.idle_ms) + " / " + fmtLat(Math.max(x.down_load_ms || 0, x.up_load_ms || 0)) + " ms"),
       [x.jitter_ms ? fmtMs(x.jitter_ms) + " ms" : "", x.loss_pct !== undefined && x.loss_pct !== null ? x.loss_pct + "%" : ""].filter(Boolean).join(", "),
       [x.connection, via(x)].filter(Boolean).join(" · "), x.result_url ? el("span", null, x.mode + " · ", resultLink(x.result_url)) : x.mode])));
   };

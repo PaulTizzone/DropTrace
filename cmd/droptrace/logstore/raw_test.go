@@ -118,7 +118,9 @@ func TestRawLinesReadBack(t *testing.T) {
 		}
 	}
 	for _, r := range []*SpeedResult{
-		{Mode: "full", DownMbps: 95.2, UpMbps: 38.1, DownCapped: true, IdleMs: 9.5, DownLoadMs: 30.1, UpLoadMs: 51.0, DownMB: 120.4, UpMB: 40.2, Connection: "Wi-Fi (Wi-Fi 2)", Provider: "Cloudflare", Server: "SYD"},
+		{Mode: "full", DownMbps: 95.2, UpMbps: 38.1, DownCapped: true, IdleMs: 9.5, DownLoadMs: 30.1, UpLoadMs: 51.0, DownMB: 120.4, UpMB: 40.2, Secs: 23, Connection: "Wi-Fi (Wi-Fi 2)", Provider: "Cloudflare", Server: "SYD"},
+		// Loaded latency not measured (#75): "?" in the line, 0 read back.
+		{Mode: "quick", DownMbps: 940.1, UpMbps: 930.5, IdleMs: 0.4, DownMB: 30, UpMB: 20, Secs: 4, Provider: "LibreSpeed", Server: "speed.example.com"},
 		{Mode: "quick", DownMbps: 12, UpMbps: 1.5, UpCapped: true, Provider: "Cloudflare"},
 		{Mode: "quick", DownMbps: 12, UpMbps: 1.5},
 		// Ookla's (#54): jitter, packet loss and the result's page too.
@@ -130,6 +132,9 @@ func TestRawLinesReadBack(t *testing.T) {
 		if got, err := ParseSpeedTest(entry(SpeedTestLine(r)).Text); err != nil || !reflect.DeepEqual(got, r) {
 			t.Errorf("SPEEDTEST reads back as %+v (%v)", got, err)
 		}
+	}
+	if s := SpeedTestLine(&SpeedResult{Mode: "quick", IdleMs: 0.4, Secs: 4}); !strings.Contains(s, "latency 0.4 ms idle, ? ms downloading, ? ms uploading") || !strings.Contains(s, "; took 4s") {
+		t.Errorf("SPEEDTEST line with no loaded latency: %s", s)
 	}
 	// The line names the provider and its server (docs/log-format.md).
 	if s := SpeedTestLine(&SpeedResult{Mode: "full", Provider: "Cloudflare", Server: "SYD"}); !strings.HasSuffix(s, "; server Cloudflare SYD") {
@@ -183,6 +188,7 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] START DropTrace v0.4.0-beta (cli), log format 3",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST full test: 95.2 Mbps down (capped), 38.1 Mbps up; latency 9.5 ms idle, 30.1 ms downloading, 51.0 ms uploading; used 120.4 MB down, 40.2 MB up; connection wired; server Cloudflare SYD",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST quick test: 12.0 Mbps down, 1.5 Mbps up (capped); latency 0.0 ms idle, 0.0 ms downloading, 0.0 ms uploading; used 0.0 MB down, 0.0 MB up; server Cloudflare",
+		"[2026-12-08 21:22:41 +1100] SPEEDTEST quick test: 940.1 Mbps down, 930.5 Mbps up; latency 0.4 ms idle, ? ms downloading, ? ms uploading; used 30.0 MB down, 20.0 MB up; took 4s; server LibreSpeed speed.example.com",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST standard test: 805.5 Mbps down, 61.4 Mbps up; latency 12.0 ms idle, 13.1 ms downloading, 7.8 ms uploading; used 1075.9 MB down, 28.6 MB up; jitter 1.3 ms; loss 0.0%; connection wired; server Ookla Servers Australia, Sydney (39108); result https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001",
 		"[2026-12-08 21:22:41 +1100] ADAPTER Ethernet 2 down (cable unplugged)",
 		"[2026-12-08 21:22:41 +1100] WIFI Wi-Fi signal 78%",

@@ -872,6 +872,9 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		if f := in.failing(); f != "" {
 			what += "\n" + f
 		}
+		if d := DuringText(in.Rec); d != "" {
+			what += "\n" + d
+		}
 		where := ""
 		if in.Location != "" {
 			where = LayerNames[in.Location]

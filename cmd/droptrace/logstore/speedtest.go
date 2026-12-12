@@ -15,11 +15,12 @@ type SpeedResult struct {
 	UpMbps     float64 `json:"up_mbps"`
 	DownMB     float64 `json:"down_mb"` // data used
 	UpMB       float64 `json:"up_mb"`
-	DownCapped bool    `json:"down_capped,omitempty"` // stopped before settling (the cap, or the server refused more)
+	DownCapped bool    `json:"down_capped,omitempty"` // stopped at its data cap before the speed settled
 	UpCapped   bool    `json:"up_capped,omitempty"`
-	IdleMs     float64 `json:"idle_ms"`              // latency before the test
-	DownLoadMs float64 `json:"down_load_ms"`         // latency while downloading
-	UpLoadMs   float64 `json:"up_load_ms"`           // latency while uploading
+	Secs       int     `json:"secs,omitempty"`       // how long the whole test took (#75)
+	IdleMs     float64 `json:"idle_ms"`              // latency before the test; 0: not measured
+	DownLoadMs float64 `json:"down_load_ms"`         // latency while downloading; 0: not measured (#75)
+	UpLoadMs   float64 `json:"up_load_ms"`           // latency while uploading; 0: not measured
 	Connection string  `json:"connection,omitempty"` // wired, or Wi-Fi (adapter)
 	Provider   string  `json:"provider,omitempty"`   // whose speed test servers: Cloudflare
 	Server     string  `json:"server,omitempty"`     // the provider's server, e.g. SYD (Cloudflare's location)
@@ -27,6 +28,20 @@ type SpeedResult struct {
 	JitterMs  float64  `json:"jitter_ms,omitempty"`  // jitter while idle
 	LossPct   *float64 `json:"loss_pct,omitempty"`   // packet loss; none when it couldn't be measured
 	ResultURL string   `json:"result_url,omitempty"` // the result's page at the provider
+}
+
+// speedSecsUnknown is how long a test is taken to have run when its line
+// doesn't say (one saved before the length was written, #75): longer than
+// Cloudflare's and LibreSpeed's tests take, about as long as Ookla's.
+const speedSecsUnknown = 60
+
+// Span is when the test ran: from its start to its end.
+func (r *SpeedResult) Span() (from, to int64) {
+	secs := int64(r.Secs)
+	if secs <= 0 {
+		secs = speedSecsUnknown
+	}
+	return r.At, r.At + secs
 }
 
 // Summary is the one-line form used in logs, notifications and the CLI.

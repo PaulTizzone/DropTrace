@@ -388,7 +388,7 @@ func ParseWifi(text string) (name string, connected bool, quality int, err error
 	return m[1], m[2] == "connected", 0, nil
 }
 
-var speedRe = regexp.MustCompile(`^(\S+) test: ([0-9.]+) Mbps down( \(capped\))?, ([0-9.]+) Mbps up( \(capped\))?; latency ([0-9.]+) ms idle, ([0-9.]+) ms downloading, ([0-9.]+) ms uploading; used ([0-9.]+) MB down, ([0-9.]+) MB up(?:; jitter ([0-9.]+) ms)?(?:; loss ([0-9.]+)%)?(?:; connection ([^;]+))?(?:; server (\S+)(?: ([^;]+))?)?(?:; result (\S+))?$`)
+var speedRe = regexp.MustCompile(`^(\S+) test: ([0-9.]+) Mbps down( \(capped\))?, ([0-9.]+) Mbps up( \(capped\))?; latency ([0-9.]+|\?) ms idle, ([0-9.]+|\?) ms downloading, ([0-9.]+|\?) ms uploading; used ([0-9.]+) MB down, ([0-9.]+) MB up(?:; took ([0-9]+)s)?(?:; jitter ([0-9.]+) ms)?(?:; loss ([0-9.]+)%)?(?:; connection ([^;]+))?(?:; server (\S+)(?: ([^;]+))?)?(?:; result (\S+))?$`)
 
 // ParseSpeedTest reads a SPEEDTEST line's text. At is left for the caller
 // (the line's time).
@@ -397,12 +397,13 @@ func ParseSpeedTest(text string) (*SpeedResult, error) {
 	if m == nil {
 		return nil, fmt.Errorf("can't read %q", text)
 	}
-	f := func(s string) float64 { v, _ := strconv.ParseFloat(s, 64); return v }
+	f := func(s string) float64 { v, _ := strconv.ParseFloat(s, 64); return v } // "?" (not measured) reads as 0
+	secs, _ := strconv.Atoi(m[11])
 	r := &SpeedResult{Mode: m[1], DownMbps: f(m[2]), DownCapped: m[3] != "", UpMbps: f(m[4]), UpCapped: m[5] != "",
-		IdleMs: f(m[6]), DownLoadMs: f(m[7]), UpLoadMs: f(m[8]), DownMB: f(m[9]), UpMB: f(m[10]), JitterMs: f(m[11]),
-		Connection: m[13], Provider: m[14], Server: m[15], ResultURL: m[16]}
-	if m[12] != "" {
-		loss := f(m[12])
+		IdleMs: f(m[6]), DownLoadMs: f(m[7]), UpLoadMs: f(m[8]), DownMB: f(m[9]), UpMB: f(m[10]), Secs: secs, JitterMs: f(m[12]),
+		Connection: m[14], Provider: m[15], Server: m[16], ResultURL: m[17]}
+	if m[13] != "" {
+		loss := f(m[13])
 		r.LossPct = &loss
 	}
 	return r, nil

@@ -255,8 +255,9 @@ func WifiSignalLine(name string, quality int) string {
 	return fmt.Sprintf("WIFI %s signal %d%%", clean(name), quality)
 }
 
-// SpeedTestLine is a speed test's result. It ends with the provider and its
-// server: "server Cloudflare SYD" (the provider is one word).
+// SpeedTestLine is a speed test's result, stamped when the test started and
+// saying how long it took. It ends with the provider and its server: "server
+// Cloudflare SYD" (the provider is one word).
 func SpeedTestLine(r *SpeedResult) string {
 	f := func(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) }
 	capped := func(c bool) string {
@@ -265,8 +266,19 @@ func SpeedTestLine(r *SpeedResult) string {
 		}
 		return ""
 	}
+	// A latency that wasn't measured (a test too quick to sample it) is "?",
+	// not 0 (#75).
+	ms := func(v float64) string {
+		if v <= 0 {
+			return "?"
+		}
+		return f(v)
+	}
 	s := fmt.Sprintf("SPEEDTEST %s test: %s Mbps down%s, %s Mbps up%s; latency %s ms idle, %s ms downloading, %s ms uploading; used %s MB down, %s MB up",
-		strings.ReplaceAll(clean(r.Mode), " ", ""), f(r.DownMbps), capped(r.DownCapped), f(r.UpMbps), capped(r.UpCapped), f(r.IdleMs), f(r.DownLoadMs), f(r.UpLoadMs), f(r.DownMB), f(r.UpMB))
+		strings.ReplaceAll(clean(r.Mode), " ", ""), f(r.DownMbps), capped(r.DownCapped), f(r.UpMbps), capped(r.UpCapped), ms(r.IdleMs), ms(r.DownLoadMs), ms(r.UpLoadMs), f(r.DownMB), f(r.UpMB))
+	if r.Secs > 0 {
+		s += fmt.Sprintf("; took %ds", r.Secs)
+	}
 	if r.JitterMs > 0 {
 		s += "; jitter " + f(r.JitterMs) + " ms"
 	}

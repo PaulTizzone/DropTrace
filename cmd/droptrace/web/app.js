@@ -671,6 +671,7 @@ function incidentRow(inc, drops, nowSec) {
     el("div", { class: "ev-meta", text: fmtWhen(inc.start) + (inc.end ? " → " + fmtClockS(inc.end) : "") + " · " + stepChain(inc) }));
   if (drop && drop.verdict) body.append(el("div", { class: "ev-verdict", text: drop.verdict }));
   if (drop && drop.evidence) body.append(el("div", { class: "ev-meta mono small", text: "Evidence: " + drop.evidence }));
+  if (inc.during) body.append(el("div", { class: "ev-meta", text: "Measured during " + inc.during + (inc.not_counted ? ", which loads the line on purpose: not counted." : ".") }));
   const list = el("div", { class: "steps" }, steps.map(x => el("div", { class: "step" + (x.end ? " end" : "") },
     el("span", { class: "mono small", text: fmtClockS(x.t) }), el("span", { class: "sev-dot sev-" + x.sev }),
     el("span", null, el("b", { text: (x.end ? "Ended: " : "") + x.title }), x.detail ? " · " + x.detail : "", x.repeats ? el("span", { class: "muted", text: " (+" + x.repeats + " repeats)" }) : null))));
@@ -708,7 +709,7 @@ function renderIncidents() {
 function renderInsights() {
   const r = state.dtReport;
   if (!r) return;
-  const incs = detailIncidents(r);
+  const incs = detailIncidents(r).filter(i => !i.not_counted); // set off by a DropTrace speed test (#75)
   const box = $("#insights");
   const counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
   for (const i of incs) counts[i.sev] = (counts[i.sev] || 0) + 1;

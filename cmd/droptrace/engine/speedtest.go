@@ -37,9 +37,9 @@ import (
 // a row agree within 5%, after 8 seconds, or when the data cap is used up:
 // Quick allows 50 MB for the whole run (for 4G/5G and capped plans), Full
 // allows 250 MB (enough to measure gigabit). A run that stops before the
-// speed settles (at its cap, or because the server refused more with 403 or
-// 429 after a second or more was measured) keeps what it measured and is
-// flagged capped: the real speed may be higher.
+// speed settles at its cap keeps what it measured and is flagged capped: the
+// real speed may be higher. One the server cut short (403 or 429: it limits
+// how much one address can test in a while) isn't saved at all (#75).
 //
 // Download requests stay at 8 MiB or under: in testing (#10), the public
 // endpoint refused some larger requests (16 MiB, 12 MB) with 403 and passed
@@ -146,6 +146,20 @@ type speedStatusError struct {
 
 func (e *speedStatusError) Error() string { return "the server answered " + e.status }
 
+// refusedError is a test the server cut short: what was measured is its
+// limit, not the line's speed, so it isn't saved.
+type refusedError struct {
+	name string
+	mb   float64
+	err  error // the server's answer
+}
+
+func (e *refusedError) Error() string {
+	return fmt.Sprintf("%s refused to send or take more data after %.1f MB (%v: it limits how much one address can test in a while). That isn't a measure of your line's speed, so it wasn't saved: try again later, or with another provider", e.name, e.mb, e.err)
+}
+
+func (e *refusedError) Unwrap() error { return e.err }
+
 // refused is a 403 or 429: the server won't send or take more just now.
 func refused(err error) bool {
 	var se *speedStatusError
@@ -236,7 +250,12 @@ func RunSpeedTest(ctx context.Context, o SpeedOptions, progress func(SpeedProgre
 			return nil, err
 		}
 	case "ookla":
-		return runOokla(ctx, o, progress)
+		start := time.Now()
+		r, err := runOokla(ctx, o, progress)
+		if r != nil {
+			r.Secs = int(time.Since(start).Round(time.Second).Seconds())
+		}
+		return r, err
 	default:
 		return nil, fmt.Errorf("there's no speed test provider called %q (cloudflare, librespeed or ookla)", o.Provider)
 	}
@@ -254,7 +273,8 @@ func RunSpeedTest(ctx context.Context, o SpeedOptions, progress func(SpeedProgre
 }
 
 func (t *speedTester) run(ctx context.Context) (*logstore.SpeedResult, error) {
-	res := &logstore.SpeedResult{At: time.Now().Unix()}
+	began := time.Now()
+	res := &logstore.SpeedResult{At: began.Unix()}
 	t.progress(SpeedProgress{Phase: "latency"})
 	t.latency(ctx) // the first one opens the connection; it doesn't count
 	var idle []float64
@@ -286,6 +306,7 @@ func (t *speedTester) run(ctx context.Context) (*logstore.SpeedResult, error) {
 	res.UpMbps, res.UpCapped, res.UpLoadMs = u.mbps, u.capped, u.loadedMs
 	res.UpMB = human.Round1(float64(u.bytes) / (1 << 20))
 	res.Server = t.server
+	res.Secs = int(time.Since(began).Round(time.Second).Seconds())
 	t.progress(SpeedProgress{Phase: "done", Frac: 1})
 	return res, nil
 }
@@ -451,10 +472,15 @@ loop:
 	cancel()
 	<-allDone
 	<-latDone
-	// A failed request stops the phase. With two seconds measured (or one,
-	// when the server refused more), what was measured is kept, flagged.
+	// A failed request stops the phase. With two seconds measured, what was
+	// measured is kept, flagged. A server that refused more (403 or 429,
+	// after several tests from one address) measured its own limit, not the
+	// line: that isn't kept at all (#75).
 	failed, _ := firstErr.Load().(error)
-	if failed != nil && !settled && len(slices) < 2 && !(refused(failed) && len(slices) == 1) {
+	if failed != nil && !settled && refused(failed) {
+		return out, &refusedError{name: t.api.name, mb: float64(moved.Load()) / (1 << 20), err: failed}
+	}
+	if failed != nil && !settled && len(slices) < 2 {
 		return out, failed
 	}
 	out.bytes = moved.Load()

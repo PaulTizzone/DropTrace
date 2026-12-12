@@ -194,6 +194,9 @@ type FaultSummary struct {
 func faultSummary(rep *Report, incs []IncidentRow) FaultSummary {
 	f := FaultSummary{BySeverity: map[string]int{}, ByLocation: rep.Totals.Verdicts}
 	for _, in := range incs {
+		if in.NotCounted {
+			continue // set off by a DropTrace speed test (#75)
+		}
 		f.Incidents++
 		f.BySeverity[in.Sev]++
 		if sevRank(in.Sev) >= 2 {
@@ -219,7 +222,7 @@ func faultSummary(rep *Report, incs []IncidentRow) FaultSummary {
 		byDate[k].down += float64(p.Down)
 	}
 	for _, in := range incs {
-		if sevRank(in.Sev) < 2 {
+		if sevRank(in.Sev) < 2 || in.NotCounted {
 			continue
 		}
 		k := time.Unix(in.Start, 0).Format("Mon 2 Jan, 15:00")
@@ -305,7 +308,7 @@ func WriteCSV(w io.Writer, table string, rep *Report, cfg *config.Config, store 
 	f1 := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 	switch table {
 	case "incidents":
-		c.Write([]string{"start", "end", "duration_s", "severity", "title", "steps", "location", "verdict", "evidence", "failing", "traceroute"})
+		c.Write([]string{"start", "end", "duration_s", "severity", "title", "steps", "location", "verdict", "evidence", "failing", "traceroute", "note"})
 		for _, in := range reportIncidents(rep) {
 			end := incEnd(in.Rec, rep.Generated)
 			var hops []string
@@ -317,10 +320,10 @@ func WriteCSV(w io.Writer, table string, rep *Report, cfg *config.Config, store 
 				loc = LayerNames[in.Location]
 			}
 			c.Write([]string{ts(in.Start), ts(in.End), strconv.FormatInt(end-in.Start, 10), in.Sev, in.Title, in.chain(), loc, in.Verdict, in.Evidence,
-				strings.ReplaceAll(in.failing(), "\n", "; "), strings.Join(hops, " | ")})
+				strings.ReplaceAll(in.failing(), "\n", "; "), strings.Join(hops, " | "), DuringText(in.Rec)})
 		}
 	case "events":
-		c.Write([]string{"start", "end", "duration_s", "type", "title", "detail", "location", "verdict", "evidence", "during_dropout"})
+		c.Write([]string{"start", "end", "duration_s", "type", "title", "detail", "location", "verdict", "evidence", "during_dropout", "note"})
 		for _, e := range rep.Events {
 			if e.Type == "incident" {
 				continue
@@ -333,7 +336,7 @@ func WriteCSV(w io.Writer, table string, rep *Report, cfg *config.Config, store 
 			if e.Layer != "" {
 				loc = LayerNames[e.Layer]
 			}
-			c.Write([]string{ts(logstore.EvStart(e)), ts(e.End), dur, e.Type, e.Title, e.Detail, loc, e.Verdict, e.Evidence, strconv.FormatBool(e.Reason == "during-dropout")})
+			c.Write([]string{ts(logstore.EvStart(e)), ts(e.End), dur, e.Type, e.Title, e.Detail, loc, e.Verdict, e.Evidence, strconv.FormatBool(e.Reason == "during-dropout"), DuringText(e)})
 		}
 	case "minutes":
 		c.Write([]string{"minute", "pings_sent", "replies", "loss_pct", "latency_avg_ms", "latency_min_ms", "latency_max_ms", "jitter_ms",
@@ -356,7 +359,13 @@ func WriteCSV(w io.Writer, table string, rep *Report, cfg *config.Config, store 
 			c.Write(row)
 		}
 	case "speedtests":
-		c.Write([]string{"time", "mode", "download_mbps", "upload_mbps", "download_capped", "upload_capped", "idle_ms", "download_loaded_ms", "upload_loaded_ms", "jitter_ms", "loss_pct", "connection", "provider", "server", "download_mb", "upload_mb", "result_url"})
+		c.Write([]string{"time", "mode", "download_mbps", "upload_mbps", "download_capped", "upload_capped", "idle_ms", "download_loaded_ms", "upload_loaded_ms", "jitter_ms", "loss_pct", "connection", "provider", "server", "download_mb", "upload_mb", "result_url", "seconds"})
+		secs := func(n int) string {
+			if n <= 0 {
+				return ""
+			}
+			return strconv.Itoa(n)
+		}
 		for _, s := range rep.SpeedTests {
 			jit, loss := "", ""
 			if s.JitterMs > 0 {
@@ -365,8 +374,14 @@ func WriteCSV(w io.Writer, table string, rep *Report, cfg *config.Config, store 
 			if s.LossPct != nil {
 				loss = f1(*s.LossPct)
 			}
+			ms := func(v float64) string { // empty: not measured (#75)
+				if v <= 0 {
+					return ""
+				}
+				return f1(v)
+			}
 			c.Write([]string{ts(s.At), s.Mode, f1(s.DownMbps), f1(s.UpMbps), strconv.FormatBool(s.DownCapped), strconv.FormatBool(s.UpCapped),
-				f1(s.IdleMs), f1(s.DownLoadMs), f1(s.UpLoadMs), jit, loss, s.Connection, s.Provider, s.Server, f1(s.DownMB), f1(s.UpMB), s.ResultURL})
+				ms(s.IdleMs), ms(s.DownLoadMs), ms(s.UpLoadMs), jit, loss, s.Connection, s.Provider, s.Server, f1(s.DownMB), f1(s.UpMB), s.ResultURL, secs(s.Secs)})
 		}
 	default:
 		return fmt.Errorf("unknown table %q (use %s)", table, strings.Join(csvTables, ", "))

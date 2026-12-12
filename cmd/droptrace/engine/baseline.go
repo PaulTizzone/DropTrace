@@ -185,6 +185,13 @@ func (m *Monitor) loadBaselineFile(t time.Time) {
 func (m *Monitor) finishBaseline(t time.Time) {
 	c := m.Coll
 	m.Coll = nil
+	// A speed test loads the line on purpose: one during the measuring would
+	// skew the connection's normal, so it's measured again (#75).
+	if speedTestDuring(m.Cfg.LogDir, m.Speed, c.start, t) {
+		m.Coll = NewCollector(t, c.dur)
+		m.Systemf(t, "BASELINE measuring again for %s: a speed test ran while it was measured, and its load would skew the connection's normal", human.Dur(c.dur))
+		return
+	}
 	bl, err := c.Result(t, m.Cfg)
 	if err != nil {
 		m.collRetry = t.Add(analyser.RetryAfter)
@@ -335,4 +342,19 @@ func MeasureBaseline(ctx context.Context, cfg *config.Config, old *analyser.Base
 	}
 	bl.Connection = connectionKind(cfg.Interface, WifiLive{})
 	return bl, nil
+}
+
+// speedTestDuring says whether a speed test ran between from and to: one
+// saved in speedtests.json (from the service or `droptrace speedtest`), or
+// one the service is running now.
+func speedTestDuring(logDir string, running *SpeedTests, from, to time.Time) bool {
+	if running != nil && running.Status().State == "running" {
+		return true
+	}
+	for _, r := range analyser.LoadSpeedTests(logDir) {
+		if s, e := r.Span(); s <= to.Unix() && e >= from.Unix() {
+			return true
+		}
+	}
+	return false
 }

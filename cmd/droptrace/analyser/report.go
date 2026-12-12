@@ -522,6 +522,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	}
 	dayDown := map[string]float64{}
 	dayDrops := map[string]int{}
+	markSpeedTests(events)
 	for _, e := range events {
 		switch e.Type {
 		case "trace":
@@ -554,7 +555,9 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 			rep.Totals.IPv6Dropouts++
 			rep.Totals.IPv6DownSec += clip(e)
 		case "degraded":
-			rep.Totals.Degraded++
+			if !e.NotCounted {
+				rep.Totals.Degraded++
+			}
 		case "dns", "dns_system":
 			if e.Reason != "during-dropout" {
 				rep.Totals.DNSOutages++
@@ -635,6 +638,83 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		rep.Days = append(rep.Days, ds)
 	}
 	return rep
+}
+
+// speedSlack is how long after a speed test what it set off can still end:
+// rules that count repeats over a window, and an incident's quiet minute.
+const speedSlack = 90
+
+// markSpeedTests notes the incidents and degraded spells a DropTrace speed
+// test ran during (#75): the test loads the line on purpose, so the latency it
+// causes was measured, but isn't the line's fault. One made only of what
+// happened during a test (no dropout in it) isn't counted.
+func markSpeedTests(events []logstore.Rec) {
+	var spans [][2]int64
+	for _, e := range events {
+		if e.Type == "speedtest" && e.Speed != nil {
+			s, en := e.Speed.Span()
+			spans = append(spans, [2]int64{s, en})
+		}
+	}
+	if len(spans) == 0 {
+		return
+	}
+	inTest := func(t int64) bool {
+		for _, sp := range spans {
+			if t >= sp[0] && t <= sp[1]+speedSlack {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range events {
+		e := &events[i]
+		if e.Type != "incident" && e.Type != "degraded" {
+			continue
+		}
+		start, end := logstore.EvStart(*e), e.End
+		if end == 0 {
+			end = start
+		}
+		k := -1
+		for j, sp := range spans {
+			if start <= sp[1] && end >= sp[0] {
+				k = j
+				break
+			}
+		}
+		if k < 0 {
+			continue
+		}
+		e.During = "a DropTrace speed test (" + time.Unix(spans[k][0], 0).Format("15:04:05") + " to " + time.Unix(spans[k][1], 0).Format("15:04:05") + ")"
+		only := inTest(start) && inTest(end)
+		if e.Type == "incident" {
+			only = true
+			for _, st := range e.Steps {
+				if !st.End && !inTest(st.T) {
+					only = false
+				}
+			}
+			for _, d := range events {
+				if d.Type == "dropout" && d.Start >= e.Start-10 && d.Start <= end {
+					only = false // a dropout is one, speed test or not
+				}
+			}
+		}
+		e.NotCounted = only
+	}
+}
+
+// DuringText is the note on what a speed test ran during.
+func DuringText(e logstore.Rec) string {
+	if e.During == "" {
+		return ""
+	}
+	s := "Measured during " + e.During
+	if e.NotCounted {
+		s += ", which loads the line on purpose: not counted"
+	}
+	return s + "."
 }
 
 func probeKind(key string) string {

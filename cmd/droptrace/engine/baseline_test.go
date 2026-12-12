@@ -8,6 +8,7 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 )
 
 func TestBaselineFromPings(t *testing.T) {
@@ -55,5 +56,27 @@ func TestBaselineFromPings(t *testing.T) {
 	}
 	if _, err := c.Result(start.Add(time.Minute), cfg); err == nil || !strings.Contains(err.Error(), "lost 10.0%") || !strings.Contains(err.Error(), "swung") {
 		t.Errorf("should be unstable: %v", err)
+	}
+}
+
+// A speed test during the baseline (saved by the service or the terminal)
+// skews it, so it's measured again (#75); one before or after doesn't count.
+func TestSpeedTestDuringBaseline(t *testing.T) {
+	dir := t.TempDir()
+	from, to := time.Unix(10_000, 0), time.Unix(10_300, 0)
+	if speedTestDuring(dir, nil, from, to) {
+		t.Error("no speed tests saved, but one was found")
+	}
+	if err := analyser.AppendSpeedTest(dir, &logstore.SpeedResult{At: 9_900, Secs: 20, Mode: "quick"}); err != nil {
+		t.Fatal(err)
+	}
+	if speedTestDuring(dir, nil, from, to) {
+		t.Error("a test that ended before the baseline started counted")
+	}
+	if err := analyser.AppendSpeedTest(dir, &logstore.SpeedResult{At: 9_990, Secs: 25, Mode: "quick"}); err != nil {
+		t.Fatal(err)
+	}
+	if !speedTestDuring(dir, nil, from, to) {
+		t.Error("a test still running when the baseline started didn't count")
 	}
 }

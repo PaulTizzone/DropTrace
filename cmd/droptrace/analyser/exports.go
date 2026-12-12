@@ -292,6 +292,9 @@ func SummaryText(rep *Report) string {
 				fmt.Fprintf(&b, " [%s]", LayerNames[in.Location])
 			}
 			b.WriteString("\n")
+			if d := DuringText(in.Rec); d != "" {
+				fmt.Fprintf(&b, "    %s\n", wrap(d, 68, "    "))
+			}
 		}
 	}
 	if len(rep.SpeedTests) > 0 {

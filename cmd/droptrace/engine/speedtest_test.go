@@ -80,7 +80,8 @@ func refusingSpeedServer(rate, code int, after time.Duration) *httptest.Server {
 	}))
 }
 
-// A 403 or 429 after a second or more keeps what was measured, flagged.
+// A 403 or 429 partway measured the server's limit, not the line: the test
+// fails, saying so, and nothing is saved (#75).
 func TestSpeedTestRefusedPartway(t *testing.T) {
 	if testing.Short() {
 		t.Skip("takes a few seconds")
@@ -88,11 +89,13 @@ func TestSpeedTestRefusedPartway(t *testing.T) {
 	srv := refusingSpeedServer(1<<20, http.StatusTooManyRequests, 1500*time.Millisecond)
 	defer srv.Close()
 	r, err := newSpeedTester(cloudflareAPI(srv.URL), 250, nil).run(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	if err == nil {
+		t.Fatalf("a test the server cut short was kept: %+v", r)
 	}
-	if !r.DownCapped || r.DownMbps <= 0 || r.UpMbps <= 0 {
-		t.Errorf("want a flagged download and an upload: %+v", r)
+	for _, want := range []string{"Cloudflare refused", "429", "isn't a measure of your line's speed", "wasn't saved"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q doesn't say %q", err, want)
+		}
 	}
 	for code, want := range map[int]bool{403: true, 429: true, 404: false, 500: false} {
 		if refused(&speedStatusError{code, strconv.Itoa(code)}) != want {

@@ -129,6 +129,11 @@ type Rec struct {
 	Hops     []netprobe.Hop `json:"hops,omitempty"`
 	TraceID  string         `json:"trace,omitempty"` // a trace event linked to this event
 
+	// Set by reports, not the logs (#75): a DropTrace speed test ran during
+	// it, and NotCounted when the test alone set it off (it isn't counted).
+	During     string `json:"during,omitempty"`
+	NotCounted bool   `json:"not_counted,omitempty"`
+
 	Speed *SpeedResult `json:"speed,omitempty"` // speed test records (type "speedtest")
 }
 

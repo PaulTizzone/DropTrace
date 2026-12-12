@@ -2,6 +2,7 @@ package analyser
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,5 +73,29 @@ func TestWebhookAlerts(t *testing.T) {
 			t.Logf("%+v", a.note)
 		}
 		t.Error("wrong queue")
+	}
+}
+
+// Incidents a DropTrace speed test set off are noted, and not counted when
+// the test alone made them (#75).
+func TestMarkSpeedTests(t *testing.T) {
+	sp := &logstore.SpeedResult{At: 1000, Secs: 25, Mode: "quick"}
+	ev := []logstore.Rec{
+		{Type: "speedtest", Start: 1000, Speed: sp},
+		{Type: "incident", ID: "a", Start: 1005, End: 1032, Steps: []logstore.IncStep{{T: 1005}, {T: 1012}, {T: 1032, End: true}}},
+		{Type: "incident", ID: "b", Start: 1010, End: 1400, Steps: []logstore.IncStep{{T: 1010}, {T: 1300}}},
+		{Type: "incident", ID: "c", Start: 1020, End: 1050, Steps: []logstore.IncStep{{T: 1020}}},
+		{Type: "dropout", Start: 1040, End: 1045},
+		{Type: "incident", ID: "d", Start: 2000, End: 2100, Steps: []logstore.IncStep{{T: 2000}}},
+	}
+	markSpeedTests(ev)
+	want := map[string][2]bool{"a": {true, true}, "b": {true, false}, "c": {true, false}, "d": {false, false}}
+	for _, e := range ev {
+		if w, ok := want[e.ID]; ok && [2]bool{e.During != "", e.NotCounted} != w {
+			t.Errorf("incident %s: during %q, not counted %v; want %v", e.ID, e.During, e.NotCounted, w)
+		}
+	}
+	if d := DuringText(ev[1]); !strings.Contains(d, "a DropTrace speed test") || !strings.Contains(d, "not counted") {
+		t.Errorf("note: %s", d)
 	}
 }
