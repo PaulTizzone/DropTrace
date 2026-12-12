@@ -208,6 +208,13 @@ func (a *Analyser) trace(t time.Time, tr logstore.RawTrace) {
 		if len(tr.Hops) > 0 && tr.Hops[len(tr.Hops)-1].Reached {
 			a.checkRoute(t, tr.Hops)
 		}
+	case "restored":
+		// The engine watches its hops when none were (a startup traceroute
+		// during a dropout found none).
+		if !a.inet.Down() && trigger.WatchesHops(tr.Reason, a.hopsWatched) {
+			a.watchHops(tr.Hops)
+			a.watching(tr.Hops)
+		}
 	}
 }
 

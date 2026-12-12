@@ -442,7 +442,16 @@ func (a *App) buildFor(cfg *config.Config, store *logstore.Store, from, to time.
 
 func (a *App) report(from, to time.Time, ttl time.Duration, live analyser.LiveView) *analyser.Report {
 	cfg, store := a.Config()
+	// A dropout starting or ending changes the key, so the tiles and the
+	// banner's "today" don't show the time before it for up to 15 s (#76).
 	key := fmt.Sprint(from.Unix(), "-", to.Unix()/15)
+	if live != nil {
+		for _, e := range live.OpenEvents(time.Now()) {
+			if e.Type == "dropout" || e.Type == "ipv6" {
+				key += " " + e.ID
+			}
+		}
+	}
 	a.Mu.Lock()
 	c, ok := a.cache[key]
 	a.Mu.Unlock()

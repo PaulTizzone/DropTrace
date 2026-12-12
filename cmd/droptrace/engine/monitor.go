@@ -222,7 +222,7 @@ func hopLimit(cfg *config.Config, gw net.IP, hops []netprobe.Hop) int {
 func (m *Monitor) hopsText() string {
 	if m.Cfg.HopAuto {
 		if m.hopsWatched == 0 {
-			return "auto"
+			return "auto (none found yet)"
 		}
 		return fmt.Sprintf("auto (%d)", m.hopsWatched)
 	}
@@ -732,12 +732,14 @@ func (m *Monitor) runTrace(reason string) {
 }
 
 // traceDone takes a finished traceroute (m.Mu held): written to the raw log,
-// and a scheduled one points hop monitoring at its
-// first hops.
+// and a scheduled one points hop monitoring at its first hops. So does the
+// one when a dropout ends while no hops are watched yet: a startup traceroute
+// that ran during a dropout found none, and the next scheduled one is
+// minutes away (#76). The analyser follows the same rule (watchesHops).
 func (m *Monitor) traceDone(reason string, dst net.IP, started, t time.Time, hops []netprobe.Hop) {
 	traceText, _ := logstore.TraceLine(reason, dst.String(), m.Cfg.TraceMaxHops, hops)
 	m.Store.Raw(started, traceText)
-	if (reason == "scheduled" || reason == "startup") && !m.Inet.Down() {
+	if trigger.WatchesHops(reason, m.hopsWatched) && !m.Inet.Down() {
 		m.updateHops(t, hops)
 	}
 }

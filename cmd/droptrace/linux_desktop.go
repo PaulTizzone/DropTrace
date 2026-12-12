@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"syscall"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
@@ -90,9 +92,11 @@ func cmdDesktopInstall(_ string, opts []string) int {
 	return 0
 }
 
-// removeDesktop takes the desktop app away again (uninstall does this too).
-func removeDesktop() bool {
-	found := false
+// removeDesktop takes the desktop app away again (uninstall does this too),
+// closing it wherever it's open: left running, it would stay in the tray with
+// its program gone (#76). closed is how many were open.
+func removeDesktop() (found bool, closed int) {
+	closed = closeRunning(guiBinPath)
 	for path := range desktopFiles() {
 		if os.Remove(path) == nil {
 			found = true
@@ -104,12 +108,37 @@ func removeDesktop() bool {
 	if found {
 		refreshDesktopCaches()
 	}
-	return found
+	return found || closed > 0, closed
+}
+
+// closeRunning asks every running copy of a program (anyone's: the desktop
+// app's at guiBinPath) to close, even once its file is deleted. Run as root,
+// which may read every process's program.
+func closeRunning(bin string) int {
+	ents, _ := os.ReadDir("/proc")
+	n := 0
+	for _, e := range ents {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == os.Getpid() {
+			continue
+		}
+		exe, err := os.Readlink(filepath.Join("/proc", e.Name(), "exe"))
+		if err != nil || (exe != bin && exe != bin+" (deleted)") {
+			continue
+		}
+		if syscall.Kill(pid, syscall.SIGTERM) == nil {
+			n++
+		}
+	}
+	return n
 }
 
 func cmdDesktopUninstall(_ string, _ []string) int {
 	platform.NeedRoot("desktop-uninstall")
-	if removeDesktop() {
+	if found, closed := removeDesktop(); found {
+		if closed > 0 {
+			fmt.Println("Closed the desktop app where it was open.")
+		}
 		fmt.Println("Desktop app removed (the service is untouched).")
 	} else {
 		fmt.Println("The desktop app isn't installed.")

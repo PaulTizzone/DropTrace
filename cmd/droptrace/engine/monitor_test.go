@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,5 +190,29 @@ func TestCleanupKeepsToday(t *testing.T) {
 	r = RunCleanupPass(cfg, store, now)
 	if len(store.Days()) != 1 || r.Warn == "" {
 		t.Errorf("today must survive and a warning be given: %+v", r)
+	}
+}
+
+// A startup traceroute during a dropout finds no hops; the one when the
+// dropout ends then sets them, rather than waiting for the next scheduled
+// one (#76). Once hops are watched, it doesn't change them.
+func TestRestoredTraceWatchesHopsWhenNone(t *testing.T) {
+	m, _, _, _ := FakeMonitor(t)
+	m.Store, _ = logstore.NewStore(m.Cfg.LogDir)
+	m.Probes = nil
+	m.Cfg.HopAuto, m.Cfg.HopCount = true, -1
+	t0 := time.Unix(1_800_000_000, 0)
+	route := []netprobe.Hop{{TTL: 1, IP: "192.168.1.1"}, {TTL: 2, IP: "100.64.0.1"}, {TTL: 3, IP: "203.0.113.1"}}
+	m.hopsWatched = 0
+	if m.hopsText() != "auto (none found yet)" {
+		t.Errorf("before any hops: %q", m.hopsText())
+	}
+	m.traceDone("restored", net.ParseIP("8.8.8.8"), t0, t0, route)
+	if m.hopsWatched != 3 || m.hopsText() != "auto (3)" {
+		t.Errorf("after the restored traceroute: %d watched, %q", m.hopsWatched, m.hopsText())
+	}
+	m.traceDone("restored", net.ParseIP("8.8.8.8"), t0, t0, route[:1])
+	if m.hopsWatched != 3 {
+		t.Errorf("a later restored traceroute changed the hops: %d watched", m.hopsWatched)
 	}
 }

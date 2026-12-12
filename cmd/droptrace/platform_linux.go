@@ -587,7 +587,10 @@ func cmdUninstall(cfgPath string, opts []string) int {
 		os.Remove(platform.BinPath)
 	}
 	os.RemoveAll(platform.SvcBinDir) // the non-systemd services' copy
-	if removeDesktop() {
+	if found, closed := removeDesktop(); found {
+		if closed > 0 {
+			say("Closed the desktop app where it was open")
+		}
 		say("Removed the desktop app")
 	}
 	os.Remove(platform.ServiceLog)

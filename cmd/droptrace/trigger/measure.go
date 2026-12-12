@@ -14,6 +14,14 @@ import (
 // HopLimit is how many hops of a traceroute to watch: HOP_COUNT, or with
 // "auto" up to the first ISP hop (public or CGNAT) and one more, so a break on
 // the line can be told from one inside the ISP. gw is the router.
+// WatchesHops says whether a traceroute for this reason points hop
+// monitoring at its hops: a scheduled or startup one, or the one when a
+// dropout ends while none are watched yet (watched is how many are). The
+// engine and the analyser both follow it.
+func WatchesHops(reason string, watched int) bool {
+	return reason == "scheduled" || reason == "startup" || (reason == "restored" && watched == 0)
+}
+
 func HopLimit(auto bool, count, traceMax int, gw net.IP, hops []netprobe.Hop) int {
 	if !auto {
 		return count

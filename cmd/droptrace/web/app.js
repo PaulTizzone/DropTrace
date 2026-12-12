@@ -483,7 +483,14 @@ function renderStatus() {
   $("#live-text").textContent = off || (s.internet.down ? "DOWN " + fmtDur(s.now - s.internet.since) : s.waking ? "Reconnecting" : "Connected");
   document.title = (!off && s.internet.down ? "● DOWN · " : "") + (s.viewer ? "DropTrace Viewer · " : "DropTrace · ") + s.host + (s.profile && s.profiles && s.profiles.length > 1 ? " · " + s.profile : "");
   if (window.renderProfileButton) window.renderProfileButton(s);
-  if (currentTab() === "overview") renderOverview();
+  if (currentTab() === "overview") {
+    renderOverview();
+    // The tiles follow a dropout as it starts and ends, and every 15 s while
+    // it lasts, rather than once a minute (#76).
+    const sig = (s.internet && s.internet.down ? "down " + s.internet.since : "up") + " " + (s.today ? s.today.dropouts : "");
+    if (state.ovSig !== undefined && (sig !== state.ovSig || (s.internet && s.internet.down && Date.now() - (state.ovAt || 0) >= 15000))) loadOverview();
+    state.ovSig = sig;
+  }
 }
 
 function serviceButton(action, label) {
@@ -926,6 +933,7 @@ function renderOverview() {
 
 async function loadOverview() {
   renderOverview();
+  state.ovAt = Date.now();
   try {
     state.ovReport = await api("/api/report?range=24h");
     renderOverview();

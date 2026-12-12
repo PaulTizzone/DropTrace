@@ -420,7 +420,15 @@
     if (r.show && (NT.inApp || /[?&]wizard\b/.test(location.search))) window.openWizard();
   }
 
-  document.addEventListener("nt-status", renderSpeed);
+  // The service restarting (after `droptrace set`, or a settings change made
+  // elsewhere) may have turned a provider on or off: the card follows (#76).
+  let seenStart = 0;
+  document.addEventListener("nt-status", () => {
+    const started = state.status && state.status.started;
+    if (started && seenStart && started !== seenStart) loadSpeedTests();
+    if (started) seenStart = started;
+    renderSpeed();
+  });
   window.addEventListener("load", () => {
     const wait = () => (state.status ? (maybeWelcome(), loadSpeedTests(), inApp() && pollSpeed()) : setTimeout(wait, 300));
     wait();
