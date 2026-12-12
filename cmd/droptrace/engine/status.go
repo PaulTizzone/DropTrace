@@ -121,6 +121,9 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		IPv6On: m.IPv6, Internet: an.Internet, IPv6: an.IPv6, Probes: an.Probes, DNS: an.DNS, TCP: an.TCP, LastTrace: an.LastTrace,
 		PublicIP: an.PublicIP, PublicIPAt: an.PublicIPAt, CGNAT: an.CGNAT, CGNATDetail: an.CGNATDetail, Clock: an.Clock, ClockWhy: an.ClockWhy, Cleanup: m.Cleanup, Alerts: an.Alerts, Analyser: an.Stopped,
 		Asleep: m.pause.Asleep(), Waking: m.pause.Waiting(), Edition: about.Edition(), OS: runtime.GOOS, Metrics: m.Cfg.Metrics && m.Cfg.WebPort > 0, Profile: m.Cfg.Profile}
+	if s.Clock == -1 && m.ClockOK == -1 {
+		s.ClockWhy = m.clockWhy // why it's unknown, such as Windows Time not running
+	}
 	zone, _ := now.Zone()
 	s.TZ = zone
 	s.Secrets = map[string]bool{"WEBHOOK_URL": m.Cfg.WebhookURL != "", "WEB_PASSWORD_HASH": m.Cfg.WebPassHash != "" || m.Cfg.WebPassPlain != ""}

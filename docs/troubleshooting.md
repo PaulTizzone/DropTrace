@@ -45,3 +45,11 @@ Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile
 **Cause:** DropTrace runs the CLI only from fixed places that only administrators can change. winget's copy gives the installing account full control (and each `winget upgrade` does it again); Fedora's own `speedtest` package is another program; Settings keeps its answer for up to a minute.
 
 **Fix:** install it as the Wiki's [Installing Ookla Speedtest CLI](https://github.com/PaulTizzone/droptrace/wiki/Installing-Ookla-Speedtest-CLI) shows for your system (on Windows, the zip, not winget; on Fedora, the download, after `sudo dnf remove speedtest`). Just installed: press **Check again** in Settings, Speed test. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#ookla-settings-or-droptrace-check-says-it-cant-use-ooklas-speedtest-cli).
+
+## Windows: Clock says "unknown (Windows Time only runs while it syncs)"
+
+**You see** it beside Clock in Details, or in `droptrace status`.
+
+**Cause:** on most Windows desktops, Windows Time starts only to sync the clock and then stops. While it's stopped it can't say whether the clock is synchronised, so DropTrace says it doesn't know rather than guess. "Windows Time hadn't synchronised yet" is the same: it was checked just as Windows Time started, and is checked again 10 minutes later before DropTrace says the clock isn't synchronised.
+
+**Fix:** nothing is wrong. To see it synchronised, sync once (Settings > Time & language > Date & time > **Sync now**); a clock that really isn't synchronised is shown in red and raises the "clock not synced" event. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#windows-clock-says-unknown-windows-time-only-runs-while-it-syncs).

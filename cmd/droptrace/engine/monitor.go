@@ -79,6 +79,7 @@ type Monitor struct {
 	cgnatFor    string         // the public IP it last ran for
 	cgnatAt     time.Time
 	ClockOK     int          `json:"-"` // 1 synced, 0 not, -1 unknown
+	clockWhy    string       // the system's reason, for an unknown state (status only: never logged)
 	Network     *NetworkLive `json:"-"` // the router's network, once checked (network.go)
 	day         string
 	compressed  string        // the day the files before it were compressed
@@ -641,7 +642,7 @@ func (m *Monitor) checkClock(t time.Time) {
 	if ok != -1 && ok != m.ClockOK {
 		m.Store.Raw(t, logstore.ClockLine(ok == 1, why))
 	}
-	m.ClockOK = ok
+	m.ClockOK, m.clockWhy = ok, why
 }
 
 // maintenance runs every minute: gateway changes, compressing and cleanup.

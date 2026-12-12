@@ -32,25 +32,27 @@ var clockCache struct {
 	sync.Mutex
 	ok      int
 	why     string
+	raw     int // w32tm's own last answer, before W32ConfirmNotSynced
 	at      time.Time
 	running bool
 }
 
-// ClockStatus returns 1 synced, 0 not synced (with why), -1 unknown. The
-// check runs w32tm in the background every ten minutes; callers get the last
-// answer straight away.
+// ClockStatus returns 1 synced, 0 not synced (with why), -1 unknown (with
+// why, when there's one). The check runs w32tm in the background every ten
+// minutes; callers get the last answer straight away.
 func ClockStatus() (int, string) {
 	clockCache.Lock()
 	defer clockCache.Unlock()
 	if clockCache.at.IsZero() {
-		clockCache.ok = -1
+		clockCache.ok, clockCache.raw = -1, -1
 	}
 	if !clockCache.running && time.Since(clockCache.at) > 10*time.Minute {
 		clockCache.running = true
 		go func() {
-			ok, why := queryW32Time()
+			raw, why := queryW32Time()
 			clockCache.Lock()
-			clockCache.ok, clockCache.why, clockCache.at, clockCache.running = ok, why, time.Now(), false
+			ok, why := W32ConfirmNotSynced(clockCache.raw, raw, why)
+			clockCache.ok, clockCache.why, clockCache.raw, clockCache.at, clockCache.running = ok, why, raw, time.Now(), false
 			clockCache.Unlock()
 		}()
 	}
@@ -75,7 +77,7 @@ func ParseW32TimeStatus(out string, err error) (int, string) {
 	case strings.Contains(low, "0x80070426"), strings.Contains(low, "has not been started"):
 		// Windows Time on many desktops only starts when it's time to sync, so
 		// "not running" doesn't mean the clock is wrong.
-		return -1, ""
+		return -1, W32TimeStopped
 	case strings.Contains(low, "free-running system clock"):
 		return 0, "Windows Time is free-running, with no time source"
 	case strings.Contains(low, "local cmos clock"):

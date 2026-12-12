@@ -898,7 +898,7 @@ function renderMonitor(s) {
   }
   add("Service", s.service || "unknown");
   if (!s.stale) add("Running for", fmtDur(s.uptime_sec));
-  add("Clock", s.clock === 1 ? "synchronised" : s.clock === 0 ? el("span", { style: "color:var(--bad);font-weight:600", text: "NOT synchronised" }) : "unknown");
+  add("Clock", s.clock === 1 ? "synchronised" : s.clock === 0 ? el("span", { style: "color:var(--bad);font-weight:600", text: "NOT synchronised" }) : "unknown" + (s.clock_why ? " (" + s.clock_why + ")" : ""));
   if (s.wifi) add("Wi-Fi", s.wifi.connected ? (s.wifi.ssid || "connected") + (s.wifi.quality ? " · signal " + s.wifi.quality + "%" : "") : "disconnected");
   const c = s.cleanup || {};
   if (c.disk_total) add("Logs", `${humanBytes(c.log_bytes)} · disk ${humanBytes(c.disk_free)} free`);
