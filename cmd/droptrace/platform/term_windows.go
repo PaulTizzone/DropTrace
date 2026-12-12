@@ -28,9 +28,14 @@ func WithoutEchoOn(in *os.File, out io.Writer, read func() (string, error)) (str
 }
 
 // OpenTerminal opens the console, so install can ask a question when
-// someone's at one. With no console (RMM, a scheduled task) it says so with
-// ok false.
+// someone's at one. With no console (RMM, a scheduled task), or standard
+// input not the console (ssh without -t gives a hidden console nobody can
+// type in, #84), it says so with ok false.
 func OpenTerminal() (in *os.File, out io.Writer, closeIt func(), ok bool) {
+	var stdinMode uint32
+	if syscall.GetConsoleMode(syscall.Handle(os.Stdin.Fd()), &stdinMode) != nil {
+		return nil, nil, nil, false
+	}
 	ci, err := os.OpenFile("CONIN$", os.O_RDWR, 0)
 	if err != nil {
 		return nil, nil, nil, false

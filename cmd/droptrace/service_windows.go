@@ -396,6 +396,9 @@ func cmdInstall(cfgPath string, opts []string) int {
 // service (the MSI's SERVICE_ACCOUNT can choose another).
 const svcAccount = `NT SERVICE\droptrace`
 
+// createOrUpdateService makes the service, or updates it when it's there.
+// The password is NULL: a virtual account such as NT SERVICE\droptrace has
+// none, and CreateService refuses one given as "" (#84).
 func createOrUpdateService(exe, account string) error {
 	scm, _, err := platform.ProcOpenSCManagerW.Call(0, 0, 0xF003F) // SC_MANAGER_ALL_ACCESS
 	if scm == 0 {
@@ -409,7 +412,7 @@ func createOrUpdateService(exe, account string) error {
 		svc, _, err = platform.ProcCreateServiceW.Call(scm, uintptr(unsafe.Pointer(platform.U16(platform.SvcName))), uintptr(unsafe.Pointer(platform.U16(platform.SvcDisplayName))),
 			0xF01FF, 0x10, 2, 1, // SERVICE_ALL_ACCESS, WIN32_OWN_PROCESS, AUTO_START, ERROR_NORMAL
 			uintptr(unsafe.Pointer(platform.U16(bin))), 0, 0, uintptr(unsafe.Pointer(&deps[0])),
-			uintptr(unsafe.Pointer(platform.U16(account))), uintptr(unsafe.Pointer(platform.U16(""))))
+			uintptr(unsafe.Pointer(platform.U16(account))), 0)
 		if svc == 0 {
 			return err
 		}
@@ -418,7 +421,7 @@ func createOrUpdateService(exe, account string) error {
 		const noChange = 0xFFFFFFFF // SERVICE_NO_CHANGE
 		if r, _, err := platform.ProcChangeServiceConfigW.Call(svc, noChange, noChange, noChange,
 			uintptr(unsafe.Pointer(platform.U16(bin))), 0, 0, uintptr(unsafe.Pointer(&deps[0])),
-			uintptr(unsafe.Pointer(platform.U16(account))), uintptr(unsafe.Pointer(platform.U16(""))), 0); r == 0 {
+			uintptr(unsafe.Pointer(platform.U16(account))), 0, 0); r == 0 {
 			platform.ProcCloseServiceHandle.Call(svc)
 			return err
 		}

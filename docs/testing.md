@@ -92,6 +92,7 @@ Once it's published, before the release counts as done:
 
 - [ ] Silent MSI install with `TRAY=0` as SYSTEM (the way an RMM tool runs it), and a silent upgrade from the previous release
 - [ ] Upgrade from the previous release by double-clicking the new MSI
+- [ ] `droptrace.exe install --server` (no MSI) at an administrator's console asks for the login and makes the service as `NT SERVICE\droptrace`; through `ssh host 'droptrace.exe install --server'` it doesn't ask and says how (#84)
 - [ ] The service, its pings and traceroutes, `w32tm` clock check, folder permissions
 - [x] Web page with `WEB_PORT=443` and its firewall rule, reached from another machine (v0.5.1-beta)
 
