@@ -26,6 +26,7 @@ func TestLogMatcherKinds(t *testing.T) {
 		"warning":   {Text: ts + "WARNING the web page didn't start", File: logstore.SystemExt},
 		"settings":  {Text: ts + "SETTINGS targets 8.8.8.8, DNS google.com via system every 60s, TCP 1.1.1.1:443", File: logstore.RawExt},
 		"changed":   {Text: ts + "SETTINGS CHANGED since the last start (saved from the command line by root at 2026-12-08 21:20):\n  KEEP_DAYS: 90 → 60", File: logstore.SystemExt},
+		"profiles":  {Text: ts + "PROFILES made Home (a copy of default), from the web page by tester from 192.168.1.20", File: logstore.SystemExt},
 		"updated":   {Text: ts + "UPDATED DropTrace v0.4.0-beta → v0.4.1-beta", File: logstore.SystemExt},
 		"check":     {Text: ts + "UPDATE CHECK (automatic, from the desktop app): up to date (running v0.4.1-beta)", File: logstore.SystemExt},
 		"upstart":   {Text: ts + "UPDATE STARTED DropTrace v0.5.0-beta → v0.5.1-beta (from the command line)", File: logstore.SystemExt},
@@ -40,7 +41,7 @@ func TestLogMatcherKinds(t *testing.T) {
 		"alert":     {Text: ts + "ALERT sent: Dropout (high)", File: logstore.EventsExt},
 	}
 	want := map[string][]string{
-		"events":     {"dropout", "verdict", "wifi", "warning", "start", "changed", "updated", "upstart", "upfail", "reinst", "ipchange", "router", "speed", "speedev", "adapterev", "alert"},
+		"events":     {"dropout", "verdict", "wifi", "warning", "start", "changed", "profiles", "updated", "upstart", "upfail", "reinst", "ipchange", "router", "speed", "speedev", "adapterev", "alert"},
 		"hits":       {"missed", "notsent", "dropout", "retrace", "start", "settings"},
 		"dropouts":   {"dropout", "verdict"},
 		"missed":     {"missed", "notsent"},
@@ -49,8 +50,8 @@ func TestLogMatcherKinds(t *testing.T) {
 		"tcp":        {},
 		"traceroute": {"trace", "retrace"},
 		"adapter":    {"wifi", "signal", "adapterev"},
-		"system":     {"login", "warning", "changed", "updated", "check", "upstart", "upfail", "reinst"},
-		"settings":   {"changed"},
+		"system":     {"login", "warning", "changed", "profiles", "updated", "check", "upstart", "upfail", "reinst"},
+		"settings":   {"changed", "profiles"},
 		"updates":    {"updated", "check", "upstart", "upfail", "reinst"},
 		"signins":    {"login"},
 		"network":    {"pubip", "ipchange", "router"},

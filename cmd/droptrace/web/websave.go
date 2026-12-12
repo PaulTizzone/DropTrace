@@ -266,8 +266,40 @@ func (s *webSaver) profile(ctx context.Context, in map[string]any, by string) ma
 		out["error"] = res.Error
 	default:
 		out["ok"], out["profile"], out["active"], out["restarting"] = true, config.ActiveProfile(), config.ActiveProfile(), res.Restart
+		if m := s.a.monitor(); m != nil {
+			if what := profileChange(req, res.Restart); what != "" {
+				m.WebProfileChanged(time.Now(), what, by)
+			}
+		}
 	}
 	return out
+}
+
+// profileChange words a profile change from the web page for the system log
+// (#88), or "" when nothing changed.
+func profileChange(req system.WebSaveRequest, restart bool) string {
+	name := func(n string) string {
+		if p := config.FindProfile(config.ConfigRoot(), n); p != "" {
+			return p
+		}
+		return n
+	}
+	switch req.Action {
+	case "new":
+		if req.Profile == "" {
+			return "made " + name(req.Name) + " (the standard settings, with this web page's)"
+		}
+		return "made " + name(req.Name) + " (a copy of " + name(req.Profile) + ")"
+	case "rename":
+		return "renamed " + req.Name + " to " + name(req.NewName)
+	case "delete":
+		return "deleted " + req.Name + " (its logs kept)"
+	case "use":
+		if restart {
+			return "now monitoring " + config.ActiveProfile() + ": the service restarts on it"
+		}
+	}
+	return ""
 }
 
 func (s *webSaver) submit(ctx context.Context, req system.WebSaveRequest) (*system.WebSaveResult, error) {

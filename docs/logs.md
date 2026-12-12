@@ -56,6 +56,7 @@ Lines in the system log:
 | `BASELINE`, `WARNING`, `NOTE` | Measuring the baseline, and anything that needs your attention |
 | `CLEANUP` | A day's logs were deleted, and why |
 | `NETWORK` | The network a [profile](configuration.md#profiles) recognises, by its router (with the router's MAC address) |
+| `PROFILES` | A profile was made, renamed, deleted or monitored from the web page, by whom and from where (in the monitored profile's system log; for Monitor, before the service restarts on the other) |
 | `WEB LOGIN` | Someone signed in to the web page (once per address an hour, and again after a wrong login) |
 | `WEB LOGIN FAILED` | A wrong login to the web page, and whether the user name or the password was wrong (neither is logged) |
 | `WEB LOGIN LOCKED OUT` | An address got the web page's login wrong too many times |

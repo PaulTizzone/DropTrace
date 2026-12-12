@@ -953,6 +953,14 @@ func (m *Monitor) WebSignIn(t time.Time, ip, user string) {
 	platform.LogSignIn(platform.SignInOK, fmt.Sprintf("Web page: %s signed in as %q.", ip, user))
 }
 
+// WebProfileChanged logs a profile change made from the web page (#88): new,
+// rename, delete, or monitoring another (written before the restart).
+func (m *Monitor) WebProfileChanged(t time.Time, what, by string) {
+	m.Mu.Lock()
+	defer m.Mu.Unlock()
+	m.Systemf(t, "PROFILES %s, from the web page by %s", what, by)
+}
+
 // WebSignInFailed logs a wrong login to the web page. The password is never
 // logged, nor a wrong user name (people type passwords into it by mistake).
 func (m *Monitor) WebSignInFailed(t time.Time, ip, why string) {

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 )
 
 // While the web page may save (#80), it takes a POST only on the page's own
@@ -134,6 +136,28 @@ func TestWebSaverRefuses(t *testing.T) {
 	for _, what := range []string{"cleanup", "service", "install-update", "pick-folder", "open-folder", "open-config", "import-pick", "save-rule"} {
 		if code, _ := call(what, map[string]any{}); code != 404 {
 			t.Errorf("%s: got %d, want 404", what, code)
+		}
+	}
+}
+
+// #88: profile changes from the web page, as the system log's PROFILES line
+// words them.
+func TestProfileChangeWording(t *testing.T) {
+	t.Setenv("DT_USER_MODE", "1") // profiles in an empty folder, not this computer's
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, c := range []struct {
+		req     system.WebSaveRequest
+		restart bool
+		want    string
+	}{
+		{system.WebSaveRequest{Action: "new", Name: "Home"}, false, "made Home (the standard settings, with this web page's)"},
+		{system.WebSaveRequest{Action: "new", Name: "Home", Profile: "Work"}, false, "made Home (a copy of Work)"},
+		{system.WebSaveRequest{Action: "rename", Name: "Home", NewName: "Flat"}, false, "renamed Home to Flat"},
+		{system.WebSaveRequest{Action: "delete", Name: "Flat"}, false, "deleted Flat (its logs kept)"},
+		{system.WebSaveRequest{Action: "use", Name: "default"}, false, ""}, // already monitored: nothing changed
+	} {
+		if got := profileChange(c.req, c.restart); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.req, got, c.want)
 		}
 	}
 }
