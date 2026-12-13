@@ -141,7 +141,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 		Help: "on or off. Asks an outside service for your public IP and records every change.\nA new public IP can show the connection to the ISP was set up again, even when pings\nbarely missed. Also checks whether the public IP is on your own equipment (CGNAT)."},
 	{Key: "PUBLIC_IP_URLS", Default: "https://api.ipify.org, https://icanhazip.com", Section: "Public IP",
 		Help: "Services to ask, tried in order, over HTTPS. Each must return just the IP as plain text."},
-	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks."},
+	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks. It's also checked as soon as a dropout ends,\nso the report can say whether it changed."},
 
 	// Speed test (only when someone runs one)
 	{Key: "SPEEDTEST_LIBRESPEED", Default: "off", Section: "Speed test",

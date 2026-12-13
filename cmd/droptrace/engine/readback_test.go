@@ -47,6 +47,9 @@ func TestReadBack(t *testing.T) {
 	}
 	gw.Label = "your router"
 	m.Probes[1].Label = "shared range"
+	// The public IP check the engine runs when the connection is back (#92):
+	// the test runs it in the same second.
+	m.publicIPNow = make(chan struct{}, 1)
 
 	t0 := time.Date(2026, 12, 4, 9, 0, 0, 0, time.Local)
 	at := func(s int) time.Time { return t0.Add(time.Duration(s) * time.Second) }
@@ -227,9 +230,21 @@ func TestReadBack(t *testing.T) {
 			state = func(int, *Probe) reply { return reply{} } // Wi-Fi reconnecting after the sleep
 		}
 		round(s)
+		select {
+		case <-m.publicIPNow:
+			ip := "203.0.113.7"
+			if s >= 2150 {
+				ip = "203.0.113.9" // a new address across the dropout at 2150
+			}
+			publicIP(s, ip)
+		default:
+		}
 	}
 	m.stop(at(3400))
 	m.Store.Close()
+	if raw, _ := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04.log"); !strings.Contains(string(raw), "DNS lookups and public IP check started") {
+		t.Error("CONNECTION RESTORED should say it started the public IP check (#92)")
+	}
 	if dump := os.Getenv("DT_READBACK_DUMP"); dump != "" {
 		b, _ := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04.log")
 		os.WriteFile(dump, b, 0o644)

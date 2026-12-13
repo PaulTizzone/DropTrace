@@ -163,6 +163,7 @@ func outageRule(typ string) (string, string) {
 // ---- public IP ----
 
 func (a *Analyser) publicIP(t time.Time, ip, why string) {
+	a.publicIPAfter(t, ip, why)
 	text := "the public IP check works again"
 	if why != "" {
 		text = "the public IP check failed (" + why + ")"

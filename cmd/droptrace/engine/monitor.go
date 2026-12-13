@@ -75,6 +75,7 @@ type Monitor struct {
 	Minute      int64          `json:"-"`
 	hopsWatched int            // hops being pinged now (HOP_COUNT, or what "auto" chose)
 	PublicIP    string         `json:"-"`
+	publicIPNow chan struct{}  // a public IP check straight away: the connection is back (#92)
 	cgnat       string         // what the trace to the public IP last found: "yes", "no", "" (can't tell)
 	cgnatFor    string         // the public IP it last ran for
 	cgnatAt     time.Time
@@ -108,7 +109,7 @@ type WifiLive struct {
 }
 
 func NewMonitor(cfg *config.Config, store *logstore.Store, pinger *netprobe.Pinger) *Monitor {
-	m := &Monitor{Cfg: cfg, Store: store, Pinger: pinger, ClockOK: -1, linkDown: map[string]bool{}}
+	m := &Monitor{Cfg: cfg, Store: store, Pinger: pinger, ClockOK: -1, linkDown: map[string]bool{}, publicIPNow: make(chan struct{}, 1)}
 	m.Inet = trigger.Streak{After: cfg.DropAfter}
 	m.pause.Every = cfg.PingEvery
 	m.Speed = NewSpeedTests(cfg, func(r *logstore.SpeedResult) error {
@@ -538,7 +539,8 @@ func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
 // inetRound is the engine's dropout trigger: when every IPv4 target has
 // missed DROP_AFTER rounds in a row it writes DROPOUT DETECTED and starts a
 // traceroute and the TCP checks every 2 s; when one answers again,
-// CONNECTION RESTORED and another traceroute.
+// CONNECTION RESTORED, another traceroute, the DNS lookups and the public IP
+// check.
 func (m *Monitor) inetRound(t time.Time, res []PingResult) {
 	n, allFail := 0, true
 	for _, r := range res {
@@ -584,6 +586,11 @@ func (m *Monitor) inetRound(t time.Time, res []PingResult) {
 			// within seconds of the connection's return (#74).
 			started = append(started, "DNS lookups")
 		}
+		if m.Cfg.PublicIP && m.publicIPNow != nil {
+			// Checked now, not up to PUBLIC_IP_EVERY later, so a change
+			// is tied to the dropout (#92).
+			started = append(started, "public IP check")
+		}
 		if m.burstTCP() {
 			stopped = append(stopped, "TCP checks every 2s")
 		}
@@ -592,6 +599,12 @@ func (m *Monitor) inetRound(t time.Time, res []PingResult) {
 		go m.runTrace("restored")
 		if m.Cfg.DNSEvery > 0 && m.Pinger != nil { // no Pinger only in tests
 			go m.checkDNS()
+		}
+		if m.Cfg.PublicIP {
+			select {
+			case m.publicIPNow <- struct{}{}:
+			default: // one is already waiting (none in tests)
+			}
 		}
 	}
 }

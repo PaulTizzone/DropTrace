@@ -262,8 +262,11 @@ func FetchPublicIP(urls []string, iface string) (string, error) {
 	return "", lastErr
 }
 
+// publicIPLoop checks the public IP every PUBLIC_IP_EVERY, and straight away
+// when the connection comes back after a dropout (#92); the regular checks
+// then count from that one.
 func (m *Monitor) publicIPLoop(ctx context.Context) {
-	every(ctx, 10*time.Second, m.Cfg.PublicIPEvery, func() {
+	check := func() {
 		t0 := time.Now()
 		ip, err := FetchPublicIP(m.Cfg.PublicIPURLs, m.Cfg.Interface)
 		why := ""
@@ -277,7 +280,28 @@ func (m *Monitor) publicIPLoop(ctx context.Context) {
 		if err == nil {
 			m.checkCGNAT(ip)
 		}
-	})
+	}
+	first := time.NewTimer(10 * time.Second)
+	defer first.Stop()
+	select {
+	case <-ctx.Done():
+		return
+	case <-first.C:
+	case <-m.publicIPNow:
+	}
+	check()
+	tk := time.NewTicker(m.Cfg.PublicIPEvery)
+	defer tk.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tk.C:
+		case <-m.publicIPNow:
+			tk.Reset(m.Cfg.PublicIPEvery)
+		}
+		check()
+	}
 }
 
 func (m *Monitor) processPublicIP(t time.Time, ip string, err error) {

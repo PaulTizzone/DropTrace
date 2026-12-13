@@ -80,7 +80,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 |---|---|---|
 | `PUBLIC_IP_CHECK` | `on` | Ask an outside service for your public IP, log every change, and trace the route to it to see whether it's on your own equipment (CGNAT). `off` if you'd rather nothing contacts a third party (the CGNAT check is off too). |
 | `PUBLIC_IP_URLS` | `https://api.ipify.org, https://icanhazip.com` | Services to ask, in order, over HTTPS (`https://` only). Each must reply with just the IP. |
-| `PUBLIC_IP_EVERY` | `300` | Seconds between checks. |
+| `PUBLIC_IP_EVERY` | `300` | Seconds between checks. It's also checked as soon as a dropout ends, so the dropout shows the public IP before and after it. |
 
 **Speed test** *(only when someone runs one)*
 

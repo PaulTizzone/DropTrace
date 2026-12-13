@@ -79,7 +79,8 @@ type Analyser struct {
 	tcpHist            []tcpSample
 	links              []*linkSpan // recent adapter and Wi-Fi outages, for verdicts
 	linkDown           map[string]*linkSpan
-	pending            []*pendingDrop // dropouts waiting for their traceroute
+	pending            []*pendingDrop // dropouts waiting for their traceroute or the public IP check after them
+	ipAfterDrop        bool           // this run checks the public IP when a dropout ends (#92)
 	PublicIP           string
 	PublicIPAt         time.Time
 	routeSig           []string
@@ -383,6 +384,9 @@ func (a *Analyser) settings(s logstore.RawSettings) {
 	if s.TraceMaxHops > 0 {
 		c.TraceMaxHops = s.TraceMaxHops
 	}
+	// A run whose SETTINGS line says the public IP is checked has a check
+	// after each dropout (#92).
+	a.ipAfterDrop = s.PublicIP != "" && s.PublicIP != "off"
 	switch s.Hops {
 	case "":
 	case "off":
@@ -440,7 +444,7 @@ func (a *Analyser) closeRun(t time.Time, ran string) {
 		}
 	}
 	for _, pd := range append([]*pendingDrop(nil), a.pending...) {
-		pd.traceDone = true
+		pd.traceDone, pd.ipWait = true, false
 		a.writeDropout(t, pd)
 	}
 	a.trackOutage(t, &a.dnsOut, false, true, "dns", "DNS OUTAGE", "DNS outage", "every DNS lookup failed on every server", ended)
@@ -470,6 +474,7 @@ func (a *Analyser) closeRun(t time.Time, ran string) {
 // ping is a round: each probe's reply, in the PING line's order.
 func (a *Analyser) ping(t time.Time, rs []logstore.Reply) {
 	a.active = true
+	a.publicIPGaveUp(t)
 	minute := t.Unix() / 60 * 60
 	if minute != a.minute {
 		a.flushMinute(time.Unix(minute, 0))
@@ -745,6 +750,9 @@ func (a *Analyser) startDropout(t time.Time, g *dgroup) {
 	g.id = a.newID(g.evType, g.Since())
 	title, group := "Internet dropout", "internet"
 	pd := &pendingDrop{id: g.id, start: g.Since(), evType: g.evType, traceDone: true}
+	if g.evType == "dropout" {
+		pd.ipBefore, pd.ipBeforeAt = a.PublicIP, a.PublicIPAt
+	}
 	if g.evType == "ipv6" {
 		title, group = "IPv6 dropout", "ipv6"
 		a.linef(t, "*** IPV6 DROPOUT DETECTED *** (first missed ping at %s; none of the IPv6 targets answered)", g.Since().Format("15:04:05"))
@@ -783,14 +791,78 @@ func (a *Analyser) endDropout(t time.Time, g *dgroup, note string, back []string
 	}
 	a.linef(t, "VERDICT %s dropout from %s, down for %s%s: %s (evidence: %s)", map[string]string{"dropout": "internet", "ipv6": "IPv6"}[g.evType],
 		start.Format("15:04:05"), human.Dur(d), note, pd.verdict.Text, pd.verdict.Evidence)
+	// The engine checks the public IP as soon as the connection is back
+	// (#92): the dropout waits for that check, as for its traceroute.
+	pd.ipWait = g.evType == "dropout" && note == "" && a.ipAfterDrop
 	if pd.traceDone {
 		a.writeDropout(t, pd)
 	}
 }
 
-// writeDropout gives out a dropout's record once it has ended and its
-// traceroute is in.
+// publicIPWait is how long an ended dropout waits for the public IP check
+// after it: a check under way when the connection came back finishes first,
+// and each address the check asks can take 10 s.
+const publicIPWait = 90 * time.Second
+
+// publicIPAfter gives the first public IP check after a dropout ended to the
+// dropouts waiting for it. A check that started during the dropout doesn't
+// count.
+func (a *Analyser) publicIPAfter(t time.Time, ip, why string) {
+	for _, pd := range append([]*pendingDrop(nil), a.pending...) {
+		if !pd.ipWait || !pd.ended || t.Before(pd.end) {
+			continue
+		}
+		pd.ipWait, pd.ipGot, pd.ipAfter, pd.ipAfterAt, pd.ipWhy = false, true, ip, t, why
+		if pd.traceDone {
+			a.writeDropout(t, pd)
+		}
+	}
+}
+
+// publicIPGaveUp stops waiting for a public IP check that didn't come (an
+// older version's log, or the check stuck).
+func (a *Analyser) publicIPGaveUp(t time.Time) {
+	for _, pd := range append([]*pendingDrop(nil), a.pending...) {
+		if pd.ipWait && pd.ended && t.Sub(pd.end) > publicIPWait {
+			pd.ipWait = false
+			if pd.traceDone {
+				a.writeDropout(t, pd)
+			}
+		}
+	}
+}
+
+// publicIPText says what the public IP checks either side of a dropout
+// found, or "" when there was no check after it.
+func (pd *pendingDrop) publicIPText() string {
+	if !pd.ipGot {
+		return ""
+	}
+	before := ""
+	if pd.ipBefore != "" {
+		before = fmt.Sprintf("%s before (checked %s)", pd.ipBefore, pd.ipBeforeAt.Format("15:04:05"))
+	}
+	switch {
+	case pd.ipWhy != "" && before != "":
+		return "public IP " + before + "; the check after it failed (" + pd.ipWhy + ")"
+	case pd.ipWhy != "":
+		return "the public IP check after it failed (" + pd.ipWhy + ")"
+	case before == "":
+		return fmt.Sprintf("public IP %s after (checked %s)", pd.ipAfter, pd.ipAfterAt.Format("15:04:05"))
+	case pd.ipAfter == pd.ipBefore:
+		return fmt.Sprintf("public IP %s, unchanged after (checked %s)", before, pd.ipAfterAt.Format("15:04:05"))
+	}
+	return fmt.Sprintf("public IP %s, %s after (checked %s)", before, pd.ipAfter, pd.ipAfterAt.Format("15:04:05"))
+}
+
+// writeDropout tells the rules engine a dropout has ended once its
+// traceroute is in, and gives out its record once the public IP check after
+// it is in too (#92), or wasn't run.
 func (a *Analyser) writeDropout(t time.Time, pd *pendingDrop) {
+	if pd.ipWait && pd.ended {
+		a.dropoutEnded(t, pd)
+		return
+	}
 	for i, p := range a.pending {
 		if p == pd {
 			a.pending = append(a.pending[:i], a.pending[i+1:]...)
@@ -798,6 +870,12 @@ func (a *Analyser) writeDropout(t time.Time, pd *pendingDrop) {
 		}
 	}
 	v := pd.verdict
+	if ip := pd.publicIPText(); ip != "" {
+		if v.Evidence != "" {
+			v.Evidence += "; "
+		}
+		v.Evidence += ip
+	}
 	if len(pd.hops) > 0 && v.Layer != "lan" {
 		last := -1
 		for i, h := range pd.hops {
@@ -827,9 +905,19 @@ func (a *Analyser) writeDropout(t time.Time, pd *pendingDrop) {
 	}
 	a.event(t, logstore.Rec{Type: pd.evType, ID: pd.id, Start: pd.start.Unix(), End: end.Unix(), Dur: human.Round1(end.Sub(pd.start).Seconds()),
 		Title: title, Layer: v.Layer, Verdict: v.Text, Evidence: v.Evidence, Hops: pd.hops})
-	if pd.evType == "dropout" {
-		a.Eng.DropoutEnd(t, end.Sub(pd.start), strings.ToLower(LayerNames[v.Layer]))
+	if !pd.engDone {
+		pd.end = end
+		a.dropoutEnded(t, pd)
 	}
+}
+
+// dropoutEnded tells the rules engine an internet dropout ended, once.
+func (a *Analyser) dropoutEnded(t time.Time, pd *pendingDrop) {
+	if pd.engDone || pd.evType != "dropout" {
+		return
+	}
+	pd.engDone = true
+	a.Eng.DropoutEnd(t, pd.end.Sub(pd.start), strings.ToLower(LayerNames[pd.verdict.Layer]))
 }
 
 // ---- every minute ----
@@ -1123,6 +1211,16 @@ type pendingDrop struct {
 	traceDone bool
 	hops      []netprobe.Hop
 	verdict   verdict
+
+	// The public IP checks either side of an internet dropout (#92).
+	ipBefore   string
+	ipBeforeAt time.Time
+	ipWait     bool // ended, waiting for the check after it
+	engDone    bool // the rules engine has been told it ended
+	ipGot      bool
+	ipAfter    string
+	ipAfterAt  time.Time
+	ipWhy      string // the check after it failed
 }
 
 type outage struct {

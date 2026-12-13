@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- The public IP is checked as soon as a dropout ends, not up to 5 minutes later, and each dropout shows the public IP before and after it (in What was measured, the incidents and the reports), so a new address can be tied to the dropout (#92).
+
 ## v0.6.0-beta - 2026-12-13
 
 ### Added

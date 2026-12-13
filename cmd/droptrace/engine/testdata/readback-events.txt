@@ -75,9 +75,9 @@
 [2026-12-04 09:36:00 +1100] EVENT END high Dropout: down for 2m 40s, pings stopped: local network
 [2026-12-04 09:36:00 +1100] GATEWAY UP gateway 192.168.1.1 (down for 2m 40s)
 [2026-12-04 09:36:00 +1100] EVENT END high Router unreachable: gateway 192.168.1.1, back to normal after 0 lost (106751d 23h)
-[2026-12-04 09:36:40 +1100] PUBLIC IP CHANGED from 203.0.113.7 to 203.0.113.9
-[2026-12-04 09:36:40 +1100] EVENT medium Public IP changed: from 203.0.113.7 to 203.0.113.9
-[2026-12-04 09:37:40 +1100] INCIDENT critical Repeated dropouts: 8 events from 09:33:20 to 09:36:40 (3m 20s)
+[2026-12-04 09:36:00 +1100] PUBLIC IP CHANGED from 203.0.113.7 to 203.0.113.9
+[2026-12-04 09:36:00 +1100] EVENT medium Public IP changed: from 203.0.113.7 to 203.0.113.9
+[2026-12-04 09:37:00 +1100] INCIDENT critical Repeated dropouts: 8 events from 09:33:20 to 09:36:00 (2m 40s)
 [2026-12-04 09:38:20 +1100] ROUTE CHANGED: hop 2 100.64.1.1 → 100.64.1.2
 [2026-12-04 09:38:20 +1100] EVENT info Route changed: hop 2 100.64.1.1 → 100.64.1.2
 [2026-12-04 09:40:00 +1100] EVENT low Latency spike: 8.8.8.8 (Google), reply of 900ms (over 150ms)

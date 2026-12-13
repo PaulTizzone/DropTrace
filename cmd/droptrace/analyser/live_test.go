@@ -51,6 +51,14 @@ func (lg *liveLog) start() {
 	lg.store.StartRaw(lg.now, logstore.SettingsLine(lg.cfg, false))
 }
 
+// back writes n rounds with every target answering after a dropout, with
+// the public IP check the engine runs when the connection is back (#92).
+func (lg *liveLog) back(n int) {
+	lg.rounds(1, true)
+	lg.store.Raw(lg.now, logstore.PublicIPLine("203.0.113.7", ""))
+	lg.rounds(n-1, true)
+}
+
 // rounds writes n rounds of pings, every target answering or none.
 func (lg *liveLog) rounds(n int, ok bool) {
 	for range n {
@@ -112,7 +120,7 @@ func TestLiveReplaysQuietlyThenFollows(t *testing.T) {
 	lg.start()
 	lg.rounds(30, true)
 	lg.rounds(10, false)
-	lg.rounds(30, true)
+	lg.back(30)
 	l.poll()
 	l.poll() // nothing new: the last entry is finished
 	if lg.count(lg.events, "LOG ENDS ") != 1 {
@@ -205,7 +213,7 @@ func TestLiveSurvivesAPanic(t *testing.T) {
 	lg.rounds(4, false)
 	bad[lg.now.Unix()] = true
 	lg.rounds(6, false)
-	lg.rounds(30, true)
+	lg.back(30)
 	l.poll()
 	l.poll()
 	if lg.count(lg.system, "WARNING the analyser failed on a PING line") != 1 {
@@ -276,7 +284,8 @@ func TestDropoutWaitsForItsTraceroute(t *testing.T) {
 	traceAt := lg.now
 	lg.rounds(10, false)
 	lg.rounds(1, true)
-	lg.store.Raw(lg.now, logstore.RestoredLine([]string{"8.8.8.8"}, nil, nil))
+	lg.store.Raw(lg.now, logstore.RestoredLine([]string{"8.8.8.8"}, []string{"public IP check"}, nil))
+	lg.store.Raw(lg.now, logstore.PublicIPLine("203.0.113.7", ""))
 	lg.rounds(5, true)
 	l.poll()
 	l.poll()
@@ -300,5 +309,54 @@ func TestDropoutWaitsForItsTraceroute(t *testing.T) {
 	}
 	if got == nil || len(got.Hops) != 3 || !strings.Contains(got.Verdict, "got as far as hop 3 (203.0.113.1)") {
 		t.Fatalf("the dropout's record should carry its traceroute: %+v", got)
+	}
+}
+
+// A dropout's evidence says what the public IP checks either side of it
+// found (#92). A check that started during the dropout doesn't count as the
+// one after it, and with no check after it the record waits 90 s at most.
+func TestDropoutPublicIPBeforeAndAfter(t *testing.T) {
+	lg := newLiveLog(t, time.Date(2026, 12, 4, 9, 0, 0, 0, time.Local))
+	l := lg.live()
+	lg.start()
+	lg.rounds(5, true)
+	lg.store.Raw(lg.now, logstore.PublicIPLine("203.0.113.7", ""))
+	before := lg.now.Format("15:04:05")
+	lg.rounds(25, true)
+	lg.rounds(10, false)
+	during := lg.now
+	lg.rounds(1, true)
+	lg.store.Raw(during, logstore.PublicIPLine("", "timed out")) // started during the dropout, written after it
+	lg.store.Raw(lg.now, logstore.PublicIPLine("203.0.113.9", ""))
+	after := lg.now.Format("15:04:05")
+	lg.rounds(5, true)
+	l.poll()
+	l.poll()
+	drops := func() []logstore.Rec {
+		var out []logstore.Rec
+		for _, r := range l.State(lg.now).Recent {
+			if r.Type == "dropout" {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	want := "public IP 203.0.113.7 before (checked " + before + "), 203.0.113.9 after (checked " + after + ")"
+	if d := drops(); len(d) != 1 || !strings.HasSuffix(d[0].Evidence, "; "+want) {
+		t.Fatalf("want evidence ending %q: %+v", want, d)
+	}
+
+	lg.rounds(10, false)
+	lg.rounds(60, true) // no check after it
+	l.poll()
+	l.poll()
+	if n := len(drops()); n != 1 {
+		t.Fatalf("%d dropout records 60 s after the second ended, want 1: it waits for the check", n)
+	}
+	lg.rounds(35, true)
+	l.poll()
+	l.poll()
+	if d := drops(); len(d) != 2 || strings.Contains(d[0].Evidence+d[1].Evidence, "unchanged") {
+		t.Fatalf("after 90 s the second dropout's record should be out, without a public IP: %+v", d)
 	}
 }
