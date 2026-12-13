@@ -40,6 +40,9 @@ const humanBytes = n => n + " bytes";
 (function () {
   let payload = null; // what was last loaded
   let mode = "programs";
+  // The downloads' line endings (#95): "crlf" for Windows, as the program
+  // writes its own files there. Opening a file with CRLF picks it.
+  let eol = "lf";
   const parse = s => { const r = JSON.parse(s); if (r && r.error) throw new Error(r.error); return r; };
 
   // The calls settings.js makes, answered by the WebAssembly side.
@@ -84,6 +87,7 @@ const humanBytes = n => n + " bytes";
       if (f.size > 1 << 20) { toast(f.name + " is too big to be a DropTrace config file.", "bad"); return; }
       const text = await f.text();
       files[whichFile(f.name, text)] = text;
+      if (text.includes("\r\n")) eol = "crlf";
     }
     useFiles(files);
   }
@@ -136,8 +140,15 @@ const humanBytes = n => n + " bytes";
 
   /* ---------- the files ---------- */
 
+  // withEol gives a file the chosen line endings; docker-compose.yml always
+  // has Linux ones (Compose runs it on Linux or in WSL).
+  function withEol(name, text) {
+    const lf = text.replace(/\r\n/g, "\n");
+    return eol === "crlf" && name !== "docker-compose.yml" ? lf.replace(/\n/g, "\r\n") : lf;
+  }
+
   function download(name, text) {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([withEol(name, text)], { type: "text/plain" }));
     const a = el("a", { href: url, download: name });
     document.body.append(a);
     a.click();
@@ -176,6 +187,7 @@ const humanBytes = n => n + " bytes";
       el("div", { class: "card-head" }, el("h2", { text: "Your files" }),
         r.files.length > 1 ? el("button", { class: "btn", onclick: () => r.files.forEach((f, i) => setTimeout(() => download(f.name, f.text), i * 300)) }, "Download all") : null),
       HOWTO[mode].map(t => el("p", { class: "small muted", text: t })),
+      eolChoice(),
       (r.notes || []).length ? el("div", { class: "note warn" }, r.notes.map(n => el("div", { text: n }))) : null,
       r.files.map(f => {
         const ta = el("textarea", { class: "conf-text mono", readonly: true, spellcheck: "false", rows: String(Math.min(24, f.text.split("\n").length)) });
@@ -189,6 +201,17 @@ const humanBytes = n => n + " bytes";
       }));
     out.replaceChildren(box);
     box.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // The line endings for the downloads, Linux or Windows (#95).
+  function eolChoice() {
+    const opts = [["lf", "Linux, macOS (LF)"], ["crlf", "Windows (CRLF)"]];
+    const seg = el("div", { class: "seg", role: "group", "aria-label": "Line endings" });
+    const draw = () => seg.replaceChildren(...opts.map(([v, label]) =>
+      el("button", { class: v === eol ? "active" : null, "aria-pressed": v === eol ? "true" : "false", onclick: () => { eol = v; draw(); } }, label)));
+    draw();
+    return el("div", { class: "row conf-eol" }, el("span", { class: "small", text: "Line endings for the downloads:" }), seg,
+      el("span", { class: "muted small", text: "docker-compose.yml always has Linux ones. Copy and the shell command use the text as shown." }));
   }
 
   window.DT_CONFIGURATOR = { mode: () => mode, intro, make };

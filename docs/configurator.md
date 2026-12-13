@@ -13,7 +13,7 @@ It's DropTrace itself, built for WebAssembly, running in your browser: the same 
 | **Programs** (CLI, desktop app, server, Docker) | `droptrace.conf`, `events.conf` and `report.conf`, plus a `docker-compose.yml` for the server edition with your settings in it |
 | **Scripts** | `droptrace-scripts.conf` (for the scripts, which are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)) |
 
-Each file can be downloaded, copied, or copied as shell lines that write it (`cat > droptrace.conf <<'DROPTRACE_EOF' …`), for pasting into an SSH session in the folder it goes in.
+Each file can be downloaded, copied, or copied as shell lines that write it (`cat > droptrace.conf <<'DROPTRACE_EOF' …`), for pasting into an SSH session in the folder it goes in. **Line endings for the downloads** picks Linux (LF, the default) or Windows (CRLF, as the program writes its own files on Windows); opening a file with Windows line endings picks Windows. `docker-compose.yml` always has Linux ones. The program reads either.
 
 **Updating files:** open them with **Open config files…** (or drop them on the page, or paste one in). Only the lines for settings you change are rewritten: comments, order and anything else in them are kept, as `droptrace set` does. A file in another config format (from another DropTrace version) is refused, as the program refuses it. A file that wasn't opened is only included when something in it changed, made from the defaults plus your changes, and the page says so: open your own copy to keep what's in it.
 
