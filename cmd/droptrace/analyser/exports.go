@@ -282,6 +282,12 @@ func SummaryText(rep *Report) string {
 		if len(fs.Worst) > 0 {
 			fmt.Fprintf(&b, "\nWorst hours:\n  %s\n", strings.Join(fs.Worst, "\n  "))
 		}
+		if len(rep.Patterns) > 0 {
+			fmt.Fprintf(&b, "\nPatterns:\n  %s\n", wrap(rep.PatternsNote, 70, "  "))
+			for _, l := range rep.Patterns {
+				fmt.Fprintf(&b, "  - %s\n", wrap(l, 68, "    "))
+			}
+		}
 		fmt.Fprintf(&b, "\nINCIDENTS\n---------\n")
 		for i := len(incs) - 1; i >= 0; i-- {
 			in := incs[i]

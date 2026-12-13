@@ -22,7 +22,7 @@ PDF sections:
 1. Service details (report.conf; left out of web-page reports without a login).
 2. Test method: targets, interval, timeout, wired/Wi-Fi, time zone, clock sync, monitored vs unmonitored time. From logs without their settings (the Viewer), the unknown parts say "not recorded in these logs" (`ReportMethod.Partial`).
 3. Baseline vs observed: latency, jitter and loss per target, router, ISP hop.
-4. Fault summary: counts by severity and where the pings stopped (LAN, router to ISP, inside ISP, past your network), total downtime, longest outage, time-of-day pattern.
+4. Fault summary: counts by severity and where the pings stopped (LAN, router to ISP, inside ISP, past your network), total downtime, longest outage, time-of-day pattern, and Patterns (#93, `patterns.go`; the dashboard's Insights and the text report too): from 3 dropouts, the busy hours 7–11 pm (the ACCC's) against the rest (share of monitored time, dropouts begun, time down, loss, latency, from the minutes), dropouts starting within 15 minutes of the same clock time on 3+ different days (up to three groups), and the shortest, middle and longest gap from one dropout's end to the next's start. Numbers only, no causes.
 5. What was measured (#44): each dropout and event with its times and what was measured (a dropout's evidence, the numbers only), no verdicts, layers or causes (`Report.Facts`, `facts.go`). The dashboard's Details tab and the text report have the same list.
 6. Every incident: start, end, duration, severity, verdict and evidence, failing probes, traceroute.
 7. Supporting evidence: public IP changes, route changes, DNS/TCP failures, speed tests.

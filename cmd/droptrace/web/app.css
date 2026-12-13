@@ -518,6 +518,9 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
 .legend .sev-dot { display: inline-block; vertical-align: middle; }
 .worst { margin: 0; padding-left: 20px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.patterns { margin-top: 18px; }
+.patterns h3 { font-size: 13px; margin: 0 0 4px; }
+.pattern-list { margin: 6px 0 0; padding-left: 20px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .heat { display: grid; grid-template-columns: 56px repeat(24, minmax(0, 1fr)); gap: 2px; margin-bottom: 8px; }
 .heat-c { aspect-ratio: 1.6; border-radius: 3px; min-height: 10px; }
 .heat-c.nodata { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--grid) 3px 4px) !important; }

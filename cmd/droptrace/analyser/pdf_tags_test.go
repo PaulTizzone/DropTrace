@@ -243,6 +243,9 @@ func TestPDFTagged(t *testing.T) {
 	rep := tocReport(t)
 	rep.SpeedTests = []*logstore.SpeedResult{{At: time.Now().Add(-time.Hour).Unix(), Mode: "standard", Provider: "Ookla", Server: "Example (1)", DownMbps: 100, UpMbps: 20,
 		ResultURL: "https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000002"}}
+	if len(rep.Patterns) == 0 {
+		t.Fatal("the report should have patterns (#93), so they're tagged too")
+	}
 	f := readPDF(t, RenderPDF(rep))
 	tg := readTags(t, f)
 

@@ -7,7 +7,7 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 | Tab | What's on it |
 |---|---|
 | **Overview** | Whether the internet is up now, the last 24 hours at a glance, a live view of the path through your router and the ISP's hops, the [baseline](configuration.md#baseline) (with **Re-measure**), open incidents, the [speed test](#speed-test) card, latency and loss charts, recent events and the monitor's own health. |
-| **Details** | Any period from an hour to 90 days, or **Custom** (a day and optional time at each end): every number, charts per probe, a day-by-day table, **Insights**, **What was measured** (facts only), every **incident** with its severity, verdict and traceroute, past speed tests and any time with no data, with the reason. |
+| **Details** | Any period from an hour to 90 days, or **Custom** (a day and optional time at each end): every number, charts per probe, a day-by-day table, **Insights** (with **Patterns** in when dropouts happen, such as busy hours against the rest, once there are 3 or more), **What was measured** (facts only), every **incident** with its severity, verdict and traceroute, past speed tests and any time with no data, with the reason. |
 | **Logs** | The raw, events and system logs for any period, filtered and searchable, with a download of what's shown. |
 | **Export** | Every download below, for any period. |
 | **Settings** | Desktop apps only: [Windows: Settings](windows.md#settings). |

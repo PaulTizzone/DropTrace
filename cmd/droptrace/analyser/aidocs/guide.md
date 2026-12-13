@@ -114,6 +114,7 @@ Times are Unix seconds. Durations are seconds (`_sec`), latency and jitter milli
 - `probes`: each target, the router and each hop: `key`, `name`, `kind`, `avg`, `loss`, `jit`, `sent`, `recv`. `probe_series` has a point per `step` for each: `t`, `a` (average ms), `l` (loss percent), `h` (any data).
 - `events`: DropTrace's events and incidents: `type`, `start`, `end`, `dur`, `title`, `detail`, `layer`, `verdict`, `evidence`, `hops` (a traceroute), `sev` and `steps` (incidents), `reason` (`during-dropout` for a check that failed during a dropout).
 - `facts`: each dropout and event, with `what` happened and what was `measured`.
+- `patterns`: when the dropouts happened, as sentences worked out from the per-minute figures and the dropouts' times (busy hours of 7–11 pm against the rest, dropouts at the same clock time on different days, the time between dropouts). Calculated, not measured; empty with fewer than 3 dropouts.
 - `traces`: the latest traceroutes. `speed_tests`. `baseline`. `thresholds` (the limits in use).
 - `gaps`: times with no data. `why` is `asleep` (the computer slept), `unread` (a log in another format), or empty (the monitor wasn't running).
 - `service`: the internet provider and connection type, if given.

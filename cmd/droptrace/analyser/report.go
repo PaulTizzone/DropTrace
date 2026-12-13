@@ -182,6 +182,8 @@ type Report struct {
 	Events        []logstore.Rec          `json:"events"`
 	Facts         []Fact                  `json:"facts"` // what was measured, with no verdicts (#44)
 	FactsNote     string                  `json:"facts_note"`
+	Patterns      []string                `json:"patterns,omitempty"` // when the dropouts happened, in numbers (#93)
+	PatternsNote  string                  `json:"patterns_note"`
 	Traces        []logstore.Rec          `json:"traces"`
 	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"` // oldest first
 	Service       config.ServiceDetails   `json:"service"`
@@ -314,6 +316,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	probeTot := map[string]*pacc{}
 	names := map[string]string{}
 	var total bucket
+	var busy, rest hourSplit // the busy hours and the rest, for the patterns
 	var lats []float64
 	daily := map[string]*bucket{}
 	dayMon := map[string]float64{}
@@ -330,6 +333,13 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 			daily[day] = db
 		}
 		dayMon[day] += 60
+		hs := &rest
+		if busyHour(time.Unix(r.U, 0).Hour()) {
+			hs = &busy
+		}
+		hs.mon += 60
+		hs.down += float64(r.Down)
+		hs.b.addStat(r.I)
 		for _, x := range []*bucket{b, &total, db} {
 			x.addStat(r.I)
 			x.down += r.Down
@@ -578,6 +588,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		rep.Events = append(rep.Events, e)
 	}
 	rep.Facts, rep.FactsNote = facts(rep.Events), FactsNote
+	rep.Patterns, rep.PatternsNote = patterns(busy, rest, rep.Events, now.Unix()), PatternsNote
 	if len(rep.Traces) > 200 {
 		rep.Traces = rep.Traces[len(rep.Traces)-200:]
 	}

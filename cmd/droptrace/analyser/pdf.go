@@ -796,6 +796,13 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			p.para(margin, pageW-2*margin, 8, "F1", cInk, "Worst hours: "+strings.Join(fs.Worst, "; ")+".")
 		}
 	}
+	if len(rep.Patterns) > 0 {
+		p.subhead("Patterns")
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, rep.PatternsNote)
+		for _, l := range rep.Patterns {
+			p.para(margin, pageW-2*margin, 8, "F1", cInk, l)
+		}
+	}
 
 	// Charts
 	p.subhead("Over time")

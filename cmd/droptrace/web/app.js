@@ -812,7 +812,12 @@ function renderInsights() {
         worst.length ? el("ol", { class: "worst" }, worst.map(w => el("li", null, el("b", { text: w.label }), " · " + (w.down ? fmtDur(w.down) + " down" : "no downtime") + (w.inc ? " · " + w.inc + (w.inc === 1 ? " incident" : " incidents") : ""))))
           : el("div", { class: "muted small", text: "Nothing stands out." })),
       el("div", null, el("h3", { text: "When it happens" }), grid,
-        el("div", { class: "muted small", text: "Red: time down (darker is longer). Amber: medium or worse incidents without downtime. Blank: not monitored." }))));
+        el("div", { class: "muted small", text: "Red: time down (darker is longer). Amber: medium or worse incidents without downtime. Blank: not monitored." }))),
+    // Patterns over time (#93): the analyser's lines, facts only.
+    el("div", { class: "patterns" }, el("h3", { text: "Patterns" }),
+      (r.patterns || []).length
+        ? [el("div", { class: "muted small", text: r.patterns_note || "" }), el("ul", { class: "pattern-list" }, r.patterns.map(l => el("li", { text: l })))]
+        : el("div", { class: "muted small", text: "Patterns show once there are 3 or more dropouts in the period." })));
 }
 
 function renderPath(s) {
