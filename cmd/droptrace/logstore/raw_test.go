@@ -72,6 +72,12 @@ func TestRawLinesReadBack(t *testing.T) {
 	if s.Lan != nil || !strings.Contains(e.Text, "; LAN off;") {
 		t.Errorf("SETTINGS without LAN_ADDRESSES: %+v:\n%s", s.Lan, e.Text)
 	}
+	// A SETTINGS line from before LAN_ADDRESSES (#91) still reads: newer
+	// versions read older logs.
+	old := ParseSettings("targets 8.8.8.8 (Google); IPv6 off; ping every 1s, timeout 2s; router auto; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds")
+	if old.Lan != nil || old.Router != "auto" || old.Hops != "auto" || old.DropAfter != 2 || len(old.Targets) != 1 {
+		t.Errorf("a SETTINGS line from before LAN_ADDRESSES reads as %+v", old)
+	}
 	cfg.LanAddrs = []config.Target{{IP: []byte{192, 168, 100, 1}, Label: "NBN box"}, {IP: []byte{10, 1, 1, 1}}}
 	if s := ParseSettings(entry(SettingsLine(cfg, false)).Text); !reflect.DeepEqual(s.Lan, []string{"192.168.100.1 (NBN box)", "10.1.1.1"}) || s.Router != "auto" || s.Hops != "auto" {
 		t.Errorf("SETTINGS with LAN_ADDRESSES reads back as %+v", s)
