@@ -256,7 +256,27 @@ var reportDefs = withFile(FileReport, []settingDef{
 	{Key: "SERVICE_ID", Section: "Service details", Help: "Your service or account number (on your bill)."},
 	{Key: "CONNECTION_TYPE", Section: "Service details",
 		Help: "How you're connected, in any words: FTTP / FTTH, FTTN, VDSL, HFC / Cable, Fixed Wireless, 5G home internet, Satellite (Starlink)..."},
+
+	// Steps already taken (#94): the help desk's first questions, answered
+	// in the report as the customer's own account.
+	{Key: "STEP_RESTARTED", Section: "Steps already taken",
+		Help: "The date you restarted the modem and router (YYYY-MM-DD), or empty.\nEach step's date goes in the fault report as your own account, so the ISP's\nhelp desk can see it's done."},
+	{Key: "STEP_OTHER_CABLE", Section: "Steps already taken", Help: "The date you tried another cable, or empty."},
+	{Key: "STEP_WIRED", Section: "Steps already taken", Help: "The date you plugged a computer straight into the router with a cable, or empty."},
+	{Key: "STEP_NBN_LIGHTS", Section: "Steps already taken", Help: "The date you checked the lights on the NBN connection box (or modem), or empty."},
+	{Key: "STEP_DEVICES_OFF", Section: "Steps already taken", Help: "The date you turned off or disconnected the other devices on the network, or empty."},
+	{Key: "STEPS_OTHER", Section: "Steps already taken", Help: "Anything else you've tried, in your own words, with when."},
 })
+
+// ServiceSteps are the steps report.conf can date (#94), in the report's
+// order, with how the report words each.
+var ServiceSteps = []struct{ Key, Label string }{
+	{"STEP_RESTARTED", "Restarted the modem and router"},
+	{"STEP_OTHER_CABLE", "Tried another cable"},
+	{"STEP_WIRED", "Plugged a computer straight into the router"},
+	{"STEP_NBN_LIGHTS", "Checked the NBN connection box's lights"},
+	{"STEP_DEVICES_OFF", "Turned off the other devices on the network"},
+}
 
 func withFile(file string, defs []settingDef) []settingDef {
 	for i := range defs {
@@ -415,10 +435,43 @@ type Config struct {
 
 // ServiceDetails are what report.conf says about the internet service.
 type ServiceDetails struct {
-	Customer   string `json:"customer,omitempty"`
-	ISP        string `json:"isp,omitempty"`
-	ServiceID  string `json:"service_id,omitempty"`
-	Connection string `json:"connection,omitempty"`
+	Customer   string        `json:"customer,omitempty"`
+	ISP        string        `json:"isp,omitempty"`
+	ServiceID  string        `json:"service_id,omitempty"`
+	Connection string        `json:"connection,omitempty"`
+	Steps      []ServiceStep `json:"steps,omitempty"`       // the steps already taken, by date (#94)
+	StepsOther string        `json:"steps_other,omitempty"` // anything else tried, in the person's words
+}
+
+// A ServiceStep is one step already taken, as the person says.
+type ServiceStep struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Date  string `json:"date"` // YYYY-MM-DD
+}
+
+// Empty says whether report.conf gave nothing.
+func (s ServiceDetails) Empty() bool {
+	return s.Customer == "" && s.ISP == "" && s.ServiceID == "" && s.Connection == "" && len(s.Steps) == 0 && s.StepsOther == ""
+}
+
+// serviceSteps reads the dated steps from the settings, oldest first; a
+// date that isn't one is a setting error.
+func serviceSteps(raw map[string]string, bad func(k, msg string)) []ServiceStep {
+	var out []ServiceStep
+	for _, s := range ServiceSteps {
+		v := strings.TrimSpace(raw[s.Key])
+		if v == "" {
+			continue
+		}
+		if _, err := time.Parse("2006-01-02", v); err != nil {
+			bad(s.Key, "must be a date like 2026-12-10 (year, month, day), or empty")
+			continue
+		}
+		out = append(out, ServiceStep{Key: s.Key, Label: s.Label, Date: v})
+	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].Date < out[b].Date })
+	return out
 }
 
 // The limits used when LATENCY_HIGH / LATENCY_SEVERE / JITTER_HIGH are "auto"
@@ -1014,7 +1067,8 @@ func (c *Config) parse() []string {
 		}
 	}
 	c.Service = ServiceDetails{Customer: strings.TrimSpace(c.Raw["CUSTOMER_NAME"]), ISP: strings.TrimSpace(c.Raw["ISP_NAME"]),
-		ServiceID: strings.TrimSpace(c.Raw["SERVICE_ID"]), Connection: strings.TrimSpace(c.Raw["CONNECTION_TYPE"])}
+		ServiceID: strings.TrimSpace(c.Raw["SERVICE_ID"]), Connection: strings.TrimSpace(c.Raw["CONNECTION_TYPE"]),
+		Steps: serviceSteps(c.Raw, bad), StepsOther: strings.TrimSpace(c.Raw["STEPS_OTHER"])}
 	c.deriveInterim()
 	c.LogDir = expandEnv(strings.TrimSpace(c.Raw["LOG_DIR"]))
 	if c.LogDir == "" {

@@ -218,6 +218,15 @@ func SummaryText(rep *Report) string {
 			fmt.Fprintf(&b, "%-15s%s\n", kv[0]+":", kv[1])
 		}
 	}
+	if len(sv.Steps) > 0 || sv.StepsOther != "" {
+		fmt.Fprintf(&b, "%s:\n", StepsHeading)
+		for _, s := range sv.Steps {
+			fmt.Fprintf(&b, "  %s  %s\n", s.Date, s.Label)
+		}
+		if sv.StepsOther != "" {
+			fmt.Fprintf(&b, "  Also: %s\n", sv.StepsOther)
+		}
+	}
 	fmt.Fprintf(&b, "Period:        %s to %s (%s)\n", from.Format("2006-01-02 15:04"), to.Format("2006-01-02 15:04"), rep.TZ)
 	fmt.Fprintf(&b, "Monitored by:  %s (droptrace %s)\n", rep.Host, rep.Version)
 	fmt.Fprintf(&b, "Targets:       %s\n", strings.Join(rep.Targets, ", "))

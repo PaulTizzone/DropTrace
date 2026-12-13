@@ -19,7 +19,7 @@ Per profile, per day (architecture.md has the plan; step 2 of #31 built the file
 ## ISP report (PDF) and evidence ZIP
 
 PDF sections:
-1. Service details (report.conf; left out of web-page reports without a login).
+1. Service details (report.conf; left out of web-page reports without a login), then Steps already taken (#94), oldest first, as the customer's own account, with "Also" for `STEPS_OTHER`. summary.txt has them too (`  YYYY-MM-DD  Label` lines), and the Viewer reads them back from an evidence ZIP.
 2. Test method: targets, interval, timeout, wired/Wi-Fi, time zone, clock sync, monitored vs unmonitored time. From logs without their settings (the Viewer), the unknown parts say "not recorded in these logs" (`ReportMethod.Partial`).
 3. Baseline vs observed: latency, jitter and loss per target, router, ISP hop.
 4. Fault summary: counts by severity and where the pings stopped (LAN, router to ISP, inside ISP, past your network), total downtime, longest outage, time-of-day pattern, and Patterns (#93, `patterns.go`; the dashboard's Insights and the text report too): from 3 dropouts, the busy hours 7–11 pm (the ACCC's) against the rest (share of monitored time, dropouts begun, time down, loss, latency, from the minutes), dropouts starting within 15 minutes of the same clock time on 3+ different days (up to three groups), and the shortest, middle and longest gap from one dropout's end to the next's start. Numbers only, no causes.

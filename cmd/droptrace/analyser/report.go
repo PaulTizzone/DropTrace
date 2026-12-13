@@ -824,3 +824,10 @@ func HostNames(rep *Report) string {
 	}
 	return strings.Join(names, ", ")
 }
+
+// StepsHeading and StepsNote head the steps already taken (#94), which
+// report.conf holds: what the person says they did, not what was measured.
+const (
+	StepsHeading = "Steps already taken"
+	StepsNote    = "As the customer reports them, with the date each was done. DropTrace didn't measure these."
+)

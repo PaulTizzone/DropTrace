@@ -108,6 +108,17 @@
         { key: "SERVICE_ID", label: "Service or account number", type: "text", placeholder: "On your bill" },
         { key: "CONNECTION_TYPE", label: "Connection type", type: "connection" },
       ] },
+    // #94: the help desk's first questions, answered in the report as the
+    // person's own account.
+    { id: "steps", title: "Steps already taken", intro: "The checks an ISP's help desk usually asks for first. Put the date you did each one, and the fault report lists them as your own account, so you can skip that round of questions. Leave the rest empty. Saved in report.conf.",
+      fields: [
+        { key: "STEP_RESTARTED", label: "Restarted the modem and router", type: "date" },
+        { key: "STEP_OTHER_CABLE", label: "Tried another cable", type: "date" },
+        { key: "STEP_WIRED", label: "Plugged a computer straight into the router", type: "date" },
+        { key: "STEP_NBN_LIGHTS", label: "Checked the NBN connection box's lights", type: "date" },
+        { key: "STEP_DEVICES_OFF", label: "Turned off the other devices on the network", type: "date" },
+        { key: "STEPS_OTHER", label: "Anything else", type: "text", placeholder: "What you tried, and when" },
+      ] },
     { id: "storage", title: "Storage", intro: "Logs are kept as one pair of files per day. Today's are never deleted.",
       fields: [
         { key: "LOG_DIR", label: "Log folder", type: "folder" },
@@ -787,6 +798,15 @@
 
     connection(f, v) {
       return window.DT_connectionType(v, val => set(f.key, val));
+    },
+
+    // A day, saved as YYYY-MM-DD (#94); clearing it leaves the step out.
+    date(f, v) {
+      const d = new Date(), two = n => String(n).padStart(2, "0");
+      const i = h("input", { type: "date", value: v, max: d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()), "aria-label": f.label });
+      i.addEventListener("input", () => set(f.key, i.value));
+      const clear = h("button", { class: "link-btn small", type: "button", onclick: () => { i.value = ""; set(f.key, ""); } }, "Clear");
+      return h("div", { class: "row" }, i, clear);
     },
 
     targets(f, v) {

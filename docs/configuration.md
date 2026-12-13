@@ -6,7 +6,7 @@ The programs (CLI, server, Docker and the desktop apps) keep their settings in f
 |---|---|
 | [`droptrace.conf`](../droptrace.conf) | The core: what to test, timing and thresholds, checks, the web page, logs |
 | [`events.conf`](../events.conf) | The [event rules](#event-rules) and where alerts go |
-| [`report.conf`](../report.conf) | Optional service details printed on the ISP report |
+| [`report.conf`](../report.conf) | Optional service details and steps already taken, printed on the ISP report |
 | [`secrets.conf`](../secrets.conf) | `WEBHOOK_URL` and `WEB_PASSWORD_HASH` (the web page's password, hashed). Only root / administrators and the service can read it, so other people using the computer can't see them |
 
 > **More detail:** the [Configuration page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration) has the long explanations behind each setting, the baseline's arithmetic, every shipped event rule, the profile rules and everything in each log folder.
@@ -177,6 +177,8 @@ Times look like `30s`, `5m`, `1h`. 23 rules ship: lost pings, losses in a row, l
 ## Service details
 
 In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number) and `CONNECTION_TYPE` (any text: FTTP / FTTH, VDSL, HFC / Cable, 5G home internet...). The desktop apps ask for them in the [welcome wizard](dashboard.md#welcome-wizard) and under Settings → **Your service**, where Connection type suggests common types as you type and takes anything else too.
+
+**Steps already taken**, also in `report.conf` and Settings: the date (`YYYY-MM-DD`) you restarted the modem and router (`STEP_RESTARTED`), tried another cable (`STEP_OTHER_CABLE`), plugged a computer straight into the router (`STEP_WIRED`), checked the NBN connection box's lights (`STEP_NBN_LIGHTS`) and turned off the other devices (`STEP_DEVICES_OFF`), plus `STEPS_OTHER` in your own words. The report lists them under the service details as your own account, so the help desk can skip asking.
 
 ## Removed in v1.0
 

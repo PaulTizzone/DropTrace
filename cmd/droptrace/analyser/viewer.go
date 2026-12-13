@@ -314,9 +314,13 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 		if origin.Host == "" {
 			origin.Host = host
 		}
-		if v.Cfg.Service == (config.ServiceDetails{}) {
+		if v.Cfg.Service.Empty() {
 			v.Cfg.Service = svc
 			v.Cfg.Raw["CUSTOMER_NAME"], v.Cfg.Raw["ISP_NAME"], v.Cfg.Raw["SERVICE_ID"], v.Cfg.Raw["CONNECTION_TYPE"] = svc.Customer, svc.ISP, svc.ServiceID, svc.Connection
+			for _, s := range svc.Steps {
+				v.Cfg.Raw[s.Key] = s.Date
+			}
+			v.Cfg.Raw["STEPS_OTHER"] = svc.StepsOther
 		}
 	}
 	v.Cfg.Origin = origin
@@ -612,8 +616,24 @@ func readSummaryText(p string) (host string, svc config.ServiceDetails) {
 	if err != nil {
 		return
 	}
+	steps := false // in the steps already taken (#94)
 	for _, l := range strings.Split(string(b), "\n") {
 		l = strings.TrimRight(l, "\r")
+		if l == StepsHeading+":" {
+			steps = true
+			continue
+		}
+		if steps {
+			if st, ok := readStepLine(l); ok {
+				svc.Steps = append(svc.Steps, st)
+				continue
+			}
+			if o, ok := strings.CutPrefix(l, "  Also: "); ok {
+				svc.StepsOther = o
+				continue
+			}
+			steps = false
+		}
 		k, v, ok := strings.Cut(l, ":")
 		if !ok {
 			continue
@@ -633,6 +653,24 @@ func readSummaryText(p string) (host string, svc config.ServiceDetails) {
 		}
 	}
 	return
+}
+
+// readStepLine reads a step already taken from summary.txt: "  2026-12-10
+// Restarted the modem and router".
+func readStepLine(l string) (config.ServiceStep, bool) {
+	d, label, ok := strings.Cut(strings.TrimPrefix(l, "  "), "  ")
+	if !ok || !strings.HasPrefix(l, "  ") {
+		return config.ServiceStep{}, false
+	}
+	if _, err := time.Parse("2006-01-02", d); err != nil {
+		return config.ServiceStep{}, false
+	}
+	for _, s := range config.ServiceSteps {
+		if s.Label == label {
+			return config.ServiceStep{Key: s.Key, Label: s.Label, Date: d}, true
+		}
+	}
+	return config.ServiceStep{}, false
 }
 
 // cleanOldViewerTemps removes Viewer folders left by one that didn't close

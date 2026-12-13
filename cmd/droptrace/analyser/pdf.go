@@ -600,6 +600,22 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	add("Monitored from", rep.Host+" (droptrace "+rep.Version+")")
 	add("Period", fmt.Sprintf("%s to %s, %s", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
 	p.kvTable(kv)
+	if len(sv.Steps) > 0 || sv.StepsOther != "" {
+		p.subhead(StepsHeading)
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, StepsNote)
+		var steps [][]string
+		for _, s := range sv.Steps {
+			d := s.Date
+			if t, err := time.ParseInLocation("2006-01-02", s.Date, time.Local); err == nil {
+				d = t.Format("Mon 2 Jan 2006")
+			}
+			steps = append(steps, []string{d, s.Label})
+		}
+		if sv.StepsOther != "" {
+			steps = append(steps, []string{"Also", sv.StepsOther})
+		}
+		p.kvTable(steps)
+	}
 	if rep.ServiceHidden {
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Service details are left out of reports from the web page while it has no login. Set WEB_USER and a password (droptrace web-password), or export the report from the app or with droptrace export.")
 	} else if sv.Customer == "" && sv.ISP == "" && sv.ServiceID == "" {
