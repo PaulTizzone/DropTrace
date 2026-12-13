@@ -126,6 +126,10 @@ func (j *job) stop() {
 // measure (its speed test is engine.SpeedTestRunner).
 var MeasureRunner = engine.MeasureBaseline
 
+// adminAccount is platform.AdminAccount, swapped in tests so they don't
+// depend on the account running them.
+var adminAccount = platform.AdminAccount
+
 func (a *App) jobRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/app/wizard", func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
@@ -137,7 +141,7 @@ func (a *App) jobRoutes(mux *http.ServeMux) {
 		// It opens by itself only for an account that can save what it
 		// asks: an administrator's, or the person's own install (#88).
 		_, err := os.Stat(welcomeMarker())
-		show := os.IsNotExist(err) && (platform.UserMode() || PreviewService != "" || platform.AdminAccount())
+		show := os.IsNotExist(err) && (platform.UserMode() || PreviewService != "" || adminAccount())
 		WriteJSON(rw, map[string]any{"show": show, "user_mode": platform.UserMode(), "preview": PreviewService != ""})
 	})
 }

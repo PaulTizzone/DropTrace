@@ -19,6 +19,9 @@ import (
 func TestWizardMarker(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("APPDATA", t.TempDir())
+	t.Setenv("DT_USER_MODE", "")
+	t.Setenv("FLATPAK_ID", "")
+	defer func(f func() bool) { adminAccount = f }(adminAccount)
 	h := NewApp(filepath.Join(t.TempDir(), "droptrace.conf")).Routes()
 	get := func() map[string]any {
 		_, _, b := ServeInProcess(h, "GET", "/app/wizard", nil)
@@ -26,6 +29,12 @@ func TestWizardMarker(t *testing.T) {
 		json.Unmarshal(b, &m)
 		return m
 	}
+	// A standard account can't save it, so it doesn't open by itself (#88).
+	adminAccount = func() bool { return false }
+	if get()["show"] != false {
+		t.Fatal("the wizard should not open by itself for a standard account")
+	}
+	adminAccount = func() bool { return true }
 	if get()["show"] != true {
 		t.Fatal("the wizard should show the first time")
 	}
