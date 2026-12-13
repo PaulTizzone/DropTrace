@@ -12,6 +12,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Patterns in when dropouts happen, once there are 3 or more: busy hours (7–11 pm) against the rest of the day, dropouts that began at the same time on different days, and the time between dropouts. In Details → Insights, the PDF's fault summary and the text report; numbers only, never a cause (#93).
 - Steps already taken: in Settings (and the Configurator) you can put the date you restarted the modem and router, tried another cable, plugged a computer straight into the router, checked the NBN box's lights and turned off other devices, plus anything else in your own words. The fault report lists them under your service details as your own account, so the ISP's help desk can skip asking (`STEP_*` and `STEPS_OTHER` in report.conf, #94).
 - Configurator: downloads can have Windows line endings (CRLF); it picks them when a file you open has them (#95).
+- `droptrace export viewer --all` exports every day on record, and `--all-profiles` makes one Viewer export per profile, into the folder `--out` names (#96).
 
 ## v0.6.0-beta - 2026-12-13
 

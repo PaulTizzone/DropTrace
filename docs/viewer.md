@@ -26,7 +26,7 @@ If the AppImage won't start (an error about FUSE), run it with `--appimage-extra
 On the computer that recorded the logs, make a **DropTrace Viewer export**: a ZIP holding exactly what the Viewer needs.
 
 - **Dashboard** (desktop app or web page): **Export → DropTrace Viewer export (ZIP)**, for the period picked.
-- **Command line**: `droptrace export viewer` (the last 7 days), or with a period: `droptrace export viewer --days 30` or `--from 2026-11-01 --to 2026-11-30`. Add `--out FILE` to name it.
+- **Command line**: `droptrace export viewer` (the last 7 days), or with a period: `droptrace export viewer --days 30` or `--from 2026-11-01 --to 2026-11-30`. Add `--out FILE` to name it, `--all` for every day on record, or `--all-profiles` for one export per profile (each named after its profile, in the folder `--out` names).
 - **Scripts**: `droptrace collect --viewer` (Linux and macOS: a `.tar.gz`) or `droptrace collect -Viewer` (Windows: a `.zip`), with `--days N` / `-Days N` as usual. The scripts write the earlier log format (2) until they're rewritten, and the Viewer reads format 3 only, so it refuses their exports until then.
 
 What's in it:

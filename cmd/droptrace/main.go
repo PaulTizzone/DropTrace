@@ -82,6 +82,9 @@ Usage: %s <command> [options]
                       export (viewer) to open elsewhere.
                       The last 7 days unless --days or --from (a day, or
                       "YYYY-MM-DD HH:MM" in the logs' time zone); --out - prints it.
+                      A Viewer export also takes --all (every day on record) and
+                      --all-profiles (one per profile with logs, in the folder
+                      --out names, or this one).
   viewer [FILE] [--browser]
                       Open a Viewer export, evidence ZIP or folder of logs from
                       another computer in a read-only dashboard.
