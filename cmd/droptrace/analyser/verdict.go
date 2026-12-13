@@ -66,6 +66,19 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 		tallyOf(fmt.Sprintf("router %s", gp.ip), gp)
 	}
 	isRouter := func(p *probe) bool { return a.gwIP != nil && p.ip.Equal(a.gwIP) }
+	// LAN_ADDRESSES: devices on your side a traceroute never shows (a bridged
+	// modem, the NBN HFC box). Where they sit isn't known, so they come after
+	// the router and before the private hops (#91).
+	var lan []*probe
+	for _, p := range a.order {
+		if p.kind != "lan" || isRouter(p) {
+			continue
+		}
+		tallyOf("LAN "+p.ip.String(), p)
+		if reliable(p) {
+			lan = append(lan, p)
+		}
+	}
 	// Private hops count as your side only before the first public or CGNAT
 	// hop: many ISPs number routers inside their own network privately too.
 	ispFrom := 0
@@ -172,6 +185,26 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 	side := ""
 	if gwOK {
 		side = fmt.Sprintf("your router (%s)", gp.ip)
+	}
+	for _, l := range lan {
+		name := "LAN address " + l.ip.String()
+		if l.label != "" {
+			name += " (" + l.label + ")"
+		}
+		if !answered(l) {
+			text := fmt.Sprintf("%s answered %s pings, after answering reliably for the 10 minutes before.", name, got(l))
+			if gwOK {
+				text = fmt.Sprintf("Your router kept answering, but %s answered %s pings.", name, got(l))
+			}
+			// A private hop may sit before or after it, so only the ISP's
+			// hops count as further along.
+			return stopped("lan", text+" The pings appear to have stopped at that device on your side of the line (one you listed in LAN_ADDRESSES) or the cable to it.", name, l, isp)
+		}
+		if l.label != "" {
+			side = fmt.Sprintf("LAN address %s (%s, on your side)", l.ip, l.label)
+		} else {
+			side = fmt.Sprintf("LAN address %s (on your side)", l.ip)
+		}
 	}
 	for _, h := range home {
 		if !answered(h) {

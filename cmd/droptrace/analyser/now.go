@@ -93,6 +93,11 @@ func (a *Analyser) probesNow() []ProbeLive {
 			pl.Name = fmt.Sprintf("Hop %d", p.ttl)
 		case "gateway":
 			pl.Name = "Your router"
+		case "lan":
+			pl.Name = p.label
+			if pl.Name == "" {
+				pl.Name = "LAN address"
+			}
 		default:
 			pl.Name = p.label
 		}
@@ -117,7 +122,7 @@ func (a *Analyser) probesNow() []ProbeLive {
 		}
 		out = append(out, pl)
 	}
-	// a.order is the router, the hops by TTL, then the targets. The hops
+	// a.order is the router, the LAN addresses, the hops by TTL, then the targets. The hops
 	// being watched that never answered a traceroute aren't pinged, so
 	// they're not in the PING lines: they go in among the hops as silent.
 	pinged := map[int]bool{}
@@ -135,7 +140,7 @@ func (a *Analyser) probesNow() []ProbeLive {
 		}
 	}
 	for _, p := range a.order {
-		for p.kind != "gateway" && len(silent) > 0 && (p.kind != "hop" || silent[0] < p.ttl) {
+		for p.kind != "gateway" && p.kind != "lan" && len(silent) > 0 && (p.kind != "hop" || silent[0] < p.ttl) {
 			out = append(out, ProbeLive{Kind: "hop", TTL: silent[0], Name: fmt.Sprintf("Hop %d", silent[0]), Spark: []float64{}})
 			silent = silent[1:]
 		}

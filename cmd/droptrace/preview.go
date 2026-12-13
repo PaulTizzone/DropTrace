@@ -123,6 +123,11 @@ func cmdPreview(_ string, opts []string) int {
 		fmt.Println(err)
 		return 1
 	}
+	for _, o := range opts {
+		if o == "lan" { // `preview lan`: the NBN box in LAN_ADDRESSES (#91)
+			cfg.LanAddrs = []config.Target{{IP: net.ParseIP("192.168.100.1"), Label: "NBN box"}}
+		}
+	}
 	store, _ := logstore.NewStore(logDir)
 	m := engine.NewMonitor(cfg, store, nil)
 	gw := &engine.Probe{Key: "g:192.168.1.1", Kind: "gateway", IP: net.ParseIP("192.168.1.1"), Label: "your router"}
@@ -190,11 +195,11 @@ func cmdPreview(_ string, opts []string) int {
 		evening := math.Sin(float64(t.Hour()-6) / 24 * 2 * math.Pi)
 		var res []engine.PingResult
 		for _, p := range m.Probes {
-			ok := !down && !(lineDown && p != gw)
+			ok := !down && !(lineDown && p != gw && p.Kind != "lan")
 			if p.Kind == "target" && p.Label == "Quad9" && d > 5*time.Hour && d < 5*time.Hour+90*time.Second {
 				ok = false
 			}
-			base := map[string]float64{"gateway": 1.2, "hop": 6, "target": 14, "target6": 16}[p.Kind] + float64(p.TTL)
+			base := map[string]float64{"gateway": 1.2, "lan": 1.6, "hop": 6, "target": 14, "target6": 16}[p.Kind] + float64(p.TTL)
 			rtt := base + rnd.Float64()*3 + math.Max(0, evening)*8
 			if d > 26*time.Hour && d < 27*time.Hour && p.Kind != "gateway" {
 				rtt += 140 + rnd.Float64()*60 // a degraded hour
@@ -264,7 +269,7 @@ func cmdPreview(_ string, opts []string) int {
 			t := time.Now()
 			var res []engine.PingResult
 			for _, p := range m.Probes {
-				base := map[string]float64{"gateway": 1.2, "hop": 6, "target": 14, "target6": 16}[p.Kind] + float64(p.TTL)
+				base := map[string]float64{"gateway": 1.2, "lan": 1.6, "hop": 6, "target": 14, "target6": 16}[p.Kind] + float64(p.TTL)
 				res = append(res, engine.PingResult{P: p, OK: rnd.Float64() > 0.01, RTT: base + rnd.Float64()*3})
 			}
 			m.Mu.Lock()
@@ -285,7 +290,7 @@ func cmdPreview(_ string, opts []string) int {
 	a.Native = previewNative(a)
 	addr := "127.0.0.1:8765"
 	for _, o := range opts {
-		if o != "wrong-network" && o != "update-available" {
+		if o != "wrong-network" && o != "update-available" && o != "lan" {
 			addr = o
 		}
 	}

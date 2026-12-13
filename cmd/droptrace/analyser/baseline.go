@@ -166,7 +166,7 @@ func (bl *Baseline) FromHops(hops []netprobe.Hop, keyOf func(netprobe.Hop) strin
 func (bl *Baseline) Describe() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Measured %s over %s.\n", time.Unix(bl.Measured, 0).Format("2006-01-02 15:04"), human.Dur(time.Duration(bl.Seconds)*time.Second))
-	order := map[string]int{"internet": 0, "ipv6": 1, "target": 2, "target6": 3, "gateway": 4, "hop": 5}
+	order := map[string]int{"internet": 0, "ipv6": 1, "target": 2, "target6": 3, "gateway": 4, "lan": 5, "hop": 6}
 	keys := human.SortedKeys(bl.Probes)
 	sort.SliceStable(keys, func(a, c int) bool { return order[bl.Probes[keys[a]].Kind] < order[bl.Probes[keys[c]].Kind] })
 	fmt.Fprintf(&b, "  %-32s %6s %8s %8s %8s %8s %8s\n", "", "pings", "median", "p95", "jitter", "high", "severe")

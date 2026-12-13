@@ -237,3 +237,27 @@ func TestExampleConfigUpToDate(t *testing.T) {
 		}
 	}
 }
+
+// LAN_ADDRESSES (#91) take only devices on your side: private or link-local
+// IPv4 addresses, each once, at most MaxLanAddrs.
+func TestParseLanAddrs(t *testing.T) {
+	ts, err := ParseLanAddrs("192.168.100.1 NBN box, 10.0.0.138, 169.254.1.1 (modem)")
+	if err != nil || len(ts) != 3 || ts[0].Name() != "192.168.100.1 (NBN box)" || ts[2].Label != "modem" {
+		t.Errorf("%+v (%v)", ts, err)
+	}
+	if ts, err := ParseLanAddrs(""); err != nil || ts != nil {
+		t.Errorf("empty: %+v (%v)", ts, err)
+	}
+	for in, want := range map[string]string{
+		"8.8.8.8":                  "isn't a private address",
+		"100.64.0.1":               "isn't a private address", // the shared range is the ISP's
+		"fd00::1":                  "IPv6",
+		"modem.lan":                "not an IP address",
+		"10.0.0.1, 10.0.0.1 again": "listed twice",
+		"10.0.0.1, 10.0.0.2, 10.0.0.3, 10.0.0.4, 10.0.0.5, 10.0.0.6": "at most 5",
+	} {
+		if _, err := ParseLanAddrs(in); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error %v should mention %q", in, err, want)
+		}
+	}
+}

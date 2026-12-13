@@ -102,6 +102,8 @@ var coreDefs = withFile(FileCore, []settingDef{
 		Help: "IPv6 targets, used when IPv6 testing is on. IPv6 is only down when ALL of them fail."},
 	{Key: "GATEWAY", Default: "auto", Section: "What to test",
 		Help: "Your router: auto (detect the default gateway), an IP address, or off.\nPinging it is how a LAN fault is told apart from an internet fault."},
+	{Key: "LAN_ADDRESSES", Default: "", Section: "What to test",
+		Help: "Devices on your side that a traceroute never shows, to ping as well: comma-separated,\neach a private IPv4 address with an optional label, at most 5. For example the\nNBN HFC box and most cable modems at 192.168.100.1 (\"192.168.100.1 NBN box\"), or\na bridged modem. They count as your side in the verdicts. Not every router\npasses traffic to a modem's own address: droptrace check says when one never\nanswers. Empty pings none."},
 	{Key: "HOP_COUNT", Default: "auto", Section: "What to test",
 		Help: "How many hops along the route to ping, found by traceroute (hop 1 is usually\nyour router). auto watches up to the first ISP hop (the first public or CGNAT\naddress, past any modem or second router) and one more, at most 6. A number\nfrom 1 to 10 watches that many; 0 turns hop monitoring off."},
 	{Key: "INTERFACE", Default: "", Section: "What to test",
@@ -229,6 +231,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_EXTENDED_OUTAGE", Default: "critical | all targets | down for 60s", Help: "A dropout that lasts."},
 	{Key: "EVENT_REPEATED_DROPOUTS", Default: "critical | internet | 3 dropouts within 1h", Help: "Dropouts that keep happening."},
 	{Key: "EVENT_ROUTER_UNREACHABLE", Default: "high | router | 3 lost in a row", Help: "Your router stopped answering (a LAN or Wi-Fi fault)."},
+	{Key: "EVENT_LAN_UNREACHABLE", Default: "high | any lan | 3 lost in a row", Help: "A device in LAN_ADDRESSES (a modem, the NBN box) stopped answering."},
 	{Key: "EVENT_IPV6_DOWN", Default: "medium | ipv6 | 3 lost in a row", Help: "IPv6 stopped working while IPv4 may still work."},
 	{Key: "EVENT_DNS_OUTAGE", Default: "high | dns | all lookups fail", Help: "No DNS server answers."},
 	{Key: "EVENT_DNS_SERVER_FAILING", Default: "medium | dns | system fails", Help: "Your usual DNS fails while public ones work."},
@@ -363,9 +366,10 @@ type Config struct {
 	Targets       []Target
 	IPv6          string
 	Targets6      []Target
-	Gateway       string // "auto", "off" or an IP
-	HopCount      int    // hops to watch at most (maxAutoHops with "auto")
-	HopAuto       bool   // HOP_COUNT="auto": up to the first ISP hop and one more
+	Gateway       string   // "auto", "off" or an IP
+	LanAddrs      []Target // LAN_ADDRESSES: devices on your side a traceroute never shows
+	HopCount      int      // hops to watch at most (maxAutoHops with "auto")
+	HopAuto       bool     // HOP_COUNT="auto": up to the first ISP hop and one more
 	Interface     string
 	PingEvery     time.Duration
 	PingTimeout   time.Duration
@@ -882,6 +886,44 @@ func ParseTargets(s string, want6 bool) ([]Target, error) {
 	return out, nil
 }
 
+// MaxLanAddrs is the most LAN_ADDRESSES there can be.
+const MaxLanAddrs = 5
+
+// ParseLanAddrs reads LAN_ADDRESSES: devices on your side that a traceroute
+// never shows (a bridged modem, the NBN HFC box). They count as your side in
+// the verdicts, so only private and link-local IPv4 addresses are taken.
+func ParseLanAddrs(s string) ([]Target, error) {
+	for _, item := range splitList(s) {
+		if ip := net.ParseIP(strings.Trim(strings.Fields(item)[0], "[]")); ip != nil && ip.To4() == nil {
+			return nil, fmt.Errorf("%s is IPv6: only IPv4 addresses go here", ip)
+		}
+	}
+	ts, err := ParseTargets(s, false)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, t := range ts {
+		if !LanAddr(t.IP) {
+			return nil, fmt.Errorf("%s isn't a private address (10.x, 172.16-31.x, 192.168.x or 169.254.x): only devices on your side go here", t.IP)
+		}
+		if seen[t.IP.String()] {
+			return nil, fmt.Errorf("%s is listed twice", t.IP)
+		}
+		seen[t.IP.String()] = true
+	}
+	if len(ts) > MaxLanAddrs {
+		return nil, fmt.Errorf("at most %d addresses", MaxLanAddrs)
+	}
+	return ts, nil
+}
+
+// LanAddr says whether ip can be one of LAN_ADDRESSES: a private or
+// link-local IPv4 address.
+func LanAddr(ip net.IP) bool {
+	return ip.To4() != nil && (ip.IsPrivate() || ip.IsLinkLocalUnicast())
+}
+
 func (c *Config) parse() []string {
 	var errs []string
 	bad := func(key, msg string) { errs = append(errs, key+": "+msg) }
@@ -951,6 +993,9 @@ func (c *Config) parse() []string {
 		bad("TARGETS6", "IPV6 is on, so at least one IPv6 target is needed")
 	} else if len(c.Targets6) > 20 {
 		bad("TARGETS6", "at most 20 targets")
+	}
+	if c.LanAddrs, err = ParseLanAddrs(c.Raw["LAN_ADDRESSES"]); err != nil {
+		bad("LAN_ADDRESSES", err.Error())
 	}
 	c.Gateway = strings.ToLower(strings.TrimSpace(c.Raw["GATEWAY"]))
 	if c.Gateway == "" {
@@ -1309,8 +1354,9 @@ var configHeaders = map[string]string{ // #nosec G101 -- config file headers tha
 # Add your own with any name; set a rule's severity to "off" to turn it off.
 #
 # severity:  info, low, medium, high, critical, or off
-# watch:     any target, all targets, target <ip>, router, hop <n>, any hop,
-#            internet, ipv6, dns, tcp, public ip, route, adapter (Windows), system
+# watch:     any target, all targets, target <ip>, router, lan <ip>, any lan,
+#            hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route,
+#            adapter (Windows), system
 # condition: N lost [in a row | within <time>]
 #            N replies over <ms | LATENCY_HIGH | LATENCY_SEVERE> [in a row | within <time>]
 #            loss over X% for <time>

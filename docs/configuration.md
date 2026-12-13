@@ -43,6 +43,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `IPV6` | `auto` | `auto` tests IPv6 if this machine has a public IPv6 address. `on` or `off`. |
 | `TARGETS6` | `2001:4860:4860::8888 Google, 2606:4700:4700::1111 Cloudflare` | IPv6 targets. An IPv6 dropout needs all of them to fail. |
 | `GATEWAY` | `auto` | Your router: `auto` (the default gateway), an IP, or `off`. |
+| `LAN_ADDRESSES` | (none) | Devices on your side that a traceroute never shows, to ping as well: up to 5 private IPv4 addresses, each with an optional label, such as the NBN HFC box and most cable modems at `192.168.100.1` (`"192.168.100.1 NBN box"`) or a bridged modem. They count as your side in the verdicts, so "the NBN box answered, the ISP's first hop didn't" is told apart. Not every router passes traffic to a modem's own address: `droptrace check` says when one doesn't answer ([Troubleshooting](troubleshooting.md#a-lan-address-never-answers)). |
 | `HOP_COUNT` | `auto` | How many route hops to ping, found by traceroute. `auto` watches up to the first ISP hop (the first public or CGNAT address, past any modem or second router) and one more, at most 6. A number from 1 to 10 watches that many; `0` turns it off. |
 | `INTERFACE` | *(empty)* | Interface to test from: `eth0` (Linux), or the adapter's name in Network Connections, like `Ethernet` (Windows). Empty uses the default route. The pings, traceroutes, DNS, TCP and public IP checks all use it; the speed test always uses the default route. |
 
@@ -166,11 +167,11 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 | Part | Choices |
 |---|---|
 | severity | `info`, `low`, `medium`, `high`, `critical`, `off` |
-| watch | `any target`, `all targets`, `target <ip>`, `router`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter`, `system` |
+| watch | `any target`, `all targets`, `target <ip>`, `router`, `lan <ip>`, `any lan`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter`, `system` |
 | condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [...]`, `loss over X% for T`, `latency over ... for T`, `jitter over ... for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `not this profile's network` |
 | options | `alert=always` or `alert=never`, `cooldown=T` |
 
-Times look like `30s`, `5m`, `1h`. 23 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, IPv6 down, DNS outages, TCP failures, public IP and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts and the wrong-network warning. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
+Times look like `30s`, `5m`, `1h`. 24 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP failures, public IP and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts and the wrong-network warning. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row`.
 

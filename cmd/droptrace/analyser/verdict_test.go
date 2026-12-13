@@ -427,3 +427,45 @@ func TestTCPOutageEndsAtFirstWorkingCheck(t *testing.T) {
 		t.Errorf("%d TCP outage records, want 1", n)
 	}
 }
+
+// LAN_ADDRESSES (#91): a device on your side a traceroute never shows, such
+// as the NBN HFC box at 192.168.100.1, splits "your side" from the line.
+func TestVerdictLanAddress(t *testing.T) {
+	setup := func(lanOK, h2OK bool, label string, before bool) verdict {
+		a, gw, hops, tgts := fakeAnalyser(t)
+		l := &probe{key: "l:192.168.100.1", kind: "lan", ip: net.ParseIP("192.168.100.1"), label: label}
+		a.order = append([]*probe{gw, l}, a.order[1:]...)
+		for _, p := range a.order {
+			fill(p, vBase, vStart, true)
+		}
+		if !before {
+			fill(l, vBase, vStart, false) // never answered: routers vary in passing traffic to a modem's address
+		}
+		fill(gw, vStart, vEnd, true)
+		fill(l, vStart, vEnd, lanOK)
+		fill(hops[0], vStart, vEnd, h2OK)
+		fill(hops[1], vStart, vEnd, false)
+		for _, p := range tgts {
+			fill(p, vStart, vEnd, false)
+		}
+		return a.dropoutVerdict(vStart, vEnd)
+	}
+	// The NBN box answered, the ISP's first hop didn't: the line.
+	if v := setup(true, false, "NBN box", true); v.Layer != "line" || !strings.Contains(v.Text, "LAN address 192.168.100.1 (NBN box, on your side) kept answering") ||
+		!strings.Contains(v.Evidence, "router 192.168.1.1 60/60, LAN 192.168.100.1 60/60, hop 2") {
+		t.Errorf("NBN box up, first ISP hop down: %s (%s) [%s]", v.Layer, v.Text, v.Evidence)
+	}
+	// The NBN box stopped too: your side.
+	if v := setup(false, false, "", true); v.Layer != "lan" || !strings.Contains(v.Text, "Your router kept answering, but LAN address 192.168.100.1 answered 0 of 60 pings") ||
+		!strings.Contains(v.Text, "LAN_ADDRESSES") || strings.Contains(v.Text, "further along") {
+		t.Errorf("NBN box down: %s (%s)", v.Layer, v.Text)
+	}
+	// It stopped while the ISP's first hop kept answering: the #42 note.
+	if v := setup(false, true, "NBN box", true); v.Layer != "lan" || !strings.Contains(v.Text, "Hop 2, further along, kept answering") {
+		t.Errorf("NBN box down, ISP hop up: %s (%s)", v.Layer, v.Text)
+	}
+	// One that never answered before doesn't place anything.
+	if v := setup(false, false, "", false); v.Layer != "line" || !strings.Contains(v.Evidence, "LAN 192.168.100.1 0/60 (not answering reliably before)") {
+		t.Errorf("a LAN address that never answered: %s (%s) [%s]", v.Layer, v.Text, v.Evidence)
+	}
+}

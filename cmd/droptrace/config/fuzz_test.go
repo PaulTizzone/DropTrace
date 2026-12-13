@@ -60,6 +60,7 @@ func FuzzSettingValues(f *testing.F) {
 		parseRules(map[string]string{"EVENT_FUZZ": s, "EVENT_DROPOUT": s})
 		ParseTargets(s, false)
 		ParseTargets(s, true)
+		ParseLanAddrs(s)
 		parseSizeOrPct(s)
 		parseRuleDur(s)
 		parseFinite(s)

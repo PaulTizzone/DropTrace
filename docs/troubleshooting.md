@@ -38,6 +38,14 @@ Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile
 
 **Fix:** update once in a terminal: `sudo droptrace update`. Later versions update from the app again. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#linux-desktop-app-install-update-says-the-downloaded-program-wont-run-on-this-machine).
 
+## A LAN address never answers
+
+**You see** `droptrace check` say a LAN address "didn't answer 3 pings", or its box on the dashboard's path stays red, for an address in `LAN_ADDRESSES` such as the NBN box at 192.168.100.1.
+
+**Cause:** not every router passes traffic to a modem's own address. A modem's management address is usually on a network of its own, which the router may not route to; some routers reach it, some need a setting or a route, and some can't. A bridged modem may not answer pings at all.
+
+**Fix:** from the same computer, open `http://192.168.100.1` (or the address) in a browser: if that doesn't load either, the router doesn't pass the traffic. Look in the router's settings for access to the modem's address; otherwise take it out of `LAN_ADDRESSES`. An address that wasn't answering reliably before a dropout plays no part in its verdict. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#a-lan-address-never-answers).
+
 ## Ookla: Settings or `droptrace check` says it can't use Ookla's Speedtest CLI
 
 **You see** "from winget isn't used", "can be changed by …", "isn't Ookla's Speedtest CLI", or "isn't installed" just after you installed it.

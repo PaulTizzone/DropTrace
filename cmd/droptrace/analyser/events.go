@@ -50,7 +50,7 @@ type Sample struct {
 type Subject struct {
 	Key  string `json:"-"` // t:8.8.8.8, gw:..., hop:2, internet, ipv6
 	Name string `json:"-"` // 8.8.8.8 (Google), router 192.168.1.1, hop 2 10.0.0.1, internet
-	Kind string `json:"-"` // target, target6, gateway, hop, internet, ipv6
+	Kind string `json:"-"` // target, target6, gateway, lan, hop, internet, ipv6
 	IP   net.IP `json:"-"`
 	TTL  int    `json:"-"`
 }
@@ -152,6 +152,10 @@ func watches(r config.Rule, s Subject) bool {
 		return s.Kind == "internet"
 	case config.WatchRouter:
 		return s.Kind == "gateway"
+	case config.WatchLan:
+		return s.Kind == "lan" && s.IP != nil && s.IP.Equal(r.Watch.IP)
+	case config.WatchAnyLan:
+		return s.Kind == "lan"
 	case config.WatchHop:
 		return s.Kind == "hop" && s.TTL == r.Watch.Hop
 	case config.WatchAnyHop:

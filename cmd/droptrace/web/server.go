@@ -199,6 +199,9 @@ func writeMetrics(rw http.ResponseWriter, m *engine.Monitor) {
 		if p.Kind == "hop" {
 			name = fmt.Sprintf("hop %d", p.TTL)
 		}
+		if p.Kind == "lan" && name == "" {
+			name = "LAN address"
+		}
 		return fmt.Sprintf(`probe="%s",kind="%s",ip="%s"`, labelEscaper.Replace(name), p.Kind, p.IP)
 	}
 	b01 := func(v bool) int {

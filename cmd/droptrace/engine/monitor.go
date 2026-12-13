@@ -27,7 +27,7 @@ import (
 
 type Probe struct {
 	Key   string `json:"-"`
-	Kind  string `json:"-"` // target, target6, gateway, hop
+	Kind  string `json:"-"` // target, target6, gateway, lan (LAN_ADDRESSES), hop
 	IP    net.IP `json:"-"`
 	Label string `json:"-"`
 	TTL   int    `json:"-"` // hops only
@@ -44,6 +44,11 @@ func (p *Probe) name() string {
 		return fmt.Sprintf("hop %d %s", p.TTL, p.IP)
 	case "gateway":
 		return "gateway " + p.IP.String()
+	case "lan":
+		if p.Label != "" {
+			return "LAN " + p.IP.String() + " (" + p.Label + ")"
+		}
+		return "LAN " + p.IP.String()
 	}
 	if p.Label != "" {
 		return p.IP.String() + " (" + p.Label + ")"
@@ -120,6 +125,9 @@ func NewMonitor(cfg *config.Config, store *logstore.Store, pinger *netprobe.Ping
 	})
 	for _, t := range cfg.Targets {
 		m.Probes = append(m.Probes, &Probe{Key: "t:" + t.IP.String(), Kind: "target", IP: t.IP, Label: t.Label})
+	}
+	for _, l := range cfg.LanAddrs {
+		m.Probes = append(m.Probes, &Probe{Key: "l:" + l.IP.String(), Kind: "lan", IP: l.IP, Label: l.Label})
 	}
 	m.IPv6 = cfg.IPv6 == "on" || (cfg.IPv6 == "auto" && netprobe.HasGlobalIPv6())
 	if m.IPv6 && pinger != nil && pinger.Has6() {
@@ -199,7 +207,7 @@ func (m *Monitor) refreshGateway(t time.Time) {
 }
 
 func (m *Monitor) sortProbes() {
-	order := map[string]int{"gateway": 0, "hop": 1, "target": 2, "target6": 3}
+	order := map[string]int{"gateway": 0, "lan": 1, "hop": 2, "target": 3, "target6": 4}
 	sort.SliceStable(m.Probes, func(a, b int) bool {
 		pa, pb := m.Probes[a], m.Probes[b]
 		if order[pa.Kind] != order[pb.Kind] {
@@ -297,6 +305,21 @@ func (m *Monitor) updateHops(t time.Time, hops []netprobe.Hop) {
 	m.sortProbes()
 }
 
+// pingedAsRoute says whether p is a LAN address that's already pinged as the
+// router or a watched hop (a modem that isn't bridged shows in a traceroute),
+// so it isn't pinged twice: the router's or hop's replies stand for it.
+func (m *Monitor) pingedAsRoute(p *Probe) bool {
+	if p.Kind != "lan" {
+		return false
+	}
+	for _, q := range m.Probes {
+		if (q.Kind == "gateway" || q.Kind == "hop") && q.IP != nil && q.IP.Equal(p.IP) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Monitor) removeProbe(p *Probe) {
 	for i, q := range m.Probes {
 		if q == p {
@@ -331,9 +354,10 @@ func pingFail(ok bool, kind netprobe.ReplyKind, err error) string {
 	return ""
 }
 
-// pingLine is a round's PING line: the targets, then the router and hops.
+// pingLine is a round's PING line: the targets, then the router, the LAN
+// addresses and the hops.
 func pingLine(res []PingResult) string {
-	order := map[string]int{"target": 0, "target6": 1, "gateway": 2, "hop": 3}
+	order := map[string]int{"target": 0, "target6": 1, "gateway": 2, "lan": 3, "hop": 4}
 	rs := append([]PingResult(nil), res...)
 	sort.SliceStable(rs, func(a, b int) bool {
 		pa, pb := rs[a].P, rs[b].P
@@ -352,6 +376,8 @@ func pingLine(res []PingResult) string {
 		switch r.P.Kind {
 		case "gateway":
 			rep.Probe = "router"
+		case "lan":
+			rep.Probe = "lan"
 		case "hop":
 			rep.Probe = fmt.Sprintf("hop%d", r.P.TTL)
 		}
@@ -446,7 +472,7 @@ func (m *Monitor) Run(ctx context.Context) {
 			ps := make([]*Probe, 0, len(m.Probes))
 			ips := make([]net.IP, 0, len(m.Probes))
 			for _, p := range m.Probes {
-				if p.IP != nil && (p.Kind != "target6" || m.IPv6) {
+				if p.IP != nil && (p.Kind != "target6" || m.IPv6) && !m.pingedAsRoute(p) {
 					ps, ips = append(ps, p), append(ips, p.IP)
 				}
 			}

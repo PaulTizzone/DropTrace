@@ -696,7 +696,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		for _, pr := range rep.Probes {
 			obs[pr.Key] = pr
 		}
-		order := map[string]int{"internet": 0, "target": 1, "target6": 2, "gateway": 3, "hop": 4}
+		order := map[string]int{"internet": 0, "target": 1, "target6": 2, "gateway": 3, "lan": 4, "hop": 5}
 		keys := human.SortedKeys(bl.Probes)
 		sort.SliceStable(keys, func(a, b int) bool { return order[bl.Probes[keys[a]].Kind] < order[bl.Probes[keys[b]].Kind] })
 		for _, k := range keys {
@@ -710,6 +710,8 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 				name = "Internet (all targets)"
 			case b.Kind == "gateway":
 				name = "Your router"
+			case b.Kind == "lan":
+				name = "LAN address " + strings.TrimPrefix(b.Name, "LAN ")
 			case k == bl.ISPHop:
 				name = "ISP's first router (" + b.Name + ")"
 			}
@@ -1010,10 +1012,17 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	// 8 Appendix
 	p.heading("appendix", "8  Appendix")
 	if len(rep.Probes) > 0 {
-		p.subhead("Each target, your router and the route hops")
+		head := "Each target, your router and the route hops"
+		for _, pr := range rep.Probes {
+			if pr.Kind == "lan" {
+				head = "Each target, your router, your LAN addresses and the route hops"
+				break
+			}
+		}
+		p.subhead(head)
 		rows = nil
 		for _, pr := range rep.Probes {
-			kind := map[string]string{"gateway": "Your router", "hop": "Route hop", "target": "Internet target", "target6": "IPv6 target"}[pr.Kind]
+			kind := map[string]string{"gateway": "Your router", "lan": "LAN address", "hop": "Route hop", "target": "Internet target", "target6": "IPv6 target"}[pr.Kind]
 			rows = append(rows, []string{pr.Name, kind, human.Ms(pr.Avg) + " ms", fmt.Sprintf("%.2f%%", pr.Loss), human.Ms(pr.Jit) + " ms", fmt.Sprint(pr.Sent), fmt.Sprint(pr.Recv), fmt.Sprint(pr.Sent - pr.Recv)})
 		}
 		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"}, []float64{.23, .13, .10, .09, .09, .11, .14, .11}, rows, nil, true)

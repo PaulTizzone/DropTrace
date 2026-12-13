@@ -41,6 +41,8 @@ func TestParseRule(t *testing.T) {
 		{"off | internet | loss over 2.5% for 1m", Rule{Severity: SevOff, Watch: Watch{Kind: WatchInternet}, Cond: Condition{Kind: CondLoss, Value: 2.5, For: time.Minute}}},
 		{"critical | ipv6 | down for 1h30m | alert=never", Rule{Severity: sevCritical, Watch: Watch{Kind: WatchIPv6}, Cond: Condition{Kind: CondDown, For: 90 * time.Minute}, Alert: "never"}},
 		{"medium | public_ip | changes", Rule{Severity: SevMedium, Watch: Watch{Kind: WatchPublicIP}, Cond: Condition{Kind: CondChanges}}},
+		{"high | LAN 192.168.100.1 | 3 lost in a row", Rule{Severity: SevHigh, Watch: Watch{Kind: WatchLan}, Cond: Condition{Kind: CondLost, Count: 3, InARow: true}}},
+		{"high | any lan | down for 1m", Rule{Severity: SevHigh, Watch: Watch{Kind: WatchAnyLan}, Cond: Condition{Kind: CondDown, For: time.Minute}}},
 		{"low | system | Disk below disk_min_free", Rule{Severity: sevLow, Watch: Watch{Kind: WatchSystem}, Cond: Condition{Kind: CondDisk}}},
 	}
 	for _, c := range cases {
@@ -60,6 +62,8 @@ func TestParseRule(t *testing.T) {
 		"low | the moon | 1 lost":                          "can't watch",
 		"low | target example.com | 1 lost":                "IP address",
 		"low | hop 0 | 1 lost":                             "hop number",
+		"low | lan 8.8.8.8 | 1 lost in a row":              "LAN_ADDRESSES",
+		"low | any lan | changes":                          "doesn't apply",
 		"low | any target | 4 lost":                        "in a row",
 		"low | any target | some lost":                     "don't understand",
 		"low | router | changes":                           "doesn't apply",
@@ -229,6 +233,8 @@ func TestRuleSentences(t *testing.T) {
 		"critical | internet | 3 dropouts within 1h | alert=always":       "Critical when the internet as a whole drops out 3 times within 1h. Always alerts.",
 		"off | hop 2 | loss over 5% for 10m":                              "Off. When on: hop 2 loses more than 5% of pings for 10m.",
 		"high | target 1.1.1.1 | latency over 200ms for 2m | cooldown=1h": "High when target 1.1.1.1 averages slower than 200 ms for 2m. Shown again after 1h.",
+		"high | any lan | 3 lost in a row":                                "High when any of your LAN addresses loses 3 pings in a row.",
+		"medium | lan 192.168.100.1 | down for 1m":                        "Medium when LAN address 192.168.100.1 is down for 1m.",
 	} {
 		r, err := parseRule("EVENT_X", in)
 		if err != nil || r.sentence() != want {

@@ -850,6 +850,10 @@ function renderPath(s) {
   path.append(pc);
   const gw = s.probes.find(p => p.kind === "gateway");
   if (gw) { path.append(arrow(), node("Your router", "Router", gw.ip, gw)); }
+  // LAN_ADDRESSES: devices on your side a traceroute never shows (a bridged modem, the NBN box).
+  for (const l of s.probes.filter(p => p.kind === "lan")) {
+    path.append(arrow(), node("LAN address", l.label || l.ip, l.ip, l));
+  }
   // Private hops before the first public or shared-range (100.64.0.0/10) hop are on your side.
   let ispSeen = false;
   for (const h of s.probes.filter(p => p.kind === "hop")) {
@@ -1124,7 +1128,7 @@ function renderDetails() {
     series: probes.map((p, i) => ({ name: p.name, color: PROBE_COLORS[i], values: r.probe_series[p.key].map(x => (x.h && x.a > 0 ? x.a : null)) })) });
   lineChart($("#dt-probes-loss"), { times, step: r.step, unit: "%", minMax: 1, fmt: v => v.toFixed(1),
     series: probes.map((p, i) => ({ name: p.name, color: PROBE_COLORS[i], values: r.probe_series[p.key].map(x => (x.h ? x.l : null)) })) });
-  const kindName = { gateway: "Your router", hop: "Route hop", target: "Internet target", target6: "IPv6 target" };
+  const kindName = { gateway: "Your router", lan: "LAN address", hop: "Route hop", target: "Internet target", target6: "IPv6 target" };
   $("#dt-probe-table").replaceChildren(table(["Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"], r.probes.map(p => [
     p.name, kindName[p.kind] || p.kind, num(fmtMs(p.avg) + " ms"), num(fmtPct(p.loss)), num(fmtMs(p.jit) + " ms"),
     num(p.sent.toLocaleString()), num(p.recv.toLocaleString()), num((p.sent - p.recv).toLocaleString())])));

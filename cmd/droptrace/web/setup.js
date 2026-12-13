@@ -220,7 +220,7 @@
     add("Jitter", pi && pi.jitter_ms, ni && ni.jitter_ms, "ms");
     add("High jitter from", pi && pi.jitter_limit, ni && ni.jitter_limit, "ms");
     const keys = Object.keys((n && n.probes) || {}).filter(k => k !== "internet" && k !== "ipv6");
-    const order = { target: 0, target6: 1, gateway: 2, hop: 3 };
+    const order = { target: 0, target6: 1, gateway: 2, lan: 3, hop: 4 };
     keys.sort((a, b) => order[n.probes[a].kind] - order[n.probes[b].kind]);
     for (const k of keys) {
       const np = n.probes[k], op = p(o, k);

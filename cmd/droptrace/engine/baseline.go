@@ -260,6 +260,11 @@ func MeasureBaseline(ctx context.Context, cfg *config.Config, old *analyser.Base
 	if gwIP != nil {
 		probes = append(probes, &Probe{Key: "g:" + gwIP.String(), Kind: "gateway", IP: gwIP, Label: "your router"})
 	}
+	for _, l := range cfg.LanAddrs {
+		if gwIP == nil || !l.IP.Equal(gwIP) {
+			probes = append(probes, &Probe{Key: "l:" + l.IP.String(), Kind: "lan", IP: l.IP, Label: l.Label})
+		}
+	}
 	progress(0, "finding the route")
 	var hopList []netprobe.Hop
 	if cfg.HopCount > 0 {
@@ -279,6 +284,13 @@ func MeasureBaseline(ctx context.Context, cfg *config.Config, old *analyser.Base
 	note := fmt.Sprintf("pinging %d targets", len(cfg.Targets))
 	if gwIP != nil {
 		note += ", your router"
+	}
+	switch n := len(cfg.LanAddrs); n {
+	case 0:
+	case 1:
+		note += ", 1 LAN address"
+	default:
+		note += fmt.Sprintf(", %d LAN addresses", n)
 	}
 	if len(hopList) > 0 {
 		note += fmt.Sprintf(" and %d hops", len(hopList))

@@ -80,6 +80,11 @@ func SettingsLine(cfg *config.Config, ipv6 bool) string {
 	}
 	parts = append(parts, "ping every "+human.Secs(cfg.PingEvery)+", timeout "+human.Secs(cfg.PingTimeout))
 	parts = append(parts, "router "+cfg.Gateway)
+	if len(cfg.LanAddrs) > 0 {
+		parts = append(parts, "LAN "+names(cfg.LanAddrs))
+	} else {
+		parts = append(parts, "LAN off")
+	}
 	switch {
 	case cfg.HopCount == 0:
 		parts = append(parts, "hops off")
@@ -111,13 +116,14 @@ func SettingsLine(cfg *config.Config, ipv6 bool) string {
 
 // Reply is one probe's answer in a PING line.
 type Reply struct {
-	Probe string  // "" for a target, "router", or "hop2" for the address that was hop 2
+	Probe string  // "" for a target, "router", "lan" (one of LAN_ADDRESSES), or "hop2" for the address that was hop 2
 	IP    string  // the address pinged
 	RTT   float64 // ms, when it answered
 	Fail  string  // "" when it answered, otherwise NoReply, Unreachable, Expired or NotSent
 }
 
-// PingLine is one round of pings: the targets, then the router and hops.
+// PingLine is one round of pings: the targets, then the router, the LAN
+// addresses and the hops.
 func PingLine(rs []Reply) string {
 	var b strings.Builder
 	b.WriteString("PING ")

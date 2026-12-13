@@ -133,6 +133,7 @@ func ParseStart(text string) (version, edition string, format int, err error) {
 // RawSettings is what a SETTINGS line records.
 type RawSettings struct {
 	Targets, Targets6        []string // "8.8.8.8 (Google)"
+	Lan                      []string // LAN_ADDRESSES, as targets are: "192.168.100.1 (NBN box)"
 	PingEvery, PingTimeout   float64  // seconds
 	TraceEvery               float64
 	TraceMaxHops             int
@@ -169,6 +170,9 @@ func ParseSettings(text string) RawSettings {
 			s.TraceMaxHops, _ = strconv.Atoi(m[2])
 		case settingsDropRe.MatchString(part):
 			s.DropAfter, _ = strconv.Atoi(settingsDropRe.FindStringSubmatch(part)[1])
+		case part == "LAN off":
+		case strings.HasPrefix(part, "LAN "):
+			s.Lan = SplitTargets(strings.TrimPrefix(part, "LAN "))
 		case strings.HasPrefix(part, "router "):
 			s.Router = strings.TrimPrefix(part, "router ")
 		case strings.HasPrefix(part, "hops "):
@@ -218,7 +222,7 @@ func ParsePing(text string) ([]Reply, error) {
 			r.IP = f[0]
 		case 3:
 			r.Probe, r.IP = f[0], f[1]
-			if r.Probe != "router" {
+			if r.Probe != "router" && r.Probe != "lan" {
 				n, ok := strings.CutPrefix(r.Probe, "hop")
 				if v, err := strconv.Atoi(n); !ok || err != nil || v < 1 || n != strconv.Itoa(v) {
 					return nil, fmt.Errorf("unknown probe %q", r.Probe)

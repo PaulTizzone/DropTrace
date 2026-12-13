@@ -48,6 +48,8 @@
     { id: "route", title: "Router & route", intro: "Pinging your router and the ISP's first routers is how the program tells where a dropout happened.",
       fields: [
         { key: "GATEWAY", label: "Your router", type: "gateway" },
+        { key: "LAN_ADDRESSES", label: "LAN addresses", type: "targets", lan: true,
+          note: "Devices on your side that a traceroute never shows, such as the NBN HFC box and most cable modems at 192.168.100.1, or a bridged modem. They count as your side when placing a dropout. Not every router passes traffic to a modem's own address: Ping shows whether it answers." },
         { key: "HOP_COUNT", label: "Route hops to watch", type: "auto", unit: "hops", def: "3", min: 0, max: 10, step: 1,
           autoText: "Up to the first ISP hop and one more (past any modem or second router). 0 turns hop monitoring off." },
         { key: "TRACE_EVERY", label: "Traceroute every", type: "seconds", min: 30, max: 86400 },
@@ -253,6 +255,8 @@
   const joinTargets = rows => rows.filter(r => r.ip.trim()).map(r => (r.ip.trim() + " " + r.label.trim()).trim()).join(", ");
   const isIPv4 = s => /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(s);
   const isIPv6 = s => s.includes(":") && /^[0-9a-fA-F:.]+$/.test(s);
+  // A private or link-local IPv4 address: what LAN_ADDRESSES takes.
+  const isLan4 = s => isIPv4(s) && /^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(s);
   function fmtSecs(v) {
     const n = Number(v);
     if (!n) return "";
@@ -576,6 +580,7 @@
   const SEVERITIES = ["critical", "high", "medium", "low", "info", "off"];
   const WATCH_NAMES = {
     "any target": "Any internet target", "all targets": "All internet targets", "target": "One target…", "router": "Your router",
+    "lan": "One LAN address…", "any lan": "Any LAN address",
     "hop": "One hop…", "any hop": "Any watched hop", "internet": "The internet as a whole", "ipv6": "IPv6", "dns": "DNS",
     "tcp": "TCP checks", "public ip": "Your public IP", "route": "The route", "adapter": "Network adapter (Windows)", "system": "The monitor itself",
   };
@@ -635,7 +640,7 @@
     const keyFor = () => isNew ? "EVENT_" + d.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") : key;
 
     function line() {
-      const watch = d.watch === "target" ? "target " + d.ip.trim() : d.watch === "hop" ? "hop " + d.hop : d.watch;
+      const watch = d.watch === "target" || d.watch === "lan" ? d.watch + " " + d.ip.trim() : d.watch === "hop" ? "hop " + d.hop : d.watch;
       const tail = d.mode === "row" ? " in a row" : d.mode === "within" ? " within " + d.window.trim() : "";
       const limit = d.limit || (d.value + "ms");
       const n = Number(d.count) || 1;
@@ -704,6 +709,7 @@
         field("Severity", select(sevs, d.severity, upd("severity"))),
         field("Watch", select(watches, d.watch, upd("watch", true)),
           d.watch === "target" ? text(d.ip, { class: "ip", placeholder: "8.8.8.8" }, upd("ip")) : null,
+          d.watch === "lan" ? text(d.ip, { class: "ip", placeholder: "192.168.100.1" }, upd("ip")) : null,
           d.watch === "hop" ? numberInput(d.hop, { min: 1, max: 64, class: "num" }, upd("hop")) : null),
         field("Condition", select((locked ? ["lost"] : conds).map(c => [c, COND_NAMES[c] || c]), d.cond, upd("cond", true))),
         counted || d.cond === "dropouts" ? field(d.cond === "dropouts" ? "How many" : "How many",
@@ -815,16 +821,16 @@
       if (!rows.length) rows.push({ ip: "", label: "" });
       const commit = rerender => { st.ser = joinTargets(rows); set(f.key, st.ser, rerender); };
       return rowList(rows, (r, i) => {
-        const ip = h("input", { type: "text", value: r.ip, placeholder: f.v6 ? "2606:4700:4700::1111" : "1.1.1.1", class: "ip", "aria-label": "IP address" });
+        const ip = h("input", { type: "text", value: r.ip, placeholder: f.lan ? "192.168.100.1" : f.v6 ? "2606:4700:4700::1111" : "1.1.1.1", class: "ip", "aria-label": "IP address" });
         const label = h("input", { type: "text", value: r.label, placeholder: "Label (optional)", class: "label", "aria-label": "Label" });
-        const ok = x => f.v6 === "any" ? isIPv4(x) || isIPv6(x) : f.v6 ? isIPv6(x) : isIPv4(x);
+        const ok = x => f.lan ? isLan4(x) : f.v6 === "any" ? isIPv4(x) || isIPv6(x) : f.v6 ? isIPv6(x) : isIPv4(x);
         const mark = () => ip.classList.toggle("bad-input", ip.value.trim() !== "" && !ok(ip.value.trim()));
         ip.addEventListener("input", () => { r.ip = ip.value; mark(); commit(false); });
         label.addEventListener("input", () => { r.label = label.value; commit(false); });
         mark();
         return h("div", { class: "row" }, ip, label, testButton("ping", () => ({ ip: ip.value.trim() })),
           h("button", { class: "icon-x", title: "Remove", "aria-label": "Remove", onclick: () => { rows.splice(i, 1); commit(true); } }, "×"));
-      }, f.v6 ? "Add an IPv6 target" : "Add a target", () => { rows.push({ ip: "", label: "" }); render(); });
+      }, f.lan ? "Add a LAN address" : f.v6 ? "Add an IPv6 target" : "Add a target", () => { rows.push({ ip: "", label: "" }); render(); });
     },
 
     list(f, v) {

@@ -60,6 +60,8 @@ const (
 	WatchAllTargets = "all targets"
 	WatchTarget     = "target"
 	WatchRouter     = "router"
+	WatchLan        = "lan"     // lan <ip>: one of LAN_ADDRESSES
+	WatchAnyLan     = "any lan" // any of LAN_ADDRESSES
 	WatchHop        = "hop"
 	WatchAnyHop     = "any hop"
 	WatchInternet   = "internet"
@@ -73,16 +75,16 @@ const (
 )
 
 // The watch list, in the order the rule builder offers them.
-var WatchKinds = []string{WatchAnyTarget, WatchAllTargets, WatchTarget, WatchRouter, WatchHop, WatchAnyHop,
+var WatchKinds = []string{WatchAnyTarget, WatchAllTargets, WatchTarget, WatchRouter, WatchLan, WatchAnyLan, WatchHop, WatchAnyHop,
 	WatchInternet, WatchIPv6, WatchDNS, WatchTCP, WatchPublicIP, WatchRoute, WatchAdapter, WatchSystem}
 
 // pingWatches are the watches made of pings, which counted, timed and
 // quality conditions apply to.
-var pingWatches = []string{WatchAnyTarget, WatchAllTargets, WatchTarget, WatchRouter, WatchHop, WatchAnyHop, WatchInternet, WatchIPv6}
+var pingWatches = []string{WatchAnyTarget, WatchAllTargets, WatchTarget, WatchRouter, WatchLan, WatchAnyLan, WatchHop, WatchAnyHop, WatchInternet, WatchIPv6}
 
 type Watch struct {
 	Kind string
-	IP   net.IP // watchTarget
+	IP   net.IP // WatchTarget, WatchLan
 	Hop  int    // watchHop
 }
 
@@ -90,6 +92,8 @@ func (w Watch) String() string {
 	switch w.Kind {
 	case WatchTarget:
 		return "target " + w.IP.String()
+	case WatchLan:
+		return "lan " + w.IP.String()
 	case WatchHop:
 		return "hop " + strconv.Itoa(w.Hop)
 	}
@@ -303,6 +307,12 @@ func parseWatch(s string) (Watch, error) {
 			return Watch{}, fmt.Errorf("%q: \"target\" needs an IP address, e.g. target 1.1.1.1", s)
 		}
 		return Watch{Kind: WatchTarget, IP: ip}, nil
+	case strings.HasPrefix(l, "lan "):
+		ip := net.ParseIP(strings.TrimSpace(s[len("lan "):]))
+		if ip == nil || !LanAddr(ip) {
+			return Watch{}, fmt.Errorf("%q: \"lan\" needs one of LAN_ADDRESSES (a private IPv4 address), e.g. lan 192.168.100.1", s)
+		}
+		return Watch{Kind: WatchLan, IP: ip}, nil
 	case strings.HasPrefix(l, "hop "):
 		n, err := strconv.Atoi(strings.TrimSpace(l[len("hop "):]))
 		if err != nil || n < 1 || n > 64 {
@@ -313,11 +323,11 @@ func parseWatch(s string) (Watch, error) {
 		l = WatchPublicIP
 	}
 	for _, k := range WatchKinds {
-		if k == l && k != WatchTarget && k != WatchHop {
+		if k == l && k != WatchTarget && k != WatchLan && k != WatchHop {
 			return Watch{Kind: k}, nil
 		}
 	}
-	return Watch{}, fmt.Errorf("can't watch %q (choose from any target, all targets, target <ip>, router, hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route, adapter, system)", s)
+	return Watch{}, fmt.Errorf("can't watch %q (choose from any target, all targets, target <ip>, router, lan <ip>, any lan, hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route, adapter, system)", s)
 }
 
 var (
@@ -573,6 +583,7 @@ func (c *Config) deriveInterim() {
 func (r Rule) sentence() string {
 	watch := map[string]string{
 		WatchAnyTarget: "any internet target", WatchAllTargets: "every internet target", WatchRouter: "your router",
+		WatchAnyLan: "any of your LAN addresses",
 		WatchAnyHop: "any watched hop", WatchInternet: "the internet as a whole", WatchIPv6: "IPv6", WatchDNS: "DNS",
 		WatchTCP: "the TCP checks", WatchPublicIP: "your public IP", WatchRoute: "the route", WatchAdapter: "the network adapter",
 		WatchSystem: "the monitor",
@@ -580,6 +591,8 @@ func (r Rule) sentence() string {
 	switch r.Watch.Kind {
 	case WatchTarget:
 		watch = "target " + r.Watch.IP.String()
+	case WatchLan:
+		watch = "LAN address " + r.Watch.IP.String()
 	case WatchHop:
 		watch = "hop " + strconv.Itoa(r.Watch.Hop)
 	}

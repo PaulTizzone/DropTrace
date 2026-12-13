@@ -466,6 +466,12 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 			info.Name = strings.Replace(info.Name, "hop ", "Hop ", 1) + " · " + ip
 		case "gateway":
 			info.Name = "Router " + ip
+		case "lan":
+			if info.Name != "" {
+				info.Name = info.Name + " · " + ip
+			} else {
+				info.Name = "LAN " + ip
+			}
 		default:
 			if info.Name != "" {
 				info.Name = info.Name + " · " + ip
@@ -475,7 +481,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		}
 		rep.Probes = append(rep.Probes, info)
 	}
-	kindOrder := map[string]int{"gateway": 0, "hop": 1, "target": 2, "target6": 3}
+	kindOrder := map[string]int{"gateway": 0, "lan": 1, "hop": 2, "target": 3, "target6": 4}
 	sort.Slice(rep.Probes, func(a, b int) bool {
 		pa, pb := rep.Probes[a], rep.Probes[b]
 		if kindOrder[pa.Kind] != kindOrder[pb.Kind] {
@@ -736,6 +742,8 @@ func probeKind(key string) string {
 		return "target"
 	case strings.HasPrefix(key, "g:"):
 		return "gateway"
+	case strings.HasPrefix(key, "l:"):
+		return "lan"
 	case strings.HasPrefix(key, "h"):
 		return "hop"
 	}

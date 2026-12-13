@@ -13,6 +13,9 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Steps already taken: in Settings (and the Configurator) you can put the date you restarted the modem and router, tried another cable, plugged a computer straight into the router, checked the NBN box's lights and turned off other devices, plus anything else in your own words (no dates after today). The fault report lists them under your service details as your own account, so the ISP's help desk can skip asking (`STEP_*` and `STEPS_OTHER` in report.conf, #94).
 - Configurator: downloads can have Windows line endings (CRLF); it picks them when a file you open has them (#95).
 - `droptrace export viewer --all` exports every day on record, and `--all-profiles` makes one Viewer export per profile, into the folder `--out` names (#96).
+- LAN addresses to ping (`LAN_ADDRESSES`): devices on your side that a traceroute never shows, such as the NBN HFC box and most cable modems at 192.168.100.1, or a bridged modem. They count as your side in the verdicts, so "the NBN box answered, the ISP's first hop didn't" gives Router to ISP, and one that stops answering while your router answers gives Local network. In Settings → Router & route, the dashboard's path, the reports and `droptrace check` (which says when one doesn't answer: not every router passes traffic to a modem's address). A new default rule, `EVENT_LAN_UNREACHABLE`, and the watches `lan <ip>` and `any lan` (#91).
+
+**Formats:** the raw log's `SETTINGS` line names the LAN addresses (`LAN …`, or `LAN off`) and `PING` lines can hold `lan` replies. Still log format 3, but an earlier version (an older Viewer) skips the `PING` lines that hold them.
 
 ## v0.6.0-beta - 2026-12-13
 

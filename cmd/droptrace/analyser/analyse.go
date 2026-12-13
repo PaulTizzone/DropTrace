@@ -103,7 +103,7 @@ func New(cfg *config.Config, base *Baseline, out Out) *Analyser {
 	a := &Analyser{conf: *cfg, out: out, Base: base}
 	a.cfg = &a.conf
 	a.labels = map[string]string{}
-	for _, t := range append(append([]config.Target(nil), cfg.Targets...), cfg.Targets6...) {
+	for _, t := range append(append(append([]config.Target(nil), cfg.Targets...), cfg.Targets6...), cfg.LanAddrs...) {
 		a.labels[t.IP.String()] = t.Label
 	}
 	a.resetRun(time.Time{})
@@ -371,6 +371,13 @@ func (a *Analyser) settings(s logstore.RawSettings) {
 			a.labels[tg.IP.String()] = tg.Label
 		}
 	}
+	c.LanAddrs = nil
+	for _, t := range s.Lan {
+		if tg, ok := parseTarget(t); ok {
+			c.LanAddrs = append(c.LanAddrs, tg)
+			a.labels[tg.IP.String()] = tg.Label
+		}
+	}
 	if s.PingEvery > 0 {
 		c.PingEvery = time.Duration(s.PingEvery * float64(time.Second))
 		a.pause.Every = c.PingEvery
@@ -529,6 +536,8 @@ func (a *Analyser) probesFor(rs []logstore.Reply) []*probe {
 		switch {
 		case r.Probe == "router":
 			slot, kind = "router", "gateway"
+		case r.Probe == "lan":
+			slot, kind = "l:"+ip.String(), "lan"
 		case strings.HasPrefix(r.Probe, "hop"):
 			ttl, _ = strconv.Atoi(r.Probe[3:])
 			slot, kind = r.Probe, "hop"
@@ -563,7 +572,7 @@ func (a *Analyser) probesFor(rs []logstore.Reply) []*probe {
 		}
 	}
 	a.order = append(a.order[:0], ps...)
-	order := map[string]int{"gateway": 0, "hop": 1, "target": 2, "target6": 3}
+	order := map[string]int{"gateway": 0, "lan": 1, "hop": 2, "target": 3, "target6": 4}
 	sort.SliceStable(a.order, func(i, j int) bool {
 		pi, pj := a.order[i], a.order[j]
 		if order[pi.kind] != order[pj.kind] {
@@ -606,6 +615,8 @@ func (a *Analyser) readdress(p *probe, ip net.IP) {
 		default:
 			p.label = ""
 		}
+	case "lan":
+		p.key, p.label = "l:"+ip.String(), a.labels[ip.String()]
 	case "target6":
 		p.key, p.label = "t6:"+ip.String(), a.labels[ip.String()]
 	default:
@@ -1072,10 +1083,11 @@ func (a *Analyser) Open(now time.Time) []logstore.Rec {
 
 // ---- bookkeeping ----
 
-// probe is something pinged each round: a target, the router or a hop.
+// probe is something pinged each round: a target, the router, one of
+// LAN_ADDRESSES or a hop.
 type probe struct {
-	key   string // t:8.8.8.8, t6:..., g:192.168.1.1, h2:100.66.12.1
-	kind  string // target, target6, gateway, hop
+	key   string // t:8.8.8.8, t6:..., g:192.168.1.1, l:192.168.100.1, h2:100.66.12.1
+	kind  string // target, target6, gateway, lan, hop
 	ip    net.IP
 	label string
 	ttl   int // hops only
@@ -1092,6 +1104,11 @@ func (p *probe) name() string {
 		return fmt.Sprintf("hop %d %s", p.ttl, p.ip)
 	case "gateway":
 		return "gateway " + p.ip.String()
+	case "lan":
+		if p.label != "" {
+			return "LAN " + p.ip.String() + " (" + p.label + ")"
+		}
+		return "LAN " + p.ip.String()
 	}
 	if p.label != "" {
 		return p.ip.String() + " (" + p.label + ")"

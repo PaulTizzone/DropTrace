@@ -41,6 +41,7 @@ Once it's published, before the release counts as done:
 - [ ] Settings → **Web page**: turn it on with a user name and password (one pkexec prompt), the address and **Open** work from another machine, ufw/firewalld ports opened; turning it off closes them
 - [ ] The baseline measured on a real connection
 - [ ] A real dropout for each verdict (Wi-Fi off, router unplugged, the modem's WAN cable pulled), with `HOP_COUNT=auto`, the TCP checks every 2 s in the raw log, and the verdict with its evidence in the events log and the report
+- [ ] Where there's a modem or NBN box (192.168.100.1 on HFC and most cable modems): `LAN_ADDRESSES` set in Settings, `check` saying whether it answers, its box on the dashboard's path, and a dropout made past it (the modem's WAN or coax side) placed Router to ISP naming it; switching the modem off gives Local network and the LAN unreachable event
 - [ ] On Wi-Fi: the baseline, report and speed tests say Wi-Fi; leaving the access point's range logs `WIFI … disconnected` (and `connected` on return) and gives a Local network verdict; the Wi-Fi network's name and signal show on the dashboard (Windows and Linux)
 - [ ] The CGNAT check reads "No" behind pfSense with a static IP
 - [ ] Web page over HTTPS in Firefox and Chrome: login, lockout, the redirect on port 80, behind HAProxy (`WEB_TRUSTED_PROXY`); sign-in lines in the journal

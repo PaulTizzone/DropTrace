@@ -416,7 +416,6 @@ func cmdCheck(cfgPath string) int {
 		ok = false
 	} else {
 		r, got, _ := p.Probe(cfg.Targets[0].IP, 0, 2*time.Second)
-		p.Close()
 		if got && r.Kind == netprobe.KindEcho {
 			fmt.Printf("✓ Ping works (%s answered in %s ms)\n", cfg.Targets[0].Name(), human.Ms(float64(r.RTT.Microseconds())/1000))
 		} else {
@@ -429,6 +428,10 @@ func cmdCheck(cfgPath string) int {
 		} else {
 			fmt.Println("! No default gateway found, so router monitoring will wait until there is one")
 		}
+	}
+	if perr == nil {
+		checkLanAddrs(cfg, p)
+		p.Close()
 	}
 	switch {
 	case cfg.IPv6 == "off":
@@ -658,6 +661,38 @@ func cmdTestWebhook(cfgPath string) {
 		platform.Die("it failed: %v", err)
 	}
 	fmt.Println("Sent.")
+}
+
+// checkLanAddrs pings each of LAN_ADDRESSES a few times. Routers vary in
+// passing traffic to a modem's own address, so one that never answers is
+// said plainly (#91).
+func checkLanAddrs(cfg *config.Config, p *netprobe.Pinger) {
+	var gw net.IP
+	switch cfg.Gateway {
+	case "auto":
+		gw = netprobe.DefaultGateway(cfg.Interface)
+	case "off":
+	default:
+		gw = net.ParseIP(cfg.Gateway)
+	}
+	for _, l := range cfg.LanAddrs {
+		name := "LAN address " + l.Name()
+		if gw != nil && l.IP.Equal(gw) {
+			fmt.Printf("- %s is your router: it's pinged once, as the router\n", name)
+			continue
+		}
+		answered := false
+		for range 3 {
+			if r, got, _ := p.Probe(l.IP, 0, time.Second); got && r.Kind == netprobe.KindEcho {
+				fmt.Printf("✓ %s answered in %s ms\n", name, human.Ms(float64(r.RTT.Microseconds())/1000))
+				answered = true
+				break
+			}
+		}
+		if !answered {
+			fmt.Printf("! %s didn't answer 3 pings. Not every router passes traffic to a modem's own address (see Troubleshooting); until it answers reliably it plays no part in the verdicts\n", name)
+		}
+	}
 }
 
 func cmdHealthcheck(cfgPath string) int {

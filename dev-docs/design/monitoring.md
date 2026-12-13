@@ -4,6 +4,7 @@
 
 From what kept answering; hops must have answered reliably in the 10 minutes before (30+ pings, 80%). The reply history carries over a monitor restart (#71: every settings change and update restarts it); a probe pinged too few times before says so ("too few to judge"), not that it wasn't answering.
 - Private hops past the router and **before** the first public or CGNAT-range (100.64.0.0/10) hop (ISP modem, a second router) are the customer's side: one going quiet = **Local network**.
+- **LAN addresses (#91, Paul 2026-12-13):** `LAN_ADDRESSES`, devices on the customer's side a traceroute never shows (the NBN HFC box and most cable modems at 192.168.100.1, a bridged modem): up to 5 private or link-local IPv4 addresses with labels, empty by default. Pinged each round as kind `lan` (PING line `lan <ip>`, after the router and before the hops; SETTINGS `LAN <ip> (label), …` or `LAN off`); one that's the router or a watched hop isn't pinged twice (`pingedAsRoute`). Their place relative to private hops isn't known, so in verdicts they come after the router and before the private hops, with the same rules: reliable before (30+ pings, 80%), one not answering while the router answers = **Local network** (the #42 note when it answered some pings or an ISP hop kept answering; private hops don't count as further along), one answering becomes the last device on your side ("LAN address 192.168.100.1 (NBN box, on your side) kept answering, but the ISP's first hop…" = **Router to ISP**). `check` pings each 3 times and says when one doesn't answer (routers vary in passing traffic to a modem's address). Watches `lan <ip>` and `any lan`; default `EVENT_LAN_UNREACHABLE="high | any lan | 3 lost in a row"`.
 - The first public or CGNAT-range hop is the ISP, and so is every hop after it, private addresses included (ISPs often number core routers privately).
 - Router side up but the first ISP hop down = **Router to ISP**; a later ISP hop down, or all up = **Inside the ISP or beyond**; your side up but no ISP hop answering reliably beforehand = **Past your network** (layer `beyond`: could be the line or the ISP).
 - Layer keys: lan, line, isp, beyond, icmp, unknown (plus ongoing in reports); names in `layerNames` and the dashboard's LAYERS.
@@ -24,12 +25,12 @@ From what kept answering; hops must have answered reliably in the 10 minutes bef
 
 `EVENT_<NAME>="severity | watch | condition [| options]"`. The name becomes the title (CONSECUTIVE_LOSS → "Consecutive loss"). Users add their own with any name; severity `off` disables; custom rules are removed with `set EVENT_NAME=`. Rule sentences and checks come from Go.
 - severity: info, low, medium, high, critical
-- watch: any target, all targets, target <ip>, router, hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route, adapter (Windows and Linux), system
+- watch: any target, all targets, target <ip>, router, lan <ip>, any lan, hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route, adapter (Windows and Linux), system
 - condition: `N lost [in a row | within Ts]`; `N replies over Xms|LATENCY_HIGH|LATENCY_SEVERE [in a row | within Ts]`; `loss over X% for T`; `latency over Xms|LATENCY_HIGH|LATENCY_SEVERE for T`; `jitter over Xms|JITTER_HIGH for T`; `down for T`; `N dropouts within T`; `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`
 - options: `alert=always|never`, `cooldown=5m`
 - EVENT_DROPOUT defines when the internet counts as down (uptime, reports, verdicts); it can't be off and must be `all targets | N lost in a row`.
 
-The 23 defaults are written by `default-config events` (events.conf in the repo shows them).
+The 24 defaults are written by `default-config events` (events.conf in the repo shows them).
 
 Behaviour: incidents escalate (packet lost → consecutive loss → dropout → extended outage) and show as one incident at its highest severity with the steps listed. Low and info events don't open an incident: they join an open one, or are held 2 minutes and become its opening steps if something medium or worse follows. Incidents close 60 s after the last event. Target losses during a dropout aren't separate events. Every event is logged; the dashboard and alerts are throttled by cooldown (default 5 m). Event lines: `[2026-12-04 10:15:02 +1100] EVENT medium Consecutive loss: 8.8.8.8, 4 lost in a row (4s)` and `EVENT END high Dropout: down for 42s, verdict: router to isp`.
 

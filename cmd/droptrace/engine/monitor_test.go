@@ -216,3 +216,27 @@ func TestRestoredTraceWatchesHopsWhenNone(t *testing.T) {
 		t.Errorf("a later restored traceroute changed the hops: %d watched", m.hopsWatched)
 	}
 }
+
+// LAN_ADDRESSES (#91) go in the PING line after the router and before the
+// hops, and one that's already pinged as the router or a hop isn't pinged
+// twice.
+func TestLanAddressProbes(t *testing.T) {
+	m, gw, hops, tgts := FakeMonitor(t)
+	nbn := &Probe{Key: "l:192.168.100.1", Kind: "lan", IP: net.ParseIP("192.168.100.1"), Label: "NBN box"}
+	same := &Probe{Key: "l:192.168.1.1", Kind: "lan", IP: gw.IP}
+	m.Probes = append(m.Probes, nbn, same)
+	m.sortProbes()
+	if m.Probes[0] != gw || m.Probes[1] != nbn || m.Probes[3] != hops[0] {
+		t.Errorf("probe order: %v", m.Probes)
+	}
+	if m.pingedAsRoute(nbn) || !m.pingedAsRoute(same) || m.pingedAsRoute(gw) {
+		t.Error("only a LAN address that's the router or a hop is left out")
+	}
+	line := pingLine([]PingResult{{P: hops[0], OK: true, RTT: 8}, {P: nbn, OK: true, RTT: 0.9}, {P: gw, OK: true, RTT: 0.4}, {P: tgts[0], Fail: logstore.NoReply}})
+	if want := "PING 8.8.8.8 * | router 192.168.1.1 0.4 | lan 192.168.100.1 0.9 | hop2 100.64.1.1 8.0"; line != want {
+		t.Errorf("got  %s\nwant %s", line, want)
+	}
+	if nbn.name() != "LAN 192.168.100.1 (NBN box)" {
+		t.Errorf("name %q", nbn.name())
+	}
+}
