@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
@@ -222,10 +223,14 @@ func (s *ConfSession) Check(values map[string]string) map[string]string {
 		if strings.TrimSpace(all["WEB_USER"]) != "" {
 			all["WEB_PASSWORD_HASH"] = hiddenValue
 		}
+		errs := map[string]string{}
 		if _, err := BuildConfig(all, false); err != nil {
-			return ErrorsByKey(err)
+			errs = ErrorsByKey(err)
 		}
-		return map[string]string{}
+		for k, msg := range StepsAfterToday(s.Changes(values), time.Now()) {
+			errs[k] = msg
+		}
+		return errs
 	}
 	vals := map[string]string{}
 	for _, d := range confDefs(modeScripts) {

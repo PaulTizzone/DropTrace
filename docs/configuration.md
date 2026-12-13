@@ -178,7 +178,7 @@ Times look like `30s`, `5m`, `1h`. 23 rules ship: lost pings, losses in a row, l
 
 In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number) and `CONNECTION_TYPE` (any text: FTTP / FTTH, VDSL, HFC / Cable, 5G home internet...). The desktop apps ask for them in the [welcome wizard](dashboard.md#welcome-wizard) and under Settings → **Your service**, where Connection type suggests common types as you type and takes anything else too.
 
-**Steps already taken**, also in `report.conf` and Settings: the date (`YYYY-MM-DD`) you restarted the modem and router (`STEP_RESTARTED`), tried another cable (`STEP_OTHER_CABLE`), plugged a computer straight into the router (`STEP_WIRED`), checked the NBN connection box's lights (`STEP_NBN_LIGHTS`) and turned off the other devices (`STEP_DEVICES_OFF`), plus `STEPS_OTHER` in your own words. The report lists them under the service details as your own account, so the help desk can skip asking.
+**Steps already taken**, also in `report.conf` and Settings: the date (`YYYY-MM-DD`, not after today) you restarted the modem and router (`STEP_RESTARTED`), tried another cable (`STEP_OTHER_CABLE`), plugged a computer straight into the router (`STEP_WIRED`), checked the NBN connection box's lights (`STEP_NBN_LIGHTS`) and turned off the other devices (`STEP_DEVICES_OFF`), plus `STEPS_OTHER` in your own words. The report lists them under the service details as your own account, so the help desk can skip asking.
 
 ## Removed in v1.0
 

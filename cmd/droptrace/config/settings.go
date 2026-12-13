@@ -179,7 +179,8 @@ func SaveConfigSet(main string, changes map[string]string, create bool) error {
 		}
 	}
 	if len(changes) > 0 {
-		if _, err := BuildConfig(all, false); err != nil {
+		_, err := BuildConfig(all, false)
+		if err = withProblems(err, StepsAfterToday(changes, time.Now())); err != nil {
 			return settingsError{err}
 		}
 	}

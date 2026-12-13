@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
@@ -236,6 +237,9 @@ func (a *App) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 	out.Changes = changes
 	if _, err := config.BuildConfig(check, false); err != nil {
 		out.Errors = config.ErrorsByKey(err)
+	}
+	for k, msg := range config.StepsAfterToday(changes, time.Now()) {
+		out.Errors[k] = msg
 	}
 	out.OK = len(out.Errors) == 0
 	if u := strings.TrimSpace(req.Values["WEBHOOK_URL"]); u != "" {

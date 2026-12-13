@@ -260,7 +260,7 @@ var reportDefs = withFile(FileReport, []settingDef{
 	// Steps already taken (#94): the help desk's first questions, answered
 	// in the report as the customer's own account.
 	{Key: "STEP_RESTARTED", Section: "Steps already taken",
-		Help: "The date you restarted the modem and router (YYYY-MM-DD), or empty.\nEach step's date goes in the fault report as your own account, so the ISP's\nhelp desk can see it's done."},
+		Help: "The date you restarted the modem and router (YYYY-MM-DD, not after today),\nor empty. Each step's date goes in the fault report as your own account, so\nthe ISP's help desk can see it's done."},
 	{Key: "STEP_OTHER_CABLE", Section: "Steps already taken", Help: "The date you tried another cable, or empty."},
 	{Key: "STEP_WIRED", Section: "Steps already taken", Help: "The date you plugged a computer straight into the router with a cable, or empty."},
 	{Key: "STEP_NBN_LIGHTS", Section: "Steps already taken", Help: "The date you checked the lights on the NBN connection box (or modem), or empty."},
@@ -472,6 +472,37 @@ func serviceSteps(raw map[string]string, bad func(k, msg string)) []ServiceStep 
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Date < out[b].Date })
 	return out
+}
+
+// StepsAfterToday gives the steps in values dated after today on this
+// computer's clock, by key (#94). Saving and checking a change use it, never
+// reading the settings: a clock that's wrong at start-up mustn't stop the
+// monitor, and an export opened a time zone behind keeps its steps.
+func StepsAfterToday(values map[string]string, now time.Time) map[string]string {
+	today := now.Format("2006-01-02")
+	out := map[string]string{}
+	for _, s := range ServiceSteps {
+		v := strings.TrimSpace(values[s.Key])
+		if _, err := time.Parse("2006-01-02", v); err == nil && v > today {
+			out[s.Key] = "can't be after today (" + today + " by this computer's clock)"
+		}
+	}
+	return out
+}
+
+// withProblems adds "KEY: message" lines to a settings error.
+func withProblems(err error, more map[string]string) error {
+	var lines []string
+	if err != nil {
+		lines = append(lines, err.Error())
+	}
+	for _, k := range human.SortedKeys(more) {
+		lines = append(lines, k+": "+more[k])
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(lines, "\n"))
 }
 
 // The limits used when LATENCY_HIGH / LATENCY_SEVERE / JITTER_HIGH are "auto"
