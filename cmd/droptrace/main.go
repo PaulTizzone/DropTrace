@@ -399,16 +399,6 @@ func cmdCheck(cfgPath string) int {
 	if w := utcWarning(cfg); w != "" {
 		fmt.Println("warning: " + w)
 	}
-	if cfg != nil {
-		steps := map[string]string{}
-		for _, s := range cfg.Service.Steps {
-			steps[s.Key] = s.Date
-		}
-		now := time.Now()
-		for _, k := range human.SortedKeys(config.StepsAfterToday(steps, now)) {
-			fmt.Printf("warning: %s is %s, after today (%s by this computer's clock): the fault report would list a step done on a day that hasn't come\n", k, steps[k], now.Format("2006-01-02"))
-		}
-	}
 	if cfg != nil && cfg.SpeedLibre && strings.HasPrefix(strings.ToLower(cfg.SpeedServer), "http://") {
 		fmt.Println("warning: SPEEDTEST_SERVER uses plain http://, so anything on the way could change a speed test's result. Use https:// if the server has it.")
 	}

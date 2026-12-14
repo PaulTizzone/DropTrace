@@ -188,6 +188,7 @@ type Report struct {
 	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"` // oldest first
 	Service       config.ServiceDetails   `json:"service"`
 	ServiceHidden bool                    `json:"service_hidden,omitempty"` // left out: a web page with no login
+	Diagnostics   []DiagEntry             `json:"diagnostics"`              // the person's own entries from before the report's end, newest first (#100)
 	Method        ReportMethod            `json:"method"`
 	Baseline      *Baseline               `json:"baseline,omitempty"`
 	Gaps          []Gap                   `json:"gaps"`
@@ -273,6 +274,10 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	rep.Period = PeriodText(from, to, now)
 	rep.Totals.Verdicts = map[string]int{}
 	rep.Service = cfg.Service
+	rep.Diagnostics = DiagForReport(LoadDiagnostics(cfg.LogDir), t)
+	if rep.Diagnostics == nil {
+		rep.Diagnostics = []DiagEntry{}
+	}
 	rep.Baseline, _ = LoadBaseline(cfg.LogDir)
 	rep.Method = reportMethod(cfg, rep.Baseline, events)
 
@@ -832,10 +837,3 @@ func HostNames(rep *Report) string {
 	}
 	return strings.Join(names, ", ")
 }
-
-// StepsHeading and StepsNote head the steps already taken (#94), which
-// report.conf holds: what the person says they did, not what was measured.
-const (
-	StepsHeading = "Steps already taken"
-	StepsNote    = "As the customer reports them, with the date each was done. DropTrace didn't measure these."
-)

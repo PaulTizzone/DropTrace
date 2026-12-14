@@ -3,7 +3,6 @@ package analyser
 import (
 	"encoding/hex"
 	"fmt"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"regexp"
 	"strconv"
 	"strings"
@@ -244,8 +243,9 @@ func TestPDFTagged(t *testing.T) {
 	rep := tocReport(t)
 	rep.SpeedTests = []*logstore.SpeedResult{{At: time.Now().Add(-time.Hour).Unix(), Mode: "standard", Provider: "Ookla", Server: "Example (1)", DownMbps: 100, UpMbps: 20,
 		ResultURL: "https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000002"}}
-	rep.Service.Steps = []config.ServiceStep{{Key: "STEP_RESTARTED", Label: "Restarted the modem and router", Date: "2026-12-10"}} // #94
-	rep.Service.StepsOther = "Replaced the router's power pack on 12 December, which made no difference to the dropouts in the evenings"
+	rep.Diagnostics = []DiagEntry{ // #100
+		{ID: 2, When: rep.To - 3600, Steps: []string{"restarted"}, Conditions: []string{"rain"}, Notes: "Replaced the router's power pack on 12 December, which made no difference to the dropouts in the evenings"},
+		{ID: 1, When: rep.To - 7200, Lights: "the optical light was red"}}
 	if len(rep.Patterns) == 0 {
 		t.Fatal("the report should have patterns (#93), so they're tagged too")
 	}

@@ -128,7 +128,11 @@ func WriteViewerExport(w io.Writer, cfg *config.Config, store *logstore.Store, f
 			}
 		}
 	}
-	for _, name := range []string{config.BaselineFile, config.SpeedFile} {
+	keep := []string{config.BaselineFile, config.SpeedFile}
+	if !hideService { // the person's own notes, like report.conf (#100)
+		keep = append(keep, config.DiagnosticsFile)
+	}
+	for _, name := range keep {
 		if err := addRegular(store.Dir, name, func(r io.Reader) error { return add("logs/"+name, r, true) }); err != nil {
 			return err
 		}

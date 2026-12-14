@@ -497,6 +497,10 @@ const (
 	DiagNoted = "You noted"
 )
 
+// diagEarlierMax is how many earlier entries the PDF and summary.txt list
+// (all of them are in diagnostics.json in the evidence pack).
+const diagEarlierMax = 30
+
 // DiagForReport is the entries a report shows: those from before its end,
 // newest first.
 func DiagForReport(es []DiagEntry, to int64) []DiagEntry {

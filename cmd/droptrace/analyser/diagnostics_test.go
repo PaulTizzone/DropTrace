@@ -130,3 +130,24 @@ func TestDiagParts(t *testing.T) {
 		t.Errorf("beside: %q", got)
 	}
 }
+
+// The entries are in summary.txt and beside the incidents they overlap,
+// always as the person's own account (#100).
+func TestDiagInSummary(t *testing.T) {
+	at := time.Date(2026, 12, 14, 14, 0, 0, 0, time.Local)
+	rep := &Report{Host: "pc", From: at.Add(-time.Hour).Unix(), To: at.Add(time.Hour).Unix(), Generated: at.Add(time.Hour).Unix(),
+		Diagnostics: []DiagEntry{
+			{ID: 2, When: at.Unix(), Until: at.Add(30 * time.Minute).Unix(), Conditions: []string{"rain"}, Notes: "heavy"},
+			{ID: 1, When: at.Add(-50 * time.Minute).Unix(), Steps: []string{"restarted"}}}}
+	text := SummaryText(rep)
+	for _, want := range []string{"YOUR DIAGNOSTICS", "Latest: 2026-12-14 14:00 to 14:30", "  Conditions: Rain", "  Notes: heavy", "Earlier:\n  2026-12-14 13:10  Restarted the modem and router"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("summary.txt lacks %q:\n%s", want, text)
+		}
+	}
+	for _, bad := range []string{"because", "likely", "probably"} {
+		if strings.Contains(strings.ToLower(text), bad) {
+			t.Errorf("summary.txt says %q", bad)
+		}
+	}
+}

@@ -218,21 +218,30 @@ func SummaryText(rep *Report) string {
 			fmt.Fprintf(&b, "%-15s%s\n", kv[0]+":", kv[1])
 		}
 	}
-	if len(sv.Steps) > 0 || sv.StepsOther != "" {
-		fmt.Fprintf(&b, "%s:\n", StepsHeading)
-		for _, s := range sv.Steps {
-			fmt.Fprintf(&b, "  %s  %s\n", s.Date, s.Label)
-		}
-		if sv.StepsOther != "" {
-			fmt.Fprintf(&b, "  Also: %s\n", sv.StepsOther)
-		}
-	}
 	fmt.Fprintf(&b, "Period:        %s to %s (%s)\n", from.Format("2006-01-02 15:04"), to.Format("2006-01-02 15:04"), rep.TZ)
 	fmt.Fprintf(&b, "Monitored by:  %s (droptrace %s)\n", rep.Host, rep.Version)
 	fmt.Fprintf(&b, "Targets:       %s\n", strings.Join(rep.Targets, ", "))
 	fmt.Fprintf(&b, "Generated:     %s\n\n", time.Unix(rep.Generated, 0).Format("2006-01-02 15:04:05"))
 	for _, u := range rep.Unread {
 		fmt.Fprintf(&b, "%s\n\n", u.Text)
+	}
+	if ds := rep.Diagnostics; len(ds) > 0 {
+		fmt.Fprintf(&b, "YOUR DIAGNOSTICS\n----------------\n%s\n\n", wrap(DiagNote, 72, ""))
+		fmt.Fprintf(&b, "Latest: %s\n", ds[0].WhenText("2006-01-02 15:04"))
+		for _, part := range ds[0].DiagParts() {
+			fmt.Fprintf(&b, "  %s: %s\n", part[0], wrap(strings.ReplaceAll(part[1], "\n", " "), 66, "    "))
+		}
+		for i, e := range ds[1:] {
+			if i == 0 {
+				b.WriteString("Earlier:\n")
+			}
+			if i == diagEarlierMax {
+				fmt.Fprintf(&b, "  And %d earlier, in diagnostics.json in the evidence pack.\n", len(ds)-1-diagEarlierMax)
+				break
+			}
+			fmt.Fprintf(&b, "  %s  %s\n", e.WhenText("2006-01-02 15:04"), wrap(e.Summary(), 52, "                    "))
+		}
+		b.WriteString("\n")
 	}
 
 	fmt.Fprintf(&b, "SUMMARY\n-------\n")
@@ -311,6 +320,9 @@ func SummaryText(rep *Report) string {
 			b.WriteString("\n")
 			if d := DuringText(in.Rec); d != "" {
 				fmt.Fprintf(&b, "    %s\n", wrap(d, 68, "    "))
+			}
+			for _, n := range DiagBeside(rep.Diagnostics, in.Start, incEnd(in.Rec, rep.Generated)) {
+				fmt.Fprintf(&b, "    %s\n", wrap(n, 68, "    "))
 			}
 		}
 	}
@@ -466,7 +478,10 @@ tables/        The same evidence as spreadsheets (CSV): incidents, events,
 logs/          The raw log for each day: every ping, check and traceroute,
                as measured (docs/log-format.md). Each day's events log has
                what was concluded from it (events, incidents, verdicts).
-               Days logged by the scripts edition also have a hits log
+               Days logged by the scripts edition also have a hits log.
+               diagnostics.json, when there is one, is every entry the
+               customer made in the Diagnostics tab: their own account of
+               what they tried and what was going on, not measured
 
 Timestamps include the UTC offset, e.g. +1100.
 `
@@ -486,6 +501,18 @@ Timestamps include the UTC offset, e.g. +1100.
 			if err != nil {
 				return err
 			}
+		}
+	}
+	if !rep.ServiceHidden { // the person's own notes, like the service details (#100)
+		err := addRegular(store.Dir, config.DiagnosticsFile, func(r io.Reader) error {
+			f, err := zw.CreateHeader(&zip.FileHeader{Name: "logs/" + config.DiagnosticsFile, Method: zip.Deflate, Modified: time.Now()})
+			if err == nil {
+				_, err = io.Copy(f, r)
+			}
+			return err
+		})
+		if err != nil {
+			return err
 		}
 	}
 	return zw.Close()

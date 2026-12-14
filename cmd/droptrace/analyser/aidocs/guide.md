@@ -38,7 +38,7 @@ In the raw logs, one measurement per line, with the time it was made (see `docs/
 - `TRACEROUTE`, `DNS`, `TCP`, `PUBLIC IP`, `ROUTER`, `CLOCK`, `SLEEP` and `RESUME`, `ADAPTER` and `WIFI`, `SPEEDTEST`.
 - `DROPTRACE`, `START`, `SETTINGS` and `STOP` say what was measured, how, and when the monitor ran.
 
-Two kinds of raw log line aren't measurements: `*** DROPOUT DETECTED ***` and `*** CONNECTION RESTORED ***` are DropTrace's rule firing (every internet target missing {{.DropAfter}} rounds in a row, then the first reply). They start and stop the extra checks DropTrace makes during a dropout. The `PING` lines around them are the measurements.
+Two kinds of raw log line aren't measurements: `*** DROPOUT DETECTED ***` and `*** CONNECTION RESTORED ***` are DropTrace's rule firing (every internet target missing {{.DropAfter}} rounds in a row, then the first reply). They start and stop the extra checks DropTrace makes during a dropout. The `PING` lines around them are the measurements. A `DIAGNOSTICS` line isn't a measurement either: it says only that the person added, edited or deleted one of their own Diagnostics entries (part 5), and when.
 
 Also measured: `data/baseline.json` (the connection's normal latency and jitter, measured while it was healthy) and the speed tests (`data/speedtests.json`, `tables/speedtests.csv`). Cloudflare's and LibreSpeed's speed tests are DropTrace's own measurements; Ookla's are what Ookla's Speedtest CLI reported.
 
@@ -74,6 +74,10 @@ Made by fixed rules from the measurements. Check them against the measurements r
 - **Speed tests** ran from this computer when the person asked; its link and other traffic on the network change their results.
 - **Not seen:** other devices on the network, the router's and modem's own logs and line statistics, the ISP's side, and anything outside the period.
 
+### 5. The person's own account
+
+`data/diagnostics.json` (and `diagnostics` in `report.json`, the entries from before the period's end, newest first) is what the person recorded in DropTrace's Diagnostics tab: the steps they tried, the conditions at the time (rain, a storm, a power cut, an NBN technician's visit), what was affected, their contact with the ISP, what the modem's lights showed, and notes. **None of it was measured**, and DropTrace doesn't link any of it to a dropout: an entry is shown beside the incidents its time overlaps only as "You noted: …". Treat it as the customer's report, keep it apart from the measurements, and say so if you weigh it. Each entry has `when` (and `until` for a period), `added` and `edited` (Unix seconds), and only the fields the person filled in. The raw log's `DIAGNOSTICS` lines show when each was changed.
+
 ## Other data the person gives you
 
 If you're also given router or modem logs, SIEM events, outage notices or anything else:
@@ -99,6 +103,7 @@ If you're also given router or modem logs, SIEM events, outage notices or anythi
 | `tables/speedtests.csv` | Each speed test | 1 |
 | `data/baseline.json` | The connection's normal latency and jitter, and the limits made from them | 1 and 2 |
 | `data/speedtests.json` | Each speed test in full | 1 |
+| `data/diagnostics.json` | The person's Diagnostics entries, in full (left out when the export came from a web page with no login) | 5 |
 | `config/` | The settings in use, each with its explanation; no secrets | settings |
 | `docs/log-format.md`, `docs/logs.md` | DropTrace's descriptions of its logs. Links in them point to its other pages, which aren't included. The system log they describe isn't in this export | |
 
@@ -118,3 +123,4 @@ Times are Unix seconds. Durations are seconds (`_sec`), latency and jitter milli
 - `traces`: the latest traceroutes. `speed_tests`. `baseline`. `thresholds` (the limits in use).
 - `gaps`: times with no data. `why` is `asleep` (the computer slept), `unread` (a log in another format), or empty (the monitor wasn't running).
 - `service`: the internet provider and connection type, if given.
+- `diagnostics`: the person's own entries (part 5): not measured.

@@ -159,7 +159,11 @@ func WriteAIExport(w io.Writer, cfg *config.Config, store *logstore.Store, rep *
 			}
 		}
 	}
-	for _, name := range []string{config.BaselineFile, config.SpeedFile} {
+	keep := []string{config.BaselineFile, config.SpeedFile}
+	if !rep.ServiceHidden { // the person's own notes (#100)
+		keep = append(keep, config.DiagnosticsFile)
+	}
+	for _, name := range keep {
 		if err := addRegular(store.Dir, name, func(rd io.Reader) error { return add("data/"+name, rd) }); err != nil {
 			return err
 		}

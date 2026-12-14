@@ -68,7 +68,7 @@ const humanBytes = n => n + " bytes";
     if (["droptrace.conf", "events.conf", "report.conf", "secrets.conf", "droptrace-scripts.conf"].includes(base)) return base;
     if (/^#\s*DropTrace scripts/m.test(text) || /^\s*TRACE_PROTOCOL\s*=/m.test(text)) return "droptrace-scripts.conf";
     if (/^\s*(WEBHOOK_URL|WEB_PASSWORD_HASH)\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "secrets.conf";
-    if (/^\s*(CUSTOMER_NAME|ISP_NAME|SERVICE_ID|CONNECTION_TYPE|STEP_\w+|STEPS_OTHER)\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "report.conf";
+    if (/^\s*(CUSTOMER_NAME|ISP_NAME|SERVICE_ID|CONNECTION_TYPE)\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "report.conf";
     if (/^\s*EVENT_\w+\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "events.conf";
     return "droptrace.conf";
   }

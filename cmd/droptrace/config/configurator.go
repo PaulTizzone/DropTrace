@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
@@ -226,9 +225,6 @@ func (s *ConfSession) Check(values map[string]string) map[string]string {
 		errs := map[string]string{}
 		if _, err := BuildConfig(all, false); err != nil {
 			errs = ErrorsByKey(err)
-		}
-		for k, msg := range StepsAfterToday(s.Changes(values), time.Now()) {
-			errs[k] = msg
 		}
 		return errs
 	}

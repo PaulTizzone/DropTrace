@@ -600,21 +600,26 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	add("Monitored from", rep.Host+" (droptrace "+rep.Version+")")
 	add("Period", fmt.Sprintf("%s to %s, %s", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
 	p.kvTable(kv)
-	if len(sv.Steps) > 0 || sv.StepsOther != "" {
-		p.subhead(StepsHeading)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, StepsNote)
-		var steps [][]string
-		for _, s := range sv.Steps {
-			d := s.Date
-			if t, err := time.ParseInLocation("2006-01-02", s.Date, time.Local); err == nil {
-				d = t.Format("Mon 2 Jan 2006")
+	if ds := rep.Diagnostics; len(ds) > 0 {
+		p.subhead(DiagHeading)
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, DiagNote)
+		latest := [][]string{{"When", ds[0].WhenText("Mon 2 Jan 2006 15:04")}}
+		for _, part := range ds[0].DiagParts() {
+			latest = append(latest, []string{part[0], part[1]})
+		}
+		p.kvTable(latest)
+		if len(ds) > 1 {
+			var earlier [][]string
+			for i, e := range ds[1:] {
+				if i == diagEarlierMax {
+					earlier = append(earlier, []string{"", fmt.Sprintf("And %d earlier, in diagnostics.json in the evidence pack.", len(ds)-1-diagEarlierMax)})
+					break
+				}
+				earlier = append(earlier, []string{e.WhenText("2 Jan 2006 15:04"), e.Summary()})
 			}
-			steps = append(steps, []string{d, s.Label})
+			p.subhead("Earlier entries")
+			p.kvTable(earlier)
 		}
-		if sv.StepsOther != "" {
-			steps = append(steps, []string{"Also", sv.StepsOther})
-		}
-		p.kvTable(steps)
 	}
 	if rep.ServiceHidden {
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Service details are left out of reports from the web page while it has no login. Set WEB_USER and a password (droptrace web-password), or export the report from the app or with droptrace export.")
@@ -899,6 +904,9 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		}
 		if d := DuringText(in.Rec); d != "" {
 			what += "\n" + d
+		}
+		for _, n := range DiagBeside(rep.Diagnostics, in.Start, incEnd(in.Rec, rep.Generated)) {
+			what += "\n" + n
 		}
 		where := ""
 		if in.Location != "" {
