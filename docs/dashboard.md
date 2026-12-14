@@ -20,7 +20,7 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 
 | File | What's in it |
 |---|---|
-| **Fault report (PDF)** | The technical fault report for your ISP, in eight sections: service details, how it was tested, baseline against what was seen, fault summary, what was measured (facts only), every incident with its verdict and traceroute, supporting evidence, and per-hop and per-day appendices. Tagged for screen readers (not PDF/UA: [known limitations](known-limitations.md#the-fault-report-isnt-pdfua)). The one to send. |
+| **Fault report (PDF)** | The technical fault report for your ISP, in eight sections: service details (with the steps you've already taken), how it was tested, baseline against what was seen, fault summary, what was measured (facts only), every incident with its verdict and traceroute, supporting evidence, and per-hop and per-day appendices. Tagged for screen readers (not PDF/UA: [known limitations](known-limitations.md#the-fault-report-isnt-pdfua)). The one to send. |
 | **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV and each day's raw and events logs. |
 | **AI analysis export (ZIP)** | For a second opinion from an AI assistant: [below](#ai-analysis-export). |
 | **DropTrace Viewer export (ZIP)** | The files the [Viewer](viewer.md) needs to show this dashboard on another computer, each with a SHA-256. |
