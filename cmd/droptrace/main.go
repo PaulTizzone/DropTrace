@@ -292,7 +292,14 @@ func cmdStatus(cfgPath string) int {
 		if p.OK {
 			rtt = human.Ms(p.RTT) + " ms"
 		}
-		fmt.Printf("  %-34s %-9s %s\n", p.Name, state, rtt)
+		name := p.Name
+		if p.Kind == "lan" { // a label alone wouldn't say it's a LAN address
+			name = "LAN " + p.IP
+			if p.Label != "" {
+				name += " (" + p.Label + ")"
+			}
+		}
+		fmt.Printf("  %-34s %-9s %s\n", name, state, rtt)
 	}
 	if st.Wifi != nil {
 		w := "disconnected"
