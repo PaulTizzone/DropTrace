@@ -8,6 +8,7 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 |---|---|
 | **Overview** | Whether the internet is up now, the last 24 hours at a glance, a live view of the path through your router and the ISP's hops, the [baseline](configuration.md#baseline) (with **Re-measure**), open incidents, the [speed test](#speed-test) card, latency and loss charts, recent events and the monitor's own health. |
 | **Details** | Any period from an hour to 90 days, or **Custom** (a day and optional time at each end): every number, charts per probe, a day-by-day table, **Insights** (with **Patterns** in when dropouts happen, such as busy hours against the rest, once there are 3 or more), **What was measured** (facts only), every **incident** with its severity, verdict and traceroute, past speed tests and any time with no data, with the reason. |
+| **Diagnostics** | Your own record: what you tried, what was going on, and notes, as a history ([below](#diagnostics)). |
 | **Logs** | The raw, events and system logs for any period, filtered and searchable, with a download of what's shown. |
 | **Export** | Every download below, for any period. |
 | **Settings** | Desktop apps only: [Windows: Settings](windows.md#settings). |
@@ -16,11 +17,17 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 
 **Update banner:** with update checks on (`UPDATE_CHECK=on`), the Overview shows a banner while a newer release is out, until DropTrace is updated. **More info** says how to update this install (the package, the MSI, Docker or the Flatpak) and links to the release notes; in the desktop app it has **Install update** too. The web page's banner comes from the service's own check ([Updating](updating.md)).
 
+## Diagnostics
+
+The **Diagnostics** tab keeps your own account alongside the measurements: when (a moment or a period), the steps you tried (restarting the modem and router, another cable, a computer plugged straight into the router, checking the lights on the NTD, NTU or modem, turning off other devices, or your own), the conditions (rain, a storm, wind, heat, a power cut, work nearby, a technician's visit, or your own), what was affected, your contact with the ISP (a reference number, a line test's result), what the lights showed, and notes. Fill in only what applies; the history below the form lists every entry, newest first, with **Edit** and **Delete**.
+
+The fault report shows the latest entry in full under the service details and each earlier one as a dated line, and an entry whose time overlaps an incident is shown beside it as "You noted: …", in the report and in Details: always as your note, never as a cause. Every export carries all the entries (`diagnostics.json`). They're saved by the monitor, so the raw log gets a `DIAGNOSTICS` line for each change, without what it said ([log format](log-format.md)). The desktop app saves them for you (with `LOGS_READABLE_BY=admins`, through the administrator prompt); the web page can while `WEB_SETTINGS` is on and you're signed in, and shows them read-only otherwise (without a login, not at all); in a terminal, [`droptrace diagnostics`](commands.md). The Viewer shows an export's entries read-only.
+
 ## Downloads
 
 | File | What's in it |
 |---|---|
-| **Fault report (PDF)** | The technical fault report for your ISP, in eight sections: service details (with the steps you've already taken), how it was tested, baseline against what was seen, fault summary, what was measured (facts only), every incident with its verdict and traceroute, supporting evidence, and per-hop and per-day appendices. Tagged for screen readers (not PDF/UA: [known limitations](known-limitations.md#the-fault-report-isnt-pdfua)). The one to send. |
+| **Fault report (PDF)** | The technical fault report for your ISP, in eight sections: service details (with your latest [Diagnostics](#diagnostics) entry and the earlier ones), how it was tested, baseline against what was seen, fault summary, what was measured (facts only), every incident with its verdict and traceroute, supporting evidence, and per-hop and per-day appendices. Tagged for screen readers (not PDF/UA: [known limitations](known-limitations.md#the-fault-report-isnt-pdfua)). The one to send. |
 | **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV and each day's raw and events logs. |
 | **AI analysis export (ZIP)** | For a second opinion from an AI assistant: [below](#ai-analysis-export). |
 | **DropTrace Viewer export (ZIP)** | The files the [Viewer](viewer.md) needs to show this dashboard on another computer, each with a SHA-256. |

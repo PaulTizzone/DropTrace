@@ -60,6 +60,8 @@ On Linux: `sudo ./install.sh DNS_SERVERS=system LOGS_READABLE_BY=admins`. Deploy
 
 **Ookla's Speedtest CLI** is the only program DropTrace runs that isn't its own or the system's, and only if you've installed it. It runs it only from fixed places, never from `PATH`, and only after checking that nobody but administrators can change it or the folders above it. How: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#outbound-connections).
 
+**The requests folder** (`/var/lib/droptrace/requests`, `C:\ProgramData\DropTrace\requests`) is how the desktop app and the command line ask the service for a speed test, log an update check, or change a [Diagnostics](dashboard.md#diagnostics) entry. Anyone who may read the logs can add a request (with `LOGS_READABLE_BY=admins`, administrators only). Requests are opened without following links, ignored after a minute, and checked strictly: 256 bytes at most, or 8 KB for a Diagnostics change, whose every field is checked against a fixed list or a length limit, with control characters taken out and unknown fields refused; at most 10 Diagnostics changes a minute. A Diagnostics entry is the person's own note, not a measurement, and each change is logged. In Docker the same folder is in the container's own `/tmp`, for `docker exec` only.
+
 Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT` 80); with `WEB_FIREWALL=on`, the firewall rule `DropTrace-web-page` then allows those ports on private and domain networks only, and on Linux they're opened in firewalld or ufw.
 
 ## Expected footprint (for SOC analysts)

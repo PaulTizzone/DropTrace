@@ -52,7 +52,7 @@ Plain HTTP, and Prometheus scraping a self-signed page: [Wiki](https://github.co
 
 ## Security
 
-**The page needs a login.** With `WEB_PORT` set but no `WEB_USER` and password, the page doesn't start (the monitor keeps recording; `droptrace check` says why). Set both with `sudo droptrace web-password --user NAME`, which asks for the password without showing it. Only a salted hash is kept, in `secrets.conf`. `WEB_NO_LOGIN="yes"` serves it without a login, and the reports then leave out your service details.
+**The page needs a login.** With `WEB_PORT` set but no `WEB_USER` and password, the page doesn't start (the monitor keeps recording; `droptrace check` says why). Set both with `sudo droptrace web-password --user NAME`, which asks for the password without showing it. Only a salted hash is kept, in `secrets.conf`. `WEB_NO_LOGIN="yes"` serves it without a login, and the reports then leave out your service details and Diagnostics entries.
 
 **Lockout:** `WEB_LOGIN_ATTEMPTS` (5) wrong logins from one address lock it out for `WEB_LOGIN_LOCKOUT` (1 hour); `sudo droptrace restart` clears lockouts. Sign-ins, failures and lockouts are logged for auditing, including to the system's own log ([details](https://github.com/PaulTizzone/droptrace/wiki/Server#security)).
 

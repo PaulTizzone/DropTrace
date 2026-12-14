@@ -6,10 +6,21 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- The **Diagnostics** tab, after Details: a history of your own entries, each with when (a moment or a period), the steps you tried, the conditions (rain, a storm, a power cut, a technician's visit…), what was affected, your contact with the ISP, what the lights on the NTD, NTU or modem showed, and notes, all optional, with Edit and Delete. The fault report shows the latest in full and the earlier ones as a line each; an entry that overlaps an incident is shown beside it as your note (in the report and Details), never as a cause; every export carries them all. Each change is a `DIAGNOSTICS` line in the raw log, without the entry's text. Saved from the desktop app, the web page (with `WEB_SETTINGS` on and signed in) and `droptrace diagnostics` (#100).
+
+### Removed
+
+- Settings → Steps already taken, and `STEP_*` and `STEPS_OTHER` in report.conf: the steps are in the Diagnostics tab now. Dates already in report.conf aren't moved: add them as an entry (an old report.conf warns that they're unknown settings) (#100).
+
 ### Changed
 
 - README: badges under the title, the "in active development" and "not tested on real systems" warnings removed, and the Use at your own risk and cybersecurity baseline notices combined into one short Caution (detail on the Wiki's new Caution page).
 - Documentation: the scripts and RMM scripts are described only as pending a complete rewrite from scratch (a lighter version of the app; the RMM scripts designed last), and the GitHub update check is listed in the server page's outgoing connections.
+- Connection types and wording for any network: FTTC and FTTN no longer say NBN (#100).
+
+**Formats:** the raw log has a new `DIAGNOSTICS` line (still log format 3; earlier versions skip it), `diagnostics.json` (format 1) sits beside the logs and goes into every export, and report.conf no longer has the steps.
 
 ## v0.7.0-beta - 2026-12-14
 
