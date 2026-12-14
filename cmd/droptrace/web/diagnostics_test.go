@@ -66,17 +66,17 @@ func TestWebDiagnostics(t *testing.T) {
 	if l := diagGet(t, h); !l.CanEdit || len(l.Entries) != 0 || len(l.Choices.Steps) != 5 {
 		t.Fatalf("empty: %+v", l)
 	}
-	if rw := diagPost(h, `{"op":"add","entry":{"conditions":["rain"]},"when_at":"2026-12-14 09:30"}`, false); rw.Code != http.StatusForbidden {
+	if rw := diagPost(h, `{"op":"add","entry":{"conditions":["rain"]},"when_at":"2026-11-14 09:30"}`, false); rw.Code != http.StatusForbidden {
 		t.Errorf("a POST from elsewhere: %d", rw.Code)
 	}
 	if rw := diagPost(h, `{"op":"add","entry":{"conditions":["meteor"]}}`, true); rw.Code != 400 {
 		t.Errorf("an unknown choice: %d %s", rw.Code, rw.Body)
 	}
-	if rw := diagPost(h, `{"op":"add","entry":{"conditions":["rain"],"notes":"pouring"},"when_at":"2026-12-14 09:30"}`, true); rw.Code != 200 {
+	if rw := diagPost(h, `{"op":"add","entry":{"conditions":["rain"],"notes":"pouring"},"when_at":"2026-11-14 09:30"}`, true); rw.Code != 200 {
 		t.Fatalf("add: %d %s", rw.Code, rw.Body)
 	}
 	l := diagGet(t, h)
-	if len(l.Entries) != 1 || l.Entries[0].WhenAt != "2026-12-14T09:30" || l.Entries[0].Summary != "Rain; pouring" {
+	if len(l.Entries) != 1 || l.Entries[0].WhenAt != "2026-11-14T09:30" || l.Entries[0].Summary != "Rain; pouring" {
 		t.Errorf("listed: %+v", l.Entries)
 	}
 	raw, _ := os.ReadFile(m.Store.Dir + "/" + logstore.FilePrefix + time.Now().Format("2006-01-02") + logstore.RawExt)
@@ -85,7 +85,7 @@ func TestWebDiagnostics(t *testing.T) {
 	}
 	// The report and the evidence ZIP carry it.
 	rw := httptest.NewRecorder()
-	h.ServeHTTP(rw, httptest.NewRequest("GET", "/export/logs.zip?from=2026-12-14&to=2026-12-15", nil))
+	h.ServeHTTP(rw, httptest.NewRequest("GET", "/export/logs.zip?from=2026-11-14&to=2026-11-15", nil))
 	zr, err := zip.NewReader(bytes.NewReader(rw.Body.Bytes()), int64(rw.Body.Len()))
 	if err != nil {
 		t.Fatal(err)
