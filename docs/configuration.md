@@ -11,7 +11,7 @@ The programs (CLI, server, Docker and the desktop apps) keep their settings in f
 
 > **More detail:** the [Configuration page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration) has the long explanations behind each setting, the baseline's arithmetic, every shipped event rule, the profile rules and everything in each log folder.
 
-Commented copies with every default are in the repo, and every edition writes exactly those files. A setting an edition has no use for is skipped there and kept in the file, never an error. Each file starts with a `CONFIG_VERSION` line: leave it as it is ([Updating](updating.md#what-an-update-changes)). `droptrace check` shows every setting and where it came from. How the files relate and where secrets may live: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#the-files).
+Commented copies with every default are in the repo, and every edition writes exactly those files. A setting an edition has no use for is skipped there and kept in the file, never an error. Each file starts with a `CONFIG_VERSION` line: leave it as it is ([Updating](updating.md#what-an-update-changes)). `droptrace check` shows every setting and where it came from. How the files relate and where secrets may live: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration).
 
 **Where settings come from**, last found wins:
 

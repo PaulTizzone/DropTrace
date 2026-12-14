@@ -12,7 +12,7 @@ The scripts edition is DropTrace with nothing to download but a script: **bash**
 
 It's deliberately basic: it pings **one** target, runs a traceroute on a schedule and at each dropout and recovery, and cleans up old logs. It has no events, severities, alerts or verdicts; the programs add those, plus several targets, your router and ISP hops, DNS / TCP / public IP checks, the dashboard and the ISP report. The scripts have their own small config, **`droptrace-scripts.conf`**, whose settings are the programs' settings of the same names, with the same defaults and syntax.
 
-It writes two logs a day, **identical in format to the programs' own** ([Log files](logs.md#the-log-files), [format](log-format.md)), so if you switch to a program later the history carries on, and the program's [evidence ZIP](dashboard.md) includes them:
+It writes two logs a day in the earlier [log format](log-format.md#log-format-versions) (2), not the programs' own (3) until its rewrite ([Log files](logs.md#the-log-files)). A program's [evidence ZIP](dashboard.md) includes them, but its reports, charts and the Viewer read only format 3 ([Known limitations](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)):
 
 | File | What's in it |
 |---|---|
