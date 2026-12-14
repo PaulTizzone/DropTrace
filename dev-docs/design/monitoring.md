@@ -1,6 +1,6 @@
 # Monitoring: verdicts, CGNAT, events, alerts, speed test
 
-**Only what DropTrace measures (Paul 2026-12-14):** outside services' logs and other devices' own records (the router's syslog, #90) aren't taken in; a professional or an AI analyses them alongside DropTrace's evidence.
+**Only what DropTrace measures (Paul 2026-12-14):** outside services' logs and other devices' own records (the router's syslog, #90; the modem's or NBN box's figures, #89) aren't taken in; a professional or an AI analyses them alongside DropTrace's evidence.
 
 ## Verdicts (where the pings stopped during a dropout)
 
