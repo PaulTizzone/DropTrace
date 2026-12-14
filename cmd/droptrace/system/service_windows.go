@@ -173,20 +173,34 @@ func PrepareFolders(cfg *config.Config) error {
 		// The logs folder holds every profile's: the service writes to the
 		// active one's and cleans up all of them.
 		if root := config.LogRoot(); cfg.LogDir != root && strings.HasPrefix(strings.ToLower(cfg.LogDir), strings.ToLower(root+`\`)) {
-			if err := platform.SetFolderSDDL(root, logSDDL); err != nil {
-				return fmt.Errorf("setting permissions on %s: %v", root, err)
+			// Every profile's folder and file, this one's too, then this
+			// folder protected again.
+			if err := setLogFolder(root, logSDDL); err != nil {
+				return err
 			}
+			if err := platform.SetFolderSDDL(cfg.LogDir, logSDDL); err != nil {
+				return fmt.Errorf("setting permissions on %s: %v", cfg.LogDir, err)
+			}
+			return nil
 		}
-		if err := platform.SetFolderSDDL(cfg.LogDir, logSDDL); err != nil {
-			return fmt.Errorf("setting permissions on %s: %v", cfg.LogDir, err)
-		}
-		return nil
+		return setLogFolder(cfg.LogDir, logSDDL)
 	}
 	if err := checkOwnLogDir(cfg.LogDir); err != nil {
 		return err
 	}
-	if err := platform.SetFolderSDDL(cfg.LogDir, logSDDL); err != nil {
-		return fmt.Errorf("setting permissions on %s: %v", cfg.LogDir, err)
+	return setLogFolder(cfg.LogDir, logSDDL)
+}
+
+// setLogFolder gives a log folder its permissions, and everything already in
+// it the same (#108): Windows doesn't always pass a change down by itself, so
+// a switch to LOGS_READABLE_BY=admins could leave the logs readable by every
+// user. Each time, so it also mends anything changed since.
+func setLogFolder(dir, sddl string) error {
+	if err := platform.SetFolderSDDL(dir, sddl); err != nil {
+		return fmt.Errorf("setting permissions on %s: %v", dir, err)
+	}
+	if err := platform.InheritBelow(dir, sddl); err != nil {
+		return fmt.Errorf("setting permissions in %s: %v", dir, err)
 	}
 	return nil
 }

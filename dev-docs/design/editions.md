@@ -61,7 +61,7 @@ What the scripts do (for reference until the rewrite):
 - bash and PowerShell, logging only, own config `droptrace-scripts.conf` (written by `default-config scripts`) with the programs' keys, syntax and defaults: TARGETS (they use the last entry; IPv4 or IPv6), PING_EVERY, PING_TIMEOUT (≤ PING_EVERY), TRACE_EVERY, TRACE_MAX_HOPS, INTERFACE, LOG_DIR, KEEP_DAYS, MAX_LOG_SIZE, DISK_MIN_FREE, LOGS_READABLE_BY, TRACE_PROTOCOL (scripts only), CONFIG_VERSION.
 - Write only the shared logs, by default into the programs' `default` profile's log folder. Dropout = 3 missed in a row. No events, verdicts, alerts or profiles.
 - One DropTrace per machine: the scripts refuse to install while a program is installed; a program installs over them.
-- Windows: engine in Program Files, config and logs in ProgramData with the programs' ACLs (never following links; no `icacls /T`). Linux systemd unit: root but sandboxed (ProtectSystem=strict with only the log folder writable).
+- Windows: engine in Program Files, config and logs in ProgramData with the programs' ACLs (never following links; no `icacls /T`). After setting a log folder's ACL, `platform.InheritBelow` resets everything in it, through its own handle, to the folder's inherited entries (#108: SetNamedSecurityInfoW from the desktop session doesn't propagate); reparse points, files with more than one link and anything whose final path leaves the folder are skipped. Linux systemd unit: root but sandboxed (ProtectSystem=strict with only the log folder writable).
 - `collect --viewer` / `-Viewer` makes a Viewer export.
 - RMM scripts: suspended since 2026-12-06 (a "SUSPENDED" header in each). Known problems for the rewrite are listed in managed-deployment.md.
 
