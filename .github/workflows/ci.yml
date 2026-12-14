@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shell syntax
         run: |
-          for f in install.sh build.sh .github/release-notes.sh packaging/linux/*.sh packaging/windows/*.sh configurator/*.sh; do
+          for f in install.sh build.sh .github/release-notes.sh packaging/linux/*.sh packaging/windows/devvm/*.sh configurator/*.sh; do
             sh -n "$f" 2>/dev/null || bash -n "$f" || exit 1
           done
 
