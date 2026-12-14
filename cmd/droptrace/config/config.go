@@ -430,21 +430,6 @@ func (s ServiceDetails) Empty() bool {
 	return s.Customer == "" && s.ISP == "" && s.ServiceID == "" && s.Connection == ""
 }
 
-// withProblems adds "KEY: message" lines to a settings error.
-func withProblems(err error, more map[string]string) error {
-	var lines []string
-	if err != nil {
-		lines = append(lines, err.Error())
-	}
-	for _, k := range human.SortedKeys(more) {
-		lines = append(lines, k+": "+more[k])
-	}
-	if len(lines) == 0 {
-		return nil
-	}
-	return errors.New(strings.Join(lines, "\n"))
-}
-
 // The limits used when LATENCY_HIGH / LATENCY_SEVERE / JITTER_HIGH are "auto"
 // and there's no baseline yet.
 const (

@@ -590,3 +590,15 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 .badge.live-ok { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
 .field-err { color: var(--bad); min-height: 1.2em; margin-top: 3px; }
 @media (max-width: 720px) { .profile-sub { display: none; } }
+
+/* ---------- diagnostics (#100) ---------- */
+#diag-root { display: flex; flex-direction: column; gap: 16px; }
+#diag-root textarea { font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; resize: vertical; width: 100%; box-sizing: border-box; }
+#diag-root input.wide { width: 100%; box-sizing: border-box; }
+.diag-entry { border-top: 1px solid var(--border); padding: 12px 0; display: flex; flex-direction: column; gap: 6px; }
+.diag-entry:first-of-type { border-top: 0; }
+.diag-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.diag-head .grow { flex: 1; }
+.diag-kv dd { margin: 0; }
+.diag-kv .diag-v { text-align: left; white-space: pre-wrap; font-variant-numeric: normal; }
+.diag-noted { font-style: italic; }

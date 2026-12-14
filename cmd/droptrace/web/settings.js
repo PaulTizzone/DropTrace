@@ -17,8 +17,8 @@
      program, so it matches the config file's comments. */
   /* The connection type is any text: these are only suggestions, shown as
      you type (Australia, Europe and the US). The wizard uses them too. */
-  const CONNECTION_TYPES = [["FTTP / FTTH", "fibre to the premises or home"], ["FTTB", "fibre to the building"], ["FTTC", "NBN fibre to the curb"],
-    ["FTTN", "NBN fibre to the node"], ["VDSL", "fibre to the cabinet, then the phone line"], ["G.fast"], ["ADSL"], ["HFC / Cable"], ["Fixed Wireless"],
+  const CONNECTION_TYPES = [["FTTP / FTTH", "fibre to the premises or home"], ["FTTB", "fibre to the building"], ["FTTC", "fibre to the curb"],
+    ["FTTN", "fibre to the node"], ["VDSL", "fibre to the cabinet, then the phone line"], ["G.fast"], ["ADSL"], ["HFC / Cable"], ["Fixed Wireless"],
     ["5G home internet"], ["4G home internet"], ["Satellite (Starlink)", "low Earth orbit"], ["Satellite (geostationary)", "e.g. Sky Muster, HughesNet, Viasat"],
     ["Mobile hotspot"], ["Dedicated fibre / leased line"]];
   // A plain text box (laid out like the others), joined to one list of

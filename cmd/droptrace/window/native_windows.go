@@ -320,6 +320,19 @@ func nativeHandler() http.Handler {
 				}
 				return runElevated(trayExePath(), args, true)
 			})
+		case "save-diagnostics": // the requests folder refused it (LOGS_READABLE_BY=admins, #100)
+			out = web.SaveDiagnosticsNative(in, func(args ...string) (int, error) {
+				raw, err := base64.RawURLEncoding.DecodeString(args[1])
+				if err != nil {
+					return 0, err
+				}
+				arg, cleanup, err := system.ElevatedPayload(raw, false)
+				if err != nil {
+					return 0, err
+				}
+				defer cleanup()
+				return runElevated(trayExePath(), []string{args[0], arg}, true)
+			})
 		case "profile":
 			out = web.ProfileNative(tray.app, in, false, func(args ...string) (int, error) {
 				return runElevated(trayExePath(), args, false)

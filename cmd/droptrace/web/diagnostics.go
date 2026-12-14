@@ -1,0 +1,285 @@
+package web
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+)
+
+// The Diagnostics tab (#100): GET /api/diagnostics lists the entries for
+// every front end (the Viewer's from its export); POST /app/diagnostics
+// makes a change. The monitor makes every change (engine.Monitor.Diagnose):
+// straight away when it runs in this process (the service's web page, the
+// desktop app in user mode), otherwise through the requests folder, and
+// where that's refused (LOGS_READABLE_BY=admins) the page asks for the
+// admin prompt (native "save-diagnostics").
+
+// diagMaxBody is the most a change's request may be.
+const diagMaxBody = 16 << 10
+
+// diagWebOff says why the web page can't change entries, or "" when it can:
+// the same rule as its settings (WEB_SETTINGS on and a login), without the
+// root helper, which the entries don't need.
+func diagWebOff(cfg *config.Config) string {
+	switch {
+	case !cfg.WebSettings:
+		return "Changing entries from the web page is turned off (WEB_SETTINGS). Add them in the desktop app or with droptrace diagnostics."
+	case cfg.WebNoLogin || !cfg.WebHasLogin():
+		return "Changing entries from the web page needs its login."
+	}
+	return ""
+}
+
+// diagPosts are the web page's POST paths for the entries, when it may
+// change them.
+func (a *App) diagPosts() []string {
+	if a.diagWhy != "" {
+		return nil
+	}
+	return []string{"/app/diagnostics"}
+}
+
+// diagChoices are the form's fixed lists and limits.
+type diagChoices struct {
+	Steps      []analyser.DiagChoice `json:"steps"`
+	Conditions []analyser.DiagChoice `json:"conditions"`
+	Affected   []analyser.DiagChoice `json:"affected"`
+	Limits     map[string]int        `json:"limits"`
+}
+
+var theDiagChoices = diagChoices{analyser.DiagSteps, analyser.DiagConditions, analyser.DiagAffected,
+	map[string]int{"notes": analyser.DiagMaxNotes, "text": analyser.DiagMaxText, "short": analyser.DiagMaxShort, "ref": analyser.DiagMaxRef}}
+
+// diagView is an entry as the page shows it, with its times worded in the
+// logs' time zone (the page's pickers are in it too).
+type diagView struct {
+	analyser.DiagEntry
+	WhenText   string      `json:"when_text"`
+	WhenAt     string      `json:"when_at"`            // for the form: YYYY-MM-DDTHH:MM
+	UntilAt    string      `json:"until_at,omitempty"` // likewise
+	AddedText  string      `json:"added_text"`
+	EditedText string      `json:"edited_text,omitempty"`
+	Parts      [][2]string `json:"parts"`
+	Summary    string      `json:"summary"`
+}
+
+func viewDiag(e analyser.DiagEntry) diagView {
+	at := func(t int64) string { return time.Unix(t, 0).Format("2006-01-02T15:04") }
+	v := diagView{DiagEntry: e, WhenText: e.WhenText("Mon 2 Jan 2006 15:04"), WhenAt: at(e.When),
+		AddedText: time.Unix(e.Added, 0).Format("2 Jan 2006 15:04"), Parts: e.DiagParts(), Summary: e.Summary()}
+	if e.Until != 0 {
+		v.UntilAt = at(e.Until)
+	}
+	if e.Edited != 0 {
+		v.EditedText = time.Unix(e.Edited, 0).Format("2 Jan 2006 15:04")
+	}
+	if v.Parts == nil {
+		v.Parts = [][2]string{}
+	}
+	return v
+}
+
+// diagList is GET /api/diagnostics.
+type diagList struct {
+	Entries []diagView  `json:"entries"`
+	Error   string      `json:"error,omitempty"`  // the file can't be used
+	Hidden  bool        `json:"hidden,omitempty"` // left out: a web page with no login
+	CanEdit bool        `json:"can_edit"`         // this page may make changes
+	Why     string      `json:"why,omitempty"`    // why it can't
+	Choices diagChoices `json:"choices"`
+	Now     string      `json:"now"` // now in the logs' time zone, for the form's default
+}
+
+func (a *App) diagnosticsList(rw http.ResponseWriter, r *http.Request) {
+	out := diagList{Entries: []diagView{}, Choices: theDiagChoices}
+	cfg, _ := a.Config()
+	switch {
+	case a.hideService:
+		out.Hidden, out.Why = true, "Your Diagnostics entries are left out of the web page while it has no login."
+		WriteJSON(rw, out)
+		return
+	case a.Viewer != nil:
+		out.Why = "This is an export: its entries can't be changed here."
+	case a.ReadOnly:
+		out.Why = a.diagWhy
+	}
+	out.CanEdit = out.Why == ""
+	if f, err := analyser.ReadDiagnostics(cfg.LogDir); err != nil {
+		out.Error = err.Error()
+		out.CanEdit = false
+	} else {
+		for _, e := range f.Entries {
+			out.Entries = append(out.Entries, viewDiag(e))
+		}
+	}
+	out.Now = time.Now().Format("2006-01-02T15:04")
+	WriteJSON(rw, out)
+}
+
+func (a *App) diagnosticsChange(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	b, err := io.ReadAll(io.LimitReader(r.Body, diagMaxBody+1))
+	if err != nil || len(b) > diagMaxBody {
+		http.Error(rw, "the entry is too long", http.StatusRequestEntityTooLarge)
+		return
+	}
+	c, err := analyser.ParseDiagChange(b)
+	if err == nil {
+		err = diagPrecheck(c) // here first, for the form; the monitor checks again
+	}
+	if err != nil {
+		http.Error(rw, err.Error(), http.StatusBadRequest)
+		return
+	}
+	id, needsAdmin, err := a.diagnose(c)
+	switch {
+	case needsAdmin:
+		WriteJSON(rw, map[string]any{"needs_admin": true})
+	case err != nil:
+		http.Error(rw, err.Error(), http.StatusConflict)
+	default:
+		WriteJSON(rw, map[string]any{"ok": true, "id": id})
+	}
+}
+
+// diagnose hands a change to the monitor. needsAdmin says the requests
+// folder refused it, so the page should ask for the admin prompt.
+func (a *App) diagnose(c analyser.DiagChange) (id int, needsAdmin bool, err error) {
+	if a.Viewer != nil {
+		return 0, false, errors.New("an export's entries can't be changed")
+	}
+	if mon := a.monitor(); mon != nil {
+		from := logstore.DiagFromApp
+		if a.ReadOnly {
+			from = logstore.DiagFromWeb
+		}
+		id, err := mon.Diagnose(time.Now(), c, from)
+		return id, false, err
+	}
+	if a.ReadOnly {
+		return 0, false, errors.New("this page isn't served by the monitor")
+	}
+	cfg, _ := a.Config()
+	if cfg == nil {
+		return 0, false, errors.New("the settings can't be read")
+	}
+	if a.RequestsDir == "" {
+		return 0, false, errors.New("the monitor isn't running, so it can't save the entry: start it first")
+	}
+	if !a.Fixed && !config.IsActiveConfig(a.Path()) {
+		return 0, false, fmt.Errorf("entries are saved by the monitor, which records %s: show that profile to change them", config.ActiveProfile())
+	}
+	if _, fresh := engine.ReadStatus(cfg.LogDir); !fresh {
+		return 0, false, errors.New("the monitor isn't running, so it can't save the entry: start it first")
+	}
+	rid, err := engine.RequestDiagnostics(a.RequestsDir, c, engine.DiagFromApp)
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return 0, true, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return 0, false, fmt.Errorf("the requests folder %s is missing: install DropTrace again to make it", a.RequestsDir)
+	case err != nil:
+		return 0, false, fmt.Errorf("couldn't hand the entry to the monitor: %v", err)
+	}
+	id, err = engine.WaitDiagnostics(cfg.LogDir, rid, diagWait)
+	return id, false, err
+}
+
+// diagPrecheck checks a change's entry as the monitor will, on a copy (the
+// times stay as typed, for the monitor to read).
+func diagPrecheck(c analyser.DiagChange) error {
+	if c.Entry == nil {
+		return nil
+	}
+	e := *c.Entry
+	c.Entry = &e
+	if err := c.ResolveTimes(); err != nil {
+		return err
+	}
+	_, err := analyser.CleanDiagEntry(e, time.Now())
+	return err
+}
+
+// diagWait is how long the app waits for the service to take up a change.
+const diagWait = 6 * time.Second
+
+// CmdSaveDiagnostics is `save-diagnostics B64` (B64 as PayloadArg reads it),
+// which the desktop app runs through the admin prompt when the requests
+// folder is for administrators only (LOGS_READABLE_BY=admins). It hands the
+// change to the service as the app would, and waits for the answer. Exit
+// codes as apply-config.
+func CmdSaveDiagnostics(cfgPath string, opts []string) int {
+	if len(opts) != 1 {
+		return ApplyInvalid
+	}
+	b, err := PayloadArg(opts[0])
+	if err != nil {
+		return ApplyInvalid
+	}
+	c, err := analyser.ParseDiagChange(b)
+	if err == nil {
+		err = diagPrecheck(c)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, about.Name+":", err)
+		return ApplyInvalid
+	}
+	cfg, _, err := config.LoadConfig(cfgPath)
+	if cfg == nil {
+		fmt.Fprintln(os.Stderr, about.Name+":", err)
+		return ApplyInvalid
+	}
+	dir := config.RequestsDir()
+	if dir == "" {
+		return ApplyInvalid
+	}
+	rid, err := engine.RequestDiagnostics(dir, c, engine.DiagFromApp)
+	if err == nil {
+		_, err = engine.WaitDiagnostics(cfg.LogDir, rid, diagWait)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, about.Name+":", err)
+		return ApplyWriteFailed
+	}
+	return ApplyOK
+}
+
+// SaveDiagnosticsNative answers the page's native "save-diagnostics":
+// through asAdmin (one prompt), with the change as its payload.
+func SaveDiagnosticsNative(in map[string]any, asAdmin func(args ...string) (int, error)) map[string]any {
+	out := map[string]any{}
+	raw, _ := json.Marshal(in["data"])
+	if string(raw) == "null" || asAdmin == nil {
+		out["error"] = "nothing to save"
+		return out
+	}
+	code, err := asAdmin("save-diagnostics", base64.RawURLEncoding.EncodeToString(raw))
+	switch {
+	case errors.Is(err, ErrCancelled):
+		out["cancelled"] = true
+	case err != nil:
+		out["error"] = err.Error()
+	case code == ApplyOK:
+		out["ok"] = true
+	case code == ApplyInvalid:
+		out["error"] = "The entry was refused. Nothing was changed."
+	default:
+		out["error"] = fmt.Sprintf("Saving failed (code %d): the monitor didn't take the entry. Is the service running?", code)
+	}
+	return out
+}

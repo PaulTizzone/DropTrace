@@ -600,6 +600,11 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	add("Monitored from", rep.Host+" (droptrace "+rep.Version+")")
 	add("Period", fmt.Sprintf("%s to %s, %s", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
 	p.kvTable(kv)
+	if rep.ServiceHidden {
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Service details are left out of reports from the web page while it has no login. Set WEB_USER and a password (droptrace web-password), or export the report from the app or with droptrace export.")
+	} else if sv.Customer == "" && sv.ISP == "" && sv.ServiceID == "" {
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Service details aren't filled in. Add them in Settings > Your service (or report.conf) so the ISP can find the service.")
+	}
 	if ds := rep.Diagnostics; len(ds) > 0 {
 		p.subhead(DiagHeading)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, DiagNote)
@@ -618,13 +623,8 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 				earlier = append(earlier, []string{e.WhenText("2 Jan 2006 15:04"), e.Summary()})
 			}
 			p.subhead("Earlier entries")
-			p.kvTable(earlier)
+			p.table([]string{"When", "What you noted"}, []float64{.3, .7}, earlier, nil, false)
 		}
-	}
-	if rep.ServiceHidden {
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Service details are left out of reports from the web page while it has no login. Set WEB_USER and a password (droptrace web-password), or export the report from the app or with droptrace export.")
-	} else if sv.Customer == "" && sv.ISP == "" && sv.ServiceID == "" {
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Service details aren't filled in. Add them in Settings > Your service (or report.conf) so the ISP can find the service.")
 	}
 
 	// 2 Test method

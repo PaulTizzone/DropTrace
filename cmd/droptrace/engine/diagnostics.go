@@ -44,6 +44,9 @@ type DiagRequest struct {
 	ID    int                 `json:"id,omitempty"`
 	Entry *analyser.DiagEntry `json:"entry,omitempty"`
 	From  string              `json:"from"` // DiagFromApp or DiagFromCommand
+
+	WhenAt  string `json:"when_at,omitempty"` // as analyser.DiagChange's
+	UntilAt string `json:"until_at,omitempty"`
 }
 
 // parseDiagRequest reads a request file that holds a Diagnostics change:
@@ -147,7 +150,7 @@ func takeDiagRequest(d Diagnoser, ans *diagAnswers, req SpeedRequest) {
 		a.Error = "the monitor isn't taking Diagnostics changes"
 	} else {
 		r := req.Diagnostics
-		id, err := d.Diagnose(time.Now(), analyser.DiagChange{Op: r.Op, ID: r.ID, Entry: r.Entry}, diagFromText(r.From))
+		id, err := d.Diagnose(time.Now(), analyser.DiagChange{Op: r.Op, ID: r.ID, Entry: r.Entry, WhenAt: r.WhenAt, UntilAt: r.UntilAt}, diagFromText(r.From))
 		a.OK, a.Entry = err == nil, id
 		if err != nil {
 			a.Error = err.Error()
@@ -159,7 +162,7 @@ func takeDiagRequest(d Diagnoser, ans *diagAnswers, req SpeedRequest) {
 // RequestDiagnostics is the app's and the command line's side: a request
 // file for the service. It returns the request's ID, for WaitDiagnostics.
 func RequestDiagnostics(dir string, c analyser.DiagChange, from string) (string, error) {
-	return writeRequest(dir, SpeedRequest{Diagnostics: &DiagRequest{Op: c.Op, ID: c.ID, Entry: c.Entry, From: from}})
+	return writeRequest(dir, SpeedRequest{Diagnostics: &DiagRequest{Op: c.Op, ID: c.ID, Entry: c.Entry, From: from, WhenAt: c.WhenAt, UntilAt: c.UntilAt}})
 }
 
 // WaitDiagnostics waits up to wait for the service's answer to a request.

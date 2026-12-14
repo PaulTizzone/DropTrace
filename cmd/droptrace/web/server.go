@@ -43,6 +43,7 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 	a.mon, a.ReadOnly = mon, true
 	a.hideService = !cfg.WebHasLogin()
 	a.webLogin = cfg.WebHasLogin()
+	a.diagWhy = diagWebOff(cfg)
 	lock := newLockout(cfg, func(ip string, n int) {
 		if m := mon; m != nil {
 			m.WebLockedOut(time.Now(), ip, n, cfg.LoginLockout)
@@ -74,7 +75,7 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 	mux := http.NewServeMux()
 	mux.Handle("/", withLogin(loginUser(cfg), NewWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, limitExports(page)))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
-	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux, a.webSave.On),
+	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux, a.webSave.On, a.diagPosts()...),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 10 * time.Minute,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	var note string
@@ -330,7 +331,14 @@ func WebPageLine(cfg *config.Config) string {
 // webGuard makes the page answer GET and HEAD only (it's read-only; the
 // desktop apps' POST routes don't exist here) and adds the usual browser
 // security headers to every response.
-func webGuard(next http.Handler, saves bool) http.Handler {
+//
+// posts are more paths that take a POST whatever saves says (the
+// Diagnostics entries, #100), with the same checks.
+func webGuard(next http.Handler, saves bool, posts ...string) http.Handler {
+	extra := map[string]bool{}
+	for _, p := range posts {
+		extra[p] = true
+	}
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		h := rw.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -339,7 +347,7 @@ func webGuard(next http.Handler, saves bool) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
-		case r.Method == http.MethodPost && saves && webPostAllowed(r.URL.Path):
+		case r.Method == http.MethodPost && (saves && webPostAllowed(r.URL.Path) || extra[r.URL.Path]):
 			// Saving from the page (#80): only from the page itself, and
 			// never much.
 			if !sameSite(r) {

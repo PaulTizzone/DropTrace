@@ -47,7 +47,7 @@ var DiagSteps = []DiagChoice{
 	{"restarted", "Restarted the modem and router"},
 	{"other_cable", "Tried another cable"},
 	{"wired", "Plugged a computer straight into the router"},
-	{"nbn_lights", "Checked the NBN connection box's lights"},
+	{"lights", "Checked the lights on the NTD, NTU or modem"},
 	{"devices_off", "Turned off the other devices on the network"},
 }
 
@@ -59,7 +59,7 @@ var DiagConditions = []DiagChoice{
 	{"heat", "Heat"},
 	{"power_cut", "A power cut"},
 	{"works", "Work nearby"},
-	{"nbn_tech", "An NBN technician visit"},
+	{"technician", "A technician's visit"},
 }
 
 // DiagAffected says what the dropouts affected: one of these.
@@ -90,7 +90,7 @@ type DiagEntry struct {
 	LineTest      bool   `json:"line_test,omitempty"`       // the ISP ran a line test
 	LineTestNotes string `json:"line_test_notes,omitempty"` // its result, in their words
 
-	Lights string `json:"lights,omitempty"` // what the modem's or NBN box's lights showed
+	Lights string `json:"lights,omitempty"` // what the lights on the NTD, NTU or modem showed
 	Notes  string `json:"notes,omitempty"`
 
 	Added  int64 `json:"added"`            // when it was saved
@@ -110,6 +110,39 @@ type DiagChange struct {
 	Op    string     `json:"op"`              // add, edit or delete
 	ID    int        `json:"id,omitempty"`    // edit, delete
 	Entry *DiagEntry `json:"entry,omitempty"` // add, edit: the whole entry as it should be
+
+	// The entry's When and Until as the form and the command line give
+	// them, "YYYY-MM-DD HH:MM" in the logs' time zone: the monitor reads
+	// them (ResolveTimes), so they mean the same wherever they were typed.
+	WhenAt  string `json:"when_at,omitempty"`
+	UntilAt string `json:"until_at,omitempty"`
+}
+
+// ResolveTimes sets the entry's When and Until from WhenAt and UntilAt, in
+// this process's time zone (the logs').
+func (c *DiagChange) ResolveTimes() error {
+	if c.WhenAt == "" && c.UntilAt == "" {
+		return nil
+	}
+	if c.Entry == nil {
+		return errors.New("a time was given with no entry")
+	}
+	for _, f := range []struct {
+		s   string
+		set *int64
+		n   string
+	}{{c.WhenAt, &c.Entry.When, "When"}, {c.UntilAt, &c.Entry.Until, "Until"}} {
+		if f.s == "" {
+			continue
+		}
+		t, err := ParseWhen(f.s, false)
+		if err != nil {
+			return fmt.Errorf("%s: %v", f.n, err)
+		}
+		*f.set = t.Unix()
+	}
+	c.WhenAt, c.UntilAt = "", ""
+	return nil
 }
 
 // DiagnosticsPath is diagnostics.json in a log folder.
@@ -206,6 +239,9 @@ func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
 		}
 		return -1
 	}
+	if err := c.ResolveTimes(); err != nil {
+		return 0, err
+	}
 	switch c.Op {
 	case "add":
 		if c.Entry == nil {
@@ -280,9 +316,9 @@ func CleanDiagEntry(e DiagEntry, now time.Time) (DiagEntry, error) {
 	case e.When > latest:
 		return e, errors.New("the date is in the future")
 	case e.Until != 0 && e.Until < e.When:
-		return e, errors.New("Until is before When")
+		return e, errors.New("the end is before the start")
 	case e.Until > latest:
-		return e, errors.New("Until is in the future")
+		return e, errors.New("the end is in the future")
 	case e.Until == e.When:
 		e.Until = 0
 	}
@@ -319,7 +355,7 @@ func CleanDiagEntry(e DiagEntry, now time.Time) (DiagEntry, error) {
 	e.Steps = pick("Steps tried", e.Steps, DiagSteps)
 	e.Conditions = pick("Conditions", e.Conditions, DiagConditions)
 	if e.Affected != "" && diagIndex(DiagAffected, e.Affected) < 0 && err == nil {
-		err = fmt.Errorf("What was affected has an unknown choice %q", e.Affected)
+		err = fmt.Errorf("what was affected has an unknown choice %q", e.Affected)
 	}
 	e.StepsOther = text("Other steps", e.StepsOther, DiagMaxText, false)
 	e.ConditionsOther = text("Other conditions", e.ConditionsOther, DiagMaxShort, false)

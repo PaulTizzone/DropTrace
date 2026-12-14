@@ -25,7 +25,7 @@ func TestCleanDiagEntry(t *testing.T) {
 			t.Errorf("%+v: %v, want %q", e, err, want)
 		}
 	}
-	e := ok(DiagEntry{ID: 9, Added: 5, Steps: []string{"wired", "restarted", "wired"}, Notes: " a\x00b\x1b[31m \r\n\r\n\r\n\r\nc‮ "})
+	e := ok(DiagEntry{ID: 9, Added: 5, Steps: []string{"wired", "restarted", "wired"}, Notes: " a\x00b\x1b[31m \r\n\r\n\r\n\r\nc\u202e "})
 	if e.ID != 0 || e.Added != 0 || e.When != now.Unix() {
 		t.Errorf("the ID, added and when: %+v", e)
 	}
@@ -56,7 +56,7 @@ func TestCleanDiagEntry(t *testing.T) {
 	bad(DiagEntry{ISPRef: strings.Repeat("r", DiagMaxRef+1)}, "longer than")
 	bad(DiagEntry{Notes: "x", When: now.Add(time.Hour).Unix()}, "future")
 	bad(DiagEntry{Notes: "x", When: now.Add(-time.Hour).Unix(), Until: now.Add(time.Hour).Unix()}, "future")
-	bad(DiagEntry{Notes: "x", When: now.Add(-time.Hour).Unix(), Until: now.Add(-2 * time.Hour).Unix()}, "before")
+	bad(DiagEntry{Notes: "x", When: now.Add(-time.Hour).Unix(), Until: now.Add(-2 * time.Hour).Unix()}, "before the start")
 	bad(DiagEntry{Notes: "x", When: 100}, "too early")
 	// A long note counts characters, not bytes.
 	ok(DiagEntry{Notes: strings.Repeat("é", DiagMaxNotes)})

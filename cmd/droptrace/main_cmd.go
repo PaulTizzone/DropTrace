@@ -94,6 +94,10 @@ func main() {
 		exitAfter(cmdSetup(cfgPath, opts))
 	case "save-baseline": // the desktop app's admin prompt
 		exitAfter(web.CmdSaveRecord(cfgPath, cmd, opts))
+	case "save-diagnostics": // the desktop app's admin prompt, with LOGS_READABLE_BY=admins (#100)
+		exitAfter(web.CmdSaveDiagnostics(cfgPath, opts))
+	case "diagnostics", "diagnostic":
+		exitAfter(cmdDiagnostics(cfgPath, opts))
 	case "speedtest", "speed-test":
 		exitAfter(cmdSpeedtest(cfgPath, opts))
 	case "profile", "profiles":

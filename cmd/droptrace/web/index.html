@@ -19,6 +19,7 @@
   <nav class="tabs" role="tablist">
     <a href="#overview" data-tab="overview">Overview</a>
     <a href="#details" data-tab="details">Details</a>
+    <a href="#diagnostics" data-tab="diagnostics">Diagnostics</a>
     <a href="#logs" data-tab="logs">Logs</a>
     <a href="#export" data-tab="export">Export</a>
     <a href="#settings" data-tab="settings">Settings</a>
@@ -269,6 +270,11 @@
   </div>
 </section>
 
+<!-- ============ DIAGNOSTICS ============ -->
+<section id="tab-diagnostics" class="tab" hidden>
+  <div id="diag-root"><div class="empty-note">Loading…</div></div>
+</section>
+
 <!-- ============ SETTINGS ============ -->
 <section id="tab-settings" class="tab" hidden>
   <div id="settings-root"><div class="empty-note">Loading the settings…</div></div>
@@ -349,5 +355,6 @@
 <script src="/static/setup.js"></script>
 <script src="/static/settings.js"></script>
 <script src="/static/profiles.js"></script>
+<script src="/static/diagnostics.js"></script>
 </body>
 </html>

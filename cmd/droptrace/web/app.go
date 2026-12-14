@@ -67,6 +67,7 @@ type App struct {
 	hideService bool            // leave report.conf's details out (a web page with no login)
 	webLogin    bool            // the web page asks for WEB_USER and a password
 	webSave     WebSaveState    // the web page may save settings and profiles (#80)
+	diagWhy     string          // why the web page can't change Diagnostics entries, or "" (#100)
 
 	importFile string // the export picked for Import… (#32)
 
@@ -403,6 +404,7 @@ func (a *App) Routes() http.Handler {
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+analyser.ExportName("viewer", from, to)+`.zip"`)
 		analyser.WriteViewerExport(rw, cfg, store, from, to, a.hideService)
 	})
+	mux.HandleFunc("/api/diagnostics", a.diagnosticsList)
 	mux.HandleFunc("/api/speedtests", func(rw http.ResponseWriter, r *http.Request) {
 		cfg, _ := a.Config()
 		list := analyser.LoadSpeedTests(cfg.LogDir)
@@ -416,6 +418,9 @@ func (a *App) Routes() http.Handler {
 		return mux
 	}
 	mux.HandleFunc("/app/update", a.updateBanner)
+	if !a.ReadOnly || a.diagWhy == "" {
+		mux.HandleFunc("/app/diagnostics", a.diagnosticsChange)
+	}
 	if a.ReadOnly {
 		if a.webSave.On { // the service's web page, saving through the root helper (#80)
 			a.measureRoutes(mux)
@@ -452,7 +457,7 @@ func WriteJSON(rw http.ResponseWriter, v any) {
 func (a *App) buildFor(cfg *config.Config, store *logstore.Store, from, to time.Time, live analyser.LiveView) *analyser.Report {
 	rep := analyser.BuildReport(cfg, store, from, to, live)
 	if a.hideService && rep != nil {
-		rep.Service, rep.ServiceHidden = config.ServiceDetails{}, true
+		rep.Service, rep.ServiceHidden, rep.Diagnostics = config.ServiceDetails{}, true, []analyser.DiagEntry{}
 	}
 	return rep
 }
@@ -506,7 +511,7 @@ func BundledPage() string {
 	css, _ := webFiles.ReadFile("app.css")
 	page := string(html)
 	page = strings.Replace(page, `<link rel="stylesheet" href="/static/app.css">`, "<style>\n"+string(css)+"\n</style>", 1)
-	for _, js := range []string{"bridge.js", "app.js", "setup.js", "settings.js", "profiles.js"} {
+	for _, js := range []string{"bridge.js", "app.js", "setup.js", "settings.js", "profiles.js", "diagnostics.js"} {
 		b, _ := webFiles.ReadFile(js)
 		tag := `<script src="/static/` + js + `"></script>`
 		// A literal </script> inside a script would end it early.

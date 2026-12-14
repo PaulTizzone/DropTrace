@@ -74,6 +74,11 @@ Usage: %s <command> [options]
                       Test download and upload speed with Cloudflare. Uses up
                       to 250 MB (--quick: 50 MB). Saved to the logs and the
                       report unless --no-save (as root/administrator).
+  diagnostics [list | add | edit N | delete N]
+                      Your own record of steps tried, conditions and notes (the
+                      Diagnostics tab), shown on the fault report as your
+                      account. Changes go through the service. See:
+                      %s diagnostics help
   export pdf|zip|csv|txt|log|hits|viewer [--days N | --from WHEN [--to WHEN]] [--out FILE]
                       Make what the Export page makes: the ISP fault report (pdf),
                       the evidence pack (zip), a table as CSV (--table incidents,
@@ -118,7 +123,7 @@ Options for every command:
 
 Every setting can also come from an environment variable named DT_<KEY>.
 More: https://github.com/PaulTizzone/droptrace
-`, about.Name, about.Version, about.Edition(), about.Name, platformUsage, about.Name, config.ActiveProfile())
+`, about.Name, about.Version, about.Edition(), about.Name, platformUsage, about.Name, about.Name, config.ActiveProfile())
 }
 
 // pkexecCommands are what the desktop app runs as root through pkexec. The
@@ -126,7 +131,7 @@ More: https://github.com/PaulTizzone/droptrace
 // does only these, and only on a profile's config in the system's config
 // folder: a program running as the person can't use the admin prompt to do
 // anything else as root (write other files, read another config).
-var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "profile": true, "test-webhook": true, "update": true, "logs-access": true}
+var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "save-diagnostics": true, "profile": true, "test-webhook": true, "update": true, "logs-access": true}
 
 func pkexecAllowed(cfgPath string, rest []string) error {
 	if len(rest) == 0 || !pkexecCommands[rest[0]] {

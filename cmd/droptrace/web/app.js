@@ -134,7 +134,7 @@ $("#theme-btn").addEventListener("click", () => {
 
 /* ---------- tabs ---------- */
 
-const TABS = ["overview", "details", "logs", "export", "settings"];
+const TABS = ["overview", "details", "diagnostics", "logs", "export", "settings"];
 function currentTab() {
   const h = location.hash.replace("#", "") || window.NT_START_TAB || "";
   return TABS.includes(h) ? h : "overview";
@@ -145,6 +145,7 @@ function showTab() {
   $$(".tabs a").forEach(a => a.classList.toggle("active", a.dataset.tab === t));
   if (t === "overview") loadOverview();
   if (t === "details") loadDetails();
+  if (t === "diagnostics" && window.loadDiagnostics) window.loadDiagnostics();
   if (t === "logs") loadLogs();
   if (t === "export") updateExportLinks();
   if (t === "settings" && window.loadSettings) window.loadSettings();
@@ -720,6 +721,9 @@ function incidentRow(inc, drops, nowSec) {
   if (drop && drop.verdict) body.append(el("div", { class: "ev-verdict", text: drop.verdict }));
   if (drop && drop.evidence) body.append(el("div", { class: "ev-meta mono small", text: "Evidence: " + drop.evidence }));
   if (inc.during) body.append(el("div", { class: "ev-meta", text: "Measured during " + inc.during + (inc.not_counted ? ", which loads the line on purpose: not counted." : ".") }));
+  // The person's own Diagnostics entries whose time overlaps it (#100): their note, never a cause.
+  for (const d of (state.diag || []).filter(d => d.when <= end && (d.until || d.when) >= inc.start).reverse())
+    body.append(el("div", { class: "ev-meta diag-noted", text: "You noted (" + d.when_text + "): " + d.summary }));
   const list = el("div", { class: "steps" }, steps.map(x => el("div", { class: "step" + (x.end ? " end" : "") },
     el("span", { class: "mono small", text: fmtClockS(x.t) }), el("span", { class: "sev-dot sev-" + x.sev }),
     el("span", null, el("b", { text: (x.end ? "Ended: " : "") + x.title }), x.detail ? " · " + x.detail : "", x.repeats ? el("span", { class: "muted", text: " (+" + x.repeats + " repeats)" }) : null))));
@@ -1052,12 +1056,19 @@ function showCustom(p, holder, onChange) {
   onChange();
 }
 
+// diagEntries are the person's Diagnostics entries (#100), for the notes
+// beside the incidents; none when they can't be read.
+async function diagEntries() {
+  try { const d = await NT.get("/api/diagnostics"); return d.entries || []; } catch (e) { return []; }
+}
+
 async function loadDetails() {
   const qs = rangeQS(state.dt);
   $("#dl-pdf-top").href = "/export/report.pdf?" + qs;
   try {
-    const r = await api("/api/report?" + qs);
+    const [r, diag] = await Promise.all([api("/api/report?" + qs), diagEntries()]);
     state.dtReport = r;
+    state.diag = diag;
     renderDetails();
   } catch (e) {
     $("#range-label").textContent = "Couldn't load: " + e.message;
