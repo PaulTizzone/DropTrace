@@ -6,6 +6,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+## v0.7.1-beta - 2026-12-14
+
 ### Added
 
 - The **Diagnostics** tab, after Details: a history of your own entries, each with when (a moment or a period), the steps you tried, the conditions (rain, a storm, a power cut, a technician's visit…), what was affected, your contact with the ISP, what the lights on the NTD, NTU or modem showed, and notes, all optional, with Edit and Delete. The fault report shows the latest in full and the earlier ones as a line each; an entry that overlaps an incident is shown beside it as your note (in the report and Details), never as a cause; every export carries them all. Each change is a `DIAGNOSTICS` line in the raw log, without the entry's text. Saved from the desktop app, the web page (with `WEB_SETTINGS` on and signed in) and `droptrace diagnostics` (#100).
