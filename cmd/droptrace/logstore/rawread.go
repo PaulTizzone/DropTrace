@@ -133,7 +133,7 @@ func ParseStart(text string) (version, edition string, format int, err error) {
 // RawSettings is what a SETTINGS line records.
 type RawSettings struct {
 	Targets, Targets6        []string // "8.8.8.8 (Google)"
-	Lan                      []string // LAN_ADDRESSES, as targets are: "192.168.100.1 (NBN box)"
+	Lan                      []string // LAN_ADDRESSES, as targets are: "192.168.1.2 (modem)"
 	PingEvery, PingTimeout   float64  // seconds
 	TraceEvery               float64
 	TraceMaxHops             int

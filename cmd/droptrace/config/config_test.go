@@ -241,8 +241,8 @@ func TestExampleConfigUpToDate(t *testing.T) {
 // LAN_ADDRESSES (#91) take only devices on your side: private or link-local
 // IPv4 addresses, each once, at most MaxLanAddrs.
 func TestParseLanAddrs(t *testing.T) {
-	ts, err := ParseLanAddrs("192.168.100.1 NBN box, 10.0.0.138, 169.254.1.1 (modem)")
-	if err != nil || len(ts) != 3 || ts[0].Name() != "192.168.100.1 (NBN box)" || ts[2].Label != "modem" {
+	ts, err := ParseLanAddrs("192.168.1.2 modem, 10.0.0.138, 169.254.1.1 (modem)")
+	if err != nil || len(ts) != 3 || ts[0].Name() != "192.168.1.2 (modem)" || ts[2].Label != "modem" {
 		t.Errorf("%+v (%v)", ts, err)
 	}
 	if ts, err := ParseLanAddrs(""); err != nil || ts != nil {

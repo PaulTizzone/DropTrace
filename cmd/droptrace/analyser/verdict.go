@@ -67,7 +67,7 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 	}
 	isRouter := func(p *probe) bool { return a.gwIP != nil && p.ip.Equal(a.gwIP) }
 	// LAN_ADDRESSES: devices on your side a traceroute never shows (a bridged
-	// modem, the NBN HFC box). Where they sit isn't known, so they come after
+	// modem, say). Where they sit isn't known, so they come after
 	// the router and before the private hops (#91).
 	var lan []*probe
 	for _, p := range a.order {

@@ -124,8 +124,8 @@ func cmdPreview(_ string, opts []string) int {
 		return 1
 	}
 	for _, o := range opts {
-		if o == "lan" { // `preview lan`: the NBN box in LAN_ADDRESSES (#91)
-			cfg.LanAddrs = []config.Target{{IP: net.ParseIP("192.168.100.1"), Label: "NBN box"}}
+		if o == "lan" { // `preview lan`: a modem in LAN_ADDRESSES (#91)
+			cfg.LanAddrs = []config.Target{{IP: net.ParseIP("192.168.1.2"), Label: "modem"}}
 		}
 	}
 	store, _ := logstore.NewStore(logDir)

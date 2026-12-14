@@ -103,7 +103,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "GATEWAY", Default: "auto", Section: "What to test",
 		Help: "Your router: auto (detect the default gateway), an IP address, or off.\nPinging it is how a LAN fault is told apart from an internet fault."},
 	{Key: "LAN_ADDRESSES", Default: "", Section: "What to test",
-		Help: "Devices on your side that a traceroute never shows, to ping as well: comma-separated,\neach a private IPv4 address with an optional label, at most 5. For example the\nNBN HFC box and most cable modems at 192.168.100.1 (\"192.168.100.1 NBN box\"), or\na bridged modem. They count as your side in the verdicts. Not every router\npasses traffic to a modem's own address: droptrace check says when one never\nanswers. Empty pings none."},
+		Help: "Devices on your side that a traceroute never shows, to ping as well: comma-separated,\neach a private IPv4 address with an optional label, at most 5. For example a\nbridged modem (\"192.168.1.2 modem\"). They count as your side in the verdicts. Not every router\npasses traffic to a modem's own address: droptrace check says when one never\nanswers. Empty pings none."},
 	{Key: "HOP_COUNT", Default: "auto", Section: "What to test",
 		Help: "How many hops along the route to ping, found by traceroute (hop 1 is usually\nyour router). auto watches up to the first ISP hop (the first public or CGNAT\naddress, past any modem or second router) and one more, at most 6. A number\nfrom 1 to 10 watches that many; 0 turns hop monitoring off."},
 	{Key: "INTERFACE", Default: "", Section: "What to test",
@@ -231,7 +231,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_EXTENDED_OUTAGE", Default: "critical | all targets | down for 60s", Help: "A dropout that lasts."},
 	{Key: "EVENT_REPEATED_DROPOUTS", Default: "critical | internet | 3 dropouts within 1h", Help: "Dropouts that keep happening."},
 	{Key: "EVENT_ROUTER_UNREACHABLE", Default: "high | router | 3 lost in a row", Help: "Your router stopped answering (a LAN or Wi-Fi fault)."},
-	{Key: "EVENT_LAN_UNREACHABLE", Default: "high | any lan | 3 lost in a row", Help: "A device in LAN_ADDRESSES (a modem, the NBN box) stopped answering."},
+	{Key: "EVENT_LAN_UNREACHABLE", Default: "high | any lan | 3 lost in a row", Help: "A device in LAN_ADDRESSES (a modem, say) stopped answering."},
 	{Key: "EVENT_IPV6_DOWN", Default: "medium | ipv6 | 3 lost in a row", Help: "IPv6 stopped working while IPv4 may still work."},
 	{Key: "EVENT_DNS_OUTAGE", Default: "high | dns | all lookups fail", Help: "No DNS server answers."},
 	{Key: "EVENT_DNS_SERVER_FAILING", Default: "medium | dns | system fails", Help: "Your usual DNS fails while public ones work."},
@@ -890,7 +890,7 @@ func ParseTargets(s string, want6 bool) ([]Target, error) {
 const MaxLanAddrs = 5
 
 // ParseLanAddrs reads LAN_ADDRESSES: devices on your side that a traceroute
-// never shows (a bridged modem, the NBN HFC box). They count as your side in
+// never shows (a bridged modem, say). They count as your side in
 // the verdicts, so only private and link-local IPv4 addresses are taken.
 func ParseLanAddrs(s string) ([]Target, error) {
 	for _, item := range splitList(s) {

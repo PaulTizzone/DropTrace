@@ -429,11 +429,11 @@ func TestTCPOutageEndsAtFirstWorkingCheck(t *testing.T) {
 }
 
 // LAN_ADDRESSES (#91): a device on your side a traceroute never shows, such
-// as the NBN HFC box at 192.168.100.1, splits "your side" from the line.
+// as a bridged modem at 192.168.1.2, splits "your side" from the line.
 func TestVerdictLanAddress(t *testing.T) {
 	setup := func(lanOK, h2OK bool, label string, before bool) verdict {
 		a, gw, hops, tgts := fakeAnalyser(t)
-		l := &probe{key: "l:192.168.100.1", kind: "lan", ip: net.ParseIP("192.168.100.1"), label: label}
+		l := &probe{key: "l:192.168.1.2", kind: "lan", ip: net.ParseIP("192.168.1.2"), label: label}
 		a.order = append([]*probe{gw, l}, a.order[1:]...)
 		for _, p := range a.order {
 			fill(p, vBase, vStart, true)
@@ -450,22 +450,22 @@ func TestVerdictLanAddress(t *testing.T) {
 		}
 		return a.dropoutVerdict(vStart, vEnd)
 	}
-	// The NBN box answered, the ISP's first hop didn't: the line.
-	if v := setup(true, false, "NBN box", true); v.Layer != "line" || !strings.Contains(v.Text, "LAN address 192.168.100.1 (NBN box, on your side) kept answering") ||
-		!strings.Contains(v.Evidence, "router 192.168.1.1 60/60, LAN 192.168.100.1 60/60, hop 2") {
-		t.Errorf("NBN box up, first ISP hop down: %s (%s) [%s]", v.Layer, v.Text, v.Evidence)
+	// The modem answered, the ISP's first hop didn't: the line.
+	if v := setup(true, false, "modem", true); v.Layer != "line" || !strings.Contains(v.Text, "LAN address 192.168.1.2 (modem, on your side) kept answering") ||
+		!strings.Contains(v.Evidence, "router 192.168.1.1 60/60, LAN 192.168.1.2 60/60, hop 2") {
+		t.Errorf("modem up, first ISP hop down: %s (%s) [%s]", v.Layer, v.Text, v.Evidence)
 	}
-	// The NBN box stopped too: your side.
-	if v := setup(false, false, "", true); v.Layer != "lan" || !strings.Contains(v.Text, "Your router kept answering, but LAN address 192.168.100.1 answered 0 of 60 pings") ||
+	// The modem stopped too: your side.
+	if v := setup(false, false, "", true); v.Layer != "lan" || !strings.Contains(v.Text, "Your router kept answering, but LAN address 192.168.1.2 answered 0 of 60 pings") ||
 		!strings.Contains(v.Text, "LAN_ADDRESSES") || strings.Contains(v.Text, "further along") {
-		t.Errorf("NBN box down: %s (%s)", v.Layer, v.Text)
+		t.Errorf("modem down: %s (%s)", v.Layer, v.Text)
 	}
 	// It stopped while the ISP's first hop kept answering: the #42 note.
-	if v := setup(false, true, "NBN box", true); v.Layer != "lan" || !strings.Contains(v.Text, "Hop 2, further along, kept answering") {
-		t.Errorf("NBN box down, ISP hop up: %s (%s)", v.Layer, v.Text)
+	if v := setup(false, true, "modem", true); v.Layer != "lan" || !strings.Contains(v.Text, "Hop 2, further along, kept answering") {
+		t.Errorf("modem down, ISP hop up: %s (%s)", v.Layer, v.Text)
 	}
 	// One that never answered before doesn't place anything.
-	if v := setup(false, false, "", false); v.Layer != "line" || !strings.Contains(v.Evidence, "LAN 192.168.100.1 0/60 (not answering reliably before)") {
+	if v := setup(false, false, "", false); v.Layer != "line" || !strings.Contains(v.Evidence, "LAN 192.168.1.2 0/60 (not answering reliably before)") {
 		t.Errorf("a LAN address that never answered: %s (%s) [%s]", v.Layer, v.Text, v.Evidence)
 	}
 }

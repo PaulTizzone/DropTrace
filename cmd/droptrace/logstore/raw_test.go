@@ -23,9 +23,9 @@ func TestRawLinesReadBack(t *testing.T) {
 	}
 
 	pings := []Reply{{IP: "8.8.8.8", RTT: 12.4}, {IP: "1.1.1.1", RTT: 9.8}, {IP: "9.9.9.9", Fail: NoReply}, {IP: "2606:4700:4700::1111", Fail: NotSent},
-		{Probe: "router", IP: "192.168.1.1", RTT: 0.5}, {Probe: "lan", IP: "192.168.100.1", RTT: 0.9}, {Probe: "lan", IP: "10.1.1.1", Fail: NoReply}, {Probe: "hop2", IP: "100.66.12.1", RTT: 108.2}, {Probe: "hop3", IP: "203.0.113.1", Fail: Unreachable}, {Probe: "hop4", IP: "203.0.113.9", Fail: Expired}}
+		{Probe: "router", IP: "192.168.1.1", RTT: 0.5}, {Probe: "lan", IP: "192.168.1.2", RTT: 0.9}, {Probe: "lan", IP: "10.1.1.1", Fail: NoReply}, {Probe: "hop2", IP: "100.66.12.1", RTT: 108.2}, {Probe: "hop3", IP: "203.0.113.1", Fail: Unreachable}, {Probe: "hop4", IP: "203.0.113.9", Fail: Expired}}
 	line := PingLine(pings)
-	if line != "PING 8.8.8.8 12.4 | 1.1.1.1 9.8 | 9.9.9.9 * | 2606:4700:4700::1111 !notsent | router 192.168.1.1 0.5 | lan 192.168.100.1 0.9 | lan 10.1.1.1 * | hop2 100.66.12.1 108.2 | hop3 203.0.113.1 !unreachable | hop4 203.0.113.9 !expired" {
+	if line != "PING 8.8.8.8 12.4 | 1.1.1.1 9.8 | 9.9.9.9 * | 2606:4700:4700::1111 !notsent | router 192.168.1.1 0.5 | lan 192.168.1.2 0.9 | lan 10.1.1.1 * | hop2 100.66.12.1 108.2 | hop3 203.0.113.1 !unreachable | hop4 203.0.113.9 !expired" {
 		t.Errorf("PING line: %s", line)
 	}
 	e := entry(line)
@@ -78,8 +78,8 @@ func TestRawLinesReadBack(t *testing.T) {
 	if old.Lan != nil || old.Router != "auto" || old.Hops != "auto" || old.DropAfter != 2 || len(old.Targets) != 1 {
 		t.Errorf("a SETTINGS line from before LAN_ADDRESSES reads as %+v", old)
 	}
-	cfg.LanAddrs = []config.Target{{IP: []byte{192, 168, 100, 1}, Label: "NBN box"}, {IP: []byte{10, 1, 1, 1}}}
-	if s := ParseSettings(entry(SettingsLine(cfg, false)).Text); !reflect.DeepEqual(s.Lan, []string{"192.168.100.1 (NBN box)", "10.1.1.1"}) || s.Router != "auto" || s.Hops != "auto" {
+	cfg.LanAddrs = []config.Target{{IP: []byte{192, 168, 1, 2}, Label: "modem"}, {IP: []byte{10, 1, 1, 1}}}
+	if s := ParseSettings(entry(SettingsLine(cfg, false)).Text); !reflect.DeepEqual(s.Lan, []string{"192.168.1.2 (modem)", "10.1.1.1"}) || s.Router != "auto" || s.Hops != "auto" {
 		t.Errorf("SETTINGS with LAN_ADDRESSES reads back as %+v", s)
 	}
 
@@ -191,13 +191,13 @@ func TestRawLinesRefused(t *testing.T) {
 // reads back is written again the same way.
 func FuzzRawLine(f *testing.F) {
 	for _, s := range []string{
-		"[2026-12-08 21:22:41 +1100] PING 8.8.8.8 12.4 | 1.1.1.1 9.8 | 9.9.9.9 * | router 192.168.1.1 0.5 | lan 192.168.100.1 0.8 | hop2 100.66.12.1 8.2 | hop3 203.0.113.1 !unreachable",
+		"[2026-12-08 21:22:41 +1100] PING 8.8.8.8 12.4 | 1.1.1.1 9.8 | 9.9.9.9 * | router 192.168.1.1 0.5 | lan 192.168.1.2 0.8 | hop2 100.66.12.1 8.2 | hop3 203.0.113.1 !unreachable",
 		"[2026-12-08 21:22:41 +1100] *** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started",
 		"[2026-12-08 21:22:41 +1100] DNS google.com via system 14.2 | google.com via 1.1.1.1 failed (timed out)",
 		"[2026-12-08 21:22:41 +1100] TCP (dropout) 1.1.1.1:443 failed (timed out) | 8.8.8.8:443 11.3",
 		"[2026-12-08 21:22:41 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 3 (10.0.0.1)\n     1  192.168.1.1      0.4 ms\n     2  *\n     3  10.0.0.1         150.0 ms  !unreachable",
 		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloud, flare); IPv6 off; ping every 1s, timeout 2s; router auto; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",
-		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google); IPv6 off; ping every 1s, timeout 2s; router auto; LAN 192.168.100.1 (NBN box), 10.0.0.138; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",
+		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google); IPv6 off; ping every 1s, timeout 2s; router auto; LAN 192.168.1.2 (modem), 10.0.0.138; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",
 		"[2026-12-08 21:22:41 +1100] DROPTRACE log format 3; DropTrace v0.4.0-beta (cli); host pc; time zone Australia/Sydney (AEDT)",
 		"[2026-12-08 21:22:41 +1100] START DropTrace v0.4.0-beta (cli), log format 3",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST full test: 95.2 Mbps down (capped), 38.1 Mbps up; latency 9.5 ms idle, 30.1 ms downloading, 51.0 ms uploading; used 120.4 MB down, 40.2 MB up; connection wired; server Cloudflare SYD",

@@ -49,7 +49,7 @@
       fields: [
         { key: "GATEWAY", label: "Your router", type: "gateway" },
         { key: "LAN_ADDRESSES", label: "LAN addresses", type: "targets", lan: true,
-          note: "Devices on your side that a traceroute never shows, such as the NBN HFC box and most cable modems at 192.168.100.1, or a bridged modem. They count as your side when placing a dropout. Not every router passes traffic to a modem's own address: Ping shows whether it answers." },
+          note: "Devices on your side that a traceroute never shows, such as a bridged modem. They count as your side when placing a dropout. Not every router passes traffic to a modem's own address: Ping shows whether it answers." },
         { key: "HOP_COUNT", label: "Route hops to watch", type: "auto", unit: "hops", def: "3", min: 0, max: 10, step: 1,
           autoText: "Up to the first ISP hop and one more (past any modem or second router). 0 turns hop monitoring off." },
         { key: "TRACE_EVERY", label: "Traceroute every", type: "seconds", min: 30, max: 86400 },
@@ -709,7 +709,7 @@
         field("Severity", select(sevs, d.severity, upd("severity"))),
         field("Watch", select(watches, d.watch, upd("watch", true)),
           d.watch === "target" ? text(d.ip, { class: "ip", placeholder: "8.8.8.8" }, upd("ip")) : null,
-          d.watch === "lan" ? text(d.ip, { class: "ip", placeholder: "192.168.100.1" }, upd("ip")) : null,
+          d.watch === "lan" ? text(d.ip, { class: "ip", placeholder: "192.168.1.2" }, upd("ip")) : null,
           d.watch === "hop" ? numberInput(d.hop, { min: 1, max: 64, class: "num" }, upd("hop")) : null),
         field("Condition", select((locked ? ["lost"] : conds).map(c => [c, COND_NAMES[c] || c]), d.cond, upd("cond", true))),
         counted || d.cond === "dropouts" ? field(d.cond === "dropouts" ? "How many" : "How many",
@@ -821,7 +821,7 @@
       if (!rows.length) rows.push({ ip: "", label: "" });
       const commit = rerender => { st.ser = joinTargets(rows); set(f.key, st.ser, rerender); };
       return rowList(rows, (r, i) => {
-        const ip = h("input", { type: "text", value: r.ip, placeholder: f.lan ? "192.168.100.1" : f.v6 ? "2606:4700:4700::1111" : "1.1.1.1", class: "ip", "aria-label": "IP address" });
+        const ip = h("input", { type: "text", value: r.ip, placeholder: f.lan ? "192.168.1.2" : f.v6 ? "2606:4700:4700::1111" : "1.1.1.1", class: "ip", "aria-label": "IP address" });
         const label = h("input", { type: "text", value: r.label, placeholder: "Label (optional)", class: "label", "aria-label": "Label" });
         const ok = x => f.lan ? isLan4(x) : f.v6 === "any" ? isIPv4(x) || isIPv6(x) : f.v6 ? isIPv6(x) : isIPv4(x);
         const mark = () => ip.classList.toggle("bad-input", ip.value.trim() !== "" && !ok(ip.value.trim()));

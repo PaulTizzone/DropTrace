@@ -310,7 +310,7 @@ func parseWatch(s string) (Watch, error) {
 	case strings.HasPrefix(l, "lan "):
 		ip := net.ParseIP(strings.TrimSpace(s[len("lan "):]))
 		if ip == nil || !LanAddr(ip) {
-			return Watch{}, fmt.Errorf("%q: \"lan\" needs one of LAN_ADDRESSES (a private IPv4 address), e.g. lan 192.168.100.1", s)
+			return Watch{}, fmt.Errorf("%q: \"lan\" needs one of LAN_ADDRESSES (a private IPv4 address), e.g. lan 192.168.1.2", s)
 		}
 		return Watch{Kind: WatchLan, IP: ip}, nil
 	case strings.HasPrefix(l, "hop "):

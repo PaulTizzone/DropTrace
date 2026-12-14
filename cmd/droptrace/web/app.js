@@ -850,7 +850,7 @@ function renderPath(s) {
   path.append(pc);
   const gw = s.probes.find(p => p.kind === "gateway");
   if (gw) { path.append(arrow(), node("Your router", "Router", gw.ip, gw)); }
-  // LAN_ADDRESSES: devices on your side a traceroute never shows (a bridged modem, the NBN box).
+  // LAN_ADDRESSES: devices on your side a traceroute never shows (a bridged modem, say).
   for (const l of s.probes.filter(p => p.kind === "lan")) {
     path.append(arrow(), node("LAN address", l.label || l.ip, l.ip, l));
   }

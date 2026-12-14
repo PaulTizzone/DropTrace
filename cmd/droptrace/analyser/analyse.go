@@ -1086,7 +1086,7 @@ func (a *Analyser) Open(now time.Time) []logstore.Rec {
 // probe is something pinged each round: a target, the router, one of
 // LAN_ADDRESSES or a hop.
 type probe struct {
-	key   string // t:8.8.8.8, t6:..., g:192.168.1.1, l:192.168.100.1, h2:100.66.12.1
+	key   string // t:8.8.8.8, t6:..., g:192.168.1.1, l:192.168.1.2, h2:100.66.12.1
 	kind  string // target, target6, gateway, lan, hop
 	ip    net.IP
 	label string
