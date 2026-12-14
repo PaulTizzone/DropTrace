@@ -4,11 +4,11 @@ Where things are now. Edit the lines that change; don't append history (that's g
 
 ## Where we are
 
-- **Released:** v0.7.1-beta (latest, 2026-12-14): #100 (the Diagnostics tab). v0.7.0-beta before it (2026-12-14): #25, #91, #92, #93, #94, #95, #96, #98. v0.6.0-beta (2026-12-13), v0.5.1-beta (2026-12-12), v0.5.0-beta (2026-12-11). The test releases before v0.4.0-beta were withdrawn (#69): releases, tags and Docker images.
-- **Next release:** v0.7.2-beta, a hotfix: #108 (Windows: the log files already there stay readable by Users after switching to `admins`, security) and the #100 fix for `LOGS_READABLE_BY=admins` in the desktop app; its CHANGELOG section ready, Paul tags it. Then #97 (Scorecard workflow) waits on its two actions' commit pins, on Paul's local branch `scorecard-workflow`. #89 (the modem's own figures) and #90 (the router's log) closed, won't do.
+- **Released:** v0.7.2-beta (latest, 2026-12-14): #108 (Windows log permissions, security) and the #100 fix for `admins`. v0.7.1-beta before it (2026-12-14): #100 (the Diagnostics tab). v0.7.0-beta (2026-12-14): #25, #91, #92, #93, #94, #95, #96, #98. v0.6.0-beta (2026-12-13), v0.5.1-beta (2026-12-12), v0.5.0-beta (2026-12-11). The test releases before v0.4.0-beta were withdrawn (#69): releases, tags and Docker images.
+- **Next release:** #97 (Scorecard workflow) waits on its two actions' commit pins, on Paul's local branch `scorecard-workflow`. #89 (the modem's own figures) and #90 (the router's log) closed, won't do.
 - **Focus:** the rest of the list below. Before v1.0 formats change freely (releases.md). The scripts and RMM scripts are on hold for a rewrite (#20).
 - **Testing:** v0.5.1-beta tested on the six test machines on 2026-12-12 (Debian container, Docker, RHEL 10, CachyOS, Windows 11 Pro, Server 2022). Fresh installs (`install.sh --server` / `--gui`, Compose, `install.ps1`, the silent MSI as SYSTEM with `TRAY=0`), dropouts made with a firewall rule in each machine (past the router only), real dropouts on the line at 14:55–15:00, every export, the Viewer, all three speed test providers, the lockout; then uninstall with purge. Then v0.5.0-beta installed with `--version 0.5.0` / `-Version 0.5.0` (Docker on the `0.5.0-beta` tag) and updated with `droptrace update` (Docker: `docker compose pull`): `UPDATED v0.5.0-beta → v0.5.1-beta` on all six. Passed boxes are ticked in docs/testing.md. Found: #71 (verdicts after a restart), #72 (an incident with no title; maybe #65), #68 (purge leftovers, still there; Windows' `.welcomed` too), #73 (Ookla: winget refused, no RHEL 10 rpm), #74 (TCP/DNS outages end late), #75 (speed tests in the evidence), #76 (small fixes).
-- **The test machines now:** CachyOS and Windows 11 Pro on v0.7.1-beta (updated 2026-12-14 with `droptrace update`), the other four on v0.7.0-beta; kept on the latest release. Web login `tester` (Docker: `droptrace`). Not in `base`: Ookla's CLI on the Debian container, RHEL and Windows 11 Pro; GTK, WebKitGTK and AppIndicator on CachyOS. Windows 11 Pro's Windows Time has never reached synchronised (its peer stays Pending), so DropTrace reports its clock as not synchronised there.
+- **The test machines now:** CachyOS and Windows 11 Pro on v0.7.2-beta (updated 2026-12-14 with `droptrace update`, `LOGS_READABLE_BY=users`), the other four on v0.7.0-beta; kept on the latest release. Web login `tester` (Docker: `droptrace`). Not in `base`: Ookla's CLI on the Debian container, RHEL and Windows 11 Pro; GTK, WebKitGTK and AppIndicator on CachyOS. Windows 11 Pro's Windows Time has never reached synchronised (its peer stays Pending), so DropTrace reports its clock as not synchronised there.
 
 ## Next
 
@@ -26,8 +26,8 @@ All open work: `gh issue list`.
 
 ## Untested on the test machines (try first)
 
-- #108 (passed on Windows 11 Pro with a build run from the desktop session: `set LOGS_READABLE_BY=admins` refuses a standard user today's log, `users` gives it back): after updating to v0.7.2-beta on a machine already switched to `admins`, the old files lose Users; Server 2022 too.
-- #100 (passed on v0.7.1-beta on CachyOS and Windows 11 Pro: the command line, the desktop app with the service, the reports): with `LOGS_READABLE_BY=admins` and a standard user, the f5f6774 fix: the tab's note, Add entry through UAC and pkexec, CachyOS's Overview saying only administrators can read the logs.
+- #108 (passed on v0.7.2-beta on Windows 11 Pro: the update stripped Users from the old files of a folder already on `admins`; `users` gives them back): Server 2022.
+- #100 (passed on v0.7.1-beta and v0.7.2-beta on CachyOS and Windows 11 Pro, `admins` up to the UAC and pkexec prompts, then their elevated step run directly): typing the password into the prompt itself.
 - Windows 11 Pro: Check for updates now from the tray menu, and with UPDATE_CHECK on (Check now in Settings → Updates and Install update passed on 2026-12-13, with UAC's Yes not clicked: the step it starts was run elevated).
 - Arch laptop: the same on the Linux desktop app.
 - Debian container: `web-password --user` after `set WEB_USER=` alone (#9).
