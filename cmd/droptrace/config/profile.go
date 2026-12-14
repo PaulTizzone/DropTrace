@@ -15,8 +15,12 @@ import (
 
 // The files a profile keeps beside its logs, besides the logs themselves.
 const (
-	BaselineFile   = "baseline.json"   // the measured baseline (analyser/baseline.go)
-	SpeedFile      = "speedtests.json" // saved speed tests
+	BaselineFile = "baseline.json"   // the measured baseline (analyser/baseline.go)
+	SpeedFile    = "speedtests.json" // saved speed tests
+	// DiagnosticsFile is the Diagnostics tab's entries (analyser/diagnostics.go).
+	DiagnosticsFile = "diagnostics.json"
+	// DiagStatus is the service's answers to Diagnostics requests (engine/diagnostics.go).
+	DiagStatus     = ".diagnostics-requests.json"
 	NetworksFile   = "networks.json"   // the networks this profile is used on (engine/network.go)
 	StatusFileName = ".status.json"    // the running monitor's live status (engine/status.go)
 	SpeedStatus    = ".speedtest.json" // the service's speed test, as it runs (engine/speedservice.go)

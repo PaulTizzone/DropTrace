@@ -1,0 +1,522 @@
+package analyser
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+)
+
+// The Diagnostics tab (#100): the person's own account of what they tried
+// and what was going on (the steps, the weather, what the lights showed),
+// kept as a history in diagnostics.json in the profile's log folder. Only the
+// monitor writes it (engine.Monitor.Diagnose); each add, edit and delete is
+// also a DIAGNOSTICS line in the raw log, without the entry's text, so the
+// evidence shows a change was made and when.
+//
+// Nothing here is measured, and nothing links an entry to a dropout: the
+// report shows an entry beside the incidents it overlaps as "You noted: …".
+
+// DiagFormat is diagnostics.json's own format: another is refused.
+const DiagFormat = 1
+
+// Limits: what one entry, and the file, may hold.
+const (
+	DiagMaxEntries = 500
+	DiagMaxNotes   = 2000 // notes
+	DiagMaxText    = 500  // each other text: your own steps, the line test's result, the lights
+	DiagMaxShort   = 200  // other conditions
+	DiagMaxRef     = 100  // the ISP's reference number
+)
+
+// DiagChoice is one of a fixed list's choices: its ID and what it says.
+type DiagChoice struct{ ID, Label string }
+
+// DiagSteps are the steps an entry can tick: the help desk's first questions.
+var DiagSteps = []DiagChoice{
+	{"restarted", "Restarted the modem and router"},
+	{"other_cable", "Tried another cable"},
+	{"wired", "Plugged a computer straight into the router"},
+	{"nbn_lights", "Checked the NBN connection box's lights"},
+	{"devices_off", "Turned off the other devices on the network"},
+}
+
+// DiagConditions are the conditions an entry can tick.
+var DiagConditions = []DiagChoice{
+	{"rain", "Rain"},
+	{"storm", "Storm"},
+	{"wind", "Wind"},
+	{"heat", "Heat"},
+	{"power_cut", "A power cut"},
+	{"works", "Work nearby"},
+	{"nbn_tech", "An NBN technician visit"},
+}
+
+// DiagAffected says what the dropouts affected: one of these.
+var DiagAffected = []DiagChoice{
+	{"all", "Every device"},
+	{"wifi", "Wi-Fi only"},
+	{"cabled", "Cabled devices only"},
+	{"one", "One device"},
+}
+
+// DiagEntry is one entry. Every field but the ID and the times it was added
+// and edited is the person's own, and optional.
+type DiagEntry struct {
+	ID    int   `json:"id"`
+	When  int64 `json:"when"`            // when it happened (Unix seconds)
+	Until int64 `json:"until,omitempty"` // the end of a period, if it was one
+
+	Steps      []string `json:"steps,omitempty"`       // IDs of DiagSteps
+	StepsOther string   `json:"steps_other,omitempty"` // other steps, in their words
+
+	Conditions      []string `json:"conditions,omitempty"`       // IDs of DiagConditions
+	ConditionsOther string   `json:"conditions_other,omitempty"` // other conditions
+
+	Affected string `json:"affected,omitempty"` // an ID of DiagAffected
+
+	ISPReported   bool   `json:"isp_reported,omitempty"`    // reported it to the ISP
+	ISPRef        string `json:"isp_ref,omitempty"`         // the ISP's reference or ticket number
+	LineTest      bool   `json:"line_test,omitempty"`       // the ISP ran a line test
+	LineTestNotes string `json:"line_test_notes,omitempty"` // its result, in their words
+
+	Lights string `json:"lights,omitempty"` // what the modem's or NBN box's lights showed
+	Notes  string `json:"notes,omitempty"`
+
+	Added  int64 `json:"added"`            // when it was saved
+	Edited int64 `json:"edited,omitempty"` // when it was last changed
+}
+
+// DiagFile is diagnostics.json.
+type DiagFile struct {
+	Format  int         `json:"format"` // DiagFormat
+	Next    int         `json:"next"`   // the next entry's ID: IDs are never used again
+	Entries []DiagEntry `json:"entries"`
+}
+
+// DiagChange is an add, edit or delete, as the front ends and the requests
+// folder hand it to the monitor.
+type DiagChange struct {
+	Op    string     `json:"op"`              // add, edit or delete
+	ID    int        `json:"id,omitempty"`    // edit, delete
+	Entry *DiagEntry `json:"entry,omitempty"` // add, edit: the whole entry as it should be
+}
+
+// DiagnosticsPath is diagnostics.json in a log folder.
+func DiagnosticsPath(logDir string) string { return filepath.Join(logDir, config.DiagnosticsFile) }
+
+// ReadDiagnostics reads diagnostics.json: no file is an empty history. One
+// in another format, or one that can't be read, is an error (and is never
+// written over).
+func ReadDiagnostics(logDir string) (*DiagFile, error) {
+	p := DiagnosticsPath(logDir)
+	b, err := os.ReadFile(p)
+	if os.IsNotExist(err) {
+		return &DiagFile{Format: DiagFormat, Next: 1}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f DiagFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		return nil, fmt.Errorf("%s can't be read: %v", p, err)
+	}
+	if f.Format != DiagFormat {
+		return nil, fmt.Errorf("%s is in format %d, from another DropTrace version, and this version reads format %d only: it isn't used", p, f.Format, DiagFormat)
+	}
+	if f.Next < 1 {
+		f.Next = 1
+	}
+	for _, e := range f.Entries {
+		if e.ID >= f.Next {
+			f.Next = e.ID + 1
+		}
+	}
+	SortDiagnostics(f.Entries)
+	return &f, nil
+}
+
+// LoadDiagnostics is the entries, newest first by when they happened, or
+// none when the file can't be used.
+func LoadDiagnostics(logDir string) []DiagEntry {
+	f, err := ReadDiagnostics(logDir)
+	if err != nil {
+		return nil
+	}
+	return f.Entries
+}
+
+// SortDiagnostics puts the newest first, by when it happened (then the one
+// added last).
+func SortDiagnostics(es []DiagEntry) {
+	sort.SliceStable(es, func(i, j int) bool {
+		if es[i].When != es[j].When {
+			return es[i].When > es[j].When
+		}
+		return es[i].ID > es[j].ID
+	})
+}
+
+// SaveDiagnostics writes diagnostics.json (the monitor only).
+func SaveDiagnostics(logDir string, f *DiagFile) error {
+	f.Format = DiagFormat
+	SortDiagnostics(f.Entries)
+	if f.Entries == nil {
+		f.Entries = []DiagEntry{}
+	}
+	b, err := json.MarshalIndent(f, "", " ")
+	if err != nil {
+		return err
+	}
+	return platform.WriteNewThenReplace(DiagnosticsPath(logDir), append(b, '\n'), 0o640)
+}
+
+// ParseDiagChange reads a change from JSON: unknown fields are refused.
+func ParseDiagChange(b []byte) (DiagChange, error) {
+	var c DiagChange
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&c); err != nil {
+		return c, fmt.Errorf("the entry can't be read: %v", err)
+	}
+	if d.More() {
+		return c, errors.New("the entry can't be read: more follows it")
+	}
+	return c, nil
+}
+
+// ApplyDiagChange makes a change to f at now, checking the entry first. It
+// returns the entry's ID.
+func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
+	find := func(id int) int {
+		for i, e := range f.Entries {
+			if e.ID == id {
+				return i
+			}
+		}
+		return -1
+	}
+	switch c.Op {
+	case "add":
+		if c.Entry == nil {
+			return 0, errors.New("there's no entry to add")
+		}
+		if len(f.Entries) >= DiagMaxEntries {
+			return 0, fmt.Errorf("there are already %d entries, the most kept: delete some first", DiagMaxEntries)
+		}
+		e, err := CleanDiagEntry(*c.Entry, now)
+		if err != nil {
+			return 0, err
+		}
+		if f.Next < 1 {
+			f.Next = 1
+		}
+		e.ID, e.Added, e.Edited = f.Next, now.Unix(), 0
+		f.Next++
+		f.Entries = append(f.Entries, e)
+		SortDiagnostics(f.Entries)
+		return e.ID, nil
+	case "edit":
+		i := find(c.ID)
+		if i < 0 {
+			return 0, fmt.Errorf("there's no entry %d", c.ID)
+		}
+		if c.Entry == nil {
+			return 0, errors.New("there's no entry to save")
+		}
+		e, err := CleanDiagEntry(*c.Entry, now)
+		if err != nil {
+			return 0, err
+		}
+		e.ID, e.Added, e.Edited = c.ID, f.Entries[i].Added, now.Unix()
+		f.Entries[i] = e
+		SortDiagnostics(f.Entries)
+		return e.ID, nil
+	case "delete":
+		i := find(c.ID)
+		if i < 0 {
+			return 0, fmt.Errorf("there's no entry %d", c.ID)
+		}
+		if c.Entry != nil {
+			return 0, errors.New("a delete takes no entry")
+		}
+		f.Entries = append(f.Entries[:i], f.Entries[i+1:]...)
+		return c.ID, nil
+	}
+	return 0, errors.New("the change is not add, edit or delete")
+}
+
+// diagFuture is how far ahead of the clock an entry may be (clocks differ a
+// little between a phone and the monitor).
+const diagFuture = 10 * time.Minute
+
+// diagEarliest is the earliest an entry may be.
+var diagEarliest = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+
+// CleanDiagEntry checks an entry and tidies it: every choice from its fixed
+// list, every text within its length with control characters taken out (a
+// line break is kept in the notes), the times in order and not in the
+// future. When 0 is now. The ID and the times it was added and edited are
+// the monitor's, so they're cleared.
+func CleanDiagEntry(e DiagEntry, now time.Time) (DiagEntry, error) {
+	e.ID, e.Added, e.Edited = 0, 0, 0
+	if e.When == 0 {
+		e.When = now.Unix()
+	}
+	latest := now.Add(diagFuture).Unix()
+	switch {
+	case e.When < diagEarliest:
+		return e, errors.New("the date is too early")
+	case e.When > latest:
+		return e, errors.New("the date is in the future")
+	case e.Until != 0 && e.Until < e.When:
+		return e, errors.New("Until is before When")
+	case e.Until > latest:
+		return e, errors.New("Until is in the future")
+	case e.Until == e.When:
+		e.Until = 0
+	}
+	var err error
+	pick := func(field string, ids []string, list []DiagChoice) []string {
+		var out []string
+		for _, id := range ids {
+			ok := false
+			for _, c := range list {
+				ok = ok || c.ID == id
+			}
+			if !ok && err == nil {
+				err = fmt.Errorf("%s has an unknown choice %q", field, id)
+			}
+			dup := false
+			for _, o := range out {
+				dup = dup || o == id
+			}
+			if ok && !dup {
+				out = append(out, id)
+			}
+		}
+		// In the list's order, whatever order they came in.
+		sort.SliceStable(out, func(i, j int) bool { return diagIndex(list, out[i]) < diagIndex(list, out[j]) })
+		return out
+	}
+	text := func(field, s string, max int, lines bool) string {
+		s = cleanDiagText(s, lines)
+		if utf8.RuneCountInString(s) > max && err == nil {
+			err = fmt.Errorf("%s is longer than %d characters", field, max)
+		}
+		return s
+	}
+	e.Steps = pick("Steps tried", e.Steps, DiagSteps)
+	e.Conditions = pick("Conditions", e.Conditions, DiagConditions)
+	if e.Affected != "" && diagIndex(DiagAffected, e.Affected) < 0 && err == nil {
+		err = fmt.Errorf("What was affected has an unknown choice %q", e.Affected)
+	}
+	e.StepsOther = text("Other steps", e.StepsOther, DiagMaxText, false)
+	e.ConditionsOther = text("Other conditions", e.ConditionsOther, DiagMaxShort, false)
+	e.ISPRef = text("The ISP's reference", e.ISPRef, DiagMaxRef, false)
+	e.LineTestNotes = text("The line test's result", e.LineTestNotes, DiagMaxText, false)
+	e.Lights = text("What the lights showed", e.Lights, DiagMaxText, false)
+	e.Notes = text("Notes", e.Notes, DiagMaxNotes, true)
+	if err != nil {
+		return e, err
+	}
+	if e.ISPRef != "" {
+		e.ISPReported = true
+	}
+	if e.LineTestNotes != "" {
+		e.LineTest = true
+	}
+	if e.Empty() {
+		return e, errors.New("the entry is empty: fill in at least one thing besides the date")
+	}
+	return e, nil
+}
+
+// Empty says nothing but the date is filled in.
+func (e DiagEntry) Empty() bool {
+	return len(e.Steps) == 0 && e.StepsOther == "" && len(e.Conditions) == 0 && e.ConditionsOther == "" &&
+		e.Affected == "" && !e.ISPReported && e.ISPRef == "" && !e.LineTest && e.LineTestNotes == "" &&
+		e.Lights == "" && e.Notes == ""
+}
+
+func diagIndex(list []DiagChoice, id string) int {
+	for i, c := range list {
+		if c.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// DiagLabel is a choice's label, or the ID itself if it isn't in the list.
+func DiagLabel(list []DiagChoice, id string) string {
+	if i := diagIndex(list, id); i >= 0 {
+		return list[i].Label
+	}
+	return id
+}
+
+// cleanDiagText takes out control characters (and line breaks, unless lines
+// is true, when \r\n becomes \n and at most two in a row are kept) and
+// trims the ends.
+func cleanDiagText(s string, lines bool) string {
+	s = strings.ToValidUTF8(s, "")
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	var b strings.Builder
+	nl := 0
+	for _, r := range s {
+		switch {
+		case r == '\n' && lines:
+			nl++
+			if nl <= 2 {
+				b.WriteRune(r)
+			}
+			continue
+		case r == '\n' || r == '\r' || r == '\t':
+			r = ' '
+		case unicode.IsControl(r) || r == ' ' || r == ' ' || unicode.Is(unicode.Cf, r) && r != '‍':
+			continue
+		}
+		nl = 0
+		b.WriteRune(r)
+	}
+	out := strings.TrimSpace(b.String())
+	if lines {
+		ls := strings.Split(out, "\n")
+		for i := range ls {
+			ls[i] = strings.TrimSpace(ls[i])
+		}
+		out = strings.Join(ls, "\n")
+	}
+	return out
+}
+
+// ---- how an entry reads ----
+
+// DiagParts are an entry's filled-in parts as label and text, in order:
+// what the report, the summary and the CLI show. Notes keep their line
+// breaks.
+func (e DiagEntry) DiagParts() [][2]string {
+	var out [][2]string
+	add := func(k, v string) {
+		if v != "" {
+			out = append(out, [2]string{k, v})
+		}
+	}
+	var steps []string
+	for _, s := range e.Steps {
+		steps = append(steps, DiagLabel(DiagSteps, s))
+	}
+	if e.StepsOther != "" {
+		steps = append(steps, e.StepsOther)
+	}
+	add("Steps tried", strings.Join(steps, "; "))
+	var cond []string
+	for _, c := range e.Conditions {
+		cond = append(cond, DiagLabel(DiagConditions, c))
+	}
+	if e.ConditionsOther != "" {
+		cond = append(cond, e.ConditionsOther)
+	}
+	add("Conditions", strings.Join(cond, "; "))
+	if e.Affected != "" {
+		add("What was affected", DiagLabel(DiagAffected, e.Affected))
+	}
+	var isp []string
+	if e.ISPReported {
+		s := "Reported it to the ISP"
+		if e.ISPRef != "" {
+			s += " (reference " + e.ISPRef + ")"
+		}
+		isp = append(isp, s)
+	}
+	if e.LineTest {
+		s := "The ISP ran a line test"
+		if e.LineTestNotes != "" {
+			s += ": " + e.LineTestNotes
+		}
+		isp = append(isp, s)
+	}
+	add("The ISP", strings.Join(isp, "; "))
+	add("What the lights showed", e.Lights)
+	add("Notes", e.Notes)
+	return out
+}
+
+// Summary is the entry in one line: its parts' texts, joined.
+func (e DiagEntry) Summary() string {
+	var out []string
+	for _, p := range e.DiagParts() {
+		out = append(out, strings.ReplaceAll(p[1], "\n", " "))
+	}
+	return strings.Join(out, "; ")
+}
+
+// WhenText is when it happened, in the logs' time zone: "Mon 14 Dec 2026
+// 14:05", or a period "… to 16:30" (the date again when it's another day).
+func (e DiagEntry) WhenText(layout string) string {
+	w := time.Unix(e.When, 0)
+	s := w.Format(layout)
+	if e.Until != 0 {
+		u := time.Unix(e.Until, 0)
+		if u.Format("2006-01-02") == w.Format("2006-01-02") {
+			s += " to " + u.Format("15:04")
+		} else {
+			s += " to " + u.Format(layout)
+		}
+	}
+	return s
+}
+
+// Overlaps says the entry falls within from–to: a moment inside it, or a
+// period that overlaps it.
+func (e DiagEntry) Overlaps(from, to int64) bool {
+	end := e.Until
+	if end == 0 {
+		end = e.When
+	}
+	return e.When <= to && end >= from
+}
+
+// DiagHeading and DiagNote head the entries in the reports: what the person
+// says, not what was measured.
+const (
+	DiagHeading = "Your diagnostics"
+	DiagNote    = "As the customer recorded them in DropTrace's Diagnostics tab. DropTrace didn't measure these, and doesn't say they caused anything."
+	// DiagNoted starts an entry shown beside an incident.
+	DiagNoted = "You noted"
+)
+
+// DiagForReport is the entries a report shows: those from before its end,
+// newest first.
+func DiagForReport(es []DiagEntry, to int64) []DiagEntry {
+	var out []DiagEntry
+	for _, e := range es {
+		if e.When <= to {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// DiagBeside is the entries that overlap from–to, oldest first, each as
+// "You noted (14:05): rain; …".
+func DiagBeside(es []DiagEntry, from, to int64) []string {
+	var out []string
+	for i := len(es) - 1; i >= 0; i-- {
+		if e := es[i]; e.Overlaps(from, to) {
+			out = append(out, fmt.Sprintf("%s (%s): %s", DiagNoted, e.WhenText("2 Jan 15:04"), e.Summary()))
+		}
+	}
+	return out
+}

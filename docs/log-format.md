@@ -8,7 +8,9 @@ DropTrace writes three logs a day in `LOG_DIR`. Past days are compressed (`.gz`)
 | `droptrace-YYYY-MM-DD.events.log` | What was concluded from the measurements: events, incidents and verdicts | If you like |
 | `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, settings changes, updates and update checks, cleanup, warnings, web page sign-ins and profile changes, and the networks a profile recognises (with the router's MAC address) | No |
 
-This page describes the raw log, which is log format 3. Every line in it states what was measured, never a guess at why. The exports (the evidence ZIP, the Viewer export and the AI analysis export) carry the raw and events logs but never the system log. [Logs and evidence](logs.md) describes the events and system logs.
+Beside them, `diagnostics.json` holds the Diagnostics tab's entries: your own account of what you tried and what was going on, in format 1 (another format is refused and never written over). The exports carry it whole.
+
+This page describes the raw log, which is log format 3. Every line in it states what was measured, never a guess at why (a `DIAGNOSTICS` line says only that your own Diagnostics entries changed). The exports (the evidence ZIP, the Viewer export and the AI analysis export) carry the raw and events logs but never the system log. [Logs and evidence](logs.md) describes the events and system logs.
 
 ## Lines
 
@@ -61,6 +63,7 @@ A short dropout, with the default settings:
 | `SLEEP` / `RESUME` | Windows: the computer went to sleep and woke up | How long it slept. A round written between the two ran as the computer went to sleep |
 | `ADAPTER` / `WIFI` | Windows and Linux: the adapter carrying the internet went down or came back, its Wi-Fi connected or disconnected, or the Wi-Fi signal changed | The adapter's name, and the signal quality as a percentage. The Wi-Fi network's name isn't in the raw log |
 | `SPEEDTEST` | A speed test finished (stamped when it started) | The kind of test (`quick`, `full`, or `standard` for Ookla's), download and upload speeds (`capped` when the test stopped at its data limit before the speed settled), latency idle and under load (`?` when it wasn't measured: a test too quick to sample it), the data it used, how long it took (`took 23s`), the jitter and packet loss where the provider measured them (Ookla), the connection, the provider and its server (`server Cloudflare SYD`, `server LibreSpeed speed.example.com`, `server Ookla Example Hosting, Sydney (12345)`: the provider is one word, then the server), and Ookla's result page (`result https://www.speedtest.net/result/c/…`) |
+| `DIAGNOSTICS` | An entry in the Diagnostics tab was added, edited or deleted | Which entry (`added entry 3`), and where the change was made (`from the desktop app`, `from the web page` or `from the command line`). The entry itself (the steps tried, the conditions, the notes) is in `diagnostics.json`, never in the raw log: the line shows only that the person's own record was changed, and when |
 | `*** DROPOUT DETECTED ***` | No internet target answered for `EVENT_DROPOUT` rounds in a row. After the computer wakes, or after no rounds ran for 30 seconds or more, rounds aren't counted until a target answers, for up to a minute | When the first of those rounds was, and what DropTrace started measuring because of it |
 | `*** CONNECTION RESTORED ***` | A target answered again after a dropout | Which targets answered, and what DropTrace started and stopped measuring |
 
@@ -74,4 +77,4 @@ Logs are never rewritten: they're the evidence. Each file's `DROPTRACE` line, an
 |---|---|
 | 1 | The first test release (withdrawn) |
 | 2 | The test releases before v0.4.0-beta (withdrawn) and the old scripts: `MONITOR STARTED`, `MISSED`, `SUMMARY` and others, with a `.hits.log` beside it ([described here](https://github.com/PaulTizzone/droptrace/blob/eabcdb50aa52a58fc44ce6694b8b81278e91c529/docs/log-format.md)) |
-| 3 | v0.4.0-beta and later |
+| 3 | v0.4.0-beta and later. v0.7.1-beta added the `DIAGNOSTICS` line, which earlier versions skip |

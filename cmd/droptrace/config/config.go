@@ -597,6 +597,21 @@ func RequestsDir() string {
 	return ""
 }
 
+// DockerRequestsDir is Docker's requests folder, in the container's own
+// /tmp (a tmpfs): the service makes it at start (0700), so only the
+// container's own user (`docker exec`) can add requests. It's there for
+// `droptrace diagnostics` (#100).
+const DockerRequestsDir = "/tmp/droptrace-requests"
+
+// DiagRequestsDir is where the command line and the desktop app hand a
+// Diagnostics change to the service: the requests folder, or Docker's.
+func DiagRequestsDir() string {
+	if platform.Docker() {
+		return DockerRequestsDir
+	}
+	return RequestsDir()
+}
+
 // decodeText turns a config file's bytes into text, whatever Notepad saved it
 // as: UTF-8 with or without a BOM, or UTF-16 ("Unicode"). Line endings are
 // left alone; the reader accepts both CRLF and LF.

@@ -207,6 +207,8 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] ADAPTER Ethernet 2 down (cable unplugged)",
 		"[2026-12-08 21:22:41 +1100] WIFI Wi-Fi signal 78%",
 		"[2026-12-08 21:22:41 +1100] ROUTER 192.168.1.1 (was 10.0.0.138)",
+		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS added entry 3 (from the desktop app)",
+		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS deleted entry 12 (from the web page)",
 	} {
 		f.Add(s)
 	}
@@ -244,12 +246,42 @@ func FuzzRawLine(f *testing.F) {
 				ParseWifi(e.Text)
 			case "SPEEDTEST":
 				ParseSpeedTest(e.Text)
+			case "DIAGNOSTICS":
+				if op, id, from, err := ParseDiagnostics(e.Text); err == nil {
+					if again := DiagnosticsLine(op, id, from); again != "DIAGNOSTICS "+e.Text {
+						t.Errorf("DIAGNOSTICS %q is written again as %q", e.Text, again)
+					}
+				}
 			case "DROPOUT DETECTED":
 				DropoutStarted(e.Text)
 			}
 			return true
 		})
 	})
+}
+
+// A Diagnostics change reads back as it was written, and holds no text of
+// the entry's own (#100).
+func TestDiagnosticsLine(t *testing.T) {
+	for _, c := range []struct {
+		op, from string
+		id       int
+	}{{DiagAdded, DiagFromApp, 1}, {DiagEdited, DiagFromWeb, 42}, {DiagDeleted, DiagFromCommand, 7}} {
+		line := DiagnosticsLine(c.op, c.id, c.from)
+		e, ok := ParseRawLine("[2026-12-14 10:00:00 +1100] " + line)
+		if !ok || e.Kind != "DIAGNOSTICS" {
+			t.Fatalf("%q isn't read as a DIAGNOSTICS line: %+v", line, e)
+		}
+		op, id, from, err := ParseDiagnostics(e.Text)
+		if err != nil || op != c.op || id != c.id || from != c.from {
+			t.Errorf("%q read back as %s %d %s %v", line, op, id, from, err)
+		}
+	}
+	for _, bad := range []string{"added entry 0 (from the web page)", "added entry 3", "renamed entry 3 (from the web page)", "added entry 3 (from somewhere)", "added entry 3 (from the web page) raining"} {
+		if _, _, _, err := ParseDiagnostics(bad); err == nil {
+			t.Errorf("%q should be refused", bad)
+		}
+	}
 }
 
 func pct(v float64) *float64 { return &v }

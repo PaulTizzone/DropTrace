@@ -63,6 +63,8 @@ type SpeedRequest struct {
 
 	Update *UpdateCheck `json:"update,omitempty"`      // the desktop app or `update` checked for updates
 	Step   *UpdateStep  `json:"update_step,omitempty"` // an update started, was cancelled or failed
+
+	Diagnostics *DiagRequest `json:"diagnostics,omitempty"` // a change to the Diagnostics entries (#100)
 }
 
 // UpdateCheck is an update check's result, as the desktop app or `droptrace
@@ -125,6 +127,14 @@ func ParseSpeedRequest(b []byte) (SpeedRequest, error) {
 	var r SpeedRequest
 	if err := json.Unmarshal(b, &r); err != nil {
 		return r, errors.New("the request can't be read")
+	}
+	if r.Diagnostics != nil {
+		d, err := parseDiagRequest(b) // strictly: nothing else in it
+		r.Diagnostics = d
+		return r, err
+	}
+	if len(b) > requestMaxRead {
+		return r, errors.New("the request is too long")
 	}
 	if r.Step != nil {
 		u := r.Step
@@ -335,7 +345,8 @@ func RecordSpeedTest(st *logstore.Store, logDir string, r *logstore.SpeedResult)
 
 // WatchSpeedRequests is the service's side: it takes requests from dir and
 // keeps the status file in logDir up to date, until ctx ends. Update checks
-// and steps go to updates (the monitor), when there is one.
+// and steps go to updates (the monitor), when there is one, and so do
+// Diagnostics changes (when it's a Diagnoser).
 func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string, updates UpdateLog) {
 	path := filepath.Join(logDir, config.SpeedStatus)
 	var last SpeedStatus
@@ -353,6 +364,8 @@ func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string, 
 		}
 	}
 	write()
+	diag, _ := updates.(Diagnoser)
+	answers := &diagAnswers{path: filepath.Join(logDir, config.DiagStatus)}
 	seen := map[string]bool{} // requests that couldn't be deleted: not read again
 	tk := time.NewTicker(500 * time.Millisecond)
 	defer tk.Stop()
@@ -365,6 +378,10 @@ func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string, 
 		case <-tk.C:
 		}
 		for _, req := range takeRequests(dir, time.Now(), seen) {
+			if req.Diagnostics != nil {
+				takeDiagRequest(diag, answers, req)
+				continue
+			}
 			if req.Update != nil || req.Step != nil {
 				switch {
 				case updates == nil:
@@ -433,8 +450,8 @@ func readRequest(path, name string, now time.Time) (SpeedRequest, bool) {
 	if age := now.Sub(fi.ModTime()); age > requestMaxAge || age < -time.Minute {
 		return SpeedRequest{}, false
 	}
-	b, err := io.ReadAll(io.LimitReader(f, requestMaxRead))
-	if err != nil {
+	b, err := io.ReadAll(io.LimitReader(f, diagRequestMax+1))
+	if err != nil || len(b) > diagRequestMax {
 		return SpeedRequest{}, false
 	}
 	req, err := ParseSpeedRequest(b)

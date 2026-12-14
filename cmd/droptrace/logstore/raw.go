@@ -309,6 +309,24 @@ func SpeedTestLine(r *SpeedResult) string {
 // The engine's triggers: a dropout starts extra measuring, and its end
 // stops it. Each says what it saw and what it started.
 
+// What a Diagnostics change was (#100), and where it came from.
+const (
+	DiagAdded   = "added"
+	DiagEdited  = "edited"
+	DiagDeleted = "deleted"
+
+	DiagFromApp     = "the desktop app"
+	DiagFromWeb     = "the web page"
+	DiagFromCommand = "the command line"
+)
+
+// DiagnosticsLine is a change to the Diagnostics tab's entries: which entry,
+// and from where. The entry's text isn't in it (that's the person's own, in
+// diagnostics.json): the line shows only that a change was made, and when.
+func DiagnosticsLine(op string, id int, from string) string {
+	return fmt.Sprintf("DIAGNOSTICS %s entry %d (from %s)", op, id, from)
+}
+
 // DropoutLine: no internet target answered for rounds rounds in a row, the
 // first of them at since.
 func DropoutLine(rounds int, since time.Time, started []string) string {

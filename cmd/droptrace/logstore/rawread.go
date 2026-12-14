@@ -29,7 +29,7 @@ type RawEntry struct {
 // RawKinds are the raw log's lines. The two triggers are written between
 // "***" marks: "*** DROPOUT DETECTED *** no internet target...".
 var RawKinds = []string{"DROPTRACE", "START", "SETTINGS", "STOP", "PING", "TRACEROUTE", "DNS", "TCP", "PUBLIC IP",
-	"ROUTER", "CLOCK", "SLEEP", "RESUME", "ADAPTER", "WIFI", "SPEEDTEST", "DROPOUT DETECTED", "CONNECTION RESTORED"}
+	"ROUTER", "CLOCK", "SLEEP", "RESUME", "ADAPTER", "WIFI", "SPEEDTEST", "DIAGNOSTICS", "DROPOUT DETECTED", "CONNECTION RESTORED"}
 
 // ParseRawLine reads one "[time] KIND text" line.
 func ParseRawLine(line string) (RawEntry, bool) {
@@ -411,6 +411,19 @@ func ParseSpeedTest(text string) (*SpeedResult, error) {
 		r.LossPct = &loss
 	}
 	return r, nil
+}
+
+var diagRe = regexp.MustCompile(`^(added|edited|deleted) entry ([1-9][0-9]{0,8}) \(from (the desktop app|the web page|the command line)\)$`)
+
+// ParseDiagnostics reads a DIAGNOSTICS line's text: what was done to which
+// entry, and from where.
+func ParseDiagnostics(text string) (op string, id int, from string, err error) {
+	m := diagRe.FindStringSubmatch(text)
+	if m == nil {
+		return "", 0, "", fmt.Errorf("can't read %q", text)
+	}
+	id, _ = strconv.Atoi(m[2])
+	return m[1], id, m[3], nil
 }
 
 // ParseStop reads a STOP line's text: how long the monitor ran, as written

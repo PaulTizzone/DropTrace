@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
@@ -60,6 +61,11 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 	// logs the update checks it reports (#48).
 	if dir := config.RequestsDir(); about.Service && dir != "" {
 		go engine.WatchSpeedRequests(ctx, mon.Speed, dir, cfg.LogDir, mon)
+	} else if about.Service && platform.Docker() {
+		// Docker: Diagnostics changes from `docker exec … diagnostics` (#100).
+		if err := os.Mkdir(config.DockerRequestsDir, 0o700); err == nil || os.IsExist(err) {
+			go engine.WatchSpeedRequests(ctx, mon.Speed, config.DockerRequestsDir, cfg.LogDir, mon)
+		}
 	}
 	engine.StartPlatformWatchers(ctx, mon, cfg)
 	// A web page that can't start (say, the port is taken) is logged, but the

@@ -96,6 +96,8 @@ type Monitor struct {
 	linkDown        map[string]bool    // adapters and Wi-Fi down now ("wifi:Wi-Fi"): a second "down" isn't written
 	lastUpdateCheck time.Time          // the last update check logged (UpdateChecked)
 	updateSteps     []time.Time        // the update steps logged in the last minute (UpdateStepped)
+	diagMu          sync.Mutex         // one Diagnostics change at a time (diagnostics.go)
+	diagChanges     []time.Time        // the Diagnostics changes in the last minute
 	Wifi            WifiLive           `json:"-"` // latest Wi-Fi state
 	Base            *analyser.Baseline `json:"-"`
 	baseMod         time.Time          // baseline.json's time, to notice `droptrace setup` changing it
