@@ -29,7 +29,9 @@ func TestExportViewerAll(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	now := time.Now()
+	// Midday yesterday, so the minute before it is on the same day whenever
+	// the test runs (at 00:00 it wasn't, and work's export started a day early).
+	now := human.StartOfDay(time.Now()).Add(-12 * time.Hour)
 	old := now.AddDate(0, 0, -10)
 	writeLog := func(profile string, at ...time.Time) {
 		cfg, _, err := config.LoadConfig(config.ProfileConfigPath(profile))

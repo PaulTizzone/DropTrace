@@ -37,7 +37,9 @@ func TestAIExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().Truncate(time.Minute)
+	// Midday yesterday: writeDropout writes the 40 minutes before it, which
+	// at 00:00 would all be in the day before the one checked below.
+	now := human.StartOfDay(time.Now()).Add(-12 * time.Hour)
 	writeDropout(t, cfg, now)
 	store := &logstore.Store{Dir: cfg.LogDir}
 	SaveBaseline(cfg.LogDir, &Baseline{Measured: now.Unix() - 86400, Connection: "wired"})

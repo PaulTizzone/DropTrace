@@ -24,7 +24,9 @@ func TestLateLineAfterCompression(t *testing.T) {
 	defer s.Close()
 	now := time.Now()
 	today := now.Format(human.DayFormat)
-	old := now.AddDate(0, 0, -2)
+	// Midday two days ago, so the late line a minute later is on the same day
+	// whenever the test runs (at 23:59 it was the next day's).
+	old := human.StartOfDay(now).AddDate(0, 0, -2).Add(12 * time.Hour)
 	oldBase := filepath.Join(dir, FilePrefix+old.Format(human.DayFormat)+EventsExt)
 	s.Events(old, "EVENT first")
 	s.CompressOld(today) // the store still has that day's file open
