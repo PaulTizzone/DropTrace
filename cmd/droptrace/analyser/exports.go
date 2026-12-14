@@ -127,6 +127,8 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 		}
 	case "alerts":
 		keep = func(_, body string) bool { return prefix(body, "ALERT ") }
+	case "diagnostics": // changes to the person's own entries (#100)
+		keep = func(file, body string) bool { return file == logstore.RawExt && prefix(body, "DIAGNOSTICS ") }
 	case "system":
 		keep = func(file, _ string) bool { return file == logstore.SystemExt }
 	case "settings":
