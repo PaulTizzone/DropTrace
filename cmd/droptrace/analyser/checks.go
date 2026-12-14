@@ -70,22 +70,26 @@ func (a *Analyser) dns(t time.Time, cs []logstore.Check) {
 
 // tcp is a set of TCP checks. Those during a dropout (every 2 seconds) only
 // feed its verdict; the usual ones, every TCP_EVERY, are counted, watched by
-// the rules and tracked as outages too.
+// the rules and tracked as outages too. A set's line has the time its checks
+// started, so a failure counts from then, but working again counts from when
+// the connections opened (#98): a check that starts just before the connection
+// comes back can take seconds to open.
 func (a *Analyser) tcp(t time.Time, cs []logstore.Check, duringDropout bool) {
 	allFail := true
 	for _, c := range cs {
 		allFail = allFail && !c.OK
 	}
+	firstOpen, allOpen := tcpOpened(t, cs)
 	a.tcpHist = append(a.tcpHist, tcpSample{t: t.Unix(), ok: !allFail})
 	if duringDropout {
 		// The checks every 2 s during a dropout end a TCP outage at the first
 		// that works, rather than at the next usual check (#74), and the
 		// "any check fails" rule's event once every connection works.
-		if !allFail && a.tcpOut.down && t.After(a.tcpOut.start) {
-			a.trackTCP(t, false)
+		if !allFail && a.tcpOut.down && firstOpen.After(a.tcpOut.start) {
+			a.trackTCP(firstOpen, false)
 		}
 		if len(failedText(cs)) == 0 {
-			a.Eng.Signal(t, config.WatchTCP, config.CondAnyFails, false, false, "TCP connections working again")
+			a.Eng.Signal(allOpen, config.WatchTCP, config.CondAnyFails, false, false, "TCP connections working again")
 		}
 		return
 	}
@@ -98,12 +102,38 @@ func (a *Analyser) tcp(t time.Time, cs []logstore.Check, duringDropout bool) {
 		}
 	}
 	failed := failedText(cs)
-	anyText := "TCP connections working again"
 	if len(failed) > 0 {
-		anyText = fmt.Sprintf("%d of %d connections failed: %s", len(failed), len(cs), strings.Join(failed, ", "))
+		a.Eng.Signal(t, config.WatchTCP, config.CondAnyFails, true, false,
+			fmt.Sprintf("%d of %d connections failed: %s", len(failed), len(cs), strings.Join(failed, ", ")))
+	} else {
+		a.Eng.Signal(allOpen, config.WatchTCP, config.CondAnyFails, false, false, "TCP connections working again")
 	}
-	a.Eng.Signal(t, config.WatchTCP, config.CondAnyFails, len(failed) > 0, false, anyText)
-	a.trackTCP(t, allFail)
+	if allFail {
+		a.trackTCP(t, true)
+	} else {
+		a.trackTCP(firstOpen, false)
+	}
+}
+
+// tcpOpened is when the first of a set's connections opened, and when the last
+// did: the set's start time plus each one's time, to the second, as the log's
+// times are. With none open, both are t.
+func tcpOpened(t time.Time, cs []logstore.Check) (first, last time.Time) {
+	lo, hi := -1.0, 0.0
+	for _, c := range cs {
+		if !c.OK {
+			continue
+		}
+		if lo < 0 || c.Ms < lo {
+			lo = c.Ms
+		}
+		hi = max(hi, c.Ms)
+	}
+	if lo < 0 {
+		return t, t
+	}
+	ms := func(v float64) time.Duration { return time.Duration(v * float64(time.Millisecond)) }
+	return t.Add(ms(lo)).Truncate(time.Second), t.Add(ms(hi)).Truncate(time.Second)
 }
 
 func (a *Analyser) trackTCP(t time.Time, failing bool) {

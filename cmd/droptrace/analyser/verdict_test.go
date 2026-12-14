@@ -428,6 +428,52 @@ func TestTCPOutageEndsAtFirstWorkingCheck(t *testing.T) {
 	}
 }
 
+// A TCP check that starts during the outage and opens its connection seconds
+// later, once the connection's back, ends the outage when the connection
+// opened, not when the check started (#98): the line has the start time.
+func TestTCPOutageEndsWhenConnectionOpened(t *testing.T) {
+	cfg, err := config.BuildConfig(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recs []logstore.Rec
+	ruleEnd, ended := int64(-1), int64(-1)
+	a := New(cfg, nil, Out{Rec: func(r logstore.Rec) { recs = append(recs, r) }, Line: func(t time.Time, l string) {
+		if strings.HasPrefix(l, "EVENT END medium TCP failing") && ruleEnd < 0 {
+			ruleEnd = t.Unix() - vBase
+		}
+		if strings.HasPrefix(l, "TCP FAILING ENDED") {
+			ended = t.Unix() - vBase
+		}
+	}})
+	at := func(i int) time.Time { return time.Unix(vBase+int64(i), 0) }
+	fail := []logstore.Check{{Label: "1.1.1.1:443", Err: "timed out"}, {Label: "8.8.8.8:443", Err: "timed out"}}
+	slow := []logstore.Check{{Label: "1.1.1.1:443", OK: true, Ms: 4106.3}, {Label: "8.8.8.8:443", OK: true, Ms: 5107}}
+	a.start(at(0), "test")
+	a.tcp(at(10), fail, false)
+	a.tcp(at(28), fail, true)
+	a.tcp(at(30), slow, true) // started at +30, the first connection opened at +34.1, the last at +35.1
+	if ended != 34 {
+		t.Errorf("TCP FAILING ENDED at +%d, want +34 (when the first connection opened)", ended)
+	}
+	if ruleEnd != 35 {
+		t.Errorf("the TCP failing rule's event ended at +%d, want +35 (when every connection had opened)", ruleEnd)
+	}
+	for _, r := range recs {
+		if r.Type == "tcp" && r.End != vBase+34 {
+			t.Errorf("TCP outage record ended at +%d, want +34", r.End-vBase)
+		}
+	}
+
+	// The usual checks every TCP_EVERY follow the same rule.
+	a.tcp(at(100), fail, false)
+	ended = -1
+	a.tcp(at(130), slow, false)
+	if ended != 134 {
+		t.Errorf("after a usual check, TCP FAILING ENDED at +%d, want +134", ended)
+	}
+}
+
 // LAN_ADDRESSES (#91): a device on your side a traceroute never shows, such
 // as a bridged modem at 192.168.1.2, splits "your side" from the line.
 func TestVerdictLanAddress(t *testing.T) {

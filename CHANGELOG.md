@@ -15,6 +15,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - `droptrace export viewer --all` exports every day on record, and `--all-profiles` makes one Viewer export per profile, into the folder `--out` names (#96).
 - LAN addresses to ping (`LAN_ADDRESSES`): devices on your side that a traceroute never shows, such as a bridged modem. They count as your side in the verdicts, so "the modem answered, the ISP's first hop didn't" gives Router to ISP, and one that stops answering while your router answers gives Local network. In Settings → Router & route, the dashboard's path, the reports and `droptrace check` (which says when one doesn't answer: not every router passes traffic to a modem's address). A new default rule, `EVENT_LAN_UNREACHABLE`, and the watches `lan <ip>` and `any lan` (#91).
 
+### Fixed
+
+- A TCP outage, and the TCP failing event, ended when the TCP check that worked started, not when its connection opened: a check that started just before the connection came back made TCP look like it worked a few seconds before it did (#98).
+
 **Formats:** the raw log's `SETTINGS` line names the LAN addresses (`LAN …`, or `LAN off`) and `PING` lines can hold `lan` replies. Still log format 3, but an earlier version (an older Viewer) skips the `PING` lines that hold them.
 
 ## v0.6.0-beta - 2026-12-13
