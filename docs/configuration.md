@@ -17,7 +17,7 @@ Commented copies with every default are in the repo, and every edition writes ex
 
 1. the built-in default
 2. the config files
-3. an environment variable named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEB_PORT` or `DT_EVENT_DROPOUT` (the usual way in Docker, handy for a one-off test, and set by RMM scripts)
+3. an environment variable named `DT_` plus the setting, e.g. `DT_TARGETS`, `DT_WEB_PORT` or `DT_EVENT_DROPOUT` (the usual way in Docker, handy for a one-off test)
 
 Each [profile](#profiles) has its own four files. `--config FILE` on any command points at a different `droptrace.conf` instead and turns profiles off; the others are read from the same folder. `DT_` variables apply to every profile.
 
@@ -183,7 +183,7 @@ In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_
 
 ## Removed in v1.0
 
-`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules, `LATENCY_HIGH` and `JITTER_HIGH`), `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`), `TARGET` (use `TARGETS`), and `TRACE_PROTOCOL` (now only in the [scripts'](scripts.md#settings) own `droptrace-scripts.conf`). They're ignored, and `check` says so.
+`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules, `LATENCY_HIGH` and `JITTER_HIGH`), `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`), `TARGET` (use `TARGETS`), and `TRACE_PROTOCOL`. They're ignored, and `check` says so.
 
 ## Profiles
 
@@ -219,18 +219,16 @@ In the desktop app, **Profiles → Import…** does the same. Logs are copied by
 
 ## Where files go
 
-For the programs (the scripts' places are in [Scripts](scripts.md#where-files-go)):
-
-| | Linux | Windows | macOS (scripts) |
-|---|---|---|---|
-| Config | `/etc/droptrace/profiles/<profile>/` | `C:\ProgramData\DropTrace\profiles\<profile>\` | `/Library/Application Support/DropTrace/` |
-| Active profile's name | `/etc/droptrace/profile` | `C:\ProgramData\DropTrace\profile` | |
-| Web page certificate (self-signed) | `/etc/droptrace/web-cert.pem`, `web-key.pem` | `C:\ProgramData\DropTrace\web-cert.pem`, `web-key.pem` | |
-| Logs and data (the service's; readable by the `droptrace-logs` group) | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` | `/Library/Logs/DropTrace/default/` |
-| Program | `/usr/local/bin/droptrace` (and `droptrace-gui`; OpenRC, runit and SysV services run `/usr/local/lib/droptrace/droptrace-service`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) | `/usr/local/bin/droptrace` |
-| Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` | `/Library/LaunchDaemons/io.github.paultizzone.droptrace.plist` |
-| Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` | |
-| Docker | `/config/profiles/<profile>/` (optional, read-only), logs in `/data/<profile>/`, the web page's certificate in `/data`; `DT_PROFILE` picks the profile ([Docker](docker.md#profiles)) | | |
-| Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | | |
+| | Linux | Windows |
+|---|---|---|
+| Config | `/etc/droptrace/profiles/<profile>/` | `C:\ProgramData\DropTrace\profiles\<profile>\` |
+| Active profile's name | `/etc/droptrace/profile` | `C:\ProgramData\DropTrace\profile` |
+| Web page certificate (self-signed) | `/etc/droptrace/web-cert.pem`, `web-key.pem` | `C:\ProgramData\DropTrace\web-cert.pem`, `web-key.pem` |
+| Logs and data (the service's; readable by the `droptrace-logs` group) | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` |
+| Program | `/usr/local/bin/droptrace` (and `droptrace-gui`; OpenRC, runit and SysV services run `/usr/local/lib/droptrace/droptrace-service`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) |
+| Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` |
+| Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` |
+| Docker | `/config/profiles/<profile>/` (optional, read-only), logs in `/data/<profile>/`, the web page's certificate in `/data`; `DT_PROFILE` picks the profile ([Docker](docker.md#profiles)) | |
+| Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | |
 
 `<profile>` is `default` unless you've made others ([Profiles](#profiles)). The log folder also holds the live status, the baseline, saved speed tests, remembered networks and the settings the monitor last started with (never a secret's value): the list is in the [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#where-files-go).

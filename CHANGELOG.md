@@ -9,6 +9,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Changed
 
 - README: badges under the title, the "in active development" and "not tested on real systems" warnings removed, and the Use at your own risk and cybersecurity baseline notices combined into one short Caution (detail on the Wiki's new Caution page).
+- Documentation: the scripts and RMM scripts are described only as pending a complete rewrite from scratch (a lighter version of the app; the RMM scripts designed last), and the GitHub update check is listed in the server page's outgoing connections.
 
 ## v0.7.0-beta - 2026-12-14
 

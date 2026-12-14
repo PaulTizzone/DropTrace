@@ -92,7 +92,7 @@ A rule's **cooldown** (5 minutes unless the rule sets `cooldown=`) only stops a 
 
 ## Cleanup
 
-Cleanup runs at startup, at midnight and every 10 minutes (programs) or every hour (scripts). All three rules work together, and each can be turned off with `0`:
+Cleanup runs at startup, at midnight and every 10 minutes. All three rules work together, and each can be turned off with `0`:
 
 - **Age**: days older than `KEEP_DAYS` are deleted.
 - **Size**: if the logs use more than `MAX_LOG_SIZE`, the oldest days go first.
@@ -109,4 +109,4 @@ With [profiles](configuration.md#profiles), cleanup covers all of them: each kee
 - **Keep it awake and running.** A sleeping computer isn't monitored. For round-the-clock evidence use an always-on machine: a small server, container or VM with the server edition is ideal.
 - **Keep the clock right.** The dashboard warns you if the clock isn't synced.
 - **Let it run for a few days** so the pattern is clear.
-- **Send the PDF report.** It lists every dropout and where the pings stopped, with the traceroute taken during it, which is what a technician needs. From the scripts, `droptrace collect` gathers the dropouts, traceroutes and matching summaries.
+- **Send the PDF report.** It lists every dropout and where the pings stopped, with the traceroute taken during it, which is what a technician needs.

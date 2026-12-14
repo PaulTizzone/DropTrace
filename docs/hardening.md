@@ -10,8 +10,6 @@ For MSPs and anyone deploying DropTrace to machines under application control, a
 
 **Use the program (the MSI on Windows, `install.sh` on Linux) for managed fleets.** It's one executable plus the tray app, runs as a low-privilege service, and needs no scripts at run time.
 
-The [scripts edition](scripts.md) is for unmanaged or one-off machines. Under application control (WDAC, or AppLocker with script rules) unsigned PowerShell runs in Constrained Language Mode, which blocks the .NET calls the engine needs, so it won't run there until the scripts are signed.
-
 ## Locked-down settings
 
 Every setting here also works on a normal install; these are the ones worth changing for a managed or shared machine.
@@ -20,7 +18,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 |---|---|---|
 | `DNS_SERVERS` | `system` | By default DropTrace also asks 1.1.1.1 and 8.8.8.8 directly every 30 seconds, which tells "only your DNS is down" apart from a real outage. Many managed networks only allow DNS to their own resolvers or a filtering service, so those queries fail (false DNS alerts) and can look like a filter bypass. `system` asks only the machine's own DNS servers. Both work; the default suits home users. |
 | `LOGS_READABLE_BY` | `admins` | The logs, live status and settings show the public IP, router, route and Wi-Fi name. `admins` lets only administrators (root) and the service read them, and only they can ask the service for a speed test. The tray app and dashboard window then only say so (a grey icon, no notifications), so pair it with `TRAY=0`; `check` warns when it still starts at sign-in. |
-| `TRAY` (MSI only) | `0` | No tray icon at sign-in. Status comes from the RMM script or `droptrace status` as an administrator. |
+| `TRAY` (MSI only) | `0` | No tray icon at sign-in. Status comes from `droptrace status` as an administrator. |
 | `WEB_PORT` | `0` (the default) | Nothing listens on the network. If you do turn the web page on (at install, with `set`, or in the desktop app's Settings → **Web page**, which needs an administrator to save), it needs a login (`WEB_USER`, and a password set with `droptrace web-password` or in Settings, kept only as a hash) and won't start without one; leave `WEB_NO_LOGIN` at `no`. To stop people turning it on from the desktop app, keep them off the administrators group: saving any setting needs an administrator. |
 | `WEB_SETTINGS` | `off` | With the web page on, someone signed in can change the settings (fenced in: never the page's own HTTPS, ports, firewall rule or login, nor logs; [server](server.md#settings-from-the-web-page)). `off` makes the page read-only, so its login can't change anything. MSI `WEB_SETTINGS=off`. |
 | `WEB_FIREWALL` | `off` (the default) | Leaves the firewall entirely to you. `on` (`install --firewall`, MSI `WEB_FIREWALL=on`) adds DropTrace's own rule (`DropTrace-web-page` in Windows Firewall) or opens the ports in firewalld or ufw, at install and when the ports change. |
@@ -34,7 +32,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 "WEBHOOK_URL=https://ntfy.example.com/acme" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
 ```
 
-`DropTrace-RMM.ps1` and `install.ps1` do this for you when the secrets are in `-Settings`. The desktop app's Settings page hands a typed secret to its administrator prompt through a file in `C:\ProgramData\DropTrace\pending\`, not the command line. In NinjaOne, keep them in a secure script variable or custom field rather than typed into the script.
+`install.ps1` does this for you when the secrets are in `-Settings`. The desktop app's Settings page hands a typed secret to its administrator prompt through a file in `C:\ProgramData\DropTrace\pending\`, not the command line.
 
 ### Example: MSI directly
 
@@ -42,7 +40,7 @@ Every setting here also works on a normal install; these are the ones worth chan
 msiexec /i DropTrace-v1.0.0-x64.msi /qn TRAY=0 DNS_SERVERS=system LOGS_READABLE_BY=admins
 ```
 
-On Linux: `sudo ./install.sh DNS_SERVERS=system LOGS_READABLE_BY=admins`. The RMM script is suspended ([Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)): deploy the MSI with your RMM's own software deployment. NinjaOne examples and the log-folder rules (links, junctions, permissions): [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#example-ninjaone-or-any-rmm).
+On Linux: `sudo ./install.sh DNS_SERVERS=system LOGS_READABLE_BY=admins`. Deploy the MSI with your RMM's own software deployment. The RMM scripts are suspended, pending the scripts' rewrite. The log-folder rules (links, junctions, permissions): [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#example-ninjaone-or-any-rmm).
 
 ## Outbound connections
 
@@ -72,7 +70,7 @@ Inbound: nothing, unless the web page is on (`WEB_PORT`, plus `WEB_REDIRECT_PORT
 
 **The [Viewer](viewer.md)** unpacks into a private temporary folder deleted on close, listens on `127.0.0.1` only (or uses a WebView2 window), makes no outbound connections and needs no administrator rights. **The analysis cache** (one gzipped JSON file per day in the user's own cache folder, deleted after 60 days unused) isn't evidence and can be deleted at any time.
 
-The full file, registry, permission and folder listings, the scripts edition's footprint, and the service account's SID: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#expected-footprint-for-soc-analysts).
+The full file, registry, permission and folder listings, and the service account's SID: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs#expected-footprint-for-soc-analysts).
 
 ## Application control
 

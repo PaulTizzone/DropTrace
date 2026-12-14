@@ -50,9 +50,9 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | **[Server](docs/server.md)** | The CLI installed as a service, recording from boot, with webhook alerts and, when you turn it on, a **web page** (HTTPS): graphs, every incident and its verdict, every export and, signed in, Settings and Profiles. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
 | **[Desktop app](docs/gui-linux.md)** | The server, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
 | **[Viewer](docs/viewer.md)** | The analysis and window without the monitor. Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or a folder of logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
-| **[Scripts](docs/scripts.md)** | Deliberately basic bash / PowerShell scripts with their own small config: one target, ping and traceroute, a log of every failure. Nothing installed but the script; ready-made **RMM scripts** for NinjaOne and similar. **On hold:** both will be completely rewritten to match the programs, and no release includes them ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)). | ✓ | ✓ | ✓ |
+| **[Scripts](docs/scripts.md)** | A lighter version of the app, pending a complete rewrite from scratch. Not available yet. The RMM scripts (for NinjaOne and similar) are suspended and will be designed last, to work with them. | | | |
 
-macOS has the scripts for now; [the programs are to come](docs/testing.md#macos). [Editions](docs/editions.md) describes each one in more detail.
+macOS isn't supported yet: [the programs are to come](docs/testing.md#macos). [Editions](docs/editions.md) describes each one in more detail.
 
 The [Configurator](docs/configurator.md) isn't an edition: it's a web page that writes the config files, for any of them. A side-by-side table of what each edition includes is on the [Editions page of the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Editions#features-by-edition).
 
@@ -80,8 +80,6 @@ docker compose up -d
 irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1 | iex
 ```
 
-**Scripts** (Linux, macOS, Windows): see [docs/scripts.md](docs/scripts.md).
-
 ## Prerequisites
 
 | Edition | Linux | Windows |
@@ -89,7 +87,6 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 | **CLI, server** | Root, `sh`, `curl` or `wget`, and `openssl` and `sha256sum` (or busybox), to check the download (Alpine: `apk add openssl`). Nothing else: the program is one static file with its own ping and traceroute. | Windows 10 (1709+), 11 or Server 2016+, x64 or ARM64, and an administrator. |
 | **Desktop app** | The above, plus GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator (below), and polkit (`pkexec`) for saving settings. | The above, plus the Edge WebView2 Runtime (in Windows 11 and current Windows 10; the installers add it on Server). |
 | **Docker** | Docker with Compose on a Linux host (host networking). | Not supported: Docker Desktop has no real host networking. |
-| **Scripts** | bash, `ping`, `traceroute`, `gzip`, `awk` (setup installs any that are missing); systemd for service mode. macOS 12+ needs nothing extra. | Windows PowerShell 5.1 (built in). |
 
 ```bash
 # Desktop app libraries
@@ -106,10 +103,9 @@ Each edition's page has the full steps, every installer option, and how to insta
 
 - **Linux server**: [Server install](docs/server.md#install); settings at install time are `KEY=value` options to `install.sh`.
 - **Linux desktop app**: [Desktop app (Linux)](docs/gui-linux.md#install).
-- **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), or the CLI's portable `.exe` (`droptrace install --no-tray` installs it as the server). (The [RMM script](docs/windows.md#rmm-script-ninjaone-and-others) is suspended for now: see [Known limitations](docs/known-limitations.md#the-rmm-scripts-are-suspended).)
+- **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), or the CLI's portable `.exe` (`droptrace install --no-tray` installs it as the server).
 - **Managed fleets** (RMM, EDR, application control): [Hardened and managed installs](docs/hardening.md).
 - **Docker**: [Docker](docs/docker.md).
-- **Scripts**: on hold for a complete rewrite ([details](docs/known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)); they can't be installed until then.
 
 Then check it's working with `droptrace status` and `droptrace check`, and see [Configuration](docs/configuration.md) to change anything.
 

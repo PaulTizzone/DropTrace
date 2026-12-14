@@ -5,35 +5,24 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | | Limitation | Status |
 |---|---|---|
 | 1 | [The scripts and RMM scripts are on hold for a rewrite](#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite) | Temporary |
-| 2 | [The RMM scripts are suspended](#the-rmm-scripts-are-suspended) | Temporary |
-| 3 | [The desktop app's update isn't checked for a publisher](#the-desktop-apps-update-isnt-checked-for-a-publisher) | Temporary, until releases are signed |
-| 4 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
-| 5 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
-| 6 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
-| 7 | [The web page's login is a password only](#the-web-pages-login-is-a-password-only) | By design |
-| 8 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
-| 9 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
-| 10 | [Uninstalling leaves what's in each person's own folders](#uninstalling-leaves-whats-in-each-persons-own-folders) | By design |
-| 11 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
-| 12 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
-| 13 | [The scripts' Linux service runs as root](#the-scripts-linux-service-runs-as-root) | By design |
-| 14 | [The Windows scripts need `-ExecutionPolicy Bypass`](#the-windows-scripts-need--executionpolicy-bypass) | Temporary, until the scripts are signed |
-| 15 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
-| 16 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
-| 17 | [The scripts can't share a machine with a program](#the-scripts-cant-share-a-machine-with-a-program) | Temporary, until the scripts' rewrite |
-| 18 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
+| 2 | [The desktop app's update isn't checked for a publisher](#the-desktop-apps-update-isnt-checked-for-a-publisher) | Temporary, until releases are signed |
+| 3 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
+| 4 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
+| 5 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
+| 6 | [The web page's login is a password only](#the-web-pages-login-is-a-password-only) | By design |
+| 7 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
+| 8 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
+| 9 | [Uninstalling leaves what's in each person's own folders](#uninstalling-leaves-whats-in-each-persons-own-folders) | By design |
+| 10 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
+| 11 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
+| 12 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
+| 13 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
+| 14 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
 
 ## The scripts and RMM scripts are on hold for a rewrite
 
-**What:** the [scripts edition](scripts.md) (standalone bash / PowerShell scripts that monitor without the programs) and the RMM scripts get no new features or fixes, and no release includes them (no scripts ZIP, engines or `DropTrace-RMM.ps1`): the earlier test releases that had them were withdrawn, so they can't be installed until the rewrite. This doesn't include the programs' install scripts (`install.sh`, `install.ps1`), which are kept up to date.
-**Why:** both will be completely rewritten once the programs (CLI, server and desktop app) are finished, to match them.
-**Meanwhile:** use the [programs](editions.md) for anything new. Machines already running the scripts keep logging. Their logs (format 2) stay in a program's log views and exports, but from v0.4.0-beta its reports, charts and Viewer read only format 3.
-
-## The RMM scripts are suspended
-
-**What:** `DropTrace-RMM.ps1` and everything in `scripts/rmm/` shouldn't be used until further notice.
-**Why:** two reviews (December 2026) found problems in them, and they're now [on hold for a complete rewrite](#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite): setting names passed to `msiexec` unchecked (so whoever may run the script could add MSI properties), an unverified `-MsiSource`, an MSI log with a fixed name in `C:\Windows\Temp`, `HealthCheck` stopping under Windows PowerShell 5.1 when the program prints a warning, a failed WebView2 download stopping the whole install, and generic variable names (`Action`, `Purge`) that a machine-wide variable of the same name could fill. Their requirements are being rewritten before they're fixed.
-**Meanwhile:** deploy the MSI with your RMM's own software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0 DNS_SERVERS=system LOGS_READABLE_BY=admins`), and check on it with `droptrace status` run as an administrator.
+**What:** the scripts will be a lighter version of the app, for network stability monitoring only. They're pending a complete rewrite from scratch: nothing is available yet and no release includes them. The RMM scripts are suspended, and will be designed last, to work with the rewritten scripts.
+**Meanwhile:** use the [programs](editions.md). To deploy through an RMM tool, use its own software deployment for the MSI (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0 DNS_SERVERS=system LOGS_READABLE_BY=admins`), and check on it with `droptrace status` run as an administrator.
 
 ## The desktop app's update isn't checked for a publisher
 
@@ -43,7 +32,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 ## Releases aren't code-signed
 
-**What:** the programs, the MSI and the PowerShell scripts carry no Authenticode signature, so application control can only allow them by hash and SmartScreen warns about downloads. Every release file does carry signed build provenance (`gh attestation verify FILE --repo PaulTizzone/droptrace`), which proves where it was built, but Windows and application control don't read it.
+**What:** the programs and the MSI carry no Authenticode signature, so application control can only allow them by hash and SmartScreen warns about downloads. Every release file does carry signed build provenance (`gh attestation verify FILE --repo PaulTizzone/droptrace`), which proves where it was built, but Windows and application control don't read it.
 **Why:** signing costs money or needs a sponsor; the plan is in [SIGNING.md](SIGNING.md).
 **Meanwhile:** allow releases by hash, or sign builds you've reviewed with your own certificate. See [Hardened and managed installs](hardening.md#application-control).
 
@@ -98,26 +87,10 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **Why:** in Docker's own network the container would find Docker's gateway instead of your router, and every traceroute would gain a hop, so the verdicts would be wrong. As root it can ping, trace and serve port 443 with just the two capabilities it needs. Running it as another user would mean either giving the program those capabilities itself, which Linux ignores while "no new privileges" is on (Compose sets it), or using unprivileged ping sockets, which can't trace routes, so the verdicts would be lost. Root, locked down, keeps the stronger setting: Compose drops every other capability, forbids gaining more and makes the filesystem read-only apart from `/data`, so root in the container can do very little.
 **Meanwhile:** run it on a host or VM set aside for monitoring, and keep those Compose settings if you write your own.
 
-## The scripts' Linux service runs as root
-
-**What:** the scripts edition's systemd service runs the bash logger as root.
-**Why:** it uses the system's `ping` and `traceroute` and sets its folders' owners. It's fenced in instead: everything but its log folder is read-only to it, it can't gain more privileges, and it gets no devices or kernel settings. For locked-down machines use the program, whose service runs as its own unprivileged user.
-
-## The Windows scripts need `-ExecutionPolicy Bypass`
-
-**What:** the scripts edition's scheduled task and `droptrace.cmd` run PowerShell with `-ExecutionPolicy Bypass`, and the scripts won't run under Constrained Language Mode.
-**Why:** they aren't signed yet. Once they are, `Bypass` goes. Until then use the MSI on machines with application control.
-
 ## Your config files keep the help of the version that wrote them
 
 **What:** updating never rewrites your config files, so the help comments above each setting stay as the version that wrote them had them.
 **Why:** the files are yours: your own comments and layout are kept. `droptrace default-config` (with `events`, `report` or `secrets`) prints the current help.
-
-## The scripts can't share a machine with a program
-
-**What:** the scripts' installers don't check for a program edition already installed. On Linux they install the scripts engine as `/usr/local/bin/droptrace`, replacing the program (CLI, server or desktop app) without a warning. On Windows both put a `droptrace` command on the PATH and keep their files in `C:\ProgramData\DropTrace`; they haven't been tested together.
-**Why:** the scripts are [on hold for a rewrite](#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), which will fix it.
-**Meanwhile:** install one edition per machine. To move from the scripts to a program, install the program over them: it carries on their history. Not the other way round.
 
 ## The fault report isn't PDF/UA
 

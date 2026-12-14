@@ -7,7 +7,7 @@ On Windows, DropTrace is a **service** (`droptrace`) that monitors from boot whe
 
 It runs on Windows 10, Windows 11 and Windows Server 2016 or later, on x64 and ARM64.
 
-> **More detail:** the [Windows page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Windows) has the full Settings tour, the RMM script's actions, every permission, the Windows extras and a longer troubleshooting list.
+> **More detail:** the [Windows page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Windows) has the full Settings tour, every permission, the Windows extras and a longer troubleshooting list.
 
 ## Install
 
@@ -82,13 +82,6 @@ msiexec /i DropTrace-v1.0.0-x64.msi /qn CONFIG_FILE="\\fileserver\it\droptrace.c
 msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1                                    # uninstall and delete everything
 ```
 
-## RMM script (NinjaOne and others)
-
-> [!WARNING]
-> **The RMM scripts are suspended: don't use them until further notice.** Reviews found problems that aren't fixed yet ([Known limitations](known-limitations.md#the-rmm-scripts-are-suspended)). Until then, deploy the MSI with your RMM's own software deployment (`msiexec /i ... /qn TRAY=0 ...`).
-
-`DropTrace-RMM.ps1` ([on hold](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), in no release) is one self-contained script for the desktop app, with actions to install, upgrade, repair, uninstall, report status or health (exit code `1` for an alert condition), dump logs, change settings and test the webhook. Each release's copy is pinned to that release's MSI checksums. The actions, parameters and exit codes: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Windows#rmm-script-ninjaone-and-others).
-
 ## Windows extras
 
 It also records Wi-Fi and adapter drops (a dropout during one gets the **Local network** verdict, and the Wi-Fi signal is charted), ignores time asleep, and writes start, stop, settings changes and web sign-ins to the Windows **Application** event log (source `droptrace`).
@@ -100,7 +93,7 @@ It also records Wi-Fi and adapter drops (a dropout during one gets the **Local n
 | **Windows** | Windows 10 (1709 or later, 22H2 recommended), Windows 11, Windows Server 2016, 2019, 2022 and 2025 |
 | **CPUs** | x64 and ARM64 |
 | **Tested on** | Windows 11 Pro and Windows Server 2022, x64, only ([Testing status](testing.md)) |
-| **Server Core** | The service, commands and RMM script work; no tray icon or window. |
+| **Server Core** | The service and commands work; no tray icon or window. |
 
 Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 

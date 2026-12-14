@@ -1,6 +1,6 @@
 # Building and releasing
 
-DropTrace is one Go program (standard library only, no outside packages), a web page in plain JavaScript, and the scripts. Everything is in this repository.
+DropTrace is one Go program (standard library only, no outside packages), and a web page in plain JavaScript. Everything is in this repository.
 
 ## One program, several editions
 
@@ -61,8 +61,6 @@ go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated da
 
 **The Docker image:** `docker build -t droptrace .`
 
-**The scripts:** the engines are edited directly in `scripts/engine/`. Their config, `scripts/droptrace-scripts.conf`, is written by the program from its own settings (`go run ./cmd/droptrace default-config scripts --out scripts/droptrace-scripts.conf`), so the keys, defaults and syntax match `droptrace.conf`. After changing it, an engine, or the RMM templates, run `scripts/tools/build-scripts.sh`: it copies the config into both engines (as the default they write) and rebuilds the self-contained RMM install scripts. CI fails if they're out of date. The shared log lines are in [log-format.md](log-format.md); a test runs the bash engine's formatting against the program's.
-
 **The [Configurator](configurator.md)** is the program built with `GOOS=js GOARCH=wasm`: `configurator_js.go` hands the page `configurator.go`'s answers (loading, checking and writing config text, and the Compose file), and `platform_js.go` stands in for the few parts that need an operating system. The page (`configurator/`) reuses the dashboard's `app.css` and `settings.js`, which has a Configurator mode. `configurator/build.sh` puts them, Go's `wasm_exec.js` and `droptrace.wasm` in `dist/configurator/`; CI builds it and runs `configurator/smoke-test.js` against it in Node. `pages.yml` publishes it to GitHub Pages from each release tag (or by hand from the Actions tab).
 
 **`droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` and `docker-compose.yml`** are written by the program: after changing a setting's default or help text in `config.go`, run `go run ./cmd/droptrace default-config --out droptrace.conf` (and `default-config events --out events.conf`, `default-config report --out report.conf`, `default-config secrets --out secrets.conf`, `default-config scripts --out scripts/droptrace-scripts.conf`, `default-config compose --out docker-compose.yml`). Tests check that they match.
@@ -80,7 +78,7 @@ When the builds are done, the **Publish the release** job waits for you: open th
 
 Don't publish a release on the website (**Draft a new release**): the workflow makes the release itself, as a draft with every file attached, and publishes it only once they're all there. That's what lets releases be **immutable** (Settings → General → Releases): once published, nobody can change or swap a release's files or move its tag. A failed run leaves only a draft (and, for a pushed tag, the tag): re-run it, or delete the draft and start again. A tag that already has a published release is refused.
 
-The scripts and RMM scripts are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), so releases don't include them for now, and they can't be installed until then. CI still checks them.
+The scripts and RMM scripts are [pending a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), so releases don't include them.
 
 Releases are never marked pre-release, because the installers and update checks use GitHub's "latest". A test release says so in its name instead (`v0.5.0-beta`, `v1.0.0-beta.1`).
 
@@ -102,7 +100,7 @@ Releases are built with a pinned Go version (`1.27.5`, in `release.yml`, the `Do
 
 Every action the workflows use is pinned to a commit SHA (with its version in a comment); `.github/dependabot.yml` opens a pull request each month when one has a newer release.
 
-Version numbers come from the tag only: `droptrace version` and the scripts show it.
+Version numbers come from the tag only: `droptrace version` shows it.
 
 ## Repository layout
 
@@ -120,8 +118,8 @@ Version numbers come from the tag only: `droptrace version` and the scripts show
 | `cmd/droptrace/` | The program (all editions) |
 | `cmd/droptrace/web/` | The dashboard page and its Go package, shared by the web page, both desktop apps and the Viewer |
 | `cmd/droptrace/desktop/` | The Linux desktop files (menu entry and icon named after the app ID `io.github.paultizzone.DropTrace`, autostart, polkit policy), embedded in the program |
-| `scripts/` | The scripts edition: `droptrace-scripts.conf`, `engine/` (bash and PowerShell), installers, `rmm/` scripts, `tools/build-scripts.sh` |
-| `packaging/windows/` | The MSI (WiX), its build script (which also builds the Viewer's `.exe`), `install.ps1`, the RMM script for the desktop app, and `devvm/`: setup scripts for the Windows development VM (not for installed systems) |
+| `scripts/` | The scripts and RMM scripts, pending a rewrite (in no release); `tools/build-scripts.sh` keeps their generated files current |
+| `packaging/windows/` | The MSI (WiX), its build script (which also builds the Viewer's `.exe`), `install.ps1`, and `devvm/`: setup scripts for the Windows development VM (not for installed systems) |
 | `packaging/linux/` | `build-appimage.sh`: the Viewer as an AppImage |
 | `.github/workflows/` | CI, the release, the Docker image, the Configurator's GitHub Pages site, and the scheduled checks; `.github/release-notes.sh` takes a release's notes from `CHANGELOG.md` |
 

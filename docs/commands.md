@@ -1,6 +1,6 @@
 # The `droptrace` command
 
-Every program edition (CLI, server and desktop app, on Linux and Windows) is the same `droptrace` command: the server is it installed as a service, and the desktop app adds the window. On Windows it's on the PATH after installing. The [scripts](scripts.md#commands) have their own, similar commands.
+Every program edition (CLI, server and desktop app, on Linux and Windows) is the same `droptrace` command: the server is it installed as a service, and the desktop app adds the window. On Windows it's on the PATH after installing.
 
 ## The CLI edition
 
@@ -33,7 +33,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `profile delete NAME [--logs]` | Deletes a profile's settings (not `default` or the active one). `--logs` deletes its logs too, after typing its name (`--yes` skips that). |
 | `speedtest [--quick] [--provider cloudflare\|librespeed\|ookla] [--json] [--no-save]` | Tests download and upload speed with Cloudflare, or the LibreSpeed server or [Ookla's Speedtest CLI](dashboard.md#ookla-speedtest) (installed yourself) while they're turned on (`SPEEDTEST_LIBRESPEED`, `SPEEDTEST_OOKLA`) (`SPEEDTEST_PROVIDER` unless `--provider`; at most 250 MB, or 50 MB with `--quick`; Ookla's has no limit and no `--quick`; see [Speed test](dashboard.md#speed-test)). Saved to the logs and the report unless `--no-save`. |
 | `export ...` | Makes any [export](#exports). |
-| `start`, `stop`, `restart` | Controls the service. (`on` and `off` work too, like the scripts.) |
+| `start`, `stop`, `restart` | Controls the service. |
 | `import FILE [--name NAME]` | Makes a new profile from a [Viewer export](viewer.md#make-a-viewer-export), to [move to another computer](configuration.md#moving-to-another-computer): its settings, and its logs byte for byte, named after the computer it came from (or NAME). Every file must match the export's manifest. The active profile doesn't change. Needs root or an administrator (not in user mode). |
 | `viewer [FILE] [--browser] [--no-open]` | Opens a Viewer export, evidence ZIP, or ZIP, `.tar.gz` or folder of logs in a read-only dashboard: see [DropTrace Viewer](viewer.md). |
 | `collect [--days N] [--out FILE.zip]` | Saves the last N days (default 7) as the evidence ZIP (the same as `export zip`). |
@@ -49,7 +49,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `desktop-install`, `desktop-uninstall` | Linux: adds or removes the desktop app's menu entry, autostart and admin prompt (`install.sh --gui` runs it). Uninstalling closes the app where it's open. |
 | `logs-access` | Linux: lets your account read the logs (`sudo droptrace logs-access`, or **Give access** in the desktop app): adds it to the `droptrace-logs` group. Log out and back in once for it to take effect. |
 | `tray` | Opens the desktop app (`droptrace-gui` does this by itself). |
-| `default-config [events\|report\|secrets\|scripts\|compose] [--out FILE]` | Prints (or saves) `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` or the scripts' `droptrace-scripts.conf` with every setting and its default (the same files every edition writes), or the server's `docker-compose.yml`. The [Configurator](configurator.md) makes them with your own settings. |
+| `default-config [events\|report\|secrets\|compose] [--out FILE]` | Prints (or saves) `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` with every setting and its default (the same files every edition writes), or the server's `docker-compose.yml`. The [Configurator](configurator.md) makes them with your own settings. |
 | `update [--check] [--yes] [--reinstall]` | Updates to the latest release, as root or administrator, keeping the edition, settings and logs: the download is checked against the release's signed `SHA256SUMS` first. `--check` only says whether there's a newer version; `--yes` doesn't ask (for scripts); `--reinstall` installs the latest release again when you have it (a repair). Docker and Flatpak say how to update them instead. See [updating](updating.md). |
 | `version` | Shows the version, the edition (`cli`, `gui` or `viewer`) and the platform. |
 

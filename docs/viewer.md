@@ -27,7 +27,6 @@ On the computer that recorded the logs, make a **DropTrace Viewer export**: a ZI
 
 - **Dashboard** (desktop app or web page): **Export → DropTrace Viewer export (ZIP)**, for the period picked.
 - **Command line**: `droptrace export viewer` (the last 7 days), or with a period: `droptrace export viewer --days 30` or `--from 2026-11-01 --to 2026-11-30`. Add `--out FILE` to name it, `--all` for every day on record, or `--all-profiles` for one export per profile (each named after its profile, in the folder `--out` names).
-- **Scripts**: `droptrace collect --viewer` (Linux and macOS: a `.tar.gz`) or `droptrace collect -Viewer` (Windows: a `.zip`), with `--days N` / `-Days N` as usual. The scripts write the earlier log format (2) until they're rewritten, and the Viewer reads format 3 only, so it refuses their exports until then.
 
 What's in it:
 
@@ -54,7 +53,7 @@ The Viewer opens:
 |---|---|
 | **A Viewer export** | Everything: the same dashboard as the app, with the export's own settings. The Viewer checks every file against the manifest's SHA-256 and says if anything was changed, added or is missing since the export was made. |
 | **An evidence ZIP** (Export → Evidence pack) | Everything the logs hold. The settings aren't in an evidence ZIP, so only what the logs record (targets, ping timing, traceroutes, when a dropout counts) is shown, and the rest of the report's "How it was tested" says "not recorded"; the computer's name and your service details come from its summary. |
-| **A ZIP, `.tar.gz` or folder of logs** | Whatever is in it. Logs in another log format, such as the [scripts](scripts.md)' format 2, are refused, saying which. |
+| **A ZIP, `.tar.gz` or folder of logs** | Whatever is in it. Logs in another log format, such as the old scripts' format 2, are refused, saying which. |
 
 Without a file, it asks for one. **Open another file…** in the Overview's banner opens one in a new Viewer.
 

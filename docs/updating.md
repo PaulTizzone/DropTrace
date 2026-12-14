@@ -15,9 +15,8 @@ Every edition is released together, from one tag, with one version number. Updat
 | **Windows desktop app** | `droptrace update` as administrator (same options as Linux), or run the newer MSI, or turn on **update checks** (Settings → Updates): the tray menu then offers **Install update**, which checks the MSI against the signed `SHA256SUMS` and runs it through UAC. |
 | **Linux desktop app** | `sudo droptrace update`, or the tray menu's **Update available** / **Install update** (administrator's password), which then reopens DropTrace on the new version. |
 | **Windows CLI** | `droptrace update` as administrator, as above: it checks and installs the new `droptrace-windows-*.exe` (with the tray app, the portable ZIP's files). Or download the new `.exe` and run its `install` again as administrator. |
-| **Scripts** | Nothing to update for now: they're [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite), and no release includes them. |
 | **[Viewer](viewer.md)** (portable) | Download the new `droptrace-viewer-windows-*.exe` or AppImage in place of the old one. A newer Viewer opens every older export. |
-| **Many Windows machines** | Run `droptrace update --yes` from your RMM, or deploy the new MSI with its software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). Either upgrades in place and keeps the settings. (The RMM script is [suspended](known-limitations.md#the-rmm-scripts-are-suspended) for now.) |
+| **Many Windows machines** | Run `droptrace update --yes` from your RMM, or deploy the new MSI with its software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). Either upgrades in place and keeps the settings. |
 
 Update checks are **off by default** (`UPDATE_CHECK`). When it's on, the desktop app checks every six hours and offers to install, and with the web page on the service checks too, for the dashboard's [update banner](dashboard.md) (it only asks GitHub for the latest version and installs nothing; in Docker, `DT_UPDATE_CHECK=on`). Otherwise DropTrace asks GitHub only when someone asks (**Check for updates now**, or `droptrace update`). Each check and update is noted in the system log ([how](https://github.com/PaulTizzone/droptrace/wiki/Updating-and-Uninstalling#updating)).
 
@@ -46,5 +45,4 @@ From v1.0, updates will upgrade older files themselves, and every version will r
 | **Linux desktop app only** | `sudo droptrace desktop-uninstall` removes the app and leaves the service. |
 | **Docker** | `docker compose down`, then delete the folder (the logs are in `./data`). |
 | **Windows** | **Settings → Apps → Installed apps → DropTrace → Uninstall**. The config and logs in `C:\ProgramData\DropTrace` are kept, unless you uninstall with `msiexec /x <msi> PURGE=1`. Each person's dashboard window cache (`%LOCALAPPDATA%\droptrace`) and Welcome Wizard marker are left for them to delete ([why](known-limitations.md#uninstalling-leaves-whats-in-each-persons-own-folders)). Everything else (the service, programs, shortcuts, PATH entry, event log source) is removed. |
-| **Scripts** | `droptrace uninstall` (add `--purge` / `-Purge` to delete the config and logs). |
 | **[Viewer](viewer.md)** (portable) | Delete the file. It keeps nothing else. |

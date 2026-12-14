@@ -22,7 +22,6 @@ The editions:
 
 | Column | What it means |
 |---|---|
-| **Scripts** | The [scripts edition](scripts.md) (PowerShell on Windows, bash on Linux), installed as a service unless the notes say otherwise. |
 | **CLI** | The `droptrace` program installed as a service with no web page and no window (Windows: `droptrace.exe install`; Linux: `install.sh`). |
 | **Server** | The same program with its web page turned on (`install --server`, or the MSI with `WEB_PORT`). |
 | **Docker** | The container image run with the supplied `docker-compose.yml`. |
@@ -30,7 +29,7 @@ The editions:
 
 The [DropTrace Viewer](viewer.md) isn't a service and keeps nothing, so it has [its own short section](#the-droptrace-viewer) rather than columns in every table.
 
-Not assessed: the RMM scripts (`DropTrace-RMM.ps1`, `scripts/rmm/`), which are [suspended](known-limitations.md#the-rmm-scripts-are-suspended), and the scripts on macOS. The Scripts columns describe the scripts as they were last released, which are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite); they'll be reassessed then.
+Not assessed: macOS, and the scripts and RMM scripts, which are pending a complete rewrite; they'll be assessed then.
 
 ## Baselines
 
@@ -73,15 +72,14 @@ Every control that isn't met, with its workaround. Details are in the notes unde
 
 | Control | Editions | Mark | Workaround |
 |---|---|---|---|
-| AC1, CS2, VW1 Allowed by application control | All | 🟡 | Allow by hash (Docker: by digest), or sign it yourself. Windows scripts: sign them yourself, or use the MSI |
+| AC1, CS2, VW1 Allowed by application control | All | 🟡 | Allow by hash (Docker: by digest), or sign it yourself. `install.ps1` is unsigned: deploy the MSI instead |
 | VW2 Viewer runs from a protected folder | Viewer | 🟡 | Copy it to a protected folder, or use `droptrace viewer` from an installed edition |
-| PA1, CS1 Found by scanners | Scripts, Linux programs | 🟡 | Scan the Go binary (Trivy, Grype, govulncheck), or collect `droptrace version` with your RMM |
+| PA1, CS1 Found by scanners | Linux programs | 🟡 | Scan the Go binary (Trivy, Grype, govulncheck), or collect `droptrace version` with your RMM |
 | PA3 Fixes within patch timeframes | All | 🟡 | Watch releases and advisories; build a fix yourself, turn off what's affected, or remove it |
 | MF2, MF3, WA6 MFA on the web page | Server, Docker | 🟡 | Keep it off, or behind a reverse proxy with phishing-resistant MFA |
-| RA1 Service least privilege | Scripts, Docker | 🟡 | Scripts: install per user, or use the program. Docker: a dedicated host, or the server edition on the host |
+| RA1 Service least privilege | Docker | 🟡 | A dedicated host, or the server edition on the host |
 | RA3 Administrator prompt shows what changes | GUI | 🟡 | `TRAY=0` and `droptrace set` as an administrator; approve only prompts you started |
 | UA2, WA2 Trusted certificate, HSTS | Server, Docker | 🟡 | Your own certificate, or a reverse proxy |
-| UA5, CS3 Constrained Language Mode, script allowlisting | Scripts (Windows) | 🟡 | Sign them yourself, or use the MSI |
 | IS5, SD7, CS9, VW7 Human review, independent testing | All | 🟡 | Review it yourselves, or commission a review or penetration test |
 | SD1 Separation of duties in development | All | 🟡 | Weigh it with IS5 |
 | SD2, SC7 Second reviewer | All | 🟡 | Pin the release or commit you reviewed |

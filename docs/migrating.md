@@ -4,7 +4,7 @@ DropTrace replaces three earlier repositories:
 
 | Was | Is now |
 |---|---|
-| `network-trace` (bash / PowerShell scripts) | The [scripts edition](scripts.md) |
+| `network-trace` (bash / PowerShell scripts) | [Pending a rewrite from scratch](scripts.md): until then, any program edition |
 | `network-trace-linuxserver` (server, web page, Docker) | The [server edition](server.md) and [Docker image](docker.md) |
 | `network-trace-windows` (service, tray app, MSI) | The [Windows desktop app](windows.md) |
 
@@ -17,7 +17,6 @@ The settings, log format and data files are the same, so your history carries ov
 | Logs | `network-trace-YYYY-MM-DD.log` in `/var/log/network-trace...` or `C:\ProgramData\network-trace-windows\logs` | `droptrace-YYYY-MM-DD.log` in `/var/log/droptrace/default` or `C:\ProgramData\DropTrace\logs\default` |
 | Environment variables | `NT_TARGETS`, `NT_WEB_PORT`... | `DT_TARGETS`, `DT_WEB_PORT`... |
 | Docker image | `ghcr.io/paultizzone/network-trace-linuxserver` | `ghcr.io/paultizzone/droptrace` |
-| Scripts' config | `/etc/network-trace.conf` and so on | `droptrace-scripts.conf`, its own small file (`TARGETS`, one address, labelled as in `droptrace.conf`) |
 | `LOG_DIR` default | A fixed path per program | Empty, meaning the standard place for each system |
 
 ## From network-trace-linuxserver
@@ -54,10 +53,8 @@ Get-ChildItem "$old\logs" -Filter 'network-trace-*' | ForEach-Object { Move-Item
 (Get-Content "$conf\droptrace.conf") -replace '^LOG_DIR=.*', 'LOG_DIR=""' | Set-Content "$conf\droptrace.conf"
 ```
 
-Then install the DropTrace MSI. It keeps the config it finds. RMM: replace `NetworkTrace-RMM.ps1` with `DropTrace-RMM.ps1` (same actions).
+Then install the DropTrace MSI. It keeps the config it finds.
 
 ## From network-trace (the scripts)
 
-Uninstall the old scripts (`network-trace uninstall`, which keeps the config and logs), then install DropTrace: the [scripts](scripts.md) if you want to stay with scripts, or any program edition. Move the logs as above (`network-trace-*` → `droptrace-*`, from `/var/log/network-trace`, `/Library/Logs/network-trace` or `C:\ProgramData\network-trace\logs`). The scripts' `droptrace-scripts.conf` uses the programs' setting names (`TARGETS`, `TRACE_EVERY`, `KEEP_DAYS` ...), so copy your values across (the old `TARGET` is now `TARGETS`); `DROP_AFTER` is gone (a dropout in the scripts is 3 missed pings in a row).
-
-RMM: replace the `rmm/` scripts with DropTrace's (`Install-NetworkTrace.ps1` is now `Install-DropTrace.ps1`, and so on). Script variables named `Target` still work.
+Uninstall the old scripts (`network-trace uninstall`, which keeps the config and logs), then install any program edition (the [scripts](scripts.md) are pending a rewrite). Move the logs as above (`network-trace-*` → `droptrace-*`, from `/var/log/network-trace`, `/Library/Logs/network-trace` or `C:\ProgramData\network-trace\logs`). Copy your settings across by name (the old `TARGET` is now `TARGETS`); `DROP_AFTER` is gone.

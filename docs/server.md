@@ -58,7 +58,7 @@ Plain HTTP, and Prometheus scraping a self-signed page: [Wiki](https://github.co
 
 Keep it on your own network: **never forward a port to it** from the internet, use `WEB_BIND` to limit it to one network, or put it behind a reverse proxy. It only answers `GET` and `HEAD`, and sends the usual browser security headers.
 
-Outgoing connections: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, and the speed test, only when someone runs one.
+Outgoing connections: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, the speed test (only when someone runs one), and GitHub only if update checks are on (the service checks while the web page is on, for its update banner) or someone chooses **Check for updates now**.
 
 ## Supported systems
 

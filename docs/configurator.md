@@ -11,7 +11,6 @@ It's DropTrace itself, built for WebAssembly, running in your browser: the same 
 | Mode | Files |
 |---|---|
 | **Programs** (CLI, desktop app, server, Docker) | `droptrace.conf`, `events.conf` and `report.conf`, plus a `docker-compose.yml` for the server edition with your settings in it |
-| **Scripts** | `droptrace-scripts.conf` (for the scripts, which are [on hold for a rewrite](known-limitations.md#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite)) |
 
 Each file can be downloaded, copied, or copied as shell lines that write it (`cat > droptrace.conf <<'DROPTRACE_EOF' …`), for pasting into an SSH session in the folder it goes in. **Line endings for the downloads** picks Linux (LF, the default) or Windows (CRLF, as the program writes its own files on Windows); opening a file with Windows line endings picks Windows. `docker-compose.yml` always has Linux ones. The program reads either.
 
@@ -30,7 +29,6 @@ Each file can be downloaded, copied, or copied as shell lines that write it (`ca
 | Edition | Where they go |
 |---|---|
 | Programs | The profile's folder: `/etc/droptrace/profiles/default/` on Linux, `C:\ProgramData\DropTrace\profiles\default\` on Windows (as root or an administrator; see [where files go](configuration.md#where-files-go)). Then `droptrace check` and `droptrace restart`. |
-| Scripts | `/etc/droptrace/`, `C:\ProgramData\DropTrace\` or `/Library/Application Support/DropTrace/` (per-user installs: [Scripts](scripts.md)). Read the next time the scripts start. |
 | Docker | `docker-compose.yml` in a folder of its own; follow the steps at its top. |
 
 ## Versions
