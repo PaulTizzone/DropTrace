@@ -25,16 +25,16 @@ import (
 // carries on, and the profile is never switched by itself. The event fires
 // once when the network stops matching (the banner stays while it doesn't).
 //
-// Only the MAC address decides a match, on every system: Linux can't read
-// the Wi-Fi name yet (#21). On Windows the Wi-Fi name is kept and shown as
-// extra detail. No check with --config (no profiles) or in Docker, whose
+// Only the MAC address decides a match, on every system. On Wi-Fi the
+// network's name is kept and shown as extra detail (Windows, and Linux since
+// #21). No check with --config (no profiles) or in Docker, whose
 // containers each keep to their profile on a machine that doesn't move.
 
 // knownNetwork is one network a profile has been used on.
 type knownNetwork struct {
 	MAC     string `json:"mac"`            // the router's, aa:bb:cc:dd:ee:ff
 	Router  string `json:"router"`         // its IP address when it was seen
-	Wifi    string `json:"wifi,omitempty"` // the Wi-Fi name (Windows)
+	Wifi    string `json:"wifi,omitempty"` // the Wi-Fi name, on Wi-Fi
 	Learned int64  `json:"learned"`        // when it was remembered (Unix)
 }
 

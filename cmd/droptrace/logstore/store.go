@@ -117,7 +117,7 @@ type Rec struct {
 	Down  int             `json:"down,omitempty"`  // seconds of internet dropout in this minute
 	Down6 int             `json:"down6,omitempty"` // seconds of IPv6 dropout
 	Deg   string          `json:"deg,omitempty"`   // why the minute counted as degraded
-	Wifi  *WifiStat       `json:"wifi,omitempty"`  // Windows only: Wi-Fi signal this minute
+	Wifi  *WifiStat       `json:"wifi,omitempty"`  // Wi-Fi signal this minute, on Wi-Fi
 
 	// incident records (type "incident")
 	Sev   string    `json:"sev,omitempty"`
