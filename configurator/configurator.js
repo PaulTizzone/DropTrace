@@ -39,7 +39,6 @@ const humanBytes = n => n + " bytes";
 
 (function () {
   let payload = null; // what was last loaded
-  let mode = "programs";
   // The downloads' line endings (#95): "crlf" for Windows, as the program
   // writes its own files there. Opening a file with CRLF picks it.
   let eol = "lf";
@@ -59,24 +58,19 @@ const humanBytes = n => n + " bytes";
 
   /* ---------- loading files ---------- */
 
-  const FILES = { programs: ["droptrace.conf", "events.conf", "report.conf"], scripts: ["droptrace-scripts.conf"] };
-
   // Which file some text is: by its name when that's one of DropTrace's
   // (browsers add " (1)" to repeated downloads), else by what's in it.
   function whichFile(name, text) {
     const base = (name || "").toLowerCase().replace(/\s*\(\d+\)(?=\.conf$)/, "");
-    if (["droptrace.conf", "events.conf", "report.conf", "secrets.conf", "droptrace-scripts.conf"].includes(base)) return base;
-    if (/^#\s*DropTrace scripts/m.test(text) || /^\s*TRACE_PROTOCOL\s*=/m.test(text)) return "droptrace-scripts.conf";
+    if (["droptrace.conf", "events.conf", "report.conf", "secrets.conf"].includes(base)) return base;
     if (/^\s*(WEBHOOK_URL|WEB_PASSWORD_HASH)\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "secrets.conf";
     if (/^\s*(CUSTOMER_NAME|ISP_NAME|SERVICE_ID|CONNECTION_TYPE)\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "report.conf";
     if (/^\s*EVENT_\w+\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "events.conf";
     return "droptrace.conf";
   }
 
-  function load(newMode, files) {
-    const r = parse(dtConf.load(newMode, JSON.stringify(files || {})));
-    mode = newMode;
-    payload = r;
+  function load(files) {
+    payload = parse(dtConf.load(JSON.stringify(files || {})));
     document.getElementById("conf-out").replaceChildren();
     window.resetSettings();
   }
@@ -93,11 +87,8 @@ const humanBytes = n => n + " bytes";
   }
 
   function useFiles(files) {
-    const names = Object.keys(files).filter(n => n !== "secrets.conf");
-    const scripts = names.includes("droptrace-scripts.conf");
-    if (scripts && names.length > 1) { toast("Open the scripts' config on its own: it isn't used with the programs' files.", "bad"); return; }
     try {
-      load(scripts ? "scripts" : names.length ? "programs" : mode, files);
+      load(files);
       toast("Loaded " + (Object.keys(files).join(", ") || "nothing") + ".", "good");
     } catch (e) { toast(e.message, "bad"); }
   }
@@ -107,26 +98,16 @@ const humanBytes = n => n + " bytes";
   function intro(d) {
     const picker = el("input", { type: "file", multiple: true, accept: ".conf,.txt,text/plain", hidden: true });
     picker.addEventListener("change", () => { if (picker.files.length) openFiles(Array.from(picker.files)); picker.value = ""; });
-    const paste = el("textarea", { class: "conf-paste mono", rows: "6", spellcheck: "false", placeholder: "Paste a config file here: droptrace.conf, events.conf, report.conf or droptrace-scripts.conf" });
-    const switchMode = m => {
-      if (m === mode) return;
-      if (d.loaded.length && !confirm("Switching starts again from the defaults. Go ahead?")) return;
-      load(m, {});
-    };
+    const paste = el("textarea", { class: "conf-paste mono", rows: "6", spellcheck: "false", placeholder: "Paste a config file here: droptrace.conf, events.conf or report.conf" });
     const card = el("div", { class: "card set-intro conf-intro" },
       el("div", { class: "set-intro-row" },
         el("div", null,
           el("h2", { text: "Make DropTrace's config files" }),
-          el("div", { class: "muted small", text: "The same settings as the desktop app, checked with the program's own rules. Open your current files to update them, or start from the defaults. Everything happens in this browser: nothing you open or type here leaves it." })),
-        el("div", { class: "set-intro-btns" },
-          el("div", { class: "seg" }, [["programs", "Programs"], ["scripts", "Scripts"]].map(([m, label]) =>
-            el("button", { class: m === mode ? "active" : null, onclick: () => switchMode(m) }, label))))),
-      el("div", { class: "note" }, mode === "scripts"
-        ? "Scripts: droptrace-scripts.conf, for the bash and PowerShell scripts."
-        : "Programs: droptrace.conf, events.conf and report.conf, for the CLI, desktop app, server and Docker, plus a Docker Compose file."),
+          el("div", { class: "muted small", text: "The same settings as the desktop app, checked with the program's own rules. Open your current files to update them, or start from the defaults. Everything happens in this browser: nothing you open or type here leaves it." }))),
+      el("div", { class: "note" }, "droptrace.conf, events.conf and report.conf, for the CLI, desktop app, server and Docker, plus a Docker Compose file."),
       el("div", { class: "row conf-load" },
         el("button", { class: "btn", onclick: () => picker.click() }, "Open config files…"),
-        el("button", { class: "btn", onclick: () => { if (!d.loaded.length || confirm("Start again from the defaults?")) load(mode, {}); } }, "Start from the defaults"),
+        el("button", { class: "btn", onclick: () => { if (!d.loaded.length || confirm("Start again from the defaults?")) load({}); } }, "Start from the defaults"),
         picker,
         el("span", { class: "muted small", text: d.loaded.length ? "Loaded: " + d.loaded.join(", ") : "Nothing loaded: the defaults" })),
       el("details", { class: "conf-paste-box" }, el("summary", { text: "Paste a config instead" }), paste,
@@ -168,16 +149,11 @@ const humanBytes = n => n + " bytes";
     return "cat > " + name + " <<'" + tag + "'\n" + text.replace(/\n?$/, "\n") + tag + "\n";
   }
 
-  const HOWTO = {
-    programs: [
+  const HOWTO = [
       "Put droptrace.conf, events.conf and report.conf in the profile's folder: /etc/droptrace/profiles/default/ on Linux, C:\\ProgramData\\DropTrace\\profiles\\default\\ on Windows (as root or an administrator). Then run droptrace check and droptrace restart.",
       "Passwords and the webhook URL aren't set here. Set them on the machine: droptrace web-password for the web page, and echo 'WEBHOOK_URL=https://…' | sudo droptrace set --stdin for alerts.",
       "Docker: put docker-compose.yml in a folder of its own and follow the steps at its top (the web page's password goes in .env, never in the file).",
-    ],
-    scripts: [
-      "Put droptrace-scripts.conf in /etc/droptrace/ on Linux, C:\\ProgramData\\DropTrace\\ on Windows, or /Library/Application Support/DropTrace/ on macOS (as root or an administrator; a per-user install keeps it in ~/.config/droptrace/ or %LOCALAPPDATA%\\DropTrace\\). The scripts read it the next time they start.",
-    ],
-  };
+  ];
 
   function make(values) {
     let r;
@@ -186,7 +162,7 @@ const humanBytes = n => n + " bytes";
     const box = el("section", { class: "card conf-files" },
       el("div", { class: "card-head" }, el("h2", { text: "Your files" }),
         r.files.length > 1 ? el("button", { class: "btn", onclick: () => r.files.forEach((f, i) => setTimeout(() => download(f.name, f.text), i * 300)) }, "Download all") : null),
-      HOWTO[mode].map(t => el("p", { class: "small muted", text: t })),
+      HOWTO.map(t => el("p", { class: "small muted", text: t })),
       eolChoice(),
       (r.notes || []).length ? el("div", { class: "note warn" }, r.notes.map(n => el("div", { text: n }))) : null,
       r.files.map(f => {
@@ -214,13 +190,13 @@ const humanBytes = n => n + " bytes";
       el("span", { class: "muted small", text: "docker-compose.yml always has Linux ones. Copy and the shell command use the text as shown." }));
   }
 
-  window.DT_CONFIGURATOR = { mode: () => mode, intro, make };
+  window.DT_CONFIGURATOR = { intro, make };
 
   /* ---------- start ---------- */
 
   window.dtConfReady = () => {
     document.getElementById("conf-version").textContent = "For DropTrace " + dtConf.version;
-    payload = parse(dtConf.load("programs", "{}"));
+    payload = parse(dtConf.load("{}"));
     const s = document.createElement("script");
     s.src = "settings.js";
     document.body.append(s);

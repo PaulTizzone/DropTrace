@@ -30,10 +30,6 @@ func ServiceSID(name string) string {
 	return sid
 }
 
-// droptraceServiceSID is serviceSID("droptrace"), written out for the docs
-// and the scripts edition (servicesid_test.go keeps them the same).
-const droptraceServiceSID = "S-1-5-80-3981340027-2730859088-609921469-1367576150-2363988371"
-
 // GuidBytes is a GUID ("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx") as Windows
 // lays it out in memory: the first three parts little-endian, the rest as
 // written. It panics on a malformed GUID (they're all constants).

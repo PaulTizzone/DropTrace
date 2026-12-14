@@ -1,7 +1,7 @@
 name: CI
 
 # Every push to main and every pull request: tests, every edition builds,
-# the scripts parse and still match droptrace.conf, the MSI builds.
+# the install and build scripts parse, the MSI builds.
 on:
   push:
     branches: [main]
@@ -154,6 +154,8 @@ jobs:
           sh build.sh gui
           ./dist/droptrace-gui version
 
+  # The install and build scripts. The name stays as main's ruleset requires
+  # it (the standalone scripts were removed until their rewrite, #20).
   scripts:
     name: Scripts (Linux and macOS)
     runs-on: ubuntu-latest
@@ -161,15 +163,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shell syntax
         run: |
-          for f in install.sh build.sh .github/release-notes.sh packaging/linux/*.sh scripts/*.sh scripts/rmm/linux-macos/*.sh scripts/tools/*.sh; do sh -n "$f" 2>/dev/null || bash -n "$f"; done
-          bash -n scripts/engine/droptrace.sh
-      - name: Generated scripts are up to date
-        run: bash scripts/tools/build-scripts.sh --check
-      - name: The engine reads its config
-        run: |
-          sudo apt-get install -y -qq iputils-ping traceroute
-          DT_CONFIG=scripts/droptrace-scripts.conf DT_LOG_DIR=/tmp/dt bash scripts/engine/droptrace.sh check
-          bash scripts/engine/droptrace.sh default-config | diff -u scripts/droptrace-scripts.conf -
+          for f in install.sh build.sh .github/release-notes.sh packaging/linux/*.sh packaging/windows/*.sh configurator/*.sh; do
+            sh -n "$f" 2>/dev/null || bash -n "$f" || exit 1
+          done
 
   windows:
     name: Windows (tests, PowerShell scripts, MSI)
@@ -185,7 +181,7 @@ jobs:
         shell: pwsh
         run: |
           $bad = 0
-          $files = Get-ChildItem -Recurse -Include *.ps1 -Path scripts, packaging
+          $files = Get-ChildItem -Recurse -Include *.ps1 -Path packaging
           foreach ($f in $files) {
             $errs = $null
             [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs) | Out-Null
@@ -197,7 +193,7 @@ jobs:
         run: |
           Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
           Install-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -Force -Scope CurrentUser -AllowClobber
-          $files = Get-ChildItem -Recurse -Include *.ps1 -Path scripts, packaging
+          $files = Get-ChildItem -Recurse -Include *.ps1 -Path packaging
           $found = @($files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Error, Warning -Settings ./PSScriptAnalyzerSettings.psd1 })
           $found | Format-Table -AutoSize RuleName, Severity, ScriptName, Line, Message | Out-String -Width 300 | Write-Host
           # Errors and warnings fail the build (the rules left out, and why, are in PSScriptAnalyzerSettings.psd1).
@@ -209,16 +205,6 @@ jobs:
             & $ps -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install-ps1.ps1
             if ($LASTEXITCODE) { exit 1 }
           }
-      - name: The PowerShell engine reads its config (Windows PowerShell 5.1)
-        shell: powershell
-        run: |
-          $env:DT_CONFIG = "$PWD\scripts\droptrace-scripts.conf"
-          $env:DT_LOG_DIR = "$env:TEMP\dt"
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\engine\DropTrace.ps1 check
-          if ($LASTEXITCODE) { exit 1 }
-          $made = (powershell -NoProfile -ExecutionPolicy Bypass -File scripts\engine\DropTrace.ps1 default-config) -join "`n"
-          $want = ((Get-Content scripts\droptrace-scripts.conf) -join "`n")
-          if ($made -ne $want) { Write-Host 'The PowerShell engine writes a different default config'; exit 1 }
       - name: Install WiX
         run: |
           dotnet tool install --global wix --version 5.0.2

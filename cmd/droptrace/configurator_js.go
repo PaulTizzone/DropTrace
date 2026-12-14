@@ -13,7 +13,7 @@ import (
 var confCurrent *config.ConfSession
 
 func main() {
-	confCurrent, _ = config.ConfLoad(config.ModePrograms, nil)
+	confCurrent, _ = config.ConfLoad(nil)
 	reply := func(v any) any {
 		b, err := json.Marshal(v)
 		if err != nil {
@@ -27,13 +27,13 @@ func main() {
 		return m
 	}
 	api := map[string]any{
-		// load(mode, files): files is {"droptrace.conf": "text", ...}, or {}.
+		// load(files): files is {"droptrace.conf": "text", ...}, or {}.
 		"load": js.FuncOf(func(_ js.Value, a []js.Value) any {
 			files := map[string]string{}
-			if len(a) < 2 || json.Unmarshal([]byte(a[1].String()), &files) != nil {
+			if len(a) < 1 || json.Unmarshal([]byte(a[0].String()), &files) != nil {
 				return reply(map[string]string{"error": "couldn't read the files"})
 			}
-			s, err := config.ConfLoad(a[0].String(), files)
+			s, err := config.ConfLoad(files)
 			if err != nil {
 				return reply(map[string]string{"error": err.Error()})
 			}

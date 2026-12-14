@@ -1,5 +1,5 @@
 /* DropTrace Settings page (desktop apps only; the server's page has none).
-   Edits the same KEY="value" config file every edition and the scripts use.
+   Edits the same KEY="value" config file every edition uses.
    Anyone can look and try changes; saving asks for an administrator (UAC on
    Windows, the polkit prompt on Linux), so only an administrator can change
    what the service does. Every change is checked with the service's own
@@ -150,32 +150,6 @@
       { key: "METRICS", label: "Prometheus metrics", type: "toggle", showIf: v => webOn(v) },
     ] };
 
-  const SCRIPT_SECTIONS = [
-    { id: "targets", title: "Target", intro: "The scripts ping one target: given a list, they use the last one. A dropout is 3 missed pings in a row.",
-      fields: [{ key: "TARGETS", label: "Internet target", type: "targets", v6: "any" }] },
-    { id: "timing", title: "Timing",
-      fields: [
-        { key: "PING_EVERY", label: "Ping every", type: "number", min: 0.5, max: 60, step: 0.5, unit: "seconds" },
-        { key: "PING_TIMEOUT", label: "Reply timeout", type: "number", min: 0.1, max: 10, step: 0.1, unit: "seconds" },
-      ] },
-    { id: "route", title: "Traceroute",
-      fields: [
-        { key: "TRACE_EVERY", label: "Traceroute every", type: "seconds", min: 30, max: 86400 },
-        { key: "TRACE_MAX_HOPS", label: "Traceroute max hops", type: "number", min: 1, max: 64, unit: "hops" },
-        { key: "TRACE_PROTOCOL", label: "Probe type", type: "seg", options: [["icmp", "ICMP"], ["udp", "UDP"], ["tcp", "TCP"]] },
-      ] },
-    { id: "storage", title: "Storage", intro: "Logs are kept as one pair of files per day. Today's are never deleted.",
-      fields: [
-        { key: "LOG_DIR", label: "Log folder", type: "folder" },
-        { key: "KEEP_DAYS", label: "Keep logs for", type: "keep" },
-        { key: "DISK_MIN_FREE", label: "Keep the disk this free", type: "size", pct: true },
-        { key: "MAX_LOG_SIZE", label: "Most space logs may use", type: "size", pct: false },
-        { key: "LOGS_READABLE_BY", label: "Who can read the logs", type: "seg", options: [["users", "Users"], ["admins", "Administrators only"]] },
-      ] },
-    { id: "advanced", title: "Advanced",
-      fields: [{ key: "INTERFACE", label: "Network adapter", type: "adapter" }] },
-  ];
-
   // The desktop apps' Web page section (#29): on or off and the login on top,
   // the rest under More. The password is a secret: typed twice, sent once to
   // the administrator prompt (which saves only its hash), never shown.
@@ -212,7 +186,6 @@
       out.splice(out.findIndex(s => s.id === "storage"), 0, DESKTOP_WEB_SECTION);
       return out;
     }
-    if (CONF.mode() === "scripts") return SCRIPT_SECTIONS;
     const out = SECTIONS.map(s => s.id === "alerts" ? Object.assign({}, s, { intro: "Every event is logged. These decide which ones tell you. The webhook's URL is a secret, so it's set on the machine, never here.", fields: s.fields.filter(f => f.key !== "WEBHOOK_URL") }) : s);
     out.splice(out.findIndex(s => s.id === "storage"), 0, WEB_SECTION);
     return out;
@@ -418,7 +391,7 @@
         " is). Saving them doesn't restart anything: they're used once you switch to " + d.profile + ".") : null,
       WEB() ? h("div", { class: "note" }, "Saving here hands the changes to DropTrace's settings helper on the computer, which checks them again, saves them into these files only, and restarts the service. " +
         "Settings shown greyed out can be changed only on the computer itself." + (WEB().secrets ? "" : " Secrets (the password, the webhook) need HTTPS.")) :
-      h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + ". Scripts and the RMM script can change the same file."),
+      h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + "."),
       (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; ")) : null,
       d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null);
     const body = h("div", { class: "set-body" }, top, sections().map(renderSection));
@@ -803,7 +776,7 @@
       return rowList(rows, (r, i) => {
         const ip = h("input", { type: "text", value: r.ip, placeholder: f.lan ? "192.168.1.2" : f.v6 ? "2606:4700:4700::1111" : "1.1.1.1", class: "ip", "aria-label": "IP address" });
         const label = h("input", { type: "text", value: r.label, placeholder: "Label (optional)", class: "label", "aria-label": "Label" });
-        const ok = x => f.lan ? isLan4(x) : f.v6 === "any" ? isIPv4(x) || isIPv6(x) : f.v6 ? isIPv6(x) : isIPv4(x);
+        const ok = x => f.lan ? isLan4(x) : f.v6 ? isIPv6(x) : isIPv4(x);
         const mark = () => ip.classList.toggle("bad-input", ip.value.trim() !== "" && !ok(ip.value.trim()));
         ip.addEventListener("input", () => { r.ip = ip.value; mark(); commit(false); });
         label.addEventListener("input", () => { r.label = label.value; commit(false); });

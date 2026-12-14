@@ -4,7 +4,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 | | Limitation | Status |
 |---|---|---|
-| 1 | [The scripts and RMM scripts are on hold for a rewrite](#the-scripts-and-rmm-scripts-are-on-hold-for-a-rewrite) | Temporary |
+| 1 | [The scripts and RMM scripts aren't available yet](#the-scripts-and-rmm-scripts-arent-available-yet) | Temporary |
 | 2 | [The desktop app's update isn't checked for a publisher](#the-desktop-apps-update-isnt-checked-for-a-publisher) | Temporary, until releases are signed |
 | 3 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
 | 4 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
@@ -19,9 +19,9 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 13 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
 | 14 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
 
-## The scripts and RMM scripts are on hold for a rewrite
+## The scripts and RMM scripts aren't available yet
 
-**What:** the scripts will be a lighter version of the app, for network stability monitoring only. They're pending a complete rewrite from scratch: nothing is available yet and no release includes them. The RMM scripts are suspended, and will be designed last, to work with the rewritten scripts.
+**What:** the scripts will be a lighter version of the app, for network stability monitoring only, written from scratch near v1.0; the RMM scripts will be designed last, to work with them. The old ones were removed from the repository.
 **Meanwhile:** use the [programs](editions.md). To deploy through an RMM tool, use its own software deployment for the MSI (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0 DNS_SERVERS=system LOGS_READABLE_BY=admins`), and check on it with `droptrace status` run as an administrator.
 
 ## The desktop app's update isn't checked for a publisher

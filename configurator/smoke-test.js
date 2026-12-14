@@ -10,10 +10,10 @@ const call = s => { const r = JSON.parse(s); assert(!r.error, r.error); return r
 
 globalThis.dtConfReady = () => {
   // A file in another format is refused (before v1.0 there are no upgrades).
-  assert(JSON.parse(dtConf.load("programs", JSON.stringify({ "droptrace.conf": 'TARGETS="1.1.1.1 One"\n' }))).error, "a file with no CONFIG_VERSION was read");
+  assert(JSON.parse(dtConf.load(JSON.stringify({ "droptrace.conf": 'TARGETS="1.1.1.1 One"\n' }))).error, "a file with no CONFIG_VERSION was read");
 
   // A file with a password in the clear, and a secrets.conf.
-  const p = call(dtConf.load("programs", JSON.stringify({
+  const p = call(dtConf.load(JSON.stringify({
     "droptrace.conf": 'CONFIG_VERSION="1"\nTARGETS="1.1.1.1 One"\nWEB_PASSWORD="hunter2"\nWEB_PORT="443"\nWEB_USER="me"\n',
     "secrets.conf": 'WEBHOOK_URL="https://example.com/hook"\n',
   })));
@@ -32,8 +32,6 @@ globalThis.dtConfReady = () => {
   assert(!/hunter2|example\.com\/hook/.test(out.files.map(f => f.text).join("\n")), "a secret reached the output");
   assert(/DT_KEEP_DAYS: "30"/.test(files["docker-compose.yml"]), "compose file lacks the change");
 
-  const s = call(dtConf.load("scripts", "{}"));
-  assert.strictEqual(call(dtConf.output(JSON.stringify(s.values))).files[0].name, "droptrace-scripts.conf");
   console.log("Configurator OK (DropTrace " + dtConf.version + ")");
   process.exit(0);
 };

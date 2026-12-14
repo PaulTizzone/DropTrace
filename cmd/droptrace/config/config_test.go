@@ -139,7 +139,7 @@ func TestSharedConfigLoadsEverywhere(t *testing.T) {
 	if c.LogDir != DefaultLogDir() {
 		t.Errorf("empty LOG_DIR = %q, want %q", c.LogDir, DefaultLogDir())
 	}
-	if len(warn) != 2 || !strings.Contains(strings.Join(warn, " "), "TARGETS") || !strings.Contains(strings.Join(warn, " "), "droptrace-scripts.conf") {
+	if len(warn) != 2 || !strings.Contains(strings.Join(warn, " "), "TARGETS") || !strings.Contains(strings.Join(warn, " "), "ICMP") {
 		t.Errorf("warnings = %v", warn)
 	}
 }

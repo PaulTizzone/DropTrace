@@ -29,7 +29,7 @@ The editions:
 
 The [DropTrace Viewer](viewer.md) isn't a service and keeps nothing, so it has [its own short section](#the-droptrace-viewer) rather than columns in every table.
 
-Not assessed: macOS, and the scripts and RMM scripts, which are pending a complete rewrite; they'll be assessed then.
+Not assessed: macOS, and the scripts and RMM scripts, which aren't available yet; they'll be assessed when they're written.
 
 ## Baselines
 

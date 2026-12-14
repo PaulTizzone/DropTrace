@@ -9,20 +9,11 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 )
 
-const (
-	ModePrograms = "programs"
-	modeScripts  = "scripts"
-)
-
-// confFiles is what each mode reads and writes.
-var confFiles = map[string][]string{
-	ModePrograms: {FileCore, FileEvents, FileReport},
-	modeScripts:  {FileScripts},
-}
+// confFiles is what the Configurator reads and writes.
+var confFiles = []string{FileCore, FileEvents, FileReport}
 
 // ConfSession is one set of loaded files.
 type ConfSession struct {
-	Mode  string
 	Text  map[string]string            // file -> its text, for files that were loaded
 	Vals  map[string]map[string]string // file -> its settings
 	All   map[string]string            // every loaded setting together
@@ -31,7 +22,6 @@ type ConfSession struct {
 
 // confPayload is what the page shows (a cut-down settingsPayload).
 type confPayload struct {
-	Mode       string              `json:"mode"`
 	Loaded     []string            `json:"loaded"`
 	Values     map[string]string   `json:"values"`
 	InFile     map[string]bool     `json:"in_file"`
@@ -60,12 +50,9 @@ type confFile struct {
 	Text string `json:"text"`
 }
 
-// confDefs is the settings a mode offers: the scripts' own list, or every
-// program setting except the secrets.
-func confDefs(mode string) []settingDef {
-	if mode == modeScripts {
-		return ScriptsSettingDefs()
-	}
+// confDefs is the settings the Configurator offers: every program setting
+// except the secrets.
+func confDefs() []settingDef {
 	var out []settingDef
 	for _, d := range SettingDefs {
 		if !IsSecretKey(d.Key) {
@@ -75,8 +62,8 @@ func confDefs(mode string) []settingDef {
 	return out
 }
 
-func confDefault(mode, k string) string {
-	for _, d := range confDefs(mode) {
+func confDefault(k string) string {
+	for _, d := range confDefs() {
 		if d.Key == k {
 			return d.Default
 		}
@@ -84,36 +71,25 @@ func confDefault(mode, k string) string {
 	return ""
 }
 
-func confKnown(mode, k string) bool {
-	if mode == ModePrograms {
-		return IsKnownKey(k) && !IsSecretKey(k)
-	}
-	for _, d := range confDefs(mode) {
-		if d.Key == k {
-			return true
-		}
-	}
-	return false
+func confKnown(k string) bool {
+	return IsKnownKey(k) && !IsSecretKey(k)
 }
 
 // ConfLoad reads the files given (name -> text; none for a fresh start).
 // A file in another config format is refused; secrets are left out.
-func ConfLoad(mode string, files map[string]string) (*ConfSession, error) {
-	if _, ok := confFiles[mode]; !ok {
-		return nil, fmt.Errorf("unknown mode %q", mode)
-	}
-	s := &ConfSession{Mode: mode, Text: map[string]string{}, Vals: map[string]map[string]string{}, All: map[string]string{}}
+func ConfLoad(files map[string]string) (*ConfSession, error) {
+	s := &ConfSession{Text: map[string]string{}, Vals: map[string]map[string]string{}, All: map[string]string{}}
 	for _, name := range human.SortedKeys(files) {
 		if name == FileSecrets {
 			s.Notes = append(s.Notes, FileSecrets+" was left out: the Configurator never reads or writes secrets. Set them on the machine (see the page's notes).")
 			continue
 		}
 		wanted := false
-		for _, f := range confFiles[mode] {
+		for _, f := range confFiles {
 			wanted = wanted || f == name
 		}
 		if !wanted {
-			return nil, fmt.Errorf("%s isn't one of this mode's files (%s)", name, strings.Join(confFiles[mode], ", "))
+			return nil, fmt.Errorf("%s isn't one of the Configurator's files (%s)", name, strings.Join(confFiles, ", "))
 		}
 		text := strings.ReplaceAll(decodeText([]byte(files[name])), "\r\n", "\n")
 		if n := FileFormat(text); n != ConfigVersion {
@@ -137,7 +113,7 @@ func ConfLoad(mode string, files map[string]string) (*ConfSession, error) {
 		}
 		s.Text[name], s.Vals[name] = text, vals
 		for k, v := range vals {
-			if !confKnown(mode, k) {
+			if !confKnown(k) {
 				if k != VersionKey {
 					s.Notes = append(s.Notes, fmt.Sprintf("%s: %s isn't a setting this version knows; it's kept as it is.", name, k))
 				}
@@ -151,39 +127,34 @@ func ConfLoad(mode string, files map[string]string) (*ConfSession, error) {
 
 // Payload is what the page shows for this session.
 func (s *ConfSession) Payload() confPayload {
-	p := confPayload{Mode: s.Mode, Loaded: human.SortedKeys(s.Text), Values: map[string]string{}, InFile: map[string]bool{}, Defaults: map[string]string{},
+	p := confPayload{Loaded: human.SortedKeys(s.Text), Values: map[string]string{}, InFile: map[string]bool{}, Defaults: map[string]string{},
 		Help: map[string]string{}, FileOf: map[string]string{}, Errors: map[string]string{}, Warnings: s.Notes,
 		Severities: append([]string{"off"}, SeverityNames...), Rules: map[string]RuleInfo{}, Watches: WatchKinds, Conditions: RuleConditions(),
 		Secrets: map[string]string{}, Version: about.Version, Files: map[string]string{}}
 	if p.Loaded == nil {
 		p.Loaded = []string{}
 	}
-	for _, f := range confFiles[s.Mode] {
+	for _, f := range confFiles {
 		p.Files[f] = f
 	}
 	keys := []string{}
-	for _, d := range confDefs(s.Mode) {
+	for _, d := range confDefs() {
 		keys = append(keys, d.Key)
 		p.Defaults[d.Key] = d.Default
 		p.Help[d.Key] = d.Help
 	}
-	if s.Mode == ModePrograms {
-		for _, k := range human.SortedKeys(s.All) {
-			if !HasDefault(k) {
-				keys = append(keys, k) // the person's own rules
-			}
+	for _, k := range human.SortedKeys(s.All) {
+		if !HasDefault(k) {
+			keys = append(keys, k) // the person's own rules
 		}
 	}
 	for _, k := range keys {
 		p.FileOf[k] = KeyFile(k)
-		if s.Mode == modeScripts {
-			p.FileOf[k] = FileScripts
-		}
-		p.Values[k] = confDefault(s.Mode, k)
+		p.Values[k] = confDefault(k)
 		if v, ok := s.All[k]; ok {
 			p.Values[k], p.InFile[k] = v, true
 		}
-		if s.Mode == ModePrograms && IsEventKey(k) {
+		if IsEventKey(k) {
 			p.Rules[k] = RuleInfoOf(k, p.Values[k])
 		}
 	}
@@ -195,13 +166,13 @@ func (s *ConfSession) Payload() confPayload {
 func (s *ConfSession) Changes(values map[string]string) map[string]string {
 	ch := map[string]string{}
 	for k, v := range values {
-		if !confKnown(s.Mode, k) {
+		if !confKnown(k) {
 			continue
 		}
 		v = oneLine(v)
 		cur, ok := s.All[k]
 		if !ok {
-			cur = confDefault(s.Mode, k)
+			cur = confDefault(k)
 		}
 		if v != cur {
 			ch[k] = v
@@ -211,60 +182,18 @@ func (s *ConfSession) Changes(values map[string]string) map[string]string {
 }
 
 // Check returns the problems with values, by key, with the program's own
-// rules. The scripts' settings are checked as the programs check the same
-// keys, plus the scripts' own limits.
+// rules.
 func (s *ConfSession) Check(values map[string]string) map[string]string {
 	all := MergeValues(s.All, s.Changes(values))
-	if s.Mode == ModePrograms {
-		// The password is set on the machine, never here: with a user name,
-		// it's taken to be there, as the desktop app does when it can't read
-		// secrets.conf.
-		if strings.TrimSpace(all["WEB_USER"]) != "" {
-			all["WEB_PASSWORD_HASH"] = hiddenValue
-		}
-		errs := map[string]string{}
-		if _, err := BuildConfig(all, false); err != nil {
-			errs = ErrorsByKey(err)
-		}
-		return errs
-	}
-	vals := map[string]string{}
-	for _, d := range confDefs(modeScripts) {
-		vals[d.Key] = d.Default
-	}
-	for k, v := range all {
-		vals[k] = v
+	// The password is set on the machine, never here: with a user name, it's
+	// taken to be there, as the desktop app does when it can't read
+	// secrets.conf.
+	if strings.TrimSpace(all["WEB_USER"]) != "" {
+		all["WEB_PASSWORD_HASH"] = hiddenValue
 	}
 	errs := map[string]string{}
-	check := map[string]string{}
-	for k, v := range vals {
-		if k != "TRACE_PROTOCOL" && k != "TARGETS" {
-			check[k] = v
-		}
-	}
-	// The scripts ping the last target, IPv4 or IPv6.
-	if list := splitList(vals["TARGETS"]); len(list) == 0 {
-		errs["TARGETS"] = "give a target to ping"
-	} else if last := list[len(list)-1]; !validTarget(last, false) && !validTarget(last, true) {
-		_, err := ParseTargets(last, false)
-		errs["TARGETS"] = strings.TrimPrefix(fmt.Sprint(err), "TARGETS: ")
-	}
-	if _, err := BuildConfig(check, false); err != nil {
-		for k, msg := range ErrorsByKey(err) {
-			if _, ours := vals[k]; ours {
-				errs[k] = msg
-			}
-		}
-	}
-	switch strings.TrimSpace(vals["TRACE_PROTOCOL"]) {
-	case "icmp", "udp", "tcp":
-	default:
-		errs["TRACE_PROTOCOL"] = "must be icmp, udp or tcp"
-	}
-	every, e1 := parseFinite(strings.TrimSpace(vals["PING_EVERY"]))
-	timeout, e2 := parseFinite(strings.TrimSpace(vals["PING_TIMEOUT"]))
-	if e1 == nil && e2 == nil && timeout > every && errs["PING_TIMEOUT"] == "" {
-		errs["PING_TIMEOUT"] = "can't be longer than PING_EVERY: the scripts send one ping at a time"
+	if _, err := BuildConfig(all, false); err != nil {
+		errs = ErrorsByKey(err)
 	}
 	return errs
 }
@@ -278,9 +207,6 @@ func (s *ConfSession) Output(values map[string]string) confOutput {
 	byFile := map[string]map[string]string{}
 	for k, v := range ch {
 		f := KeyFile(k)
-		if s.Mode == modeScripts {
-			f = FileScripts
-		}
 		for name, vals := range s.Vals { // a key already in a loaded file stays there
 			if _, ok := vals[k]; ok {
 				f = name
@@ -292,7 +218,7 @@ func (s *ConfSession) Output(values map[string]string) confOutput {
 		byFile[f][k] = v
 	}
 	fresh := len(s.Text) == 0
-	for _, f := range confFiles[s.Mode] {
+	for _, f := range confFiles {
 		text, loaded := s.Text[f]
 		switch {
 		case loaded:
@@ -300,7 +226,7 @@ func (s *ConfSession) Output(values map[string]string) confOutput {
 		case fresh || len(byFile[f]) > 0:
 			all := map[string]string{}
 			for k, v := range MergeValues(s.All, ch) {
-				if (s.Mode == modeScripts || KeyFile(k) == f) && confKnown(s.Mode, k) {
+				if KeyFile(k) == f && confKnown(k) {
 					all[k] = v
 				}
 			}
@@ -314,15 +240,8 @@ func (s *ConfSession) Output(values map[string]string) confOutput {
 		}
 		out.Files = append(out.Files, confFile{Name: f, Text: text})
 	}
-	if s.Mode == ModePrograms {
-		out.Files = append(out.Files, confFile{Name: "docker-compose.yml", Text: ComposeText(MergeValues(s.All, ch))})
-	}
+	out.Files = append(out.Files, confFile{Name: "docker-compose.yml", Text: ComposeText(MergeValues(s.All, ch))})
 	return out
-}
-
-func validTarget(t string, v6 bool) bool {
-	_, err := ParseTargets(t, v6)
-	return err == nil
 }
 
 // Docker Compose ------------------------------------------------------------

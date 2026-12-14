@@ -10,7 +10,7 @@ Each day gets its own files in the log folder ([where](configuration.md#where-fi
 | `droptrace-YYYY-MM-DD.events.log` | What was concluded from it: the [events](#events-and-incidents) and incidents, verdicts, and the changes worth knowing about |
 | `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, settings changes, updates, the baseline, cleanup, warnings, web page sign-ins |
 
-The dashboard's Logs tab shows the three logs together. Finished days are gzipped. With the default settings (a ping every second) the raw log is about 10 to 15 MB a day, depending on how many targets and hops are watched, and about 1 MB once compressed: around 100 MB for the 90 days `KEEP_DAYS` keeps. [Log file format](log-format.md) lists every line of the raw log, with an example of a dropout. The [scripts](scripts.md) still write the earlier format until their rewrite.
+The dashboard's Logs tab shows the three logs together. Finished days are gzipped. With the default settings (a ping every second) the raw log is about 10 to 15 MB a day, depending on how many targets and hops are watched, and about 1 MB once compressed: around 100 MB for the 90 days `KEEP_DAYS` keeps. [Log file format](log-format.md) lists every line of the raw log, with an example of a dropout.
 
 What the events log adds for that dropout:
 

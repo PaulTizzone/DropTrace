@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -45,9 +44,6 @@ const (
 	// Passwords and webhook URLs: readable only by root / administrators and
 	// the service, so other users of the machine can't see them.
 	FileSecrets = "secrets.conf"
-	// The scripts' own config: not read by the programs, but written from the
-	// same settings so the two can't drift (default-config scripts).
-	FileScripts = "droptrace-scripts.conf"
 )
 
 var ConfigFileNames = []string{FileCore, FileEvents, FileReport, FileSecrets}
@@ -277,7 +273,7 @@ var removedKeys = map[string]string{
 	"DEGRADED_JITTER":  "the EVENT_HIGH_JITTER rule in events.conf replaces it",
 	"WEBHOOK_EVENTS":   "WEBHOOK_SEVERITY in events.conf picks what to alert on",
 	"TARGET":           "use TARGETS (a list); TARGET was the old scripts' setting",
-	"TRACE_PROTOCOL":   "the programs always trace with ICMP; it's the scripts' setting, in droptrace-scripts.conf",
+	"TRACE_PROTOCOL":   "DropTrace always traces with ICMP; TRACE_PROTOCOL was the old scripts' setting",
 }
 
 // UnusedKeys says which settings this build and packaging have no use for,
@@ -1252,20 +1248,6 @@ func parseSizeOrPct(s string) (SizeOrPct, error) {
 
 // configHeaders start each file defaultConfigText writes.
 var configHeaders = map[string]string{ // #nosec G101 -- config file headers that mention secrets.conf, not credentials
-	FileScripts: `# DropTrace scripts configuration
-#
-# The scripts edition's settings. Each one means the same, with the same
-# default and syntax, as the setting of the same name in the programs'
-# droptrace.conf; the scripts just have fewer. One setting per line, as
-# KEY="value". This file is read as data, never run.
-#
-# Every setting can also be set with an environment variable named DT_<KEY>,
-# e.g. DT_TARGETS="1.1.1.1 Cloudflare". Environment variables win over this file.
-#
-# After editing by hand, check it and restart (as root/administrator):
-#   droptrace check
-#   droptrace restart
-`,
 	FileCore: `# DropTrace configuration
 #
 # One setting per line, as KEY="value". This file is read as data, never run.
@@ -1332,11 +1314,7 @@ func DefaultConfigText(file string, overrides map[string]string) string {
 	b.WriteString(configHeaders[file])
 	b.WriteString("\n" + VersionComment + "\n" + VersionKey + "=\"" + strconv.Itoa(ConfigVersion) + "\"\n")
 	section := ""
-	defs := SettingDefs
-	if file == FileScripts {
-		defs = ScriptsSettingDefs()
-	}
-	for _, d := range defs {
+	for _, d := range SettingDefs {
 		if d.File != file {
 			continue
 		}
@@ -1560,67 +1538,6 @@ func RedactURL(u string) string {
 		rest = rest[j+1:]
 	}
 	return u[:i+3] + rest + "/…"
-}
-
-// scriptsDefs are the scripts' settings (scripts/droptrace-scripts.conf). Each
-// is the programs' setting of the same name, with the same default, syntax and
-// section; only the help is reworded where the scripts do less. TARGETS ships
-// with one target (the scripts use the last one in a list), PING_TIMEOUT stays
-// within PING_EVERY (the scripts ping one at a time), and TRACE_PROTOCOL is the
-// scripts' own.
-var scriptsDefs = []settingDef{
-	{Key: "TARGETS", Default: "8.8.8.8 Google",
-		Help: "The internet target to ping: an IP with an optional label, written the same way\nas in droptrace.conf. The scripts ping one target: given a list, they use the\nlast one. Use an IP, so a DNS fault can't look like a dropout. IPv4 by default;\nan IPv6 address works too (ping6 / traceroute6 on Linux and macOS)."},
-	{Key: "INTERFACE",
-		Help: "Network interface to test from: e.g. eth0 (Linux) or en0 (macOS). Empty uses the\ndefault route. Windows always uses the default route."},
-	{Key: "PING_EVERY", Help: "Seconds between pings (0.5 to 60)."},
-	{Key: "PING_TIMEOUT", Default: "1",
-		Help: "Seconds to wait for each reply before it counts as lost. No more than PING_EVERY\n(the scripts send one ping at a time)."},
-	{Key: "TRACE_EVERY", Help: "Seconds between scheduled traceroutes. One also runs at the start and end of\nevery dropout."},
-	{Key: "TRACE_MAX_HOPS"},
-	{Key: "TRACE_PROTOCOL", Default: "icmp", Section: "Traceroute",
-		Help: "Scripts only: traceroute probe type on Linux and macOS, icmp, udp or tcp. icmp\nmatches the programs' traceroutes; where it isn't allowed (Linux without root)\nudp is used instead. Windows always uses icmp."},
-	{Key: "LOG_DIR",
-		Help: "Where the logs go. Empty uses the standard place for this system, the same\nfolder as the programs' default profile, so a program carries on the history:\n  Linux:   /var/log/droptrace/default           (run as a user: ~/.local/state/droptrace/default)\n  Windows: C:\\ProgramData\\DropTrace\\logs\\default   (run as a user: %LOCALAPPDATA%\\DropTrace\\logs\\default)\n  macOS:   /Library/Logs/DropTrace/default       (run as a user: ~/Library/Logs/DropTrace/default)"},
-	{Key: "KEEP_DAYS"},
-	{Key: "MAX_LOG_SIZE"},
-	{Key: "DISK_MIN_FREE"},
-	{Key: "LOGS_READABLE_BY",
-		Help: "Who can read the logs and this config (they show your route to the internet\nand when you were offline). users: every local user. admins: only\nadministrators (root) and the logger, for shared or managed machines. Applies\nto the service (system) install; a per-user install's folders are its own."},
-}
-
-// ScriptsSettingDefs fills each scripts setting from the programs' own.
-func ScriptsSettingDefs() []settingDef {
-	var out []settingDef
-	for _, sd := range scriptsDefs {
-		d := sd
-		for _, main := range SettingDefs {
-			if main.Key != sd.Key {
-				continue
-			}
-			d.Section = main.Section
-			if sd.Default == "" {
-				d.Default = main.Default
-			}
-			if sd.Help == "" {
-				d.Help = main.Help
-			}
-		}
-		d.File = FileScripts
-		out = append(out, d)
-	}
-	sort.SliceStable(out, func(a, b int) bool { return sectionOrder(out[a].Section) < sectionOrder(out[b].Section) })
-	return out
-}
-
-// sectionOrder is where a section comes in droptrace.conf.
-func sectionOrder(section string) int {
-	for i, d := range SettingDefs {
-		if d.Section == section {
-			return i
-		}
-	}
-	return len(SettingDefs)
 }
 
 // parseFinite reads a number, refusing NaN and infinity (which ParseFloat

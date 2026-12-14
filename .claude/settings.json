@@ -10,7 +10,6 @@
       "Bash(GOOS=js GOARCH=wasm go vet ./cmd/droptrace)",
       "Bash(go vet ./cmd/droptrace/...)",
       "Bash(go vet ./cmd/droptrace)",
-      "Bash(scripts/tools/build-scripts.sh --check)",
       "Bash(go version)"
     ]
   }

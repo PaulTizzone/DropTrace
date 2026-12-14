@@ -53,17 +53,17 @@ The CLI installed as a service: `install.sh` (`--server` turns the web page on),
 
 The desktop app standalone: the monitor runs inside the app as the user. Config `~/.config/droptrace/profiles/<profile>`, logs `~/.local/state/droptrace/<profile>`. Autostart via the portal. Unprivileged ICMP (SOCK_DGRAM; needs net.ipv4.ping_group_range). No pkexec or service control. Acts as a viewer if a system service is found. No traceroute, hop features or CGNAT check (ping sockets can't see time-exceeded replies). App ID io.github.paultizzone.DropTrace. User mode: FLATPAK_ID or DT_USER_MODE=1.
 
-## Scripts and RMM scripts (on hold, #20)
+## Scripts and RMM scripts (removed until the rewrite, #20)
 
-The standalone scripts (`scripts/`: engines, their installers, RMM scripts), not the programs' install scripts (`install.sh`, `packaging/windows/install.ps1`), which change freely. Not changed until the rewrite; in no release since v0.2.0-alpha was withdrawn (#69), so they can't be installed: their one-line installers still name v0.2.0-alpha (`SCRIPTS_RELEASE` / `$ScriptsRelease`) and fail, left as they are under the hold; run from a clone they use the clone's engine. They stay in the repo and CI checks them. Notices in README, scripts.md, editions.md and Known limitations #1. At the rewrite: match the programs, put them back in release.yml and the installers back on "latest".
+The standalone scripts (engines, their installers, RMM scripts), not the programs' install scripts (`install.sh`, `packaging/windows/install.ps1`). Removed from the repo on 2026-12-15 (agreed with Paul): they wrote log format 2, which the programs refuse, and couldn't be installed. The last commit with them is 2b3fe1b (`scripts/`; the Configurator's Scripts mode and `default-config scripts` went too). Rewritten from scratch near v1.0, written last: match the programs (the raw log, the config), put them back in release.yml and CI. Notices in README, scripts.md, editions.md and Known limitations #1. `packaging/windows/DropTrace-RMM.ps1` (the MSI's RMM script, not released) and `pin-rmm.sh` beside it stay, on hold.
 
-What the scripts do (for reference until the rewrite):
-- bash and PowerShell, logging only, own config `droptrace-scripts.conf` (written by `default-config scripts`) with the programs' keys, syntax and defaults: TARGETS (they use the last entry; IPv4 or IPv6), PING_EVERY, PING_TIMEOUT (≤ PING_EVERY), TRACE_EVERY, TRACE_MAX_HOPS, INTERFACE, LOG_DIR, KEEP_DAYS, MAX_LOG_SIZE, DISK_MIN_FREE, LOGS_READABLE_BY, TRACE_PROTOCOL (scripts only), CONFIG_VERSION.
+What the old scripts did (for reference at the rewrite):
+- bash and PowerShell, logging only, own config `droptrace-scripts.conf` with the programs' keys, syntax and defaults: TARGETS (they use the last entry; IPv4 or IPv6), PING_EVERY, PING_TIMEOUT (≤ PING_EVERY), TRACE_EVERY, TRACE_MAX_HOPS, INTERFACE, LOG_DIR, KEEP_DAYS, MAX_LOG_SIZE, DISK_MIN_FREE, LOGS_READABLE_BY, TRACE_PROTOCOL (scripts only), CONFIG_VERSION.
 - Write only the shared logs, by default into the programs' `default` profile's log folder. Dropout = 3 missed in a row. No events, verdicts, alerts or profiles.
 - One DropTrace per machine: the scripts refuse to install while a program is installed; a program installs over them.
 - Windows: engine in Program Files, config and logs in ProgramData with the programs' ACLs (never following links; no `icacls /T`). After setting a log folder's ACL, `platform.InheritBelow` resets everything in it, through its own handle, to the folder's inherited entries (#108: SetNamedSecurityInfoW from the desktop session doesn't propagate); reparse points, files with more than one link and anything whose final path leaves the folder are skipped. Linux systemd unit: root but sandboxed (ProtectSystem=strict with only the log folder writable).
 - `collect --viewer` / `-Viewer` makes a Viewer export.
-- RMM scripts: suspended since 2026-12-06 (a "SUSPENDED" header in each). Known problems for the rewrite are listed in managed-deployment.md.
+- RMM scripts: suspended on 2026-12-06. Known problems for the rewrite are listed in managed-deployment.md.
 
 ## macOS
 

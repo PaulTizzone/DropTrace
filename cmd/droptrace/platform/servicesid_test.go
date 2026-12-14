@@ -12,10 +12,8 @@ func TestServiceSID(t *testing.T) {
 	if ServiceSID("droptrace") != ServiceSID("DropTrace") {
 		t.Fatal("a service SID ignores case")
 	}
-	// The scripts edition writes this one into its permissions as text
-	// (scripts/engine/DropTrace.ps1, $SvcSid): keep them the same.
-	if got := ServiceSID("droptrace"); got != droptraceServiceSID {
-		t.Fatalf("serviceSID(droptrace) = %s; update droptraceServiceSID and the scripts' $SvcSid", got)
+	if got, want := ServiceSID("droptrace"), "S-1-5-80-3981340027-2730859088-609921469-1367576150-2363988371"; got != want {
+		t.Fatalf("serviceSID(droptrace) = %s, want %s", got, want)
 	}
 }
 

@@ -14,7 +14,7 @@ func TestConfiguratorLeavesOutSecrets(t *testing.T) {
 		files[f] = DefaultConfigText(f, nil)
 	}
 	files[FileCore] += "WEBHOOK_URL=\"https://ntfy.sh/my-topic\"\n" + PlainPasswordKey + "=\"hunter2\"\n"
-	s, err := ConfLoad(ModePrograms, files)
+	s, err := ConfLoad(files)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestConfiguratorLeavesOutSecrets(t *testing.T) {
 		t.Error("secrets.conf in the output")
 	}
 	// Loading the output again changes nothing.
-	again, err := ConfLoad(ModePrograms, map[string]string{FileCore: got[FileCore], FileEvents: got[FileEvents], FileReport: got[FileReport]})
+	again, err := ConfLoad(map[string]string{FileCore: got[FileCore], FileEvents: got[FileEvents], FileReport: got[FileReport]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestConfiguratorRefusesOtherFormats(t *testing.T) {
 		{strings.Replace(cur, `CONFIG_VERSION="1"`, `CONFIG_VERSION="2"`, 1), "config format 2"},
 		{strings.Replace(cur, `CONFIG_VERSION="1"`, `CONFIG_VERSION="x"`, 1), "isn't a number"},
 	} {
-		if _, err := ConfLoad(ModePrograms, map[string]string{FileCore: c.text}); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := ConfLoad(map[string]string{FileCore: c.text}); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q: got %v, want %q", c.text[:min(len(c.text), 20)], err, c.want)
 		}
 	}
@@ -81,7 +81,7 @@ func TestConfiguratorRefusesOtherFormats(t *testing.T) {
 // From nothing, every file comes from the defaults; a loaded file's
 // untouched lines are kept exactly.
 func TestConfiguratorFreshAndKeep(t *testing.T) {
-	s, _ := ConfLoad(ModePrograms, nil)
+	s, _ := ConfLoad(nil)
 	out := s.Output(s.Payload().Values)
 	if len(out.Files) != 4 {
 		t.Fatalf("got %d files, want droptrace.conf, events.conf, report.conf and docker-compose.yml", len(out.Files))
@@ -90,7 +90,7 @@ func TestConfiguratorFreshAndKeep(t *testing.T) {
 		t.Error("a fresh droptrace.conf isn't the default one")
 	}
 	text := "# mine\nCONFIG_VERSION=\"1\"\nTARGETS=\"1.1.1.1 One\"   \n\n# keep me\nPING_EVERY=\"2\"\n"
-	s, err := ConfLoad(ModePrograms, map[string]string{FileCore: text})
+	s, err := ConfLoad(map[string]string{FileCore: text})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,14 +102,14 @@ func TestConfiguratorFreshAndKeep(t *testing.T) {
 	if !strings.Contains(out.Files[0].Text, "# mine\n") || !strings.Contains(out.Files[0].Text, "TARGETS=\"1.1.1.1 One\"   \n\n# keep me\nPING_EVERY=\"3\"") {
 		t.Errorf("the loaded file wasn't kept:\n%s", out.Files[0].Text)
 	}
-	if _, err := ConfLoad(ModePrograms, map[string]string{FileCore: "CONFIG_VERSION=\"99\"\n"}); err == nil {
+	if _, err := ConfLoad(map[string]string{FileCore: "CONFIG_VERSION=\"99\"\n"}); err == nil {
 		t.Error("a newer file was accepted")
 	}
 }
 
 // The checks are the program's, with the password taken as set on the machine.
 func TestConfiguratorCheck(t *testing.T) {
-	s, _ := ConfLoad(ModePrograms, nil)
+	s, _ := ConfLoad(nil)
 	v := MergeValues(s.Payload().Values, map[string]string{"WEB_PORT": "443", "WEB_USER": "paul", "PING_EVERY": "x"})
 	errs := s.Check(v)
 	if errs["PING_EVERY"] == "" {
@@ -117,20 +117,6 @@ func TestConfiguratorCheck(t *testing.T) {
 	}
 	if len(errs) != 1 {
 		t.Errorf("want only PING_EVERY, got %v", errs)
-	}
-	sc, _ := ConfLoad(modeScripts, nil)
-	if e := sc.Check(sc.Payload().Values); len(e) != 0 {
-		t.Errorf("the scripts' defaults have problems: %v", e)
-	}
-	e := sc.Check(map[string]string{"TARGETS": "2606:4700:4700::1111", "PING_EVERY": "1", "PING_TIMEOUT": "2", "TRACE_PROTOCOL": "gre"})
-	if e["TARGETS"] != "" || e["PING_TIMEOUT"] == "" || e["TRACE_PROTOCOL"] == "" {
-		t.Errorf("scripts check: %v", e)
-	}
-	if e := sc.Check(map[string]string{"TARGETS": "example.com"}); e["TARGETS"] == "" {
-		t.Error("a host name passed as the scripts' target")
-	}
-	if out := sc.Output(sc.Payload().Values); len(out.Files) != 1 || out.Files[0].Text != DefaultConfigText(FileScripts, nil) {
-		t.Error("the scripts' fresh file isn't the default one")
 	}
 }
 

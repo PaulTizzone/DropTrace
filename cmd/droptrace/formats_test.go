@@ -19,7 +19,7 @@ import (
 // The files a new install writes are numbered, and CONFIG_VERSION isn't a
 // setting.
 func TestConfigFormatLine(t *testing.T) {
-	for _, f := range append(config.ConfigFileNames, config.FileScripts) {
+	for _, f := range config.ConfigFileNames {
 		if n := config.FileFormat(config.DefaultConfigText(f, nil)); n != config.ConfigVersion {
 			t.Errorf("default %s has CONFIG_VERSION %d", f, n)
 		}

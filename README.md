@@ -50,7 +50,7 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | **[Server](docs/server.md)** | The CLI installed as a service, recording from boot, with webhook alerts and, when you turn it on, a **web page** (HTTPS): graphs, every incident and its verdict, every export and, signed in, Settings and Profiles. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
 | **[Desktop app](docs/gui-linux.md)** | The server, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
 | **[Viewer](docs/viewer.md)** | The analysis and window without the monitor. Portable, nothing to install: shows a **Viewer export** (or evidence ZIP, or a folder of logs) from another computer in the same dashboard, read-only. A single `.exe` on Windows, an AppImage on Linux. | ✓ | ✓ | |
-| **[Scripts](docs/scripts.md)** | A lighter version of the app, pending a complete rewrite from scratch. Not available yet. The RMM scripts (for NinjaOne and similar) are suspended and will be designed last, to work with them. | | | |
+| **[Scripts](docs/scripts.md)** | Planned: a lighter version of the app, written from scratch near v1.0, with RMM scripts (for NinjaOne and similar) designed last, to work with them. Not available yet. | | | |
 
 macOS isn't supported yet: [the programs are to come](docs/testing.md#macos). [Editions](docs/editions.md) describes each one in more detail.
 

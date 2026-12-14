@@ -29,7 +29,7 @@ func TestPinRMMScript(t *testing.T) {
 	msi := filepath.Join(dir, "DropTrace-v9.9.9-x64.msi")
 	os.WriteFile(msi, []byte("not really an msi"), 0o644)
 	run := func() error {
-		return exec.Command("sh", "../../scripts/tools/pin-rmm.sh", script, "v9.9.9", msi).Run()
+		return exec.Command("sh", "../../packaging/windows/pin-rmm.sh", script, "v9.9.9", msi).Run()
 	}
 	if err := run(); err != nil {
 		t.Fatal(err)

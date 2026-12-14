@@ -54,8 +54,8 @@ Planned after v1.0: the Linux app in **user mode**, running the monitor as you w
 
 ## Scripts
 
-> [!WARNING]
-> **Pending a complete rewrite from scratch.** The scripts will be a lighter version of the app, for network stability monitoring only. Nothing is available yet, and no release includes them. The RMM scripts are suspended: they'll be designed last, to work with the rewritten scripts.
+> [!NOTE]
+> **Planned, not available.** The scripts will be a lighter version of the app, for network stability monitoring only, written from scratch near v1.0. The RMM scripts will be designed last, to work with them ([Scripts](scripts.md)).
 
 ## Viewer
 

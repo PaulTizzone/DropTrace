@@ -108,10 +108,10 @@ Usage: %s <command> [options]
   cleanup             Run log cleanup now (it also runs by itself).
   test-webhook        Send a test alert to WEBHOOK_URL (as root/administrator).
   healthcheck         Exit 0 if the monitor is running and recording.
-  default-config [events|report|secrets|scripts|compose] [--out FILE]
-                      Print (or save) droptrace.conf, events.conf, report.conf,
-                      secrets.conf or the scripts' droptrace-scripts.conf with
-                      every setting and its default, or the Docker Compose file.
+  default-config [events|report|secrets|compose] [--out FILE]
+                      Print (or save) droptrace.conf, events.conf, report.conf
+                      or secrets.conf with every setting and its default, or
+                      the Docker Compose file.
   version             Show the version and edition.
 
 Options for every command:
@@ -177,12 +177,10 @@ func cmdDefaultConfig(opts []string) int {
 			file = config.FileReport
 		case o == "secrets" || o == config.FileSecrets:
 			file = config.FileSecrets
-		case o == "scripts" || o == config.FileScripts:
-			file = config.FileScripts
 		case o == "compose" || o == "docker-compose.yml":
 			file = "docker-compose.yml"
 		default:
-			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report, secrets, scripts, compose and --out FILE (got %q)\n", about.Name, o)
+			fmt.Fprintf(os.Stderr, "%s: default-config takes events, report, secrets, compose and --out FILE (got %q)\n", about.Name, o)
 			return 1
 		}
 	}

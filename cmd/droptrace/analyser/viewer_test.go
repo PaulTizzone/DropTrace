@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -278,26 +276,5 @@ func TestViewerBackslashZip(t *testing.T) {
 	defer src.Close()
 	if src.Info.Checked != 1 || len(src.Info.Problems) != 0 || src.Info.Host != "PC1" {
 		t.Errorf("info %+v", src.Info)
-	}
-}
-
-// The bash engine's collect --viewer is refused, saying why, until the
-// scripts write log format 3 (#20).
-func TestScriptsViewerExportIsRefused(t *testing.T) {
-	if _, err := exec.LookPath("bash"); err != nil || runtime.GOOS == "windows" {
-		t.Skip("needs bash")
-	}
-	keepZone(t)
-	logs := t.TempDir()
-	today := time.Now().Format(human.DayFormat)
-	os.WriteFile(filepath.Join(logs, "droptrace-"+today+".log"), []byte(strings.ReplaceAll(scriptsDay, "2026-12-04", today)), 0o644)
-	out := filepath.Join(t.TempDir(), "v.tar.gz")
-	cmd := exec.Command("bash", "../../../scripts/engine/droptrace.sh", "collect", "--viewer", "--days", "1", "--out", out)
-	cmd.Env = append(os.Environ(), "DT_LOG_DIR="+logs, "HOME="+t.TempDir())
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, b)
-	}
-	if _, err := OpenViewerSource(out); err == nil || !strings.Contains(err.Error(), "log format 2") {
-		t.Errorf("the scripts' export: %v", err)
 	}
 }
