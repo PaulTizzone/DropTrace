@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Changed
+
+- README: badges under the title, the "in active development" and "not tested on real systems" warnings removed, and the Use at your own risk and cybersecurity baseline notices combined into one short Caution (detail on the Wiki's new Caution page).
+
 ## v0.7.0-beta - 2026-12-14
 
 ### Added

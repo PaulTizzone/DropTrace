@@ -5,7 +5,7 @@ How DropTrace measures up against common cybersecurity baselines, edition by edi
 DropTrace is free and built at no cost (see the notice in the [README](../README.md)), so it doesn't meet every control a baseline expects: some need money (a code-signing certificate, an independent audit, a professional code review) or more people than one maintainer. This page says which controls apply, which editions meet them, which don't, and the workaround where there is one. The [summary](#summary) at the end lists every gap in one table.
 
 > [!IMPORTANT]
-> **Nothing here has been tested on installed systems yet** ([Testing status](testing.md)). The marks come from the code, the CI checks and the documentation of the current main branch (ahead of the next release), not from a lab or an audit. Check them yourself before you rely on them, and pilot DropTrace on lab machines first.
+> **The marks aren't a lab result or an audit** ([Testing status](testing.md) lists what has run on installed systems). They come from the code, the CI checks and the documentation of the current main branch (ahead of the next release), not from a lab or an audit. Check them yourself before you rely on them, and pilot DropTrace on lab machines first.
 
 ## How to read this page
 

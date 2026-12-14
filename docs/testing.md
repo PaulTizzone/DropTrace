@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **DropTrace is tested on five systems only:** Debian 13, Arch Linux (CachyOS), Red Hat Enterprise Linux 10, Windows 11 Pro and Windows Server 2022, all on x64. Everything else in the supported-systems lists ([Linux](server.md#supported-systems), [Windows](windows.md#supported-systems), [scripts](scripts.md#supported-systems)) is built to work and should, but **isn't tested**. Try it somewhere that doesn't matter first, and please [open an issue](https://github.com/PaulTizzone/droptrace/issues) if something breaks.
 >
-> **The checklists below are only partly done.** A ticked box passed on that system, in the version shown. Everything else has only run in a sandboxed Linux environment and in CI ([below](#what-ci-and-the-sandbox-check)).
+> **The checklists below are only partly done.** A ticked box passed on that system, in the version shown. Each release is installed and updated on every test system and its dropouts, exports and web page are tried ([status](../dev-docs/status.md)), but not every box below has been ticked. Anything unticked has only run in the development container and in CI ([below](#what-ci-and-the-sandbox-check)).
 
 ## The test systems
 
@@ -28,7 +28,8 @@ Once it's published, before the release counts as done:
 - [x] The Docker image: `latest` and the version's tag are the same image; `docker compose pull && docker compose up -d` runs it (v0.5.1-beta)
 - [x] The Configurator page is live for the new version (v0.5.1-beta)
 - [x] `install.sh` (Debian and RHEL) and `install.ps1` (Windows 11) install the new version (v0.5.1-beta)
-- [ ] Upgrades from the previous release on each machine: Windows by running the new MSI (double-clicked, as most people do) and through the tray's **Install update**; Linux by running `install.sh` again
+- [x] Upgrades with `droptrace update` on all six test machines (Windows run elevated; Docker with `docker compose pull`) (v0.6.0-beta to v0.7.0-beta)
+- [ ] Upgrades the other ways: Windows by running the new MSI (double-clicked, as most people do) and through the tray's **Install update**; Linux through the desktop app's **Install update** and by running `install.sh` again
 
 ### Arch Linux / CachyOS
 
@@ -110,7 +111,7 @@ These are built for, and checked by CI or reasoning where they can be, but nobod
 ## What CI and the sandbox check
 
 - **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, webhooks, other formats refused, profiles, secrets, the Viewer and its exports, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI, the Viewer's exe and AppImages, the AppImage started and serving, the Configurator's WebAssembly checked in Node), the scripts parsed in bash and Windows PowerShell 5.1 and their config compared with the program's, govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
-- **In the sandbox (Linux, no real network, no desktop):** the server installed and uninstalled as a SysV service and as the `droptrace` user, the page served over HTTPS and its login answered (curl only), the dashboard and wizard in a headless browser with simulated data, the Viewer in a headless browser on a Viewer export of that data and on scripts logs, the Configurator in a headless browser (opening, pasting, both modes, making the files), the bash engine logging a simulated dropout with stand-in tools, ping replies on loopback. The GTK code was only type-checked there.
+- **In the development container (Linux, no desktop of its own):** the server installed and uninstalled as a SysV service and as the `droptrace` user, the page served over HTTPS and its login answered (curl only), the dashboard and wizard in a headless browser with simulated data, the Viewer in a headless browser on a Viewer export of that data and on scripts logs, the Configurator in a headless browser (opening, pasting, both modes, making the files), the bash engine logging a simulated dropout with stand-in tools, ping replies on loopback. The desktop app builds there against the real GTK libraries and runs on a virtual display, where it is screenshotted.
 
 ## macOS
 
