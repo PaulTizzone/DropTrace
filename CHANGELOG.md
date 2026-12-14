@@ -6,6 +6,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+## v0.7.2-beta - 2026-12-14
+
 ### Security
 
 - Windows: switching to `LOGS_READABLE_BY=admins` now takes every user's read access off the log files already there, not only the folder: when the change was made in the signed-in desktop session (tested with an elevated task there), Windows left them readable, today's log included, by anyone who knew a file's name. Every install, update and settings save now resets them, so updating repairs a machine already switched (#108).
