@@ -1,5 +1,7 @@
 # Monitoring: verdicts, CGNAT, events, alerts, speed test
 
+**Only what DropTrace measures (Paul 2026-12-14):** outside services' logs and other devices' own records (the router's syslog, #90) aren't taken in; a professional or an AI analyses them alongside DropTrace's evidence.
+
 ## Verdicts (where the pings stopped during a dropout)
 
 From what kept answering; hops must have answered reliably in the 10 minutes before (30+ pings, 80%). The reply history carries over a monitor restart (#71: every settings change and update restarts it); a probe pinged too few times before says so ("too few to judge"), not that it wasn't answering.
