@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 )
@@ -142,5 +145,40 @@ func TestWebDiagnosticsNoLogin(t *testing.T) {
 		} else if bytes.Contains(body, []byte("private words")) {
 			t.Errorf("%s holds the entry", path)
 		}
+	}
+}
+
+// The desktop app with LOGS_READABLE_BY=admins, as a standard user: the
+// logs can't be read, so the tab says so instead of an error, and a save goes
+// to the admin prompt rather than "the monitor isn't running". Settings the
+// account can't read still give this profile's path, not the defaults'.
+func TestWebDiagnosticsLocked(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs Unix permissions and a standard user")
+	}
+	dir := t.TempDir()
+	logs := filepath.Join(dir, "logs")
+	os.MkdirAll(logs, 0o755)
+	cfgPath := filepath.Join(dir, "droptrace.conf")
+	if err := config.SaveConfigSet(cfgPath, map[string]string{"LOG_DIR": logs}, true); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(logs, 0)
+	t.Cleanup(func() { os.Chmod(logs, 0o755) })
+	a := NewApp(cfgPath)
+	a.Fixed, a.RequestsDir = true, filepath.Join(dir, "requests")
+	h := a.Routes()
+	if l := diagGet(t, h); l.Locked == "" || l.Error != "" || !l.CanEdit {
+		t.Errorf("locked logs: %+v", l)
+	}
+	code, _, b := ServeInProcess(h, "POST", "/app/diagnostics", []byte(`{"op":"add","entry":{"notes":"x"}}`))
+	if code != 200 || !strings.Contains(string(b), `"needs_admin":true`) {
+		t.Errorf("a save with locked logs: %d %s", code, b)
+	}
+
+	os.Chmod(cfgPath, 0)
+	t.Cleanup(func() { os.Chmod(cfgPath, 0o644) })
+	if cfg, _ := NewApp(cfgPath).Config(); cfg.Path != cfgPath {
+		t.Errorf("unreadable settings: path %q", cfg.Path)
 	}
 }

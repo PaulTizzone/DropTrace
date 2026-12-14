@@ -181,7 +181,14 @@ func (a *App) Config() (*config.Config, *logstore.Store) {
 	if a.cfg == nil || !mod.Equal(a.cfgMod) {
 		cfg, _, err := config.LoadConfig(path)
 		if cfg == nil {
+			// Unreadable (LOGS_READABLE_BY=admins makes the profile's
+			// settings root's): the defaults, but still this profile's, so
+			// the page looks in its log folder and can tell why it's locked.
 			cfg, _ = config.BuildConfig(nil, true)
+			cfg.Path, cfg.Profile = path, config.ProfileOf(path)
+			if cfg.Profile != "" && strings.TrimSpace(cfg.Raw["LOG_DIR"]) == "" {
+				cfg.LogDir = config.ProfileLogDir(cfg.Profile)
+			}
 		}
 		config.ApplyTimezone(cfg)
 		a.cfg, a.cfgErr, a.cfgMod = cfg, err, mod

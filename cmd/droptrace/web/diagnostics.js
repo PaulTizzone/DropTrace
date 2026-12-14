@@ -38,9 +38,10 @@
       return;
     }
     if (data.error) kids.push(el("div", { class: "note bad", text: data.error }));
+    if (data.locked) kids.push(el("div", { class: "note", text: data.locked }));
     if (data.can_edit) kids.push(form());
     else if (data.why) kids.push(el("div", { class: "note", text: data.why }));
-    kids.push(history());
+    if (!data.locked) kids.push(history());
     root().replaceChildren(...kids);
   }
 

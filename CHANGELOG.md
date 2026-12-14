@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Fixed
+
+- With `LOGS_READABLE_BY=admins`, a standard user's desktop app: the Diagnostics tab says the entries can't be shown there and saves a new one through the administrator prompt (it said the monitor wasn't running, or showed no entries), and on Linux the Overview says only administrators can read the logs (it suggested restarting the service) (#100).
+
 ## v0.7.1-beta - 2026-12-14
 
 ### Added

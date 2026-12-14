@@ -96,6 +96,7 @@ type diagList struct {
 	Entries []diagView  `json:"entries"`
 	Error   string      `json:"error,omitempty"`  // the file can't be used
 	Hidden  bool        `json:"hidden,omitempty"` // left out: a web page with no login
+	Locked  string      `json:"locked,omitempty"` // this account can't read the logs (LOGS_READABLE_BY=admins)
 	CanEdit bool        `json:"can_edit"`         // this page may make changes
 	Why     string      `json:"why,omitempty"`    // why it can't
 	Choices diagChoices `json:"choices"`
@@ -116,7 +117,11 @@ func (a *App) diagnosticsList(rw http.ResponseWriter, r *http.Request) {
 		out.Why = a.diagWhy
 	}
 	out.CanEdit = out.Why == ""
-	if f, err := analyser.ReadDiagnostics(cfg.LogDir); err != nil {
+	if out.CanEdit && engine.LogsLocked(cfg.LogDir) {
+		// LOGS_READABLE_BY=admins: the entries can't be read, but one can
+		// still be added through the admin prompt.
+		out.Locked = "Only administrators can read DropTrace's logs on this computer, so the entries aren't shown here. You can still add one: saving asks for an administrator. To see or change them: droptrace diagnostics, as an administrator."
+	} else if f, err := analyser.ReadDiagnostics(cfg.LogDir); err != nil {
 		out.Error = err.Error()
 		out.CanEdit = false
 	} else {
@@ -183,6 +188,11 @@ func (a *App) diagnose(c analyser.DiagChange) (id int, needsAdmin bool, err erro
 	}
 	if !a.Fixed && !config.IsActiveConfig(a.Path()) {
 		return 0, false, fmt.Errorf("entries are saved by the monitor, which records %s: show that profile to change them", config.ActiveProfile())
+	}
+	if engine.LogsLocked(cfg.LogDir) {
+		// LOGS_READABLE_BY=admins: this account can't see the monitor's
+		// status or use the requests folder, so the admin prompt saves it.
+		return 0, true, nil
 	}
 	if _, fresh := engine.ReadStatus(cfg.LogDir); !fresh {
 		return 0, false, errors.New("the monitor isn't running, so it can't save the entry: start it first")
