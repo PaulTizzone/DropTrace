@@ -8,7 +8,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Removed
 
-- The old bash and PowerShell scripts and RMM scripts, on hold since they were left out of releases: they wrote a log format the programs no longer read. The Configurator's Scripts mode and `droptrace default-config scripts` went with them. The scripts will be rewritten near v1.0 (#20).
+- The old bash and PowerShell scripts and RMM scripts (`DropTrace-RMM.ps1` too), on hold since they were left out of releases: they wrote a log format the programs no longer read. The Configurator's Scripts mode and `droptrace default-config scripts` went with them. The scripts will be rewritten near v1.0 (#20).
 
 ## v0.7.2-beta - 2026-12-14
 

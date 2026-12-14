@@ -174,7 +174,7 @@ jobs:
         run: |
           ./packaging/windows/build.ps1 -Version $env:TAG -Arch x64
           ./packaging/windows/build.ps1 -Version $env:TAG -Arch arm64
-          Copy-Item packaging/windows/install.ps1 dist/   # DropTrace-RMM.ps1 is on hold (not released)
+          Copy-Item packaging/windows/install.ps1 dist/
 
       # Code signing isn't set up yet, so releases are unsigned (see
       # docs/SIGNING.md). When it is, set the repository variable

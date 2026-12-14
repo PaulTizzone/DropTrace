@@ -21,9 +21,8 @@
 
     & ([scriptblock]::Create((irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1))) -Version 0.4.0
 
-  For RMM tools (NinjaOne and others) use DropTrace-RMM.ps1 instead (from the
-  release, or packaging/windows/ in the repo):
-  it does this and more (status, logs, settings, uninstall) with exit codes.
+  For RMM tools (NinjaOne and others), deploy the MSI with the tool's own
+  software deployment instead (docs/hardening.md).
 #>
 param(
     [hashtable] $Settings = @{},
