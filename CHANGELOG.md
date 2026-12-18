@@ -12,6 +12,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Settings DropTrace no longer has (such as `DROP_AFTER` or `TARGET`) can be taken out of the config files: **Remove …** on the note at the top of Settings, or `droptrace set --clear-removed` (#107).
 - A [Network lockdown](docs/network-lockdown.md) page: what DropTrace needs from the network, what's optional, and how to allow only that (#113).
 
+### Changed
+
+- DropTrace is now licensed under the GNU GPL, version 3 or later, instead of the MIT licence. It stays free to use, copy and change; anyone who passes on a copy, changed or not, must pass on its source under the GPL too. v0.7.2-beta and earlier stay under MIT (#115).
+
 ### Fixed
 
 - The PDF's charts show the date beside the time when they run past midnight, so a report over a day no longer seems to go back in time (#114).

@@ -131,6 +131,9 @@
         <Component Id="License" Guid="*">
           <File Id="LicenseFile" Source="$(BinDir)\LICENSE.txt" KeyPath="yes" />
         </Component>
+        <Component Id="Notice" Guid="*">
+          <File Id="NoticeFile" Source="$(BinDir)\NOTICE.txt" KeyPath="yes" />
+        </Component>
         <Component Id="ExampleConfig" Guid="*">
           <File Id="ExampleConfigFile" Source="$(BinDir)\droptrace.conf.example" KeyPath="yes" />
         </Component>
@@ -174,6 +177,7 @@
       <ComponentRef Id="WebView2Loader" />
       <ComponentRef Id="Marker" />
       <ComponentRef Id="License" />
+      <ComponentRef Id="Notice" />
       <ComponentRef Id="ExampleConfig" />
       <ComponentRef Id="ExampleEvents" />
       <ComponentRef Id="ExampleReport" />

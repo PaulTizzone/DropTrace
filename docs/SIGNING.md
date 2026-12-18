@@ -67,7 +67,7 @@ MSI installed by hand. Say so in the release notes.
 
 ## The plan
 
-1. **SignPath Foundation** (free for open-source projects). The MIT License is
+1. **SignPath Foundation** (free for open-source projects). The GPLv3 is
    OSI-approved, and the builds already happen in GitHub Actions from the public
    source, which SignPath requires. Their other conditions: a manual approval
    for every release, MFA on the GitHub and SignPath accounts, a code signing

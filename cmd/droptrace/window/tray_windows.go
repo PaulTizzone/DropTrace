@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package window
 
 import (
@@ -423,7 +425,7 @@ func onMenu(id int) {
 	case cmdCheckUpdate:
 		go checkUpdateMenu()
 	case cmdAbout:
-		msg := fmt.Sprintf("DropTrace %s\n\nLogs internet dropouts as evidence for your ISP.\n\nService: %s\nConfig: %s\n\nhttps://github.com/PaulTizzone/droptrace\n\nCopyright (c) 2026 Paul Tizzone. MIT License. No warranty.",
+		msg := fmt.Sprintf("DropTrace %s\n\nLogs internet dropouts as evidence for your ISP.\n\nService: %s\nConfig: %s\n\nhttps://github.com/PaulTizzone/droptrace\n\nCopyright (c) 2026 Paul Tizzone. GNU GPL v3 or later. No warranty.",
 			about.Version, platform.ServiceStateText(), tray.app.Path())
 		messageBox(0, msg, mbIconInfo)
 	case cmdExit:

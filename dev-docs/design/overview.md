@@ -17,9 +17,9 @@ The design as agreed with Paul. Ask before deviating. When a decision changes, e
 
 ## Licence
 
-- MIT, `Copyright (c) 2026 Paul Tizzone` (from 28b38fb). Commits before it stay under The Unlicense.
-- The change was silent: no changelog or notice anywhere. "Free" in the sense of no cost stays.
-- The licence is named in LICENSE, the README's Caution box, the Windows tray About box, the Docker image label (LICENSE is copied into the image as /LICENSE), docs/SIGNING.md and docs/security-baselines.md (PA3). Keep them in step.
+- GPL-3.0-or-later (#115, Paul, 2026-12-18), from the release after v0.7.2-beta: v0.7.2-beta and earlier stay MIT (from 28b38fb), and commits before 28b38fb under The Unlicense. Paul chose the GPL over a non-commercial licence knowing it allows selling: it stays open source (OSI-approved, as SignPath's free signing needs), and anyone passing on a copy must pass on the source.
+- LICENSE is the GPLv3 text unchanged from gnu.org, so GitHub and Scorecard recognise it. NOTICE holds the copyright, the "or later" grant and a section 7 additional permission for Microsoft's WebView2Loader.dll; it ships beside LICENSE (MSI and Windows ZIP as NOTICE.txt, the Docker image as /NOTICE). Every Go file starts with `// SPDX-License-Identifier: GPL-3.0-or-later`: new ones too.
+- The licence is named in LICENSE and NOTICE, the README's badge and Caution box, the Windows tray About box, the Docker image label, docs/SIGNING.md, and the Wiki's Caution and Security Baselines (PA3) pages. Keep them in step.
 
 ## Testing scope
 

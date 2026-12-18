@@ -5,7 +5,7 @@
   <a href="https://github.com/PaulTizzone/droptrace/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/PaulTizzone/droptrace/ci.yml?branch=main&label=CI" alt="CI"></a>
   <a href="https://github.com/PaulTizzone/droptrace/security/code-scanning"><img src="https://img.shields.io/badge/CodeQL-enabled-brightgreen" alt="CodeQL code scanning"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/PaulTizzone/droptrace"><img src="https://api.scorecard.dev/projects/github.com/PaulTizzone/droptrace/badge" alt="OpenSSF Scorecard"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/PaulTizzone/droptrace" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/PaulTizzone/droptrace" alt="GPLv3 licence"></a>
   <a href="https://github.com/PaulTizzone/droptrace/releases"><img src="https://img.shields.io/github/downloads/PaulTizzone/droptrace/total" alt="Release downloads"></a>
 </p>
 <p align="center">
@@ -24,7 +24,7 @@
 > **Code Review.** The repository owner has no Go experience, and the code has only been reviewed by AI: by other instances of Claude and by Gemini. No person has reviewed it line by line.
 
 > [!CAUTION]
-> **Use at your own risk.** DropTrace is [MIT-licensed](LICENSE) with **no warranty**, and its owner takes no responsibility for any problem, damage or loss from using it. Review the code before you deploy it, especially anything that runs as root or administrator. It's a free project, so it has no paid security controls (a code-signing certificate, an independent audit or a professional code review) and doesn't meet every security baseline, including parts of the ASD's Essential Eight. Try it somewhere that doesn't matter first. [More detail](https://github.com/PaulTizzone/droptrace/wiki/Caution) · [Security baselines](docs/security-baselines.md)
+> **Use at your own risk.** DropTrace is [licensed under the GPLv3](LICENSE) with **no warranty**, and its owner takes no responsibility for any problem, damage or loss from using it. Review the code before you deploy it, especially anything that runs as root or administrator. It's a free project, so it has no paid security controls (a code-signing certificate, an independent audit or a professional code review) and doesn't meet every security baseline, including parts of the ASD's Essential Eight. Try it somewhere that doesn't matter first. [More detail](https://github.com/PaulTizzone/droptrace/wiki/Caution) · [Security baselines](docs/security-baselines.md)
 
 DropTrace logs intermittent internet dropouts as evidence for your ISP. It watches your connection every second, records **where** the pings stopped during each dropout (your home network, between your router and the ISP, or inside the ISP), and turns it all into a technical fault report you can send them.
 

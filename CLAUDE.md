@@ -1,6 +1,6 @@
 # DropTrace: notes for Claude
 
-DropTrace logs internet dropouts as evidence an ISP will accept (the fault report and evidence ZIP are the end product). Owner: Paul Tizzone. MIT licence. 100% AI-written: keep the README's AI Disclosure, Caution and Cybersecurity baseline notice boxes as Paul wrote them.
+DropTrace logs internet dropouts as evidence an ISP will accept (the fault report and evidence ZIP are the end product). Owner: Paul Tizzone. GPL-3.0-or-later (LICENSE, with NOTICE). 100% AI-written: keep the README's AI Disclosure, Caution and Cybersecurity baseline notice boxes as Paul wrote them.
 
 ## At the start of every task
 
