@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package platform
 
 // The clock check's wording on Windows (sys_windows.go), kept here so it's

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package platform
 
 // Kinds of web page sign-in, for the system's log (logSignIn). On Windows

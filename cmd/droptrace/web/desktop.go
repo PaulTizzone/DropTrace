@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package web
 
 // Desktop is how the Viewer's page asks this computer's desktop for things.

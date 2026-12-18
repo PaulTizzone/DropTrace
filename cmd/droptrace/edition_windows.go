@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package main
 
 const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynamic-setup] [--firewall] [--no-tray]

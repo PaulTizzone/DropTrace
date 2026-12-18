@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //go:build js
 
 // The browser build: only the configurator runs there (../configurator_js.go),

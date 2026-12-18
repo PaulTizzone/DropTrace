@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package analyser works out what was measured: events and incidents from
 // the rules, the baseline's limits, reports, the ISP report (PDF, CSV, text,
 // ZIP), alerts, and the Viewer's reading of another computer's logs.

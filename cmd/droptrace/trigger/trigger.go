@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package trigger is the dropout rule the engine and the analyser share
 // (docs/log-format.md): which ping rounds count, and when rounds in a row
 // with no answer make a dropout. The engine uses it to decide when to measure

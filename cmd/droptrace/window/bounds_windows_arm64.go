@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package window
 
 // put_Bounds takes a RECT by value. On ARM64 Windows a 16-byte struct travels

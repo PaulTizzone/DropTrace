@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Droptrace logs internet dropouts as evidence an ISP will accept. This
 // package is the command line: it reads the command and runs it with the
 // packages beside it, lowest first: about, human, platform, netprobe,

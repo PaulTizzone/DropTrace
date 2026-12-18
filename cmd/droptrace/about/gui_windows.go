@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package about
 
 // HasGUI: on Windows the desktop app (tray icon, dashboard window, Settings
