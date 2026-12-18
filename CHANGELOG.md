@@ -10,6 +10,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - The OpenSSF Scorecard runs weekly and on every push to main, with its results in code scanning and published to OpenSSF and a badge in the README, so the security baselines' Scorecard rows are measured (#97).
 - Settings DropTrace no longer has (such as `DROP_AFTER` or `TARGET`) can be taken out of the config files: **Remove …** on the note at the top of Settings, or `droptrace set --clear-removed` (#107).
+- A [Network lockdown](docs/network-lockdown.md) page: what DropTrace needs from the network, what's optional, and how to allow only that (#113).
 
 ### Fixed
 

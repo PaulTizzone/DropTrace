@@ -44,6 +44,8 @@ On Linux: `sudo ./install.sh DNS_SERVERS=system LOGS_READABLE_BY=admins`. Deploy
 
 ## Outbound connections
 
+What's required, what's optional and how to allow only DropTrace: [Network lockdown](network-lockdown.md).
+
 | What | Where | When | Turn off with |
 |---|---|---|---|
 | ICMP echo (ping) | `TARGETS` (default 8.8.8.8, 1.1.1.1, 9.9.9.9), `TARGETS6` if the machine has public IPv6, the router | Every second | Change the targets |
