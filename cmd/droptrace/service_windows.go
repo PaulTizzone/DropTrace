@@ -773,6 +773,13 @@ func cmdSet(cfgPath string, opts []string) int {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
 		return web.ApplyInvalid
 	}
+	if _, ok := changes[config.ClearRemovedKey]; ok && len(config.RemovedSettings(cfgPath)) == 0 {
+		delete(changes, config.ClearRemovedKey)
+		if len(changes) == 0 {
+			fmt.Println("No removed settings in the config files: nothing to clear.")
+			return 0
+		}
+	}
 	b, _ := json.Marshal(changes)
 	code := applyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)}, config.ChangeCommand)
 	switch code {
@@ -820,7 +827,7 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 		return web.ApplyInvalid
 	}
 	for k := range changes {
-		if !config.IsKnownKey(k) {
+		if !config.IsChangeKey(k) {
 			delete(changes, k)
 		}
 	}

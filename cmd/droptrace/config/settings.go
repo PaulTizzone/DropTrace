@@ -56,7 +56,11 @@ func PendingSettings(path string, values map[string]string) (changes, check map[
 		cur, hidden = set.All, set.SecretsHidden
 	}
 	changes = SettingsChanges(cur, values, hidden)
+	if values[ClearRemovedKey] == "1" && err == nil && len(set.Removed()) > 0 {
+		changes[ClearRemovedKey] = "1"
+	}
 	check = MergeValues(cur, changes)
+	delete(check, ClearRemovedKey)
 	if _, given := changes["WEB_PASSWORD_HASH"]; hidden && !given && strings.TrimSpace(check["WEB_USER"]) != "" {
 		check["WEB_PASSWORD_HASH"] = hiddenValue
 	}
@@ -114,6 +118,10 @@ func ApplySettingsNotedBy(path string, changes map[string]string, how, by string
 			logDirWas = cfg.LogDir
 		}
 	}
+	var removedWas []string
+	if _, ok := changes[ClearRemovedKey]; ok {
+		removedWas = RemovedSettings(path)
+	}
 	if err := ApplySettings(path, changes); err != nil {
 		return err
 	}
@@ -124,8 +132,12 @@ func ApplySettingsNotedBy(path string, changes map[string]string, how, by string
 	}
 	var keys []string
 	for k := range changes {
-		if k == PlainPasswordKey {
+		switch k {
+		case PlainPasswordKey:
 			k = "WEB_PASSWORD_HASH" // saved as its hash
+		case ClearRemovedKey:
+			keys = append(keys, removedWas...) // the lines taken out
+			continue
 		}
 		keys = append(keys, k)
 	}
@@ -159,6 +171,8 @@ func SaveConfigSet(main string, changes map[string]string, create bool) error {
 		}
 	}
 	// A password given in the clear is saved as its hash (password.go).
+	_, clearRemoved := changes[ClearRemovedKey]
+	delete(changes, ClearRemovedKey)
 	pw, dropPlain := changes[PlainPasswordKey]
 	if dropPlain {
 		delete(changes, PlainPasswordKey)
@@ -220,6 +234,13 @@ func SaveConfigSet(main string, changes map[string]string, create bool) error {
 		for _, name := range ConfigFileNames {
 			if hasKeyLine(set.Text[name], PlainPasswordKey) {
 				add(name, PlainPasswordKey, dropKey)
+			}
+		}
+	}
+	if clearRemoved { // the removed settings' lines go (#107)
+		for _, name := range ConfigFileNames {
+			for _, k := range removedIn(set.Text[name]) {
+				add(name, k, dropKey)
 			}
 		}
 	}
@@ -296,6 +317,10 @@ func SetArgs(opts []string, stdin io.Reader, stderr io.Writer) (map[string]strin
 		return nil
 	}
 	for _, o := range opts {
+		if o == "--clear-removed" {
+			changes[ClearRemovedKey] = "1"
+			continue
+		}
 		if o == "--stdin" || o == "-" {
 			b, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
 			if err != nil {

@@ -46,6 +46,9 @@ func WebSaveCheck(changes, cur map[string]string) map[string]string {
 	bad := map[string]string{}
 	for k, v := range changes {
 		v = strings.TrimSpace(v)
+		if k == ClearRemovedKey {
+			continue // takes out removed settings' lines only
+		}
 		if k != PlainPasswordKey && !IsKnownKey(k) {
 			bad[k] = "not a setting"
 			continue

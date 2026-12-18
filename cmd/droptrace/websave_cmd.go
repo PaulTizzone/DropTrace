@@ -87,7 +87,7 @@ func webSaveSettings(active string, req system.WebSaveRequest, res *system.WebSa
 	}
 	changes := map[string]string{}
 	for k, v := range req.Changes {
-		if config.IsKnownKey(k) {
+		if config.IsChangeKey(k) {
 			changes[k] = v
 		}
 	}

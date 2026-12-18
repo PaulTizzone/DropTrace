@@ -33,6 +33,7 @@ type SettingsPayload struct {
 	Env        map[string]string          `json:"env,omitempty"` // DT_ variables that override the file
 	Errors     map[string]string          `json:"errors"`
 	Warnings   []string                   `json:"warnings"`
+	Removed    []string                   `json:"removed,omitempty"` // removed settings with lines in the files (#107)
 	Adapters   []engine.AdapterInfo       `json:"adapters"`
 	Gateway    string                     `json:"gateway,omitempty"` // detected now
 	Files      map[string]string          `json:"files"`             // file name -> path
@@ -98,6 +99,7 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		warns = []string{err.Error()}
 	} else {
 		vals, exists, warns = set.All, set.Exists(config.FileCore), set.Warnings
+		p.Removed = set.Removed()
 	}
 	p.Exists, p.Warnings = exists, warns
 	p.Secrets = map[string]string{}

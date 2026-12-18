@@ -370,6 +370,27 @@
     updateFooter();
   }
 
+  // clearRemoved takes the lines of settings DropTrace no longer has out of
+  // the files, nothing else: only that key is sent, so other edits on the
+  // page stay unsaved (#107).
+  async function clearRemoved() {
+    S.saving = true;
+    render();
+    try {
+      const was = state.status && state.status.started;
+      const r = await NT.native("save-settings", { values: { CLEAR_REMOVED_SETTINGS: "1" } });
+      if (r.ok && r.restarting && WEB()) await waitForService(was);
+      if (r.cancelled) toast("Not removed: the administrator prompt was cancelled.", "bad");
+      else if (r.error) toast(r.error, "bad");
+      else if (r.errors) toast(Object.values(r.errors).join("; "), "bad");
+      else toast(r.nothing ? "There was nothing to remove." : "Removed. The service restarted with the same settings.", "good");
+    } catch (e) {
+      toast("Removing failed: " + e.message, "bad");
+    }
+    S.saving = false;
+    await load(true);
+  }
+
   /* ---------- the page ---------- */
 
   function render() {
@@ -392,7 +413,9 @@
       WEB() ? h("div", { class: "note" }, "Saving here hands the changes to DropTrace's settings helper on the computer, which checks them again, saves them into these files only, and restarts the service. " +
         "Settings shown greyed out can be changed only on the computer itself." + (WEB().secrets ? "" : " Secrets (the password, the webhook) need HTTPS.")) :
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + "."),
-      (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; ")) : null,
+      (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; "),
+        (d.removed || []).length && !S.saving ? h("div", { class: "set-intro-btns" }, h("button", { class: "btn small-btn", onclick: clearRemoved },
+          "Remove " + d.removed.join(", ") + " from the file")) : null) : null,
       d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null);
     const body = h("div", { class: "set-body" }, top, sections().map(renderSection));
     const footer = h("div", { class: "set-footer", id: "set-footer" });

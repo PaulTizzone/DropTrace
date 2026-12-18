@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -274,6 +275,55 @@ var removedKeys = map[string]string{
 	"WEBHOOK_EVENTS":   "WEBHOOK_SEVERITY in events.conf picks what to alert on",
 	"TARGET":           "use TARGETS (a list); TARGET was the old scripts' setting",
 	"TRACE_PROTOCOL":   "DropTrace always traces with ICMP; TRACE_PROTOCOL was the old scripts' setting",
+}
+
+// ClearRemovedKey, as a change set to "1", takes the lines of removedKeys out
+// of the config files (#107): the Settings page's "Remove them" and
+// `droptrace set --clear-removed`. It's not a setting, and only removed
+// settings' lines go: an unknown name (perhaps a typo) stays, with its note.
+const ClearRemovedKey = "CLEAR_REMOVED_SETTINGS"
+
+// IsChangeKey says a key can be handed to a save: a setting, or
+// ClearRemovedKey.
+func IsChangeKey(k string) bool { return k == ClearRemovedKey || IsKnownKey(k) }
+
+// removedIn lists the removed settings that have a line in a file's text.
+func removedIn(text string) []string {
+	var out []string
+	for _, l := range strings.Split(text, "\n") {
+		if k, _, ok := parseConfigLine(l); ok {
+			if _, gone := removedKeys[k]; gone {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
+// RemovedSettings lists the removed settings that still have lines in the
+// config files beside path, sorted, each once.
+func RemovedSettings(path string) []string {
+	set, err := ReadConfigSet(path)
+	if err != nil {
+		return nil
+	}
+	return set.Removed()
+}
+
+// Removed lists the removed settings that still have lines in the files.
+func (set *configSet) Removed() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, name := range ConfigFileNames {
+		for _, k := range removedIn(set.Text[name]) {
+			if !seen[k] {
+				seen[k] = true
+				out = append(out, k)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // UnusedKeys says which settings this build and packaging have no use for,

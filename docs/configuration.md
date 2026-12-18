@@ -183,7 +183,7 @@ The steps you've tried (restarting the modem, another cable and so on), the cond
 
 ## Removed in v1.0
 
-`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules, `LATENCY_HIGH` and `JITTER_HIGH`), `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`), `TARGET` (use `TARGETS`), and `TRACE_PROTOCOL`. They're ignored, and `check` says so.
+`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules, `LATENCY_HIGH` and `JITTER_HIGH`), `WEBHOOK_EVENTS` (now `WEBHOOK_SEVERITY`), `TARGET` (use `TARGETS`), and `TRACE_PROTOCOL`. They're ignored, and `check` says so. To take their lines out of the files: **Remove …** on the note at the top of Settings, or `sudo droptrace set --clear-removed` (Windows, as administrator: `droptrace.exe set --clear-removed`). Names DropTrace doesn't know at all (perhaps a typo) stay, with their note.
 
 ## Profiles
 
