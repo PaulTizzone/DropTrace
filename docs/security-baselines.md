@@ -43,7 +43,7 @@ Every requirement is a row with a mark per edition; the full tables and the note
 | **NIST SSDF (SP 800-218)** | How DropTrace is developed. | [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Security-Baselines#nist-secure-software-development-framework-sp-800-218) |
 | **OWASP ASVS** | The server edition's web page (Server and Docker). | [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Security-Baselines#owasp-asvs-the-web-page) |
 | **CIS Docker Benchmark** | The Docker image and `docker-compose.yml`. | [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Security-Baselines#cis-docker-benchmark-the-docker-image) |
-| **SLSA and OpenSSF Scorecard** | How releases are built and published. | [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Security-Baselines#supply-chain-slsa-openssf-scorecard) |
+| **SLSA and OpenSSF Scorecard** | How releases are built and published. The Scorecard checks are measured weekly: [current results](https://scorecard.dev/viewer/?uri=github.com/PaulTizzone/DropTrace). | [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Security-Baselines#supply-chain-slsa-openssf-scorecard) |
 
 ## The DropTrace Viewer
 
