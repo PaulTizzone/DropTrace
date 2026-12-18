@@ -22,7 +22,7 @@ func TestGoFilesHaveSPDXLine(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !strings.HasPrefix(string(b), line) {
+		if !strings.HasPrefix(lf(b), line) {
 			t.Errorf("%s doesn't start with %q", path, strings.TrimSpace(line))
 		}
 		return nil
@@ -39,7 +39,7 @@ func TestLicenceFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(lic), "                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n") {
+	if !strings.HasPrefix(lf(lic), "                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n") {
 		t.Error("LICENSE isn't the GPLv3 text")
 	}
 	notice, err := os.ReadFile("../../NOTICE")
@@ -47,8 +47,13 @@ func TestLicenceFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Copyright (C) 2026 Paul Tizzone", "either version 3 of the License, or (at your option) any later\nversion", "WebView2Loader.dll"} {
-		if !strings.Contains(string(notice), want) {
+		if !strings.Contains(lf(notice), want) {
 			t.Errorf("NOTICE doesn't say %q", want)
 		}
 	}
+}
+
+// lf gives a file's text with Unix line endings: Windows checkouts have CRLF.
+func lf(b []byte) string {
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
