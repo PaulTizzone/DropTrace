@@ -371,13 +371,12 @@ func (p *pdf) drawChart(rep *Report, title, unit string, series []chartSeries, d
 		}
 	}
 	// time axis labels
-	span := rep.To - rep.From
-	format := "15:04"
-	if span > 2*86400 {
-		format = "Jan 2"
+	labelT := func(i int) int64 {
+		return rep.Series[0].T + int64(float64(n)*float64(rep.Step)*float64(i)/4)
 	}
+	format := chartTimeFormat(rep.To-rep.From, labelT(0), labelT(4))
 	for i := 0; i <= 4; i++ {
-		t := rep.Series[0].T + int64(float64(n)*float64(rep.Step)*float64(i)/4)
+		t := labelT(i)
 		lx := plotX + plotW*float64(i)/4
 		s := time.Unix(t, 0).Format(format)
 		tw := textWidth(s, 7, "F1")
@@ -389,6 +388,19 @@ func (p *pdf) drawChart(rep *Report, title, unit string, series []chartSeries, d
 		p.text(lx, top+h+9, 7, "F1", cMuted, s)
 	}
 	p.y = top + h + 20
+}
+
+// chartTimeFormat is the time axis's label format: the time alone within a
+// day, the date with it when the chart runs into another day (so the labels
+// don't seem to go backwards at midnight, #114), the date alone past 2 days.
+func chartTimeFormat(span, first, last int64) string {
+	if span > 2*86400 {
+		return "Jan 2"
+	}
+	if time.Unix(first, 0).Format("2006-01-02") != time.Unix(last, 0).Format("2006-01-02") {
+		return "Jan 2 15:04"
+	}
+	return "15:04"
 }
 
 func niceMax(v float64) float64 {

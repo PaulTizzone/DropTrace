@@ -10,6 +10,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - The OpenSSF Scorecard runs weekly and on every push to main, with its results in code scanning and published to OpenSSF and a badge in the README, so the security baselines' Scorecard rows are measured (#97).
 
+### Fixed
+
+- The PDF's charts show the date beside the time when they run past midnight, so a report over a day no longer seems to go back in time (#114).
+
 ### Removed
 
 - The old bash and PowerShell scripts and RMM scripts (`DropTrace-RMM.ps1` too), on hold since they were left out of releases: they wrote a log format the programs no longer read. The Configurator's Scripts mode and `droptrace default-config scripts` went with them. The scripts will be rewritten near v1.0 (#20).
