@@ -112,14 +112,14 @@ type gtkUI struct{}
 func (gtkUI) PickFolder(title string) (string, bool) { return fileDialog(1, title, "") }
 func (gtkUI) SaveFile(name string) (string, bool)    { return fileDialog(0, "Save "+name, name) }
 
-func fileDialog(mode int, title, suggested string) (string, bool) {
+func fileDialog(mode C.int, title, suggested string) (string, bool) {
 	var out string
 	var ok bool
 	onMain(func() {
 		ct, cs := C.CString(title), C.CString(suggested)
 		defer C.free(unsafe.Pointer(ct))
 		defer C.free(unsafe.Pointer(cs))
-		if r := C.dt_file_dialog(C.int(mode), ct, cs); r != nil {
+		if r := C.dt_file_dialog(mode, ct, cs); r != nil {
 			out, ok = C.GoString(r), true
 			C.free(unsafe.Pointer(r))
 		}

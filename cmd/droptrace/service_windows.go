@@ -445,7 +445,7 @@ func setServiceExtras(svc uintptr) {
 		Command     *uint16
 		Count       uint32
 		Actions     *scAction
-	}{ResetPeriod: 86400, Count: uint32(len(actions)), Actions: &actions[0]}
+	}{ResetPeriod: 86400, Count: uint32(len(actions)), Actions: &actions[0]} // #nosec G115 -- a few restart actions
 	platform.ProcChangeServiceConfig2W.Call(svc, 2, uintptr(unsafe.Pointer(&fa))) // SERVICE_CONFIG_FAILURE_ACTIONS
 	// The service's own SID (NT SERVICE\droptrace) in its token, whatever
 	// account it runs as: the folders' permissions name that SID.
@@ -520,7 +520,7 @@ func removeAllOrOnReboot(dir string) (later bool) {
 			dirs = append(dirs, p)
 			return nil
 		}
-		if os.Remove(p) != nil && moveOnReboot(p) == nil {
+		if os.Remove(p) != nil && moveOnReboot(p) == nil { // #nosec G122 -- the program folder, which only administrators can write
 			later = true
 		}
 		return nil
@@ -599,7 +599,7 @@ func killTray() {
 	var pe processEntry
 	pe.Size = uint32(unsafe.Sizeof(pe))
 	for r, _, _ := platform.ProcProcess32FirstW.Call(snap, uintptr(unsafe.Pointer(&pe))); r != 0; r, _, _ = platform.ProcProcess32NextW.Call(snap, uintptr(unsafe.Pointer(&pe))) {
-		if strings.EqualFold(syscall.UTF16ToString(pe.ExeFile[:]), platform.TrayExeName) && pe.ProcessID != uint32(os.Getpid()) {
+		if strings.EqualFold(syscall.UTF16ToString(pe.ExeFile[:]), platform.TrayExeName) && pe.ProcessID != uint32(os.Getpid()) { // #nosec G115 -- a process ID, 32 bits on Windows
 			if h, err := syscall.OpenProcess(0x0001, false, pe.ProcessID); err == nil { // PROCESS_TERMINATE
 				platform.ProcTerminateProcess.Call(uintptr(h), 0)
 				syscall.CloseHandle(h)

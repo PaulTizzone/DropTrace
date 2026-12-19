@@ -226,7 +226,7 @@ func CmdTray(cfgPath string, opts []string) int {
 	var m winMsg
 	for {
 		r, _, _ := platform.ProcGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-		if r == 0 || int32(r) == -1 {
+		if r == 0 || int32(r) == -1 { // #nosec G115 -- a Win32 handle checked against -1 (INVALID_HANDLE_VALUE)
 			break
 		}
 		platform.ProcTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
@@ -238,7 +238,7 @@ func CmdTray(cfgPath string, opts []string) int {
 
 func registerMessage(name string) uint32 {
 	r, _, _ := platform.ProcRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(platform.U16(name))))
-	return uint32(r)
+	return uint32(r) // #nosec G115 -- a Win32 return value, 32 bits by the API
 }
 
 func MakeIcon(s IconState, size int) uintptr {
@@ -388,7 +388,7 @@ func showMenu() {
 	platform.ProcSetForegroundWindow.Call(tray.hwnd)
 	// TPM_RIGHTBUTTON | TPM_RIGHTALIGN | TPM_BOTTOMALIGN: open up and to the left
 	// of the pointer, the usual place for a tray menu.
-	platform.ProcTrackPopupMenu.Call(m, 0x0002|0x0008|0x0020, uintptr(pt.X), uintptr(pt.Y), 0, tray.hwnd, 0)
+	platform.ProcTrackPopupMenu.Call(m, 0x0002|0x0008|0x0020, uintptr(pt.X), uintptr(pt.Y), 0, tray.hwnd, 0) // #nosec G115 -- screen coordinates, passed through as the API expects
 	platform.ProcPostMessageW.Call(tray.hwnd, 0, 0, 0)
 	platform.ProcDestroyMenu.Call(m)
 }
@@ -533,7 +533,7 @@ func offerWebView2Install() {
 			runOnUI(func() { messageBox(0, "The downloaded installer wasn't run: "+err.Error()+"."+yourself, mbIconWarning) })
 			return
 		}
-		cmd := exec.Command(path)
+		cmd := exec.Command(path) // #nosec G204 -- the WebView2 installer, run only after checking it's signed by Microsoft
 		if err := cmd.Run(); err != nil {
 			runOnUI(func() { messageBox(0, "The WebView2 installer didn't finish: "+err.Error(), mbIconWarning) })
 			return
@@ -559,7 +559,7 @@ func messageBox(owner uintptr, text string, flags uint32) int {
 func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 	switch {
 	case hwnd == tray.hwnd:
-		switch uint32(msg) {
+		switch uint32(msg) { // #nosec G115 -- a Win32 return value, 32 bits by the API
 		case wmTrayCallback:
 			switch uint32(lparam & 0xffff) {
 			case ninSelect, ninKeySelect, wmLButtonDbl:
@@ -600,12 +600,12 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 			platform.ProcPostQuitMessage.Call(0)
 			return 0
 		}
-		if tray.taskbarMsg != 0 && uint32(msg) == tray.taskbarMsg {
+		if tray.taskbarMsg != 0 && uint32(msg) == tray.taskbarMsg { // #nosec G115 -- a Win32 return value, 32 bits by the API
 			addTrayIcon() // Explorer restarted: put the icon back
 			return 0
 		}
 	case hwnd == dash.hwnd && hwnd != 0:
-		switch uint32(msg) {
+		switch uint32(msg) { // #nosec G115 -- a Win32 return value, 32 bits by the API
 		case wmSize:
 			resizeWebView()
 			return 0

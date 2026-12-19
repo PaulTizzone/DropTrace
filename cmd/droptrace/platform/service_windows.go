@@ -66,7 +66,7 @@ func SetFolderSDDL(dir, sddl string) error {
 }
 
 func HiddenCommand(name string, args ...string) *exec.Cmd {
-	cmd := exec.Command(name, args...)
+	cmd := exec.Command(name, args...) // #nosec G204 -- callers pass system tools by full path, no shell
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	return cmd
 }
@@ -92,7 +92,7 @@ func RegSet(path, name string, typ uint32, value any) error {
 		u := Utf16z(v)
 		data = unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), len(u)*2)
 	case uint32:
-		data = []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)}
+		data = []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)} // #nosec G115 -- a DWORD split into its bytes
 	}
 	if r, _, _ := procRegSetValueExW.Call(uintptr(key), uintptr(unsafe.Pointer(U16(name))), 0, uintptr(typ), uintptr(unsafe.Pointer(&data[0])), uintptr(len(data))); r != 0 {
 		return syscall.Errno(r)

@@ -57,7 +57,7 @@ func pickFile(owner uintptr, title, filter string) (string, bool) {
 	if _, err := os.Stat(dir); err != nil {
 		dir = home
 	}
-	ofn := openFileName{Owner: owner, Filter: &f[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)),
+	ofn := openFileName{Owner: owner, Filter: &f[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)), // #nosec G115 -- a small fixed buffer
 		InitialDir: platform.U16(dir), Title: platform.U16(title),
 		Flags: 0x1000 | 0x800 | 0x8 | 0x80000} // FILEMUSTEXIST | PATHMUSTEXIST | NOCHANGEDIR | EXPLORER
 	ofn.StructSize = uint32(unsafe.Sizeof(ofn))
@@ -117,7 +117,7 @@ func ViewerWindow(a *web.App, src *analyser.ViewerSource) bool {
 	var m winMsg
 	for {
 		r, _, _ := platform.ProcGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-		if r == 0 || int32(r) == -1 {
+		if r == 0 || int32(r) == -1 { // #nosec G115 -- a Win32 handle checked against -1 (INVALID_HANDLE_VALUE)
 			break
 		}
 		platform.ProcTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))

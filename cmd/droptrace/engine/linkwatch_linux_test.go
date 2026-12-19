@@ -174,6 +174,9 @@ func TestNl80211Parse(t *testing.T) {
 	parseGenl([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}, 1, &out)
 	nlFind([]byte{0xff, 0xff, 1, 0, 9}, 1)
 	nlFind([]byte{2, 0, 1, 0}, 1)
+	unpadded := nlMsg(0x1c, 8, []byte{1, 2, 3, 4, 5})
+	binary.LittleEndian.PutUint32(unpadded[0:4], uint32(syscall.NLMSG_HDRLEN+5))
+	parseGenl(unpadded[:syscall.NLMSG_HDRLEN+5], 8, &out) // a last message without its padding
 }
 
 // The real kernel: whatever this machine has (often no Wi-Fi, or no nl80211

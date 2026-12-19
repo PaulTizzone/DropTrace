@@ -215,7 +215,7 @@ func (u *unpacker) fromFolder(root string) error {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		f, err := os.Open(p)
+		f, err := os.Open(p) // #nosec G122 -- the Viewer opens the person's own files as that person: no rights to gain
 		if err != nil {
 			return nil
 		}

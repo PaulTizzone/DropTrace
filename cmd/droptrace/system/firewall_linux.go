@@ -39,12 +39,12 @@ var (
 // running, "ufw" when it's active, otherwise "".
 func firewallTool() string {
 	if p, err := exec.LookPath("firewall-cmd"); err == nil {
-		if out, err := exec.Command(p, "--state").Output(); err == nil && strings.TrimSpace(string(out)) == "running" {
+		if out, err := exec.Command(p, "--state").Output(); err == nil && strings.TrimSpace(string(out)) == "running" { // #nosec G204 -- firewall-cmd found on PATH as root, fixed arguments
 			return "firewalld"
 		}
 	}
 	if p, err := exec.LookPath("ufw"); err == nil {
-		if out, err := exec.Command(p, "status").Output(); err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), "Status: active") {
+		if out, err := exec.Command(p, "status").Output(); err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), "Status: active") { // #nosec G204 -- ufw found on PATH as root, fixed arguments
 			return "ufw"
 		}
 	}
@@ -103,7 +103,7 @@ func firewallPorts(cfg *config.Config) []string {
 func portOpen(tool, port string) bool {
 	switch tool {
 	case "firewalld":
-		if exec.Command("firewall-cmd", "--permanent", "--query-port="+port).Run() == nil {
+		if exec.Command("firewall-cmd", "--permanent", "--query-port="+port).Run() == nil { // #nosec G204 -- a port built from a checked number, no shell
 			return true
 		}
 		svc := map[string]string{"443/tcp": "https", "80/tcp": "http"}[port]
@@ -131,11 +131,11 @@ func openPort(tool, port string) error {
 	case "firewalld":
 		// The saved rule, then the running firewall, so no reload is needed
 		// (a reload would drop other people's runtime-only rules).
-		if out, err = exec.Command("firewall-cmd", "--permanent", "--add-port="+port).CombinedOutput(); err == nil {
-			out, err = exec.Command("firewall-cmd", "--add-port="+port).CombinedOutput()
+		if out, err = exec.Command("firewall-cmd", "--permanent", "--add-port="+port).CombinedOutput(); err == nil { // #nosec G204 -- a port built from a checked number, no shell
+			out, err = exec.Command("firewall-cmd", "--add-port="+port).CombinedOutput() // #nosec G204 -- a port built from a checked number, no shell
 		}
 	case "ufw":
-		out, err = exec.Command("ufw", "allow", port, "comment", "DropTrace web page").CombinedOutput()
+		out, err = exec.Command("ufw", "allow", port, "comment", "DropTrace web page").CombinedOutput() // #nosec G204 -- a port built from a checked number, no shell
 	}
 	if err != nil {
 		return fmt.Errorf("%v %s", err, strings.TrimSpace(string(out)))
@@ -148,11 +148,11 @@ func closePort(tool, port string) error {
 	var err error
 	switch tool {
 	case "firewalld":
-		if out, err = exec.Command("firewall-cmd", "--permanent", "--remove-port="+port).CombinedOutput(); err == nil {
-			out, err = exec.Command("firewall-cmd", "--remove-port="+port).CombinedOutput()
+		if out, err = exec.Command("firewall-cmd", "--permanent", "--remove-port="+port).CombinedOutput(); err == nil { // #nosec G204 -- a port built from a checked number, no shell
+			out, err = exec.Command("firewall-cmd", "--remove-port="+port).CombinedOutput() // #nosec G204 -- a port built from a checked number, no shell
 		}
 	case "ufw":
-		out, err = exec.Command("ufw", "delete", "allow", port).CombinedOutput()
+		out, err = exec.Command("ufw", "delete", "allow", port).CombinedOutput() // #nosec G204 -- a port built from a checked number, no shell
 	}
 	if err != nil {
 		return fmt.Errorf("%v %s", err, strings.TrimSpace(string(out)))
@@ -257,7 +257,7 @@ func nftInputChain() (family, table, chain string, ok bool) {
 	if err != nil {
 		return
 	}
-	b, err := exec.Command(p, "-j", "list", "chains").Output()
+	b, err := exec.Command(p, "-j", "list", "chains").Output() // #nosec G204 -- nft found on PATH as root, fixed arguments
 	if err != nil {
 		return
 	}
@@ -287,7 +287,7 @@ func iptablesFilters() bool {
 	if err != nil {
 		return false
 	}
-	b, err := exec.Command(p, "-S", "INPUT").Output()
+	b, err := exec.Command(p, "-S", "INPUT").Output() // #nosec G204 -- iptables found on PATH as root, fixed arguments
 	if err != nil {
 		return false
 	}

@@ -84,7 +84,7 @@ func startViewer(file string) error {
 			return err
 		}
 	}
-	cmd := exec.Command(self, "viewer", file) // #nosec G204 -- this program, with a file the person picked
+	cmd := exec.Command(self, "viewer", file) // #nosec G204 G702 -- this program, with a file the person picked
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -116,8 +116,9 @@ func ViewerGuard(next http.Handler, addr, key string, last *atomic.Int64) http.H
 				http.Error(rw, "That isn't this Viewer's address. Open the one it printed.", http.StatusForbidden)
 				return
 			}
-			http.SetCookie(rw, &http.Cookie{Name: viewerCookie, Value: key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
-			http.Redirect(rw, r, "/", http.StatusSeeOther) // the key leaves the address bar
+			http.SetCookie(rw, &http.Cookie{Name: viewerCookie, Value: key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- the Viewer is plain http on 127.0.0.1, so the cookie can't be Secure
+			// The key leaves the address bar.
+			http.Redirect(rw, r, "/", http.StatusSeeOther)
 			return
 		}
 		c, err := r.Cookie(viewerCookie)

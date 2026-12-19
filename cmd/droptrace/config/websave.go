@@ -20,7 +20,7 @@ import (
 // firewall rule follows (the helper doesn't touch the firewall: on Windows
 // its restricted token can't). A password hash is only ever made from a
 // typed password (WEB_PASSWORD).
-var webFixed = map[string]string{
+var webFixed = map[string]string{ // #nosec G101 -- messages naming the settings, not credentials
 	"WEB_SETTINGS":      "saving from the web page is turned on or off only on the computer itself",
 	"WEB_CERT":          "the certificate's files can be changed only on the computer itself",
 	"WEB_KEY":           "the certificate's files can be changed only on the computer itself",

@@ -192,8 +192,8 @@ func createEnvironment(userData string) error {
 			proc, err := dll.FindProc("CreateCoreWebView2EnvironmentWithOptions")
 			if err == nil {
 				hr, _, _ := proc.Call(0, uintptr(unsafe.Pointer(platform.U16(userData))), 0, envCompletedHandler.ptr())
-				if int32(hr) < 0 {
-					return fmt.Errorf("WebView2 didn't start (error 0x%08X)", uint32(hr))
+				if int32(hr) < 0 { // #nosec G115 -- an HRESULT, negative on failure
+					return fmt.Errorf("WebView2 didn't start (error 0x%08X)", uint32(hr)) // #nosec G115 -- an HRESULT, 32 bits by the API, shown as hex
 				}
 				return nil
 			}
@@ -212,8 +212,8 @@ func createEnvironment(userData string) error {
 		return err
 	}
 	hr, _, _ := proc.Call(1, 0, uintptr(unsafe.Pointer(platform.U16(userData))), 0, envCompletedHandler.ptr())
-	if int32(hr) < 0 {
-		return fmt.Errorf("WebView2 didn't start (error 0x%08X)", uint32(hr))
+	if int32(hr) < 0 { // #nosec G115 -- an HRESULT, negative on failure
+		return fmt.Errorf("WebView2 didn't start (error 0x%08X)", uint32(hr)) // #nosec G115 -- an HRESULT, 32 bits by the API, shown as hex
 	}
 	return nil
 }
@@ -263,8 +263,8 @@ func webviewDataFolder() string {
 // ---- callbacks from WebView2 (all on the window's thread) ----
 
 func onEnvironmentCreated(this, hr, env uintptr) uintptr {
-	if int32(hr) < 0 || env == 0 {
-		messageBox(dash.hwnd, fmt.Sprintf("The dashboard couldn't start the WebView2 engine (error 0x%08X).\n\nTry reinstalling the Microsoft Edge WebView2 Runtime.", uint32(hr)), mbIconError)
+	if int32(hr) < 0 || env == 0 { // #nosec G115 -- an HRESULT, negative on failure
+		messageBox(dash.hwnd, fmt.Sprintf("The dashboard couldn't start the WebView2 engine (error 0x%08X).\n\nTry reinstalling the Microsoft Edge WebView2 Runtime.", uint32(hr)), mbIconError) // #nosec G115 -- an HRESULT, 32 bits by the API, shown as hex
 		return 0
 	}
 	if dash.hwnd == 0 {
@@ -277,7 +277,7 @@ func onEnvironmentCreated(this, hr, env uintptr) uintptr {
 }
 
 func onControllerCreated(this, hr, controller uintptr) uintptr {
-	if int32(hr) < 0 || controller == 0 || dash.hwnd == 0 {
+	if int32(hr) < 0 || controller == 0 || dash.hwnd == 0 { // #nosec G115 -- an HRESULT, negative on failure
 		return 0
 	}
 	comAddRef(controller)

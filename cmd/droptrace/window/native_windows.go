@@ -145,7 +145,7 @@ func saveFileDialog(owner uintptr, suggested string) (string, bool) {
 	if _, err := os.Stat(dir); err != nil {
 		dir = home
 	}
-	ofn := openFileName{Owner: owner, Filter: &filter[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)),
+	ofn := openFileName{Owner: owner, Filter: &filter[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)), // #nosec G115 -- a small fixed buffer
 		InitialDir: platform.U16(dir), Title: platform.U16("Save export"), DefExt: platform.U16(ext),
 		Flags: 0x2 | 0x800 | 0x8 | 0x80000} // OVERWRITEPROMPT | PATHMUSTEXIST | NOCHANGEDIR | EXPLORER
 	ofn.StructSize = uint32(unsafe.Sizeof(ofn))

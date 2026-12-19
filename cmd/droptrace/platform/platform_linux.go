@@ -145,8 +145,8 @@ func serviceDetail() string {
 		if !human.FileExists(SystemdUnit) {
 			return "not installed as a service"
 		}
-		out, _ := exec.Command("systemctl", "is-active", about.Name).Output()
-		en, _ := exec.Command("systemctl", "is-enabled", about.Name).Output()
+		out, _ := exec.Command("systemctl", "is-active", about.Name).Output() // #nosec G204 -- systemctl with the service's fixed name
+		en, _ := exec.Command("systemctl", "is-enabled", about.Name).Output() // #nosec G204 -- systemctl with the service's fixed name
 		s := strings.TrimSpace(string(out))
 		if s == "active" {
 			s = "running"
@@ -156,12 +156,12 @@ func serviceDetail() string {
 		if !human.FileExists(OpenrcScript) {
 			return "not installed as a service"
 		}
-		if exec.Command("rc-service", about.Name, "status").Run() == nil {
+		if exec.Command("rc-service", about.Name, "status").Run() == nil { // #nosec G204 -- rc-service with the service's fixed name
 			return "running (OpenRC)"
 		}
 		return "stopped (OpenRC)"
 	case "runit":
-		out, _ := exec.Command("sv", "status", about.Name).Output()
+		out, _ := exec.Command("sv", "status", about.Name).Output() // #nosec G204 -- sv with the service's fixed name
 		s := strings.TrimSpace(string(out))
 		if strings.HasPrefix(s, "run:") {
 			return "running (runit)"

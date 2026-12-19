@@ -163,7 +163,7 @@ func cmdPreview(_ string, opts []string) int {
 	}
 	route := []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 1.1}, {TTL: 2, IP: "100.66.0.1", RTTms: 6.3}, {TTL: 3, IP: "203.0.113.9", RTTms: 8.2}, {TTL: 4}, {TTL: 5, IP: "8.8.8.8", RTTms: 14.1, Reached: true}}
 	traced(start, "startup", "8.8.8.8", route)
-	rnd := rand.New(rand.NewSource(1))
+	rnd := rand.New(rand.NewSource(1)) // #nosec G404 -- made-up data for the preview, the same each run
 	type span struct{ from, to time.Duration }
 	drops := []span{{3 * time.Hour, 3*time.Hour + 42*time.Second}, {15 * time.Hour, 15*time.Hour + 3*time.Minute}, {30 * time.Hour, 30*time.Hour + 18*time.Second}}
 	wifiDrop := span{22 * time.Hour, 22*time.Hour + 25*time.Second}
@@ -298,6 +298,7 @@ func cmdPreview(_ string, opts []string) int {
 	}
 	fmt.Printf("preview on http://%s/  (data in %s)\n", addr, dir)
 	h := a.Routes()
+	// #nosec G114 -- the developer preview, on 127.0.0.1 unless the developer gives another address
 	http.ListenAndServe(addr, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/bundled" { // the single page the app window gets
 			rw.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -142,7 +142,7 @@ func (p *Pinger) probe4(ip net.IP, ttl int, timeout time.Duration) (icmpReply, b
 	opts := icmpOptions(ttl)
 	reply := make([]byte, 256+len(icmpPayload))
 	dst := binary.LittleEndian.Uint32(ip)
-	ms := uint32(timeout / time.Millisecond)
+	ms := uint32(timeout / time.Millisecond) // #nosec G115 -- PING_TIMEOUT, at most 10 s
 	start := time.Now()
 	n, _, callErr := platform.ProcIcmpSendEcho2Ex.Call(h, 0, 0, 0,
 		uintptr(p.src4), uintptr(dst),
@@ -156,7 +156,7 @@ func (p *Pinger) probe4(ip net.IP, ttl int, timeout time.Duration) (icmpReply, b
 		// Some Windows versions report "TTL expired" and "unreachable" as a
 		// failed call, with the router's answer still in the buffer.
 		if errno, ok := callErr.(syscall.Errno); ok && errno != 0 {
-			status = uint32(errno)
+			status = uint32(errno) // #nosec G115 -- a Windows error code, 32 bits
 		}
 		if _, known := kindFor(status); !known || status == ipSuccess {
 			return icmpReply{}, false, nil
@@ -188,7 +188,7 @@ func (p *Pinger) probe6(ip net.IP, ttl int, timeout time.Duration) (icmpReply, b
 	src := p.src6
 	dst := sockaddrIn6{Family: syscall.AF_INET6}
 	copy(dst.Addr[:], ip)
-	ms := uint32(timeout / time.Millisecond)
+	ms := uint32(timeout / time.Millisecond) // #nosec G115 -- PING_TIMEOUT, at most 10 s
 	start := time.Now()
 	n, _, callErr := platform.ProcIcmp6SendEcho2.Call(h, 0, 0, 0,
 		uintptr(unsafe.Pointer(&src)), uintptr(unsafe.Pointer(&dst)),
@@ -202,7 +202,7 @@ func (p *Pinger) probe6(ip net.IP, ttl int, timeout time.Duration) (icmpReply, b
 	status := binary.LittleEndian.Uint32(reply[28:32])
 	if n == 0 {
 		if errno, ok := callErr.(syscall.Errno); ok && errno != 0 {
-			status = uint32(errno)
+			status = uint32(errno) // #nosec G115 -- a Windows error code, 32 bits
 		}
 		if _, known := kindFor(status); !known || status == ipSuccess {
 			return icmpReply{}, false, nil
@@ -257,7 +257,7 @@ func DefaultGateway(iface string) net.IP {
 		return nil
 	}
 	buf := make([]byte, size+1024)
-	size = uint32(len(buf))
+	size = uint32(len(buf)) // #nosec G115 -- a small fixed buffer
 	if r, _, _ := platform.ProcGetIpForwardTable.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 1); r != 0 {
 		return nil
 	}

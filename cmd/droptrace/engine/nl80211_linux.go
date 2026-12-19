@@ -41,7 +41,7 @@ func nl80211Link(ifindex int) (ssid string, dBm int, ok bool) {
 	if err != nil {
 		return "", 0, false
 	}
-	idx := nlAttr(nl80211AttrIfindex, binary.LittleEndian.AppendUint32(nil, uint32(ifindex)))
+	idx := nlAttr(nl80211AttrIfindex, binary.LittleEndian.AppendUint32(nil, uint32(ifindex))) // #nosec G115 -- an interface index, a small positive number
 	msgs, err := c.request(fam, nl80211CmdGetIface, 0, idx)
 	if err != nil {
 		return "", 0, false
@@ -61,7 +61,7 @@ func nl80211Link(ifindex int) (ssid string, dBm int, ok bool) {
 	for _, m := range msgs {
 		if info, found := nlFind(m, nl80211AttrStaInfo); found {
 			if sig, found := nlFind(info, nl80211StaInfSignal); found && len(sig) >= 1 {
-				return ssid, int(int8(sig[0])), true
+				return ssid, int(int8(sig[0])), true // #nosec G115 -- the kernel sends the signal as a signed byte (dBm)
 			}
 		}
 	}
@@ -128,7 +128,7 @@ func (c *genlConn) request(family uint16, cmd uint8, flags uint16, attrs []byte)
 // genlMessage is a netlink header, a generic netlink header and attrs.
 func genlMessage(family, flags uint16, seq uint32, cmd uint8, attrs []byte) []byte {
 	b := make([]byte, syscall.NLMSG_HDRLEN+genlHdrLen, syscall.NLMSG_HDRLEN+genlHdrLen+len(attrs))
-	binary.LittleEndian.PutUint32(b[0:4], uint32(syscall.NLMSG_HDRLEN+genlHdrLen+len(attrs)))
+	binary.LittleEndian.PutUint32(b[0:4], uint32(syscall.NLMSG_HDRLEN+genlHdrLen+len(attrs))) // #nosec G115 -- a netlink request of a few dozen bytes
 	binary.LittleEndian.PutUint16(b[4:6], family)
 	binary.LittleEndian.PutUint16(b[6:8], flags)
 	binary.LittleEndian.PutUint32(b[8:12], seq)
@@ -153,8 +153,8 @@ func parseGenl(b []byte, seq uint32, out *[][]byte) (done bool, err error) {
 				return true, nil
 			case syscall.NLMSG_ERROR:
 				if len(body) >= 4 {
-					if code := int32(binary.LittleEndian.Uint32(body[0:4])); code != 0 {
-						return true, syscall.Errno(-code)
+					if code := int32(binary.LittleEndian.Uint32(body[0:4])); code != 0 { // #nosec G115 -- netlink's error code is a signed 32-bit number
+						return true, syscall.Errno(-code) // #nosec G115 -- an errno from the kernel
 					}
 				}
 				return true, nil // the ACK
@@ -167,6 +167,9 @@ func parseGenl(b []byte, seq uint32, out *[][]byte) (done bool, err error) {
 				}
 			}
 		}
+		if nlAlign(l) >= len(b) { // the last message, maybe without its padding
+			break
+		}
 		b = b[nlAlign(l):]
 	}
 	return false, nil
@@ -177,7 +180,7 @@ func nlAlign(n int) int { return (n + 3) &^ 3 }
 // nlAttr is one netlink attribute.
 func nlAttr(typ uint16, v []byte) []byte {
 	b := make([]byte, nlaHdrLen, nlAlign(nlaHdrLen+len(v)))
-	binary.LittleEndian.PutUint16(b[0:2], uint16(nlaHdrLen+len(v)))
+	binary.LittleEndian.PutUint16(b[0:2], uint16(nlaHdrLen+len(v))) // #nosec G115 -- an attribute of a few bytes
 	binary.LittleEndian.PutUint16(b[2:4], typ)
 	b = append(b, v...)
 	for len(b)%4 != 0 {

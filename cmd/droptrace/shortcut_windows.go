@@ -114,7 +114,7 @@ func comMethod(obj uintptr, idx int) uintptr {
 
 // hresultText is a COM error's message, with its code.
 func hresultText(hr uintptr) string {
-	code := uint32(hr)
+	code := uint32(hr)                 // #nosec G115 -- an HRESULT, 32 bits by the API, shown as hex
 	if code&0xFFFF0000 == 0x80070000 { // a Win32 error wrapped as an HRESULT
 		return fmt.Sprintf("%v (0x%08X)", syscall.Errno(code&0xFFFF), code)
 	}

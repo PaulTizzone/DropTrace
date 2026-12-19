@@ -104,8 +104,10 @@ jobs:
           GOOS=windows staticcheck -f binary ./... > "$sc/windows" || true
           staticcheck -merge "$sc"/*
       - name: gosec
-        # Reported, not blocking. Single findings that are by design carry a
-        # "#nosec <rule> -- why" comment. Whole rules left out, and why:
+        # Blocking (#101). A single finding that's by design carries a
+        # "#nosec <rule> -- why" comment on its line. Whole rules left out, and why:
+        #   G103       unsafe: how DropTrace calls Windows and the Linux kernel
+        #              without outside packages (Win32, netlink, ioctl)
         #   G104       errors ignored on purpose in best-effort paths (removing
         #              old files, closing after a read, a client that left);
         #              the log writes and permission changes are checked
@@ -116,12 +118,15 @@ jobs:
         #              service sets the final ones (LOGS_READABLE_BY)
         #   G704       the URLs are the person's own settings (https only for
         #              the public IP check) and Cloudflare's speed test
-        continue-on-error: true
+        # Every build is checked, as with staticcheck.
         run: |
           go install github.com/securego/gosec/v2/cmd/gosec@v2.26.1
+          x=G103,G104,G304,G703,G301,G302,G306,G704
           rc=0
-          gosec -quiet -exclude=G104,G304,G703,G301,G302,G306,G704 ./... || rc=1
-          GOOS=windows gosec -quiet -exclude=G104,G304,G703,G301,G302,G306,G704 ./... || rc=1
+          gosec -quiet -exclude=$x ./... || rc=1
+          CGO_ENABLED=1 gosec -quiet -tags gui -exclude=$x ./... || rc=1
+          gosec -quiet -tags preview -exclude=$x ./... || rc=1
+          GOOS=windows gosec -quiet -exclude=$x ./... || rc=1
           exit $rc
 
   go-minimum:

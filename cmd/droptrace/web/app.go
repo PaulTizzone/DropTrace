@@ -352,7 +352,7 @@ func (a *App) Routes() http.Handler {
 		rep := a.buildFor(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+analyser.ExportName("summary", from, to)+`.txt"`)
-		rw.Write([]byte(analyser.SummaryText(rep)))
+		rw.Write([]byte(analyser.SummaryText(rep))) // #nosec G705 -- plain text, sent with nosniff, as a download
 	})
 	mux.HandleFunc("/export/table.csv", func(rw http.ResponseWriter, r *http.Request) {
 		from, to, err := parseRange(r)

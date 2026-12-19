@@ -65,7 +65,7 @@ func queryW32Time() (int, string) {
 	// A hung w32tm would otherwise stop the clock checks for good.
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, SysTool("w32tm.exe"), "/query", "/status")
+	cmd := exec.CommandContext(ctx, SysTool("w32tm.exe"), "/query", "/status")          // #nosec G204 G702 -- w32tm by full path, fixed arguments
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	out, err := cmd.CombinedOutput()
 	return ParseW32TimeStatus(string(out), err)
@@ -209,7 +209,7 @@ func LogSignIn(kind int, text string) {
 		writeEvent(evInfo, uint32(kind), text)
 		return
 	}
-	writeEvent(evWarning, uint32(kind), text)
+	writeEvent(evWarning, uint32(kind), text) // #nosec G115 -- an event ID, a small constant
 }
 
 // WiredOrWifi is left to the adapter watcher on Windows (see connectionKind).

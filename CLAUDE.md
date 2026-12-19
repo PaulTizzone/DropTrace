@@ -61,6 +61,14 @@ staticcheck -f binary -tags preview ./... > $sc/preview; GOOS=windows staticchec
 staticcheck -merge $sc/*                             # must print nothing
 ```
 
+gosec blocks CI too (#101), over the same four builds with the rules `ci.yml` leaves out; a by-design finding gets `// #nosec Gxxx -- why` on its line:
+
+```bash
+x=G103,G104,G304,G703,G301,G302,G306,G704
+gosec -quiet -exclude=$x ./...; CGO_ENABLED=1 gosec -quiet -tags gui -exclude=$x ./...
+gosec -quiet -tags preview -exclude=$x ./...; GOOS=windows gosec -quiet -exclude=$x ./...
+```
+
 Run the tests that cover the change, not every check every time. Builds and the repository layout: docs/building.md.
 
 In the development container (dev-docs/testing-machines.md) there's also: GTK, WebKitGTK and AppIndicator for the desktop app; Xvfb (`xvfb-run -a dbus-run-session -- …`, screenshots with ImageMagick's `import -window root`); Chromium with Playwright (`NODE_PATH=/usr/local/lib/node_modules`, `chromium.launch({ executablePath: '/usr/bin/chromium' })`) to click through the dashboard; gosec and govulncheck at CI's versions; shellcheck; PowerShell 7 with PSScriptAnalyzer (`pwsh`); Docker with Compose (build the image and run it under `docker-compose.yml` with a test override); passwordless sudo. Use them to check page and window changes before asking Paul to.

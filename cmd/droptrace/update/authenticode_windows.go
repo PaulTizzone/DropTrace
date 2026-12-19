@@ -99,7 +99,7 @@ func VerifySignedBy(path, publisher string) error {
 	data.StateAction = 2 // WTD_STATEACTION_CLOSE
 	procWinVerifyTrust.Call(^uintptr(0), uintptr(unsafe.Pointer(&wintrustActionGenericVerifyV2)), uintptr(unsafe.Pointer(data)))
 	if r != 0 {
-		return fmt.Errorf("its signature isn't valid (0x%08X)", uint32(r))
+		return fmt.Errorf("its signature isn't valid (0x%08X)", uint32(r)) // #nosec G115 -- an HRESULT, 32 bits by the API, shown as hex
 	}
 	name, err := signerName(path)
 	if err != nil {

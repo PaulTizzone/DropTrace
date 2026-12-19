@@ -124,7 +124,7 @@ func updateProgramFiles(cfgPath string, info *update.ReleaseInfo, dir string) in
 	}
 	fmt.Println("Release signature and checksums OK")
 	newExe := filepath.Join(stage, files[0])
-	if err := exec.Command(newExe, "version").Run(); err != nil {
+	if err := exec.Command(newExe, "version").Run(); err != nil { // #nosec G204 G702 -- the verified release, in an admin-only staging folder
 		return updateFailedWin(info, "wont-run", "nothing was changed: the downloaded program won't run on this computer (%v)", err)
 	}
 	// The new program installs itself, as `droptrace install` does: copied
@@ -192,7 +192,7 @@ func startMSIUpgrade(msi, log string) error {
 	if log != "" {
 		args = append(args, "/l*v", log)
 	}
-	return exec.Command(platform.SysTool("msiexec.exe"), args...).Start() // #nosec G204 -- msiexec by full path, a checked MSI in an admin-only folder, fixed properties
+	return exec.Command(platform.SysTool("msiexec.exe"), args...).Start() // #nosec G204 G702 -- msiexec by full path, a checked MSI in an admin-only folder, fixed properties
 }
 
 // msiKeepProps is TRAY and SERVICE_ACCOUNT as this install has them: TRAY

@@ -18,7 +18,7 @@ The requirements below came from external reviews (2026-12-05 and 2026-12-06) an
 - DNS_SERVERS keeps its default (system, 1.1.1.1, 8.8.8.8); managed installs set `system`.
 - Every locked-down option documented in docs/hardening.md (including WEB_FIREWALL=off for centrally managed firewalls).
 - Defender advice: hash "Allow" indicators, never path exclusions.
-- CI analysis: govulncheck, staticcheck (blocking), gosec (reported), PSScriptAnalyzer, CodeQL, fuzzing; provenance, SBOM and signed SHA256SUMS for every release.
+- CI analysis: govulncheck, staticcheck (blocking), gosec (blocking), PSScriptAnalyzer, CodeQL, fuzzing; provenance, SBOM and signed SHA256SUMS for every release.
 
 ## Still needed (money, other people, or Paul)
 

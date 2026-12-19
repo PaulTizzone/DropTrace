@@ -81,7 +81,7 @@ func ExtractFiles(zipPath, dir string, names ...string) error {
 		if !want[f.Name] || f.FileInfo().IsDir() {
 			continue
 		}
-		if err := extractOne(f, filepath.Join(dir, f.Name)); err != nil {
+		if err := extractOne(f, filepath.Join(dir, f.Name)); err != nil { // #nosec G305 -- only the release's own file names, picked from the list above
 			return fmt.Errorf("%s: %w", f.Name, err)
 		}
 		delete(want, f.Name)
