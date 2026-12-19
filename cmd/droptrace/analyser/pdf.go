@@ -384,8 +384,11 @@ func (p *pdf) drawChart(rep *Report, title, unit string, series []chartSeries, d
 		}
 	}
 	// time axis labels
+	// The ends are the report's own (its buckets can run a few minutes past
+	// either end, and the next day's 00:00 would name a day it doesn't cover).
 	labelT := func(i int) int64 {
-		return rep.Series[0].T + int64(float64(n)*float64(rep.Step)*float64(i)/4)
+		t := rep.Series[0].T + int64(float64(n)*float64(rep.Step)*float64(i)/4)
+		return min(max(t, rep.From), rep.To)
 	}
 	format := chartTimeFormat(rep.To-rep.From, labelT(0), labelT(4))
 	for i := 0; i <= 4; i++ {
