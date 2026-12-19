@@ -599,6 +599,12 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			} else {
 				out["error"] = res[0].Err
 			}
+		case "test-tls":
+			if ms, why := engine.TestTLS(str("hostport")); why == "" {
+				out["ok"], out["ms"] = true, ms
+			} else {
+				out["error"] = why
+			}
 		case "test-alert":
 			n, vals := web.TestAlertArgs(in)
 			if vals == nil { // the saved one, which only an administrator can read

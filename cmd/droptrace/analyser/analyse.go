@@ -77,7 +77,7 @@ type Analyser struct {
 	degStart           time.Time
 	degWhy, degID      string
 	dnsOut, dnsSysOut  outage
-	tcpOut             outage
+	tcpOut, tlsOut     outage
 	tcpHist            []tcpSample
 	links              []*linkSpan   // recent adapter and Wi-Fi outages, for verdicts
 	traffic            []trafficAt   // the last TRAFFIC lines (#102)
@@ -92,8 +92,11 @@ type Analyser struct {
 	clock              int              // 1 synchronised, 0 not, -1 not known
 	clockWhy           string           // why not, when it isn't
 	dnsNow, tcpNow     []logstore.Check // the latest checks (TCP_EVERY's, not a dropout's)
-	lastTrace          *logstore.Rec    // the latest traceroute, but the CGNAT check's
-	hopTrace           []netprobe.Hop   // the traceroute the watched hops came from
+	tlsNow             []logstore.TLSCheck
+	mtuNow             *MTULive       // the latest path MTU test
+	mtuLast            int            // the largest size the last test that worked got through
+	lastTrace          *logstore.Rec  // the latest traceroute, but the CGNAT check's
+	hopTrace           []netprobe.Hop // the traceroute the watched hops came from
 
 	DropoutsTotal    int     // internet dropouts ended since the monitor started
 	DropoutSecsTotal float64 // and how long they lasted
@@ -144,10 +147,10 @@ func (a *Analyser) resetRun(t time.Time) {
 	a.dnsAcc, a.tcpAcc, a.dnsMs, a.tcpMs = logstore.CheckStat{}, logstore.CheckStat{}, 0, 0
 	a.wifi = wifiState{}
 	a.Degraded, a.degWhy, a.degID = false, "", ""
-	a.dnsOut, a.dnsSysOut, a.tcpOut = outage{}, outage{}, outage{}
+	a.dnsOut, a.dnsSysOut, a.tcpOut, a.tlsOut = outage{}, outage{}, outage{}, outage{}
 	a.tcpHist, a.links, a.linkDown, a.pending = nil, nil, map[string]*linkSpan{}, nil
 	a.CGNAT, a.CGNATDetail, a.clock, a.clockWhy = "", "", -1, ""
-	a.dnsNow, a.tcpNow, a.lastTrace, a.hopTrace = nil, nil, nil, nil
+	a.dnsNow, a.tcpNow, a.tlsNow, a.lastTrace, a.hopTrace = nil, nil, nil, nil, nil
 	a.DropoutsTotal, a.DropoutSecsTotal = 0, 0
 	a.Eng = NewRulesEngine(a.cfg, RulesOut{
 		Line:  a.line,
@@ -232,7 +235,7 @@ func (a *Analyser) newID(prefix string, t time.Time) string {
 // shown turns an event the rules show into an alert note. DNS, TCP and public
 // IP problems during a dropout are side effects of it, so they never alert.
 func (a *Analyser) shown(t time.Time, r config.Rule, s Subject, key string, step logstore.IncStep) {
-	side := a.inet.Down() && (r.Watch.Kind == config.WatchDNS || r.Watch.Kind == config.WatchTCP || r.Watch.Kind == config.WatchPublicIP)
+	side := a.inet.Down() && (r.Watch.Kind == config.WatchDNS || r.Watch.Kind == config.WatchTCP || r.Watch.Kind == config.WatchTLS || r.Watch.Kind == config.WatchPublicIP)
 	a.noteSeq = max(a.noteSeq+1, t.UnixMilli()) // a restart can't reuse numbers the desktop app has seen
 	if a.out.Note != nil {
 		a.out.Note(Note{Seq: a.noteSeq, T: step.T, Key: key, Rule: r.Key, Sev: step.Sev, Title: step.Title, Detail: step.Detail, End: step.End, Alert: r.Alert, Side: side})
@@ -302,6 +305,14 @@ func (a *Analyser) Feed(e logstore.RawEntry) {
 		text, dropout := logstore.CutDropout(e.Text)
 		if cs, err := logstore.ParseChecks(text); err == nil {
 			a.tcp(e.T, cs, dropout)
+		}
+	case "TLS":
+		if cs, err := logstore.ParseTLS(e.Text); err == nil {
+			a.tls(e.T, cs)
+		}
+	case "MTU":
+		if r, err := logstore.ParseMTU(e.Text); err == nil {
+			a.mtu(e.T, r)
 		}
 	case "PUBLIC IP":
 		if ip, why, err := logstore.ParsePublicIP(e.Text); err == nil {
@@ -471,6 +482,7 @@ func (a *Analyser) closeRun(t time.Time, ran string) {
 	a.trackOutage(t, &a.dnsOut, false, true, "dns", "DNS OUTAGE", "DNS outage", "every DNS lookup failed on every server", ended)
 	a.trackOutage(t, &a.dnsSysOut, false, true, "dns_system", "SYSTEM DNS FAILING", "Your usual DNS server failing", "lookups through this machine's normal DNS server failed", ended)
 	a.trackOutage(t, &a.tcpOut, false, true, "tcp", "TCP FAILING", "TCP connections failing", "every TCP connection check failed", ended)
+	a.trackOutage(t, &a.tlsOut, false, true, "tls", "TLS FAILING", "TLS handshakes failing", "connections opened, but no TLS handshake completed", ended)
 	if a.Degraded {
 		a.Degraded = false
 		a.event(t, logstore.Rec{Type: "degraded", ID: a.degID, Start: a.degStart.Unix(), End: t.Unix(), Dur: t.Sub(a.degStart).Seconds(), Title: "Degraded connection", Detail: a.degWhy})
@@ -1070,7 +1082,7 @@ func (a *Analyser) Open(now time.Time) []logstore.Rec {
 		o     *outage
 		typ   string
 		title string
-	}{{&a.dnsOut, "dns", "DNS outage"}, {&a.dnsSysOut, "dns_system", "Your usual DNS server failing"}, {&a.tcpOut, "tcp", "TCP connections failing"}} {
+	}{{&a.dnsOut, "dns", "DNS outage"}, {&a.dnsSysOut, "dns_system", "Your usual DNS server failing"}, {&a.tcpOut, "tcp", "TCP connections failing"}, {&a.tlsOut, "tls", "TLS handshakes failing"}} {
 		if o.o.down {
 			out = append(out, logstore.Rec{K: "e", Type: o.typ, ID: o.o.id, Start: o.o.start.Unix(), Title: o.title, Dur: human.Round1(now.Sub(o.o.start).Seconds()), Detail: "still going"})
 		}

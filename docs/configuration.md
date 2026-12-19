@@ -45,7 +45,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `GATEWAY` | `auto` | Your router: `auto` (the default gateway), an IP, or `off`. |
 | `LAN_ADDRESSES` | (none) | Devices on your side that a traceroute never shows, to ping as well: up to 5 private IPv4 addresses, each with an optional label, such as a bridged modem (`"192.168.1.2 modem"`). They count as your side in the verdicts, so "the modem answered, the ISP's first hop didn't" is told apart. Not every router passes traffic to a modem's own address: `droptrace check` says when one doesn't answer ([Troubleshooting](troubleshooting.md#a-lan-address-never-answers)). |
 | `HOP_COUNT` | `auto` | How many route hops to ping, found by traceroute. `auto` watches up to the first ISP hop (the first public or CGNAT address, past any modem or second router) and one more, at most 6. A number from 1 to 10 watches that many; `0` turns it off. |
-| `INTERFACE` | *(empty)* | Interface to test from: `eth0` (Linux), or the adapter's name in Network Connections, like `Ethernet` (Windows). Empty uses the default route. The pings, traceroutes, DNS, TCP and public IP checks all use it; the speed test always uses the default route. |
+| `INTERFACE` | *(empty)* | Interface to test from: `eth0` (Linux), or the adapter's name in Network Connections, like `Ethernet` (Windows). Empty uses the default route. The pings, traceroutes, path MTU test, and DNS, TCP, TLS and public IP checks all use it; the speed test always uses the default route. |
 | `TRAFFIC` | `on` | Windows and Linux: this computer's own traffic through the adapter every 10 seconds (the average in and out, and the busiest second), shown beside each dropout. Not other devices on the network. |
 | `ADAPTER_HEALTH` | `on` | Windows and Linux: a wired network card's link speed (and on Linux its duplex), the adapter's receive and send errors, and on Linux its link dropping between the 3-second checks. A short drop counts in a dropout's verdict like the adapter going down; errors and speed changes are shown beside the dropout. |
 | `ADDRESS_CHANGES` | `on` | Windows and Linux: this computer's IPv4 addresses and IPv6 /64 prefix, and each change (DHCP, a new prefix from the ISP), shown beside a dropout. |
@@ -68,7 +68,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `TRACE_EVERY` | `300` | Seconds between scheduled traceroutes. One also runs at the start and end of every dropout. |
 | `TRACE_MAX_HOPS` | `20` | Maximum hops per traceroute. |
 
-**DNS and TCP checks**
+**DNS, TCP and TLS checks**
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -77,6 +77,14 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `DNS_EVERY` | `30` | Seconds between DNS checks. `0` turns them off. |
 | `TCP_CHECKS` | `1.1.1.1:443, 8.8.8.8:443` | `host:port` pairs to connect to. |
 | `TCP_EVERY` | `30` | Seconds between TCP checks. `0` turns them off. |
+| `TLS_CHECKS` | `1.1.1.1:443, 8.8.8.8:443` | `host:port` pairs to open a TLS (HTTPS) connection to, the certificate checked as a browser does. A connection that opens but whose handshake stalls or fails is how "some sites won't load" shows up. |
+| `TLS_EVERY` | `30` | Seconds between TLS checks. `0` turns them off. |
+
+**Path MTU**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `MTU_EVERY` | `3600` | Seconds between path MTU tests: IPv4 pings with don't-fragment set, finding the largest packet (576 to 1500 bytes) that gets through to the first target. One also runs shortly after the start; none while a dropout lasts. `0` turns it off. |
 
 **Public IP**
 
@@ -190,11 +198,11 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 | Part | Choices |
 |---|---|
 | severity | `info`, `low`, `medium`, `high`, `critical`, `off` |
-| watch | `any target`, `all targets`, `target <ip>`, `router`, `lan <ip>`, `any lan`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `public ip`, `route`, `adapter`, `system` |
+| watch | `any target`, `all targets`, `target <ip>`, `router`, `lan <ip>`, `any lan`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `tls`, `public ip`, `mtu`, `route`, `adapter`, `system` |
 | condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [...]`, `loss over X% for T`, `latency over ... for T`, `jitter over ... for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `not this profile's network` |
 | options | `alert=always` or `alert=never`, `cooldown=T` |
 
-Times look like `30s`, `5m`, `1h`. 24 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP failures, public IP and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts and the wrong-network warning. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
+Times look like `30s`, `5m`, `1h`. 26 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP and TLS failures, public IP, path MTU and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts and the wrong-network warning. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row`.
 

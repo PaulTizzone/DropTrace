@@ -36,6 +36,14 @@ docker compose up -d
 
 Or run it as root (comment `user:` out again). More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#docker-cant-open-an-icmp-socket-as-another-user).
 
+## Every TLS check fails with "certificate not trusted"
+
+**You see** `TLS` lines in the raw log with `handshake failed (certificate not trusted)` for every address, and **TLS failing** events, while the TCP checks work.
+
+**Cause:** something between this computer and the internet presents its own certificate (a firewall or proxy that inspects HTTPS, common on work networks), and this computer doesn't trust its issuer. `certificate expired or not yet valid` on every check usually means the computer's clock is wrong (the `CLOCK` line says whether it's synchronised).
+
+**Fix:** if the inspection is meant to be there, add its certificate to the system's trusted certificates (DropTrace uses the system's), or set `TLS_CHECKS` to addresses it leaves alone, or turn the checks off (`TLS_EVERY=0`). More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#every-tls-check-fails-with-certificate-not-trusted).
+
 ## Linux desktop app: "This account can't read DropTrace's logs yet"
 
 **You see** a grey tray icon and an empty dashboard with "can't read DropTrace's logs yet" or "Log out and back in to see DropTrace's logs".

@@ -70,6 +70,8 @@ const (
 	WatchIPv6       = "ipv6"
 	WatchDNS        = "dns"
 	WatchTCP        = "tcp"
+	WatchTLS        = "tls"
+	WatchMTU        = "mtu"
 	WatchPublicIP   = "public ip"
 	WatchRoute      = "route"
 	WatchAdapter    = "adapter"
@@ -78,7 +80,7 @@ const (
 
 // The watch list, in the order the rule builder offers them.
 var WatchKinds = []string{WatchAnyTarget, WatchAllTargets, WatchTarget, WatchRouter, WatchLan, WatchAnyLan, WatchHop, WatchAnyHop,
-	WatchInternet, WatchIPv6, WatchDNS, WatchTCP, WatchPublicIP, WatchRoute, WatchAdapter, WatchSystem}
+	WatchInternet, WatchIPv6, WatchDNS, WatchTCP, WatchTLS, WatchPublicIP, WatchMTU, WatchRoute, WatchAdapter, WatchSystem}
 
 // pingWatches are the watches made of pings, which counted, timed and
 // quality conditions apply to.
@@ -127,11 +129,11 @@ const (
 
 // phraseWatches says which watches each fixed phrase makes sense for.
 var phraseWatches = map[string][]string{
-	CondFails:        {WatchDNS, WatchTCP, WatchPublicIP},
+	CondFails:        {WatchDNS, WatchTCP, WatchTLS, WatchPublicIP},
 	CondAllLookups:   {WatchDNS},
 	CondSystemFails:  {WatchDNS},
-	CondAnyFails:     {WatchDNS, WatchTCP},
-	CondChanges:      {WatchPublicIP, WatchRoute},
+	CondAnyFails:     {WatchDNS, WatchTCP, WatchTLS},
+	CondChanges:      {WatchPublicIP, WatchMTU, WatchRoute},
 	CondGoesDown:     {WatchAdapter},
 	CondClock:        {WatchSystem},
 	CondDisk:         {WatchSystem},
@@ -235,7 +237,7 @@ func IsEventKey(k string) bool { return eventKeyRe.MatchString(k) }
 // ruleTitle turns EVENT_IPV6_DOWN into "IPv6 down".
 func ruleTitle(key string) string {
 	words := strings.Split(strings.ToLower(strings.TrimPrefix(key, "EVENT_")), "_")
-	fix := map[string]string{"ipv6": "IPv6", "ipv4": "IPv4", "dns": "DNS", "tcp": "TCP", "ip": "IP", "isp": "ISP",
+	fix := map[string]string{"ipv6": "IPv6", "ipv4": "IPv4", "dns": "DNS", "tcp": "TCP", "tls": "TLS", "ip": "IP", "isp": "ISP",
 		"lan": "LAN", "wan": "WAN", "wifi": "Wi-Fi", "nbn": "NBN", "mtu": "MTU", "cgnat": "CGNAT"}
 	var out []string
 	for i, w := range words {
@@ -602,7 +604,7 @@ func (r Rule) sentence() string {
 		WatchAnyTarget: "any internet target", WatchAllTargets: "every internet target", WatchRouter: "your router",
 		WatchAnyLan: "any of your LAN addresses",
 		WatchAnyHop: "any watched hop", WatchInternet: "the internet as a whole", WatchIPv6: "IPv6", WatchDNS: "DNS",
-		WatchTCP: "the TCP checks", WatchPublicIP: "your public IP", WatchRoute: "the route", WatchAdapter: "the network adapter",
+		WatchTCP: "the TCP checks", WatchTLS: "the TLS checks", WatchMTU: "the path MTU", WatchPublicIP: "your public IP", WatchRoute: "the route", WatchAdapter: "the network adapter",
 		WatchSystem: "the monitor",
 	}[r.Watch.Kind]
 	switch r.Watch.Kind {
@@ -673,6 +675,7 @@ func (r Rule) sentence() string {
 	whole := map[[2]string]string{
 		{WatchDNS, CondFails}: "a DNS lookup fails", {WatchDNS, CondAnyFails}: "a DNS lookup fails",
 		{WatchTCP, CondFails}: "every TCP check fails", {WatchTCP, CondAnyFails}: "a TCP check fails",
+		{WatchTLS, CondFails}: "connections open but no TLS handshake works", {WatchTLS, CondAnyFails}: "a TLS check fails",
 		{WatchPublicIP, CondFails}: "the public IP check fails",
 	}[[2]string{r.Watch.Kind, c.Kind}]
 	if whole == "" {

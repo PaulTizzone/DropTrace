@@ -30,8 +30,8 @@ Lines in the events log:
 | `*** IPV6 DROPOUT DETECTED ***` / `*** IPV6 RESTORED ***` | Every IPv6 target stopped answering |
 | `*** GATEWAY DOWN ***` / `GATEWAY UP` | Your router stopped answering |
 | `*** DEGRADED ***` / `DEGRADED END` | An internet quality rule (loss, latency or jitter) was active |
-| `*** DNS OUTAGE ***`, `*** SYSTEM DNS FAILING ***`, `*** TCP FAILING ***` | DNS or TCP problems, and `ENDED` when they end |
-| `ROUTE CHANGED`, `PUBLIC IP CHANGED`, `CGNAT` / `NO CGNAT` (from the trace to your public IP) | Changes worth knowing about |
+| `*** DNS OUTAGE ***`, `*** SYSTEM DNS FAILING ***`, `*** TCP FAILING ***`, `*** TLS FAILING ***` | DNS, TCP or TLS problems, and `ENDED` when they end. `TLS FAILING` is connections opening but no TLS handshake completing |
+| `ROUTE CHANGED`, `PUBLIC IP CHANGED`, `PATH MTU CHANGED`, `CGNAT` / `NO CGNAT` (from the trace to your public IP) | Changes worth knowing about |
 | `Network back after waking up` | A target answered after the computer woke up |
 | `LOG ENDS` | The raw log ends with no `STOP` line (the monitor was killed, or the computer lost power): what was still going ends there |
 | `ANALYSER` | The monitor started: the analyser's version, and the day it read the raw log back from |

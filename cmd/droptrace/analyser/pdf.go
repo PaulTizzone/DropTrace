@@ -686,6 +686,12 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	if md.TCPEvery > 0 {
 		other = append(other, "TCP connections every "+human.Dur(time.Duration(md.TCPEvery)*time.Second))
 	}
+	if md.TLSEvery > 0 {
+		other = append(other, "TLS handshakes every "+human.Dur(time.Duration(md.TLSEvery)*time.Second))
+	}
+	if md.MTUEvery > 0 {
+		other = append(other, "path MTU every "+human.Dur(time.Duration(md.MTUEvery)*time.Second))
+	}
 	if md.PublicIPEvery > 0 {
 		other = append(other, "public IP every "+human.Dur(time.Duration(md.PublicIPEvery)*time.Second))
 	}
@@ -995,10 +1001,10 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		}
 		rows = append(rows, []string{time.Unix(logstore.EvStart(e), 0).Format("2006-01-02 15:04:05"), e.Title, d, human.CapFirst(strings.TrimPrefix(detail, ". "))})
 	}
-	p.subheadAs(fmt.Sprintf("Public IP changes %d · route changes %d · DNS outages %d · TCP outages %d · router outages %d", tt.IPChanges, tt.RouteChanges, tt.DNSOutages, tt.TCPOutages, tt.GatewayDowns), "Network changes and outages")
+	p.subheadAs(fmt.Sprintf("Public IP changes %d · route changes %d · path MTU changes %d · DNS outages %d · TCP outages %d · TLS outages %d · router outages %d", tt.IPChanges, tt.RouteChanges, tt.MTUChanges, tt.DNSOutages, tt.TCPOutages, tt.TLSOutages, tt.GatewayDowns), "Network changes and outages")
 	if len(rows) > 0 {
 		p.table([]string{"When", "Event", "Lasted", "Details"}, []float64{.17, .23, .11, .49}, rows, nil, false)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP change can mean the connection to the ISP was set up again (it can also come from the ISP reassigning the address, or a VPN or backup connection), so each change is recorded even if pings barely missed. DNS and TCP failures are counted only while pings to the targets kept working.")
+		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "A public IP change can mean the connection to the ISP was set up again (it can also come from the ISP reassigning the address, or a VPN or backup connection), so each change is recorded even if pings barely missed. DNS, TCP and TLS failures are counted only while pings to the targets kept working.")
 	} else {
 		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "No other events in this period.")
 	}

@@ -4,6 +4,9 @@ package engine
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -221,6 +224,123 @@ func (m *Monitor) processTCP(res []CheckResult) {
 	if m.Coll != nil {
 		m.Coll.checks(res, true)
 	}
+}
+
+// ---- TLS ----
+
+// RunTLSChecks opens a connection to each host:port and makes a TLS
+// handshake on it, checking the certificate as a browser does (#105): how
+// long the connection took to open, then how long the handshake took or why
+// it failed. A connection that opens but whose handshake stalls is what a
+// packet size problem on the path, or something in the way that interferes
+// with the traffic, looks like.
+func RunTLSChecks(checks []string, iface string) []logstore.TLSCheck {
+	out := make([]logstore.TLSCheck, len(checks))
+	var wg sync.WaitGroup
+	for i, hp := range checks {
+		wg.Add(1)
+		go func(i int, hp string) {
+			defer wg.Done()
+			out[i] = tlsCheck(hp, iface)
+		}(i, hp)
+	}
+	wg.Wait()
+	return out
+}
+
+// tlsTimeout is how long a handshake may take once the connection is open.
+var tlsTimeout = 5 * time.Second
+
+func tlsCheck(hp, iface string) logstore.TLSCheck {
+	r := logstore.TLSCheck{Label: hp}
+	host := strings.Trim(hostOf(hp), "[]")
+	network := "tcp"
+	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+		network = "tcp6"
+	}
+	d := netprobe.IfaceDialer(iface, network, 5*time.Second)
+	start := time.Now()
+	c, err := d.Dial("tcp", hp)
+	if err != nil {
+		r.Err = ShortErr(err)
+		return r
+	}
+	defer c.Close()
+	r.Connected, r.ConnectMs = true, msSince(start)
+	// ServerName is the name or the address the certificate must be for
+	// (Go sends it as SNI only when it's a name).
+	tc := tls.Client(c, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+	ctx, cancel := context.WithTimeout(context.Background(), tlsTimeout)
+	defer cancel()
+	hs := time.Now()
+	if err := tc.HandshakeContext(ctx); err != nil {
+		r.Err = tlsErr(err)
+		return r
+	}
+	r.OK, r.Ms = true, msSince(hs)
+	return r
+}
+
+func msSince(t time.Time) float64 {
+	return human.Round1(float64(time.Since(t).Microseconds()) / 1000)
+}
+
+// tlsErr says why a handshake failed, in a few words.
+func tlsErr(err error) string {
+	var cv *tls.CertificateVerificationError
+	if errors.As(err, &cv) {
+		var ua x509.UnknownAuthorityError
+		var he x509.HostnameError
+		var ci x509.CertificateInvalidError
+		switch {
+		case errors.As(cv.Err, &ua):
+			return "certificate not trusted"
+		case errors.As(cv.Err, &he):
+			return "certificate for another name"
+		case errors.As(cv.Err, &ci) && ci.Reason == x509.Expired:
+			return "certificate expired or not yet valid"
+		}
+		return "certificate not valid"
+	}
+	s := err.Error()
+	switch {
+	case errors.Is(err, io.EOF), strings.Contains(s, "unexpected EOF"):
+		return "connection closed"
+	case strings.Contains(s, "connection reset"):
+		return "connection reset"
+	case winsockErr(err) != "":
+		return winsockErr(err)
+	case strings.Contains(s, "first record does not look like a TLS handshake"):
+		return "not TLS"
+	}
+	var ae tls.AlertError
+	if errors.As(err, &ae) {
+		return "refused by the server (" + strings.TrimPrefix(ae.Error(), "tls: ") + ")"
+	}
+	return ShortErr(err)
+}
+
+// TestTLS is the Settings page's Test for one TLS check: the handshake's
+// time, or why it failed.
+func TestTLS(hp string) (ms float64, why string) {
+	r := tlsCheck(hp, "")
+	switch {
+	case r.OK:
+		return r.Ms, ""
+	case r.Connected:
+		return 0, "handshake: " + r.Err
+	}
+	return 0, "no connection: " + r.Err
+}
+
+func (m *Monitor) tlsLoop(ctx context.Context) {
+	every(ctx, 9*time.Second, m.Cfg.TLSEvery, func() {
+		t0 := time.Now()
+		res := RunTLSChecks(m.Cfg.TLSChecks, m.Cfg.Interface)
+		if len(res) > 0 {
+			m.Store.Raw(t0, logstore.TLSLine(res))
+		}
+	})
 }
 
 // ---- public IP ----

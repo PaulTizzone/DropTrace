@@ -91,7 +91,7 @@ const PING_NOTE = "Each hop is pinged separately, and routers answer pings to th
 /* ---------- data ---------- */
 
 // Go sends an empty list as null; the page always gets an array for these.
-const LIST_FIELDS = ["days", "dns", "events", "gaps", "incidents", "notes", "ongoing", "probes", "profiles", "recent", "series", "speed_tests", "targets", "tcp", "traces"];
+const LIST_FIELDS = ["days", "dns", "events", "gaps", "incidents", "notes", "ongoing", "probes", "profiles", "recent", "series", "speed_tests", "targets", "tcp", "tls", "traces"];
 async function api(path) {
   const r = await NT.get(path);
   if (r && typeof r === "object" && !Array.isArray(r)) for (const k of LIST_FIELDS) if (r[k] === null) r[k] = [];
@@ -885,6 +885,14 @@ function renderChecks(s) {
   const row = (ok, label, val) => el("div", { class: "check" }, el("span", null, el("span", { class: "status-dot " + (ok ? "" : "bad") }), label), el("span", { class: "val", text: val }));
   if (s.dns && s.dns.length) group("DNS", s.dns.map(c => row(c.ok, c.label, c.ok ? fmtMs(c.ms) + " ms" : c.err)));
   if (s.tcp && s.tcp.length) group("TCP connections", s.tcp.map(c => row(c.ok, c.label, c.ok ? fmtMs(c.ms) + " ms" : c.err)));
+  if (s.tls && s.tls.length) group("TLS handshakes", s.tls.map(c => row(c.ok, c.label,
+    c.ok ? fmtMs(c.handshake) + " ms" : c.connected ? "handshake: " + c.err : "no connection: " + c.err)));
+  if (s.mtu) {
+    const m = s.mtu;
+    const val = m.largest ? m.largest + " bytes" + (m.next ? "; " + m.next + (m.by === "here" ? " too big for this computer" : m.by ? " refused by " + m.by : " got no reply") : "") : "failed: " + m.err;
+    group("Path MTU", [el("div", { class: "check", title: "The largest ping that got through to " + m.dst + " with don't-fragment set, tested at " + fmtWhen(m.at) },
+      el("span", { text: "To " + m.dst }), el("span", { class: "val", text: val }))]);
+  }
   const ipRows = [];
   if (s.public_ip) ipRows.push(el("div", { class: "check" }, el("span", { text: "Public IP" }), el("span", { class: "val mono", text: s.public_ip })));
   if (s.cgnat) ipRows.push(el("div", { class: "check", title: s.cgnat_detail || "" }, el("span", { text: "CGNAT" }),
@@ -1093,6 +1101,8 @@ function renderDetails() {
     tile("Degraded", String(t.degraded_min), "min", t.degraded + (t.degraded === 1 ? " period" : " periods")),
     tile("DNS", fmtMs(t.dns_avg_ms), "ms", t.dns_outages + " outages · " + fmtPct(t.dns_fail_pct, 1) + " failed"),
     tile("TCP connect", fmtMs(t.tcp_avg_ms), "ms", t.tcp_outages + " outages"),
+    tile("TLS outages", String(t.tls_outages || 0), "", "handshakes failing"),
+    tile("Path MTU changes", String(t.mtu_changes || 0), "", "largest packet"),
     tile("Public IP changes", String(t.ip_changes), "", t.ip_changes ? "the line re-connected" : "none"),
     tile("Router outages", String(t.gateway_downs), "", "times it stopped answering"),
     tile("No data", fmtDur(t.no_data_sec), "", t.no_data_sec ? "monitor wasn't running" : (r.unread || []).length ? "the rest is left out (below)" : "monitored the whole time"));
@@ -1203,7 +1213,7 @@ function renderDetailEvents() {
   const r = state.dtReport;
   if (!r) return;
   const f = $("#ev-filter").value;
-  const known = ["dropout", "degraded", "ipv6", "dns", "dns_system", "tcp", "target", "gateway", "public_ip", "route", "adapter", "wifi", "adapter_health", "address", "sleep"];
+  const known = ["dropout", "degraded", "ipv6", "dns", "dns_system", "tcp", "tls", "mtu", "target", "gateway", "public_ip", "route", "adapter", "wifi", "adapter_health", "address", "sleep"];
   let evs = (r.events || []).slice().reverse();
   if (f === "dns") evs = evs.filter(e => e.type === "dns" || e.type === "dns_system");
   else if (f === "adapter") evs = evs.filter(e => ["adapter", "wifi", "adapter_health", "address"].includes(e.type));
@@ -1238,7 +1248,7 @@ async function loadLogs() {
 function colorLine(t) {
   const s = esc(t);
   // The raw log's lines (docs/log-format.md), and the events and system logs' (docs/logs.md).
-  if (/DROPOUT DETECTED|GATEWAY DOWN|DNS OUTAGE|TCP FAILING|SYSTEM DNS FAILING|\*\*\* DEGRADED|TARGET DOWN|\] ADAPTER .* down|\] WIFI .* disconnected$|\] EVENT (high|critical) |\] INCIDENT (high|critical) |WEB LOGIN LOCKED OUT/.test(t)) return '<span class="l-bad">' + s + "</span>";
+  if (/DROPOUT DETECTED|GATEWAY DOWN|DNS OUTAGE|TCP FAILING|TLS FAILING|SYSTEM DNS FAILING|\*\*\* DEGRADED|TARGET DOWN|\] ADAPTER .* down|\] WIFI .* disconnected$|\] EVENT (high|critical) |\] INCIDENT (high|critical) |WEB LOGIN LOCKED OUT/.test(t)) return '<span class="l-bad">' + s + "</span>";
   if (/CONNECTION RESTORED|IPV6 RESTORED| ENDED \(|GATEWAY UP|TARGET UP|DEGRADED END|\] ADAPTER .* up$|\] WIFI .* connected$|\] EVENT END /.test(t)) return '<span class="l-good">' + s + "</span>";
   if (/VERDICT|PUBLIC IP CHANGED|ROUTE CHANGED|CGNAT|WARNING|CLEANUP|LOG ENDS|ALERT failed|WEB LOGIN FAILED|UPDATE CHECK .*: failed|\] UPDATE FAILED |\] EVENT medium |\] INCIDENT |\] PING .*( \*( \||$)| !)|\] (DNS|TCP|PUBLIC IP) .*failed \(|\] CLOCK not/.test(t)) return '<span class="l-warn">' + s + "</span>";
   if (/\] (START|STOP|DROPTRACE|SETTINGS|SLEEP|RESUME|ROUTER|SPEEDTEST|ANALYSER|BASELINE|NOTE|NETWORK|UPDATED|UPDATE CHECK|UPDATE STARTED|UPDATE CANCELLED|REINSTALLED|PROFILES|WEB LOGIN) |MONITOR (STARTED|STOPPED)/.test(t)) return '<span class="l-info">' + s + "</span>";

@@ -170,9 +170,9 @@ func watches(r config.Rule, s Subject) bool {
 
 func scopeOf(w string) string {
 	switch w {
-	case config.WatchIPv6, config.WatchDNS, config.WatchTCP, config.WatchAdapter:
+	case config.WatchIPv6, config.WatchDNS, config.WatchTCP, config.WatchTLS, config.WatchAdapter:
 		return w
-	case config.WatchPublicIP, config.WatchRoute:
+	case config.WatchPublicIP, config.WatchRoute, config.WatchMTU:
 		return "network"
 	case config.WatchSystem:
 		return ""

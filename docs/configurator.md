@@ -21,7 +21,7 @@ Each file can be downloaded, copied, or copied as shell lines that write it (`ca
 ## What it never does
 
 - **Secrets.** It never reads or writes `secrets.conf`, the web page's password or an alert channel's URL, token or password: one found in an opened file is taken out, and the page says so. It sets up the channels without them. Set them on the machine: `sudo droptrace web-password`, and `echo 'ALERT_1_URL=https://…' | sudo droptrace set --stdin`. In Docker both go in the `.env` file beside `docker-compose.yml` (its top says how), never in the file itself.
-- **Tests.** The desktop app's Test buttons (ping, DNS, TCP, public IP) need the program on the machine, so they aren't there; the router and network adapter are typed in rather than found.
+- **Tests.** The desktop app's Test buttons (ping, DNS, TCP, TLS, public IP) need the program on the machine, so they aren't there; the router and network adapter are typed in rather than found.
 - **Applying them.** It hands you the files; putting them on a machine is up to you (below).
 
 ## Using the files

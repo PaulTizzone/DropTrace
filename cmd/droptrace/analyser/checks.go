@@ -188,6 +188,8 @@ func outageRule(typ string) (string, string) {
 		return config.WatchDNS, config.CondSystemFails
 	case "tcp":
 		return config.WatchTCP, config.CondFails
+	case "tls":
+		return config.WatchTLS, config.CondFails
 	}
 	return "", ""
 }

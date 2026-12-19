@@ -45,7 +45,7 @@ The raw log is line-based, readable by people, and simple for bash and PowerShel
 - a header in each file, and before each start: log format, DropTrace version, edition, host, time zone (reports name the computers from it);
 - on every start, the settings that shape the measuring (targets, interval, timeout, interface, wired or Wi-Fi);
 - one line per ping round, with every probe (targets, router, hops);
-- traceroutes, DNS, TCP, public IP, routes, adapter and Wi-Fi changes, sleep and resume, clock state, and speed tests;
+- traceroutes, DNS, TCP, TLS, path MTU, public IP, routes, adapter and Wi-Fi changes, sleep and resume, clock state, and speed tests;
 - the engine's triggers, as facts.
 
 The raw log never holds the router's MAC address, sign-ins or anything else about the program; those go in the system log. `.hits.log` becomes an export, and `.details.log` and `.jsonl` go. The exact line formats are specified in docs/log-format.md (#31, step 2).

@@ -55,13 +55,18 @@
         { key: "TRACE_EVERY", label: "Traceroute every", type: "seconds", min: 30, max: 86400 },
         { key: "TRACE_MAX_HOPS", label: "Traceroute max hops", type: "number", min: 1, max: 64, unit: "hops" },
       ] },
-    { id: "checks", title: "Checks", intro: "DNS lookups, TCP connections and your public IP catch problems pings can't see.",
+    { id: "checks", title: "Checks", intro: "DNS lookups, TCP connections, TLS handshakes, the path MTU and your public IP catch problems pings can't see.",
       fields: [
         { key: "DNS_EVERY", label: "DNS checks", type: "every", min: 5, max: 86400 },
         { key: "DNS_CHECK_NAMES", label: "Names to look up", type: "list", placeholder: "example.com", showIf: v => v.DNS_EVERY !== "0" },
         { key: "DNS_SERVERS", label: "DNS servers to ask", type: "dns", showIf: v => v.DNS_EVERY !== "0" },
         { key: "TCP_EVERY", label: "TCP checks", type: "every", min: 5, max: 86400 },
         { key: "TCP_CHECKS", label: "Connect to", type: "list", placeholder: "1.1.1.1:443", test: "tcp", showIf: v => v.TCP_EVERY !== "0" },
+        { key: "TLS_EVERY", label: "TLS checks", type: "every", min: 5, max: 86400 },
+        { key: "TLS_CHECKS", label: "Handshake with", type: "list", placeholder: "1.1.1.1:443", test: "tls", showIf: v => v.TLS_EVERY !== "0",
+          note: "A TLS (HTTPS) handshake after the connection opens, with the certificate checked. A connection that opens but whose handshake fails or stalls is how \"some sites won't load\" shows up." },
+        { key: "MTU_EVERY", label: "Path MTU test", type: "every", min: 60, max: 604800,
+          note: "Pings with don't-fragment set, finding the largest packet (576 to 1500 bytes) that gets through to the first target. IPv4 only." },
         { key: "PUBLIC_IP_CHECK", label: "Public IP check", type: "toggle" },
         { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
         { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
@@ -572,7 +577,7 @@
     "any target": "Any internet target", "all targets": "All internet targets", "target": "One target…", "router": "Your router",
     "lan": "One LAN address…", "any lan": "Any LAN address",
     "hop": "One hop…", "any hop": "Any watched hop", "internet": "The internet as a whole", "ipv6": "IPv6", "dns": "DNS",
-    "tcp": "TCP checks", "public ip": "Your public IP", "route": "The route", "adapter": "Network adapter (Windows)", "system": "The monitor itself",
+    "tcp": "TCP checks", "tls": "TLS checks", "mtu": "The path MTU", "public ip": "Your public IP", "route": "The route", "adapter": "Network adapter (Windows)", "system": "The monitor itself",
   };
   const COND_NAMES = {
     "lost": "Pings lost", "slow": "Slow replies", "loss": "Packet loss over a time", "latency": "Average latency over a time",
@@ -1191,7 +1196,7 @@
         const inp = h("input", { type: "text", value: it, placeholder: f.placeholder || "", class: "wide" });
         inp.addEventListener("input", () => { items[i] = inp.value; commit(false); });
         let test = null;
-        if (f.test === "tcp") test = testButton("tcp", () => ({ hostport: inp.value.trim() }));
+        if (f.test === "tcp" || f.test === "tls") test = testButton(f.test, () => ({ hostport: inp.value.trim() }));
         if (f.test === "publicip") test = testButton("publicip", () => ({ url: inp.value.trim() }));
         return h("div", { class: "row" }, inp, test,
           h("button", { class: "icon-x", title: "Remove", "aria-label": "Remove", onclick: () => { items.splice(i, 1); commit(true); } }, "×"));

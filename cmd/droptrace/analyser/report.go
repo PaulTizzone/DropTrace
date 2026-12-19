@@ -66,6 +66,8 @@ type Totals struct {
 	DegradedMin  int            `json:"degraded_min"`
 	DNSOutages   int            `json:"dns_outages"`
 	TCPOutages   int            `json:"tcp_outages"`
+	TLSOutages   int            `json:"tls_outages"`
+	MTUChanges   int            `json:"mtu_changes"`
 	IPChanges    int            `json:"ip_changes"`
 	RouteChanges int            `json:"route_changes"`
 	TargetDowns  int            `json:"target_downs"`
@@ -595,6 +597,12 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 			if e.Reason != "during-dropout" {
 				rep.Totals.TCPOutages++
 			}
+		case "tls":
+			if e.Reason != "during-dropout" {
+				rep.Totals.TLSOutages++
+			}
+		case "mtu":
+			rep.Totals.MTUChanges++
 		case "public_ip":
 			rep.Totals.IPChanges++
 		case "route":

@@ -28,7 +28,7 @@ The firewall is left alone unless you add `--firewall` (firewalld and ufw only; 
 
 ## What it checks
 
-Every second it pings several internet targets, your router and the first hops of the route, and a dropout is declared only when **all** targets stop answering. It also runs traceroutes, DNS and TCP checks, public IP and CGNAT checks, IPv6 (when available) and watches its own health. The desktop apps check exactly the same things.
+Every second it pings several internet targets, your router and the first hops of the route, and a dropout is declared only when **all** targets stop answering. It also runs traceroutes, DNS, TCP and TLS checks, a path MTU test, public IP and CGNAT checks, IPv6 (when available) and watches its own health. The desktop apps check exactly the same things.
 
 Each dropout gets a verdict on where the pings stopped: **Local network**, **Router to ISP**, **Inside the ISP or beyond**, **Past your network** or **Pings only**, with the evidence behind it (replies from each probe) in the dashboard, the PDF and the CSVs. A verdict says where the pings stopped, not why. What each verdict means, and the cautions about routers that answer pings at low priority: [Where did it break?](https://github.com/PaulTizzone/droptrace/wiki/Server#where-did-it-break) and [What it checks](https://github.com/PaulTizzone/droptrace/wiki/Server#what-it-checks).
 

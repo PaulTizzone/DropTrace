@@ -44,6 +44,36 @@ func TestRawLinesReadBack(t *testing.T) {
 		}
 	}
 
+	tlsChecks := []TLSCheck{{Label: "1.1.1.1:443", Connected: true, ConnectMs: 9.8, OK: true, Ms: 24.1},
+		{Label: "dns.google:443", Connected: true, ConnectMs: 10.2, Err: "certificate not trusted"},
+		{Label: "8.8.8.8:443", Err: "connection refused"}, {Label: "[2001:db8::1]:443", Connected: true, ConnectMs: 0, Err: "timed out"}}
+	line = TLSLine(tlsChecks)
+	if line != "TLS 1.1.1.1:443 connect 9.8, handshake 24.1 | dns.google:443 connect 10.2, handshake failed (certificate not trusted) | 8.8.8.8:443 failed (connection refused) | [2001:db8::1]:443 connect 0.0, handshake failed (timed out)" {
+		t.Errorf("TLS line: %s", line)
+	}
+	if e := entry(line); e.Kind != "TLS" {
+		t.Errorf("TLS reads back as kind %q", e.Kind)
+	} else if got, err := ParseTLS(e.Text); err != nil || !reflect.DeepEqual(got, tlsChecks) {
+		t.Errorf("TLS reads back as %+v (%v)", got, err)
+	}
+
+	for want, r := range map[string]netprobe.MTUResult{
+		"MTU to 1.1.1.1: 1500 bytes got through (the most tried)":                                         {Dst: "1.1.1.1", Largest: 1500},
+		"MTU to 1.1.1.1: 1492 bytes got through; 1493 refused by 100.66.12.1 (next-hop MTU 1492)":         {Dst: "1.1.1.1", Largest: 1492, Next: 1493, By: "100.66.12.1", NextHop: 1492},
+		"MTU to 1.1.1.1: 1492 bytes got through; 1493 refused by 100.66.12.1":                             {Dst: "1.1.1.1", Largest: 1492, Next: 1493, By: "100.66.12.1"},
+		"MTU to 1.1.1.1: 1400 bytes got through; 1401 refused by this computer (too big for its adapter)": {Dst: "1.1.1.1", Largest: 1400, Next: 1401, By: netprobe.MTUHere},
+		"MTU to 1.1.1.1: 1400 bytes got through; 1401 got no reply":                                       {Dst: "1.1.1.1", Largest: 1400, Next: 1401},
+		"MTU to 1.1.1.1: failed (no reply at 576 bytes)":                                                  {Dst: "1.1.1.1", Err: "no reply at 576 bytes"},
+	} {
+		if got := MTULine(r); got != want {
+			t.Errorf("MTU line: %s, want %s", got, want)
+		}
+		e := entry(want)
+		if got, err := ParseMTU(e.Text); e.Kind != "MTU" || err != nil || got != r {
+			t.Errorf("%q reads back as %s %+v (%v)", want, e.Kind, got, err)
+		}
+	}
+
 	hops := []netprobe.Hop{{TTL: 1, IP: "192.168.1.1", RTTms: 0.4}, {TTL: 2}, {TTL: 3, IP: "100.64.0.1", RTTms: 8.2}, {TTL: 4, IP: "8.8.8.8", RTTms: 111.9, Reached: true}}
 	for _, hs := range [][]netprobe.Hop{hops, {{TTL: 1, IP: "192.168.1.1", RTTms: 0.5}, {TTL: 2, IP: "10.0.0.1", RTTms: 105.6, Unreach: true}}, {{TTL: 1}, {TTL: 2}}, nil} {
 		text, _ := TraceLine("public IP", "8.8.8.8", 20, hs)
@@ -70,6 +100,14 @@ func TestRawLinesReadBack(t *testing.T) {
 	if e.Kind != "SETTINGS" || !reflect.DeepEqual(s.Targets, []string{"8.8.8.8 (Google, the / big one)", "1.1.1.1 (Cloud, flare)"}) || s.IPv6 != "off" ||
 		s.PingEvery != 0.5 || s.PingTimeout != 2 || s.TraceEvery != 300 || s.TraceMaxHops != 20 || s.DropAfter != 1 || s.Hops != "auto" || s.DNS != "off" || s.Interface != "any" {
 		t.Errorf("SETTINGS reads back as %+v:\n%s", s, e.Text)
+	}
+	if s.TLS != "off" || s.MTU != "off" {
+		t.Errorf("SETTINGS without TLS checks or the path MTU test: %q %q", s.TLS, s.MTU)
+	}
+	cfg2 := *cfg
+	cfg2.TLSEvery, cfg2.TLSChecks, cfg2.MTUEvery = 30*time.Second, []string{"1.1.1.1:443", "dns.google:443"}, time.Hour
+	if s := ParseSettings(entry(SettingsLine(&cfg2, false)).Text); s.TLS != "every 30s: 1.1.1.1:443, dns.google:443" || s.MTU != "every 3600s to 8.8.8.8" {
+		t.Errorf("SETTINGS with TLS checks and the path MTU test: %q %q", s.TLS, s.MTU)
 	}
 	if s.Lan != nil || !strings.Contains(e.Text, "; LAN off;") {
 		t.Errorf("SETTINGS without LAN_ADDRESSES: %+v:\n%s", s.Lan, e.Text)
@@ -220,6 +258,16 @@ func TestRawLinesRefused(t *testing.T) {
 	if e, _ := ParseRawLine("[2026-12-08 21:22:41 +1100] MONITOR STARTED (DropTrace v0.3.0, app, log format 2)"); e.Kind != "" {
 		t.Errorf("a format 2 line read as %q", e.Kind)
 	}
+	for _, l := range []string{"", "1.1.1.1:443", "1.1.1.1:443 12.0", "1.1.1.1:443 connect 9.8", "1.1.1.1:443 connect x, handshake 1.0", "1.1.1.1:443 connect 9.8, handshake 1", "1.1.1.1:443 connect 9.8, handshake failed (x"} {
+		if cs, err := ParseTLS(l); err == nil {
+			t.Errorf("TLS %q read as %+v", l, cs)
+		}
+	}
+	for _, l := range []string{"", "to 1.1.1.1:", "to 1.1.1.1: 1500 bytes", "to 1.1.1.1: 1492 bytes got through; 1493", "to 1.1.1.1: failed ()", "to 1.1.1.1: 1492 bytes got through; 1493 refused by"} {
+		if r, err := ParseMTU(l); err == nil {
+			t.Errorf("MTU %q read as %+v", l, r)
+		}
+	}
 	for _, p := range []string{"", "8.8.8.8", "8.8.8.8 12", "8.8.8.8 12.45", "8.8.8.8 -1.0", "nothere 12.0", "hop0 1.2.3.4 1.0", "hop02 1.2.3.4 1.0", "gateway 1.2.3.4 1.0", "8.8.8.8 !lost", "8.8.8.8 1.0 |"} {
 		if rs, err := ParsePing(p); err == nil {
 			t.Errorf("PING %q read as %+v", p, rs)
@@ -238,6 +286,11 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] *** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started",
 		"[2026-12-08 21:22:41 +1100] DNS google.com via system 14.2 | google.com via 1.1.1.1 failed (timed out)",
 		"[2026-12-08 21:22:41 +1100] TCP (dropout) 1.1.1.1:443 failed (timed out) | 8.8.8.8:443 11.3",
+		"[2026-12-08 21:22:41 +1100] TLS 1.1.1.1:443 connect 9.8, handshake 24.1 | dns.google:443 connect 10.2, handshake failed (certificate not trusted) | 8.8.8.8:443 failed (connection refused)",
+		"[2026-12-08 21:22:41 +1100] MTU to 1.1.1.1: 1492 bytes got through; 1493 refused by 100.66.12.1 (next-hop MTU 1492)",
+		"[2026-12-08 21:22:41 +1100] MTU to 1.1.1.1: 1400 bytes got through; 1401 refused by this computer (too big for its adapter)",
+		"[2026-12-08 21:22:41 +1100] MTU to 1.1.1.1: failed (no reply at 576 bytes)",
+		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google); IPv6 off; ping every 1s, timeout 2s; router auto; LAN off; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; TLS every 30s: 1.1.1.1:443; path MTU every 3600s to 8.8.8.8; public IP off; interface any; dropout after 2 rounds",
 		"[2026-12-08 21:22:41 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 3 (10.0.0.1)\n     1  192.168.1.1      0.4 ms\n     2  *\n     3  10.0.0.1         150.0 ms  !unreachable",
 		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloud, flare); IPv6 off; ping every 1s, timeout 2s; router auto; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",
 		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google); IPv6 off; ping every 1s, timeout 2s; router auto; LAN 192.168.1.2 (modem), 10.0.0.138; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",
@@ -276,6 +329,22 @@ func FuzzRawLine(f *testing.F) {
 			case "DNS", "TCP":
 				text, _ := CutDropout(e.Text)
 				ParseChecks(text)
+			// A TLS or MTU line that reads back is written again as a line
+			// that reads back the same (the writer tidies what it writes).
+			case "TLS":
+				if cs, err := ParseTLS(e.Text); err == nil {
+					line := TLSLine(cs)
+					if again, err := ParseTLS(strings.TrimPrefix(line, "TLS ")); err != nil || TLSLine(again) != line {
+						t.Errorf("TLS %q is written again as %q", e.Text, line)
+					}
+				}
+			case "MTU":
+				if r, err := ParseMTU(e.Text); err == nil {
+					line := MTULine(r)
+					if again, err := ParseMTU(strings.TrimPrefix(line, "MTU ")); err != nil || MTULine(again) != line {
+						t.Errorf("MTU %q is written again as %q", e.Text, line)
+					}
+				}
 			case "TRACEROUTE":
 				ParseTrace(e)
 			case "SETTINGS":

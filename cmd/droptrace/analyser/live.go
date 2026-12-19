@@ -371,7 +371,9 @@ type LiveState struct {
 	IPv6        GroupLive        // an IPv6 dropout going on
 	Probes      []ProbeLive      // the router, the hops watched, the targets
 	DNS, TCP    []logstore.Check // the latest checks
-	LastTrace   *logstore.Rec    // the latest traceroute
+	TLS         []logstore.TLSCheck
+	MTU         *MTULive      // the latest path MTU test
+	LastTrace   *logstore.Rec // the latest traceroute
 	PublicIP    string
 	PublicIPAt  int64
 	Clock       int    // 1 synchronised, 0 not, -1 not known
@@ -403,6 +405,7 @@ func (l *Live) State(now time.Time) LiveState {
 	s.Open, s.Incidents = a.Open(now), a.Eng.Open()
 	s.Internet, s.IPv6 = a.inet.live(), a.inet6.live()
 	s.Probes, s.DNS, s.TCP, s.LastTrace = a.probesNow(), a.dnsNow, a.tcpNow, a.lastTrace
+	s.TLS, s.MTU = a.tlsNow, a.mtuNow
 	s.PublicIP, s.Clock, s.ClockWhy = a.PublicIP, a.clock, a.clockWhy
 	if !a.PublicIPAt.IsZero() {
 		s.PublicIPAt = a.PublicIPAt.Unix()

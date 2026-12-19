@@ -34,6 +34,8 @@ type ReportMethod struct {
 	TraceEvery    float64 `json:"trace_every"`
 	DNSEvery      float64 `json:"dns_every"`
 	TCPEvery      float64 `json:"tcp_every"`
+	TLSEvery      float64 `json:"tls_every,omitempty"`
+	MTUEvery      float64 `json:"mtu_every,omitempty"`
 	PublicIPEvery float64 `json:"public_ip_every,omitempty"`
 	Connection    string  `json:"connection,omitempty"`
 	LatencyLimits string  `json:"latency_limits"`
@@ -44,6 +46,10 @@ type ReportMethod struct {
 func reportMethod(cfg *config.Config, bl *Baseline, events []logstore.Rec) ReportMethod {
 	m := ReportMethod{PingEvery: cfg.PingEvery.Seconds(), PingTimeout: cfg.PingTimeout.Seconds(), DropAfter: cfg.DropAfter,
 		HopCount: cfg.HopCount, HopAuto: cfg.HopAuto, Gateway: cfg.Gateway, TraceEvery: cfg.TraceEvery.Seconds(), DNSEvery: cfg.DNSEvery.Seconds(), TCPEvery: cfg.TCPEvery.Seconds()}
+	if len(cfg.TLSChecks) > 0 {
+		m.TLSEvery = cfg.TLSEvery.Seconds()
+	}
+	m.MTUEvery = cfg.MTUEvery.Seconds()
 	if cfg.PublicIP {
 		m.PublicIPEvery = cfg.PublicIPEvery.Seconds()
 	}
@@ -70,6 +76,7 @@ func reportMethod(cfg *config.Config, bl *Baseline, events []logstore.Rec) Repor
 		// Only what the logs' MONITOR STARTED line says is known.
 		m.Partial = true
 		m.Gateway, m.HopCount, m.HopAuto, m.DNSEvery, m.TCPEvery, m.PublicIPEvery = "", 0, false, 0, 0, 0
+		m.TLSEvery, m.MTUEvery = 0, 0
 		if bl == nil {
 			m.LatencyLimits = ""
 		}

@@ -163,6 +163,12 @@ func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		} else {
 			out["error"] = res[0].Err
 		}
+	case "test-tls":
+		if ms, why := engine.TestTLS(str("hostport")); why == "" {
+			out["ok"], out["ms"] = true, ms
+		} else {
+			out["error"] = why
+		}
 	case "test-alert":
 		n, vals := TestAlertArgs(in)
 		if vals == nil { // the saved one: the service can read it

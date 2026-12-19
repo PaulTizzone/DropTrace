@@ -30,7 +30,7 @@ For roaming devices: each profile has its own config files and its own log folde
 - PING_EVERY="1" (0.5–60 s), PING_TIMEOUT="2" (0.1–10 s, may exceed PING_EVERY: rounds overlap and are processed in send order). Applies to targets, router and hops. "in a row" counts pings; "within"/"for" windows are time. Downtime counted in seconds.
 - HOP_COUNT="auto": hops up to the first ISP hop (first public or CGNAT-range address past private ones) plus one, at most 6. A number 0–10 still works.
 - LATENCY_HIGH, LATENCY_SEVERE, JITTER_HIGH: a number (ms) or "auto" (per target, from the baseline), falling back to 150 / 400 / 30 ms. A number the user sets always wins. No JITTER_SEVERE.
-- INTERFACE applies to pings, traceroutes and the DNS, TCP and public IP checks (`ifaceDialer`); not the speed test.
+- INTERFACE applies to pings, traceroutes, the path MTU test and the DNS, TCP, TLS and public IP checks (`ifaceDialer`); not the speed test.
 - PUBLIC_IP_URLS must be https://; HTTPS→HTTP redirects refused.
 - DNS_SERVERS default "system, 1.1.1.1, 8.8.8.8" (managed installs set `system`).
 - Path MTU: not measured or set (agreed).

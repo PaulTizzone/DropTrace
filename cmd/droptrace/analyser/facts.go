@@ -43,7 +43,7 @@ func facts(events []logstore.Rec) []Fact {
 			}
 		case "target", "gateway":
 			f.Measured = strings.Replace(e.Target, "gateway ", "router ", 1) + " didn't answer pings"
-		case "dns", "dns_system", "tcp", "public_ip", "route", "speedtest", "adapter_health", "address":
+		case "dns", "dns_system", "tcp", "tls", "mtu", "public_ip", "route", "speedtest", "adapter_health", "address":
 			f.Measured = e.Detail
 		case "adapter", "wifi":
 			f.Measured = e.Detail

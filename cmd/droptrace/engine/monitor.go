@@ -430,6 +430,12 @@ func (m *Monitor) Run(ctx context.Context) {
 	if m.Cfg.TCPEvery > 0 && len(m.Cfg.TCPChecks) > 0 {
 		go m.tcpLoop(ctx)
 	}
+	if m.Cfg.TLSEvery > 0 && len(m.Cfg.TLSChecks) > 0 {
+		go m.tlsLoop(ctx)
+	}
+	if m.Cfg.MTUEvery > 0 && len(m.Cfg.Targets) > 0 && m.Pinger != nil {
+		go m.mtuLoop(ctx)
+	}
 	if m.Cfg.PublicIP {
 		go m.publicIPLoop(ctx)
 	}

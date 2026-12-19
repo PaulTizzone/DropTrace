@@ -137,14 +137,21 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "TRACE_MAX_HOPS", Default: "20", Section: "Traceroute", Help: "Maximum hops per traceroute."},
 
 	// DNS and TCP
-	{Key: "DNS_CHECK_NAMES", Default: "google.com, cloudflare.com", Section: "DNS and TCP checks",
+	{Key: "DNS_CHECK_NAMES", Default: "google.com, cloudflare.com", Section: "DNS, TCP and TLS checks",
 		Help: "Names to look up. A DNS outage is only declared when ALL lookups fail."},
-	{Key: "DNS_SERVERS", Default: "system, 1.1.1.1, 8.8.8.8", Section: "DNS and TCP checks",
+	{Key: "DNS_SERVERS", Default: "system, 1.1.1.1, 8.8.8.8", Section: "DNS, TCP and TLS checks",
 		Help: "DNS servers to ask. \"system\" means this machine's own DNS servers (on Windows,\nasked directly so the DNS cache can't hide an outage). Asking public servers\ntoo shows whether only your usual DNS is at fault."},
-	{Key: "DNS_EVERY", Default: "30", Section: "DNS and TCP checks", Help: "Seconds between DNS checks. 0 turns them off."},
-	{Key: "TCP_CHECKS", Default: "1.1.1.1:443, 8.8.8.8:443", Section: "DNS and TCP checks",
+	{Key: "DNS_EVERY", Default: "30", Section: "DNS, TCP and TLS checks", Help: "Seconds between DNS checks. 0 turns them off."},
+	{Key: "TCP_CHECKS", Default: "1.1.1.1:443, 8.8.8.8:443", Section: "DNS, TCP and TLS checks",
 		Help: "host:port pairs to open a TCP connection to. These show whether real traffic\nworks when pings don't (some networks deprioritise pings)."},
-	{Key: "TCP_EVERY", Default: "30", Section: "DNS and TCP checks", Help: "Seconds between TCP checks. 0 turns them off."},
+	{Key: "TCP_EVERY", Default: "30", Section: "DNS, TCP and TLS checks", Help: "Seconds between TCP checks. 0 turns them off."},
+	{Key: "TLS_CHECKS", Default: "1.1.1.1:443, 8.8.8.8:443", Section: "DNS, TCP and TLS checks",
+		Help: "host:port pairs to open a TLS (HTTPS) connection to, checking the certificate as\na browser does. A connection that opens but whose handshake then stalls or fails\nis how \"some sites won't load\" shows up."},
+	{Key: "TLS_EVERY", Default: "30", Section: "DNS, TCP and TLS checks", Help: "Seconds between TLS checks. 0 turns them off."},
+
+	// Path MTU
+	{Key: "MTU_EVERY", Default: "3600", Section: "Path MTU",
+		Help: "Seconds between path MTU tests: pings with don't-fragment set, searching for the\nlargest packet (576 to 1500 bytes) that gets through to the first target. One\nalso runs at the start. IPv4 only. 0 turns it off."},
 
 	// Public IP
 	{Key: "PUBLIC_IP_CHECK", Default: "on", Section: "Public IP",
@@ -244,6 +251,8 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_DNS_OUTAGE", Default: "high | dns | all lookups fail", Help: "No DNS server answers."},
 	{Key: "EVENT_DNS_SERVER_FAILING", Default: "medium | dns | system fails", Help: "Your usual DNS fails while public ones work."},
 	{Key: "EVENT_TCP_FAILING", Default: "medium | tcp | any check fails", Help: "A TCP connection check failed."},
+	{Key: "EVENT_TLS_FAILING", Default: "medium | tls | any check fails", Help: "A TLS check failed: no connection, or a handshake that failed."},
+	{Key: "EVENT_MTU_CHANGED", Default: "low | mtu | changes", Help: "The largest packet that gets through to the first target changed."},
 	{Key: "EVENT_PUBLIC_IP_CHANGED", Default: "medium | public ip | changes", Help: "Your public IP changed (the connection to the ISP set up again, the ISP reassigned it, or a VPN)."},
 	{Key: "EVENT_ROUTE_CHANGED", Default: "info | route | changes", Help: "The route to the internet changed."},
 	{Key: "EVENT_ADAPTER_DOWN", Default: "medium | adapter | goes down", Help: "Windows: the network adapter disconnected."},
@@ -422,6 +431,9 @@ type Config struct {
 	DNSEvery      time.Duration
 	TCPChecks     []string
 	TCPEvery      time.Duration
+	TLSChecks     []string
+	TLSEvery      time.Duration
+	MTUEvery      time.Duration // the path MTU test (#105)
 	PublicIP      bool
 	Traffic       bool // TRAFFIC: this computer's own traffic (#102)
 	AdapterHealth bool // ADAPTER_HEALTH: link speed, errors, short drops (#103)
@@ -1062,6 +1074,20 @@ func (c *Config) parse() []string {
 	c.TCPEvery = secs("TCP_EVERY", 0, 86400)
 	if c.TCPEvery > 0 && c.TCPEvery < 5*time.Second {
 		bad("TCP_EVERY", "must be 0 (off) or at least 5")
+	}
+	c.TLSChecks = splitList(c.Raw["TLS_CHECKS"])
+	for _, hp := range c.TLSChecks {
+		if _, p, e := net.SplitHostPort(hp); e != nil || p == "" {
+			bad("TLS_CHECKS", fmt.Sprintf("%q must be host:port (IPv6 as [addr]:port)", hp))
+		}
+	}
+	c.TLSEvery = secs("TLS_EVERY", 0, 86400)
+	if c.TLSEvery > 0 && c.TLSEvery < 5*time.Second {
+		bad("TLS_EVERY", "must be 0 (off) or at least 5")
+	}
+	c.MTUEvery = secs("MTU_EVERY", 0, 7*86400)
+	if c.MTUEvery > 0 && c.MTUEvery < 60*time.Second {
+		bad("MTU_EVERY", "must be 0 (off) or at least 60")
 	}
 	c.PublicIP = onOff("PUBLIC_IP_CHECK")
 	c.Traffic, c.AdapterHealth, c.AddrChanges = onOff("TRAFFIC"), onOff("ADAPTER_HEALTH"), onOff("ADDRESS_CHANGES")

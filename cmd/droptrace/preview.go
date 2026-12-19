@@ -234,6 +234,15 @@ func cmdPreview(_ string, opts []string) int {
 		if t.Second()%30 == 0 && !down && !lineDown {
 			store.Raw(t, logstore.ChecksLine("DNS", []logstore.Check{{Label: "google.com via system", OK: true, Ms: 11 + rnd.Float64()*4}, {Label: "google.com via 1.1.1.1", OK: true, Ms: 10 + rnd.Float64()*3}}))
 			store.Raw(t, logstore.ChecksLine("TCP", []logstore.Check{{Label: "1.1.1.1:443", OK: true, Ms: 11 + rnd.Float64()*2}}))
+			store.Raw(t, logstore.TLSLine([]logstore.TLSCheck{{Label: "1.1.1.1:443", Connected: true, ConnectMs: 11 + rnd.Float64()*2, OK: true, Ms: 24 + rnd.Float64()*6}}))
+		}
+		if t.Second() == 20 && t.Minute() == 0 && !down && !lineDown {
+			// The path MTU drops for a few hours on one day: an event each way.
+			r := netprobe.MTUResult{Dst: "8.8.8.8", Largest: netprobe.MTUMax}
+			if back := now.Sub(t); back > 20*time.Hour && back < 24*time.Hour {
+				r = netprobe.MTUResult{Dst: "8.8.8.8", Largest: 1492, Next: 1493, By: "100.66.12.1", NextHop: 1492}
+			}
+			store.Raw(t, logstore.MTULine(r))
 		}
 		if t.Second() == 0 && t.Minute()%5 == 0 && !down {
 			store.Raw(t, logstore.WifiSignalLine("Wi-Fi", 70+rnd.Intn(15)))
@@ -253,6 +262,9 @@ func cmdPreview(_ string, opts []string) int {
 	store.Raw(now, logstore.ClockLine(true, ""))
 	store.Raw(now, logstore.ChecksLine("DNS", []logstore.Check{{Label: "google.com via system", OK: true, Ms: 14.2}, {Label: "google.com via 1.1.1.1", OK: true, Ms: 9.8}}))
 	store.Raw(now, logstore.ChecksLine("TCP", []logstore.Check{{Label: "1.1.1.1:443", OK: true, Ms: 11.3}, {Label: "8.8.8.8:443", Err: "timed out"}}))
+	store.Raw(now, logstore.TLSLine([]logstore.TLSCheck{{Label: "1.1.1.1:443", Connected: true, ConnectMs: 11.3, OK: true, Ms: 26.4},
+		{Label: "8.8.8.8:443", Connected: true, ConnectMs: 12.0, Err: "timed out"}}))
+	store.Raw(now, logstore.MTULine(netprobe.MTUResult{Dst: "8.8.8.8", Largest: netprobe.MTUMax}))
 	// What the monitor's analyser would have concluded from it as it went.
 	an := analyser.New(cfg, m.Base, analyser.Out{Line: store.Events})
 	for _, d := range logstore.ListDays(logDir) {
@@ -339,7 +351,7 @@ func previewNative(a *web.App) http.Handler {
 			var in map[string]any
 			decodeJSON(r, &in)
 			web.WriteJSON(rw, web.SaveRecordNative(what, in, cfgPath, true, false, nil))
-		case "test-ping", "test-dns", "test-tcp":
+		case "test-ping", "test-dns", "test-tcp", "test-tls":
 			web.WriteJSON(rw, map[string]any{"ok": true, "ms": 12.3})
 		default:
 			web.WriteJSON(rw, map[string]any{"ok": true})

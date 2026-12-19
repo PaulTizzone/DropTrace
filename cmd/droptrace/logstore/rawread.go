@@ -30,7 +30,7 @@ type RawEntry struct {
 
 // RawKinds are the raw log's lines. The two triggers are written between
 // "***" marks: "*** DROPOUT DETECTED *** no internet target...".
-var RawKinds = []string{"DROPTRACE", "START", "SETTINGS", "STOP", "PING", "TRACEROUTE", "DNS", "TCP", "PUBLIC IP",
+var RawKinds = []string{"DROPTRACE", "START", "SETTINGS", "STOP", "PING", "TRACEROUTE", "DNS", "TCP", "TLS", "MTU", "PUBLIC IP",
 	"ROUTER", "CLOCK", "SLEEP", "RESUME", "ADAPTER", "WIFI", "TRAFFIC", "ADDRESS", "SPEEDTEST", "DIAGNOSTICS", "DROPOUT DETECTED", "CONNECTION RESTORED"}
 
 // ParseRawLine reads one "[time] KIND text" line.
@@ -134,14 +134,15 @@ func ParseStart(text string) (version, edition string, format int, err error) {
 
 // RawSettings is what a SETTINGS line records.
 type RawSettings struct {
-	Targets, Targets6        []string // "8.8.8.8 (Google)"
-	Lan                      []string // LAN_ADDRESSES, as targets are: "192.168.1.2 (modem)"
-	PingEvery, PingTimeout   float64  // seconds
-	TraceEvery               float64
-	TraceMaxHops             int
-	DropAfter                int // rounds
-	Router, Hops, Interface  string
-	DNS, TCP, PublicIP, IPv6 string // as written: "every 60s: ...", or "off"
+	Targets, Targets6       []string // "8.8.8.8 (Google)"
+	Lan                     []string // LAN_ADDRESSES, as targets are: "192.168.1.2 (modem)"
+	PingEvery, PingTimeout  float64  // seconds
+	TraceEvery              float64
+	TraceMaxHops            int
+	DropAfter               int // rounds
+	Router, Hops, Interface string
+	DNS, TCP, TLS, PublicIP string // as written: "every 60s: ...", or "off"
+	MTU, IPv6               string // MTU as written: "every 3600s to 8.8.8.8", or "off"
 }
 
 var (
@@ -185,6 +186,10 @@ func ParseSettings(text string) RawSettings {
 			s.DNS = strings.TrimPrefix(part, "DNS ")
 		case strings.HasPrefix(part, "TCP "):
 			s.TCP = strings.TrimPrefix(part, "TCP ")
+		case strings.HasPrefix(part, "TLS "):
+			s.TLS = strings.TrimPrefix(part, "TLS ")
+		case strings.HasPrefix(part, "path MTU "):
+			s.MTU = strings.TrimPrefix(part, "path MTU ")
 		case strings.HasPrefix(part, "public IP "):
 			s.PublicIP = strings.TrimPrefix(part, "public IP ")
 		}
@@ -286,6 +291,63 @@ func ParseChecks(text string) ([]Check, error) {
 		out = append(out, Check{Label: seg[:i], OK: true, Ms: ms})
 	}
 	return out, nil
+}
+
+// ParseTLS reads a TLS line's text.
+func ParseTLS(text string) ([]TLSCheck, error) {
+	var out []TLSCheck
+	for _, seg := range strings.Split(text, " | ") {
+		label, rest, ok := strings.Cut(seg, " ")
+		if !ok || label == "" || label != clean(label) {
+			return nil, fmt.Errorf("can't read %q", seg)
+		}
+		c := TLSCheck{Label: label}
+		if why, ok := strings.CutPrefix(rest, "failed ("); ok && strings.HasSuffix(why, ")") {
+			c.Err = strings.TrimSuffix(why, ")")
+			out = append(out, c)
+			continue
+		}
+		conn, hs, ok := strings.Cut(rest, ", handshake ")
+		v, ok2 := strings.CutPrefix(conn, "connect ")
+		if !ok || !ok2 {
+			return nil, fmt.Errorf("can't read %q", seg)
+		}
+		ms, err := parseMs(v)
+		if err != nil {
+			return nil, fmt.Errorf("can't read %q", seg)
+		}
+		c.Connected, c.ConnectMs = true, ms
+		if why, ok := strings.CutPrefix(hs, "failed ("); ok && strings.HasSuffix(why, ")") {
+			c.Err = strings.TrimSuffix(why, ")")
+		} else if c.Ms, err = parseMs(hs); err != nil {
+			return nil, fmt.Errorf("can't read %q", seg)
+		} else {
+			c.OK = true
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+var mtuRe = regexp.MustCompile(`^to (\S+): (?:failed \((.*)\)|(\d{3,5}) bytes got through(?: \(the most tried\)|; (\d{3,5}) (?:got no reply|refused by this computer \(too big for its adapter\)|refused by (\S+)(?: \(next-hop MTU (\d{1,5})\))?)))$`)
+
+// ParseMTU reads an MTU line's text.
+func ParseMTU(text string) (netprobe.MTUResult, error) {
+	m := mtuRe.FindStringSubmatch(text)
+	if m == nil {
+		return netprobe.MTUResult{}, fmt.Errorf("can't read %q", text)
+	}
+	r := netprobe.MTUResult{Dst: m[1], Err: m[2], By: m[5]}
+	r.Largest, _ = strconv.Atoi(m[3])
+	r.Next, _ = strconv.Atoi(m[4])
+	r.NextHop, _ = strconv.Atoi(m[6])
+	if r.By == "" && strings.Contains(text, "refused by this computer") {
+		r.By = netprobe.MTUHere
+	}
+	if m[2] == "" && r.Largest == 0 {
+		return netprobe.MTUResult{}, fmt.Errorf("can't read %q", text)
+	}
+	return r, nil
 }
 
 // RawTrace is a TRACEROUTE entry.

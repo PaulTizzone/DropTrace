@@ -72,6 +72,8 @@ type StatusSnapshot struct {
 	LastTrace     *logstore.Rec         `json:"last_trace,omitempty"`
 	DNS           []logstore.Check      `json:"dns"`
 	TCP           []logstore.Check      `json:"tcp"`
+	TLS           []logstore.TLSCheck   `json:"tls"`
+	MTU           *analyser.MTULive     `json:"mtu,omitempty"`
 	PublicIP      string                `json:"public_ip,omitempty"`
 	PublicIPAt    int64                 `json:"public_ip_at,omitempty"`
 	CGNAT         string                `json:"cgnat,omitempty"`        // "yes" or "no"; empty when not known
@@ -121,7 +123,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	defer m.Mu.RUnlock()
 	host, _ := os.Hostname()
 	s := StatusSnapshot{Version: about.Version, Host: host, Now: now.Unix(), Started: m.Started.Unix(), UptimeSec: int64(now.Sub(m.Started).Seconds()),
-		IPv6On: m.IPv6, Internet: an.Internet, IPv6: an.IPv6, Probes: an.Probes, DNS: an.DNS, TCP: an.TCP, LastTrace: an.LastTrace,
+		IPv6On: m.IPv6, Internet: an.Internet, IPv6: an.IPv6, Probes: an.Probes, DNS: an.DNS, TCP: an.TCP, TLS: an.TLS, MTU: an.MTU, LastTrace: an.LastTrace,
 		PublicIP: an.PublicIP, PublicIPAt: an.PublicIPAt, CGNAT: an.CGNAT, CGNATDetail: an.CGNATDetail, Clock: an.Clock, ClockWhy: an.ClockWhy, Cleanup: m.Cleanup, Alerts: an.Alerts, Analyser: an.Stopped,
 		Asleep: m.pause.Asleep(), Waking: m.pause.Waiting(), Edition: about.Edition(), OS: runtime.GOOS, Metrics: m.Cfg.Metrics && m.Cfg.WebPort > 0, Profile: m.Cfg.Profile}
 	if s.Clock == -1 && m.ClockOK == -1 {

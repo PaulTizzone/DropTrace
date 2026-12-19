@@ -102,7 +102,12 @@ func SettingsLine(cfg *config.Config, ipv6 bool) string {
 			dns = append(dns, n+" via "+s)
 		}
 	}
-	parts = append(parts, every("DNS", cfg.DNSEvery, dns), every("TCP", cfg.TCPEvery, cfg.TCPChecks))
+	parts = append(parts, every("DNS", cfg.DNSEvery, dns), every("TCP", cfg.TCPEvery, cfg.TCPChecks), every("TLS", cfg.TLSEvery, cfg.TLSChecks))
+	if cfg.MTUEvery > 0 && len(cfg.Targets) > 0 {
+		parts = append(parts, "path MTU every "+human.Secs(cfg.MTUEvery)+" to "+clean(cfg.Targets[0].IP.String()))
+	} else {
+		parts = append(parts, "path MTU off")
+	}
 	if cfg.PublicIP {
 		parts = append(parts, "public IP every "+human.Secs(cfg.PublicIPEvery))
 	} else {
@@ -176,6 +181,70 @@ func ChecksLine(kind string, cs []Check) string {
 		}
 	}
 	return b.String()
+}
+
+// TLSCheck is one connection in a TLS line: whether it opened, and then
+// whether its TLS handshake (the certificate checked) completed.
+type TLSCheck struct {
+	Label     string  `json:"label"`               // "1.1.1.1:443"
+	Connected bool    `json:"connected"`           // the TCP connection opened
+	ConnectMs float64 `json:"connect,omitempty"`   // how long it took to open
+	OK        bool    `json:"ok"`                  // the handshake completed, the certificate valid
+	Ms        float64 `json:"handshake,omitempty"` // how long the handshake took, after the connection opened
+	Err       string  `json:"err,omitempty"`       // why the connection or the handshake failed
+}
+
+// TLSLine is a TLS line: every check that ran: "1.1.1.1:443 connect 9.8,
+// handshake 24.1", "... connect 9.8, handshake failed (timed out)", or
+// "... failed (connection refused)" when the connection didn't open.
+func TLSLine(cs []TLSCheck) string {
+	var b strings.Builder
+	b.WriteString("TLS ")
+	for i, c := range cs {
+		if i > 0 {
+			b.WriteString(" | ")
+		}
+		b.WriteString(clean(c.Label) + " ")
+		switch {
+		case !c.Connected:
+			b.WriteString("failed (" + clean(c.Err) + ")")
+		case c.OK:
+			b.WriteString("connect " + strconv.FormatFloat(c.ConnectMs, 'f', 1, 64) + ", handshake " + strconv.FormatFloat(c.Ms, 'f', 1, 64))
+		default:
+			b.WriteString("connect " + strconv.FormatFloat(c.ConnectMs, 'f', 1, 64) + ", handshake failed (" + clean(c.Err) + ")")
+		}
+	}
+	return b.String()
+}
+
+// MTULine is an MTU line: a path MTU test to dst. Sizes are whole IPv4
+// packets, as an MTU is counted.
+//
+//	MTU to 1.1.1.1: 1500 bytes got through (the most tried)
+//	MTU to 1.1.1.1: 1492 bytes got through; 1493 refused by 100.66.12.1 (next-hop MTU 1492)
+//	MTU to 1.1.1.1: 1400 bytes got through; 1401 refused by this computer (too big for its adapter)
+//	MTU to 1.1.1.1: 1400 bytes got through; 1401 got no reply
+//	MTU to 1.1.1.1: failed (no reply at 576 bytes)
+func MTULine(r netprobe.MTUResult) string {
+	head := "MTU to " + clean(r.Dst) + ": "
+	switch {
+	case r.Largest == 0:
+		return head + "failed (" + clean(r.Err) + ")"
+	case r.Next == 0:
+		return head + strconv.Itoa(r.Largest) + " bytes got through (the most tried)"
+	}
+	s := head + strconv.Itoa(r.Largest) + " bytes got through; " + strconv.Itoa(r.Next)
+	switch r.By {
+	case "":
+		return s + " got no reply"
+	case netprobe.MTUHere:
+		return s + " refused by this computer (too big for its adapter)"
+	}
+	s += " refused by " + clean(r.By)
+	if r.NextHop > 0 {
+		s += " (next-hop MTU " + strconv.Itoa(r.NextHop) + ")"
+	}
+	return s
 }
 
 // TraceLine is a TRACEROUTE entry, with a line for each hop, and how it ended

@@ -91,7 +91,7 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 			case logstore.SystemExt:
 				return prefix(body, "WARNING", "CLEANUP", "SETTINGS CHANGED", "PROFILES ", "UPDATED", "REINSTALLED", "UPDATE STARTED", "UPDATE CANCELLED", "UPDATE FAILED")
 			}
-			return !prefix(body, "PING ", "DNS ", "TCP ", "PUBLIC IP ", "TRACEROUTE ", "SETTINGS ", "DROPTRACE ", "TRAFFIC ") && !(prefix(body, "WIFI ") && strings.Contains(body, " signal "))
+			return !prefix(body, "PING ", "DNS ", "TCP ", "TLS ", "MTU ", "PUBLIC IP ", "TRACEROUTE ", "SETTINGS ", "DROPTRACE ", "TRAFFIC ") && !(prefix(body, "WIFI ") && strings.Contains(body, " signal "))
 		}
 	case "dropouts":
 		keep = func(_, body string) bool {
@@ -115,11 +115,13 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 		keep = func(_, body string) bool { return contains(body, "DNS") && !prefix(body, "SETTINGS ") }
 	case "tcp":
 		keep = func(_, body string) bool { return contains(body, "TCP") && !prefix(body, "SETTINGS ") }
+	case "tls":
+		keep = func(_, body string) bool { return contains(body, "TLS") && !prefix(body, "SETTINGS ") }
 	case "network":
 		// The public IP, the router and the route: the raw log's checks and
 		// what the analyser and the wrong-network check made of them.
 		keep = func(_, body string) bool {
-			return prefix(body, "PUBLIC IP", "ROUTER ", "ROUTE CHANGED", "CGNAT", "NO CGNAT", "NETWORK ") || contains(body, "Public IP", "Route changed")
+			return prefix(body, "PUBLIC IP", "ROUTER ", "ROUTE CHANGED", "CGNAT", "NO CGNAT", "NETWORK ", "MTU ", "PATH MTU") || contains(body, "Public IP", "Route changed", "Path MTU")
 		}
 	case "speedtests":
 		keep = func(_, body string) bool { return prefix(body, "SPEEDTEST ") || contains(body, "Speed test") }
@@ -275,6 +277,8 @@ func SummaryText(rep *Report) string {
 	}
 	fmt.Fprintf(&b, "DNS outages:            %d\n", tt.DNSOutages)
 	fmt.Fprintf(&b, "TCP outages:            %d\n", tt.TCPOutages)
+	fmt.Fprintf(&b, "TLS outages:            %d\n", tt.TLSOutages)
+	fmt.Fprintf(&b, "Path MTU changes:       %d\n", tt.MTUChanges)
 	fmt.Fprintf(&b, "Public IP changes:      %d\n", tt.IPChanges)
 	fmt.Fprintf(&b, "Router stopped answering: %d times\n", tt.GatewayDowns)
 	if len(tt.Verdicts) > 0 {

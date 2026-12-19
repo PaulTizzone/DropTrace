@@ -17,10 +17,10 @@ DropTrace measures with pings. With nothing else allowed, it still records dropo
 Nothing listens, and no DNS name is looked up: the targets are addresses. Settings for the minimum:
 
 ```
-DNS_EVERY=0  TCP_EVERY=0  PUBLIC_IP_CHECK=off  UPDATE_CHECK=off  WEB_PORT=0
+DNS_EVERY=0  TCP_EVERY=0  TLS_EVERY=0  PUBLIC_IP_CHECK=off  UPDATE_CHECK=off  WEB_PORT=0
 ```
 
-`UPDATE_CHECK` and `WEB_PORT` are already off by default, so on Linux: `sudo droptrace set DNS_EVERY=0 TCP_EVERY=0 PUBLIC_IP_CHECK=off`; on Windows, the same with `droptrace.exe set` as administrator, or as MSI properties. `HOP_COUNT=0` also stops the hop pings, leaving pings only to the targets and the router, but the reports then can't say where along the route a dropout started.
+`UPDATE_CHECK` and `WEB_PORT` are already off by default, so on Linux: `sudo droptrace set DNS_EVERY=0 TCP_EVERY=0 TLS_EVERY=0 PUBLIC_IP_CHECK=off`; on Windows, the same with `droptrace.exe set` as administrator, or as MSI properties. `HOP_COUNT=0` also stops the hop pings, leaving pings only to the targets and the router, but the reports then can't say where along the route a dropout started.
 
 ## Optional, each with its own setting
 
@@ -28,6 +28,8 @@ DNS_EVERY=0  TCP_EVERY=0  PUBLIC_IP_CHECK=off  UPDATE_CHECK=off  WEB_PORT=0
 |---|---|---|
 | DNS (`DNS_EVERY`, `DNS_SERVERS`) | UDP/TCP 53 to the system's resolvers, 1.1.1.1 and 8.8.8.8 (`DNS_SERVERS=system`: the system's only) | Telling "only DNS is down" from an outage |
 | TCP (`TCP_EVERY`, `TCP_CHECKS`) | TCP 443 to 1.1.1.1 and 8.8.8.8 (connect only, no data) | Telling "pings blocked, connections work" from an outage |
+| TLS (`TLS_EVERY`, `TLS_CHECKS`) | TCP 443 to 1.1.1.1 and 8.8.8.8, a TLS handshake only (no request sent) | Telling "connections open but handshakes stall or fail" ("some sites won't load") from an outage |
+| Path MTU (`MTU_EVERY`) | ICMP echo with don't-fragment set, up to 1500 bytes, to the first target: about a dozen pings an hour | The largest packet that gets through, and its changes |
 | Public IP (`PUBLIC_IP_CHECK`) | HTTPS to `api.ipify.org`, `icanhazip.com` (`PUBLIC_IP_URLS`), and a traceroute to the address | A new public IP after a dropout; the CGNAT check |
 | Alerts (`ALERT_n_`) | HTTPS to each webhook channel; SMTP (587 or 465, or 25 on your own network) to each email channel's server | Nothing: alerts only |
 | Speed tests | HTTPS to `speed.cloudflare.com`, your LibreSpeed server, or Ookla's servers | Speed results, only when someone runs one |
