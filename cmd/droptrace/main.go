@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -108,7 +107,8 @@ Usage: %s <command> [options]
                       Set the web page's password (asks for it twice; saved only
                       as a hash). --print just prints the hash.
   cleanup             Run log cleanup now (it also runs by itself).
-  test-webhook        Send a test alert to WEBHOOK_URL (as root/administrator).
+  test-alert [N]      Send a test alert through alert channel N, or every one
+                      that's on (as root/administrator: secrets.conf).
   healthcheck         Exit 0 if the monitor is running and recording.
   default-config [events|report|secrets|compose] [--out FILE]
                       Print (or save) droptrace.conf, events.conf, report.conf
@@ -133,7 +133,7 @@ More: https://github.com/PaulTizzone/droptrace
 // does only these, and only on a profile's config in the system's config
 // folder: a program running as the person can't use the admin prompt to do
 // anything else as root (write other files, read another config).
-var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "save-diagnostics": true, "profile": true, "test-webhook": true, "update": true, "logs-access": true}
+var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "save-diagnostics": true, "profile": true, "test-alert": true, "update": true, "logs-access": true}
 
 func pkexecAllowed(cfgPath string, rest []string) error {
 	if len(rest) == 0 || !pkexecCommands[rest[0]] {
@@ -380,10 +380,10 @@ func cmdCheck(cfgPath string) int {
 		d, _ := cfg.Rule("EVENT_DROPOUT")
 		fmt.Printf("Pinging every %s (timeout %s). %d of %d event rules on; the internet counts as down after %s.\n",
 			human.Secs(cfg.PingEvery), human.Secs(cfg.PingTimeout), on, len(cfg.Rules), d.Cond.String())
-		fmt.Printf("Latency: high %s, severe %s. Jitter: high %s. Alerts: notifications %s and up, webhooks %s and up.\n\n",
+		fmt.Printf("Latency: high %s, severe %s. Jitter: high %s. Alerts: notifications %s and up, %s.\n\n",
 			config.LatencyText(cfg.LatencyHigh, config.FallbackLatencyHigh), config.LatencyText(cfg.LatencySevere, config.FallbackLatencySevere),
 			config.LatencyText(cfg.JitterHigh, config.FallbackJitterHigh),
-			cfg.NotifySeverity, cfg.WebhookSeverity)
+			cfg.NotifySeverity, alertChannelsText(cfg))
 		switch bl, err := analyser.LoadBaseline(cfg.LogDir); {
 		case bl != nil:
 			fmt.Println("Baseline (\"auto\" latency and jitter limits come from it; \"droptrace setup\" measures again):")
@@ -484,12 +484,7 @@ func cmdCheck(cfgPath string) int {
 		}
 	}
 	checkOokla(cfg)
-	if cfg.WebhookURL != "" {
-		fmt.Printf("✓ Alerts go to %s (%s format)\n", config.RedactURL(cfg.WebhookURL), analyser.WebhookFormatOf(cfg))
-		if plainHTTPOffLAN(cfg.WebhookURL) {
-			fmt.Println("! WEBHOOK_URL is plain http:// to a server outside your network: alerts (and the URL's secret) cross the internet unencrypted. Use https://")
-		}
-	}
+	checkAlerts(cfg)
 	// The config is shared by every edition: say which of its settings this
 	// one skips (they're kept, for a swap back).
 	if keys := cfg.Unused(); len(keys) > 0 {
@@ -650,19 +645,99 @@ func cmdCleanup(cfgPath string) {
 	}
 }
 
-func cmdTestWebhook(cfgPath string) {
+// cmdTestAlert sends a test through alert channel N, or every one that's on.
+func cmdTestAlert(cfgPath string, opts []string) {
 	cfg := mustConfig(cfgPath)
-	if cfg.WebhookURL == "" && cfg.SecretsHidden {
-		platform.Die("only an administrator can read %s, where WEBHOOK_URL is: run this as root / administrator", config.FileSecrets)
+	if cfg.SecretsHidden {
+		platform.Die("only an administrator can read %s, where the alert channels' secrets are: run this as root / administrator", config.FileSecrets)
 	}
-	if cfg.WebhookURL == "" {
-		platform.Die("WEBHOOK_URL isn't set")
+	var list []int
+	switch len(opts) {
+	case 0:
+		for _, a := range cfg.Alerts {
+			list = append(list, a.N)
+		}
+		if len(list) == 0 {
+			platform.Die("no alert channel is set up (Settings > Alerts, or ALERT_1_TYPE in %s)", config.FileEvents)
+		}
+	case 1:
+		n, err := strconv.Atoi(opts[0])
+		if err != nil {
+			platform.Die("usage: test-alert [N], where N is a channel's number, 1 to %d", config.MaxAlertChannels)
+		}
+		list = []int{n}
+	default:
+		platform.Die("usage: test-alert [N]")
 	}
-	fmt.Printf("Sending a test alert to %s...\n", config.RedactURL(cfg.WebhookURL))
-	if err := analyser.SendTestAlert(cfg.WebhookURL, cfg.WebhookFormat); err != nil {
-		platform.Die("it failed: %v", err)
+	failed := false
+	for _, n := range list {
+		a, _ := config.ChannelFrom(n, config.ChannelValues(n, cfg.Raw))
+		fmt.Printf("Sending a test alert through channel %d (%s)... ", n, a.Label())
+		if err := analyser.TestChannel(n, cfg.Raw); err != nil {
+			fmt.Println("it failed: " + err.Error())
+			failed = true
+			continue
+		}
+		fmt.Println("sent.")
 	}
-	fmt.Println("Sent.")
+	if failed {
+		os.Exit(1)
+	}
+}
+
+// alertChannelsText sums up the alert channels for `status`.
+func alertChannelsText(cfg *config.Config) string {
+	if len(cfg.Alerts) == 0 {
+		return "no alert channels"
+	}
+	var parts []string
+	for _, a := range cfg.Alerts {
+		parts = append(parts, fmt.Sprintf("%s %s and up", a.Title(), a.Min))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// checkAlerts says what each alert channel does, and what's wrong with it:
+// a missing secret, a webhook in plain http:// off the network, email
+// without TLS.
+func checkAlerts(cfg *config.Config) {
+	for n := 1; n <= config.MaxAlertChannels; n++ {
+		vals := config.ChannelValues(n, cfg.Raw)
+		if strings.TrimSpace(vals[config.AlertKey(n, "TYPE")]) == "" {
+			for k, v := range vals {
+				if strings.TrimSpace(v) != "" && !config.IsSecretKey(k) {
+					fmt.Printf("- Alert channel %d has settings but no %s, so it's off\n", n, config.AlertKey(n, "TYPE"))
+					break
+				}
+			}
+		}
+	}
+	for _, a := range cfg.Alerts {
+		send := "each alert as it happens"
+		if a.Send.Digest() {
+			send = "a digest " + a.Send.String() + " (critical alerts straight away)"
+		}
+		to := ""
+		switch {
+		case a.IsEmail():
+			to = fmt.Sprintf(" by email through %s:%d (%s)", a.SMTPHost, a.SMTPPort, map[string]string{"starttls": "STARTTLS", "tls": "TLS", "none": "plain text"}[a.SMTPTLS])
+		case a.URL != "":
+			to = " to " + config.RedactURL(a.URL)
+		}
+		fmt.Printf("✓ Alert %s: %s and up%s, %s\n", a.Title(), a.Min, to, send)
+		if m := a.Missing(cfg.SecretsHidden); m != "" {
+			fmt.Printf("! %s isn't set in %s, so channel %d sends nothing\n", m, config.FileSecrets, a.N)
+		}
+		if !a.IsEmail() && config.PlainHTTPOffLAN(a.URL) {
+			fmt.Printf("! %s is plain http:// to a server outside your network: alerts (and the URL's secret) cross the internet unencrypted. Use https://\n", config.AlertKey(a.N, "URL"))
+		}
+		if a.IsEmail() && a.SMTPTLS == "none" {
+			fmt.Printf("! Channel %d sends email in plain text: fine only on your own network (it's refused when the server's address isn't)\n", a.N)
+		}
+		if cfg.SecretsHidden {
+			fmt.Printf("  (only an administrator can see whether channel %d's secrets are set)\n", a.N)
+		}
+	}
 }
 
 // checkLanAddrs pings each of LAN_ADDRESSES a few times. Routers vary in
@@ -708,29 +783,6 @@ func cmdHealthcheck(cfgPath string) int {
 		return 1
 	}
 	return 0
-}
-
-// plainHTTPOffLAN is an http:// URL whose host isn't a private address or a
-// local name (one without a dot, or ending in .lan, .local, .home.arpa or
-// .internal).
-func plainHTTPOffLAN(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "http" {
-		return false
-	}
-	h := strings.ToLower(u.Hostname())
-	if ip := net.ParseIP(h); ip != nil {
-		return !netprobe.HomeAddr(ip)
-	}
-	if !strings.Contains(h, ".") {
-		return false
-	}
-	for _, s := range []string{".lan", ".local", ".home.arpa", ".internal", ".localdomain"} {
-		if strings.HasSuffix(h, s) {
-			return false
-		}
-	}
-	return true
 }
 
 // withDefaultCommand puts the build's default command (the tray build's

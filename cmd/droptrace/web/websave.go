@@ -154,16 +154,14 @@ func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		} else {
 			out["error"] = res[0].Err
 		}
-	case "test-webhook":
-		u, format := str("url"), str("format")
-		if u == "" { // the saved one: the service can read it
+	case "test-alert":
+		n, vals := TestAlertArgs(in)
+		if vals == nil { // the saved one: the service can read it
 			if cfg, _ := s.a.Config(); cfg != nil {
-				u, format = cfg.WebhookURL, cfg.WebhookFormat
+				vals = cfg.Raw
 			}
 		}
-		if u == "" {
-			out["error"] = "no webhook URL is saved"
-		} else if err := analyser.SendTestAlert(u, format); err != nil {
+		if err := analyser.TestChannel(n, vals); err != nil {
 			out["error"] = err.Error()
 		} else {
 			out["ok"] = true

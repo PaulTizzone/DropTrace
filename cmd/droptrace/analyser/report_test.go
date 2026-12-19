@@ -60,24 +60,6 @@ func TestWebhookFormatDetection(t *testing.T) {
 	}
 }
 
-// Webhooks follow WEBHOOK_SEVERITY and alert=, skip side effects, and an
-// event whose end is queued before it went out becomes one "over" alert.
-func TestWebhookAlerts(t *testing.T) {
-	n := &Notifier{url: "http://127.0.0.1:1/never", format: "json", min: config.SevHigh, wake: make(chan struct{}, 1)}
-	n.Alert(Note{Key: "d1", Rule: "EVENT_DROPOUT", Sev: "high", Title: "Dropout"})
-	n.Alert(Note{Key: "d1", Rule: "EVENT_DROPOUT", Sev: "high", Title: "Dropout", End: true, Detail: "down for 30s"})
-	n.Alert(Note{Key: "x", Sev: "medium", Title: "Consecutive loss"})        // below WEBHOOK_SEVERITY
-	n.Alert(Note{Key: "y", Sev: "low", Title: "Mine", Alert: "always"})      // forced on
-	n.Alert(Note{Key: "z", Sev: "critical", Title: "Quiet", Alert: "never"}) // forced off
-	n.Alert(Note{Key: "w", Sev: "high", Title: "DNS outage", Side: true})    // during a dropout
-	if len(n.queue) != 2 || !n.queue[0].note.End || n.queue[0].title != "✅ Dropout over" || n.queue[1].note.Title != "Mine" {
-		for _, a := range n.queue {
-			t.Logf("%+v", a.note)
-		}
-		t.Error("wrong queue")
-	}
-}
-
 // Incidents a DropTrace speed test set off are noted, and not counted when
 // the test alone made them (#75).
 func TestMarkSpeedTests(t *testing.T) {

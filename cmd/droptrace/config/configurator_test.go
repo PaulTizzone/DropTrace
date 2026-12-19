@@ -15,7 +15,7 @@ func TestConfiguratorLeavesOutSecrets(t *testing.T) {
 	for _, f := range []string{FileCore, FileEvents, FileReport, FileSecrets} {
 		files[f] = DefaultConfigText(f, nil)
 	}
-	files[FileCore] += "WEBHOOK_URL=\"https://ntfy.sh/my-topic\"\n" + PlainPasswordKey + "=\"hunter2\"\n"
+	files[FileCore] += "ALERT_1_URL=\"https://ntfy.sh/my-topic\"\n" + PlainPasswordKey + "=\"hunter2\"\n"
 	s, err := ConfLoad(files)
 	if err != nil {
 		t.Fatal(err)

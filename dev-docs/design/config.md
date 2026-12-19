@@ -5,9 +5,9 @@
 Linux `/etc/droptrace/profiles/<name>/`, Windows `C:\ProgramData\DropTrace\profiles\<name>\`, user mode `$XDG_CONFIG_HOME/droptrace/profiles/<name>/`, Docker `/config/profiles/<name>/` (read-only; DT_PROFILE picks the profile, architecture.md). Each file starts with CONFIG_VERSION (releases.md).
 
 - `droptrace.conf`: core (targets, timing, thresholds, checks, storage, web page incl. WEB_FIREWALL, updates, DYNAMIC_SETUP).
-- `events.conf`: EVENT_ rules, NOTIFY_SEVERITY, WEBHOOK_SEVERITY, WEBHOOK_FORMAT.
+- `events.conf`: EVENT_ rules, NOTIFY_SEVERITY, the alert channels' ALERT_n_ settings (monitoring.md, #99).
 - `report.conf`: optional service details for the ISP report (name, ISP, service/account number, connection type), edited in the wizard and Settings > Your service. The steps already taken moved to the Diagnostics tab (#100, logs-and-reports.md): they're not settings.
-- `secrets.conf`: WEBHOOK_URL and WEB_PASSWORD_HASH. Readable only by root/administrators and the service, and created that way (`writeSecretFile`). Never on a command line: not MSI properties (msi-configure ignores them); `set --stdin` reads KEY=value lines; `web-password` for the password; the desktop apps pass them to their admin prompt on stdin (Linux) or the pending folder (Windows). The Settings page shows only whether each is set. Any save moves a secret found in another file here. Never in a Viewer export or the Configurator. A normal user can't read it (`SecretsHidden`); LoadConfig then assumes a password while WEB_USER is set.
+- `secrets.conf`: each alert channel's ALERT_n_URL, ALERT_n_TOKEN and ALERT_n_PASSWORD, and WEB_PASSWORD_HASH. Readable only by root/administrators and the service, and created that way (`writeSecretFile`). Never on a command line: not MSI properties (msi-configure ignores them); `set --stdin` reads KEY=value lines; `web-password` for the password; the desktop apps pass them to their admin prompt on stdin (Linux) or the pending folder (Windows). The Settings page shows only whether each is set. Any save moves a secret found in another file here. Never in a Viewer export or the Configurator. A normal user can't read it (`SecretsHidden`); LoadConfig then assumes a password while WEB_USER is set.
 - Machine-wide, not per profile: `web-cert.pem` / `web-key.pem` in the config root; `firewall` (Linux, state: "Don't change this file").
 - State beside the logs: `baseline.json` (written only by dynamic setup, `droptrace setup`, Re-measure), `speedtests.json`.
 
@@ -34,7 +34,7 @@ For roaming devices: each profile has its own config files and its own log folde
 - PUBLIC_IP_URLS must be https://; HTTPS→HTTP redirects refused.
 - DNS_SERVERS default "system, 1.1.1.1, 8.8.8.8" (managed installs set `system`).
 - Path MTU: not measured or set (agreed).
-- Removed: DROP_AFTER (→ EVENT_DROPOUT), DEGRADED_LOSS/LATENCY/JITTER (→ quality rules, LATENCY_HIGH, JITTER_HIGH), WEBHOOK_EVENTS (→ severities), TARGET, TRACE_PROTOCOL (scripts only).
+- Removed: DROP_AFTER (→ EVENT_DROPOUT), DEGRADED_LOSS/LATENCY/JITTER (→ quality rules, LATENCY_HIGH, JITTER_HIGH), WEBHOOK_EVENTS, WEBHOOK_URL, WEBHOOK_SEVERITY, WEBHOOK_FORMAT (→ alert channels, #99), TARGET, TRACE_PROTOCOL (scripts only).
 
 ## Dynamic setup (baseline)
 

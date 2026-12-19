@@ -31,10 +31,10 @@ irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps
 msiexec /i DropTrace-v1.0.0-x64.msi /qn TARGETS="1.1.1.1 Cloudflare, 8.8.8.8 Google" KEEP_DAYS=180
 ```
 
-**Secrets** (`WEBHOOK_URL`, the web page's password) aren't installer settings, because anything on `msiexec`'s command line is recorded by EDR tools. Set them afterwards, as an administrator:
+**Secrets** (the web page's password, an alert channel's URL, token or password) aren't installer settings, and neither are the alert channels, because anything on `msiexec`'s command line is recorded by EDR tools. Set them afterwards, as an administrator:
 
 ```powershell
-"WEBHOOK_URL=https://ntfy.sh/your-topic" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
+"ALERT_1_TYPE=ntfy`nALERT_1_URL=https://ntfy.sh/your-topic" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
 & "$env:ProgramFiles\DropTrace\droptrace.exe" web-password --user paul   # asks for the password; saved only as a hash
 ```
 
@@ -65,7 +65,7 @@ The MSI takes these on the `msiexec` command line (`NAME=value`, uppercase):
 
 | Option | Default | What it does |
 |---|---|---|
-| Any setting in `droptrace.conf`, `events.conf` or `report.conf` (not `WEBHOOK_URL` or the web password) | | Written to the config. **New installs only**: an existing config is never overwritten. |
+| Any setting in `droptrace.conf`, `events.conf` or `report.conf` (not the alert channels or the web password) | | Written to the config. **New installs only**: an existing config is never overwritten. |
 | `CONFIG_FILE` | | A prepared config file to copy in, e.g. `\\server\share\droptrace.conf` (new installs only). |
 | `TRAY` | `1` | `0` doesn't start the tray icon at sign-in (handy on servers). |
 | `SERVICE_ACCOUNT` | `Service` | `Service` is the virtual account `NT SERVICE\droptrace`; `LocalService` or `LocalSystem` if something needs them. |
@@ -103,7 +103,7 @@ Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 - **The service runs as its own virtual account**, `NT SERVICE\droptrace`: low-privilege, not SYSTEM, shared with no other service.
 - **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators change everything; the service reads the config and writes the logs; users read but change nothing (`LOGS_READABLE_BY=admins` stops even that). `secrets.conf` is readable only by administrators, SYSTEM and the service.
 - **Only administrators can change settings**, through UAC to a short-lived helper. The tray app never has administrator rights.
-- **Outgoing connections:** the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, a speed test only when someone runs one, and GitHub only if update checks are on (the tray app's, and the service's while the web page is on).
+- **Outgoing connections:** the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your alert channels if set, a speed test only when someone runs one, and GitHub only if update checks are on (the tray app's, and the service's while the web page is on).
 
 How permissions are applied, the pending/requests folders and system tools loaded by full path: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Windows#security-and-permissions).
 

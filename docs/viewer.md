@@ -33,7 +33,7 @@ What's in it:
 | In the ZIP | What it is |
 |---|---|
 | `manifest.json` | What made it, the computer's name, the period, the time zone, and every file's size and SHA-256 |
-| `config/` | The settings in use (`droptrace.conf`, `events.conf`) and your [service details](configuration.md#service-details) (`report.conf`). Never the web page's password or login, the webhook address, or where the logs were kept |
+| `config/` | The settings in use (`droptrace.conf`, `events.conf`) and your [service details](configuration.md#service-details) (`report.conf`). Never the web page's password or login, the alert channels, or where the logs were kept |
 | `logs/` | The raw and events logs for each day in the period, exactly as stored (finished days stay `.gz`), with the connection's [baseline](configuration.md#baseline) and saved speed tests |
 | `README.txt` | A note for whoever opens it |
 

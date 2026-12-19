@@ -99,8 +99,8 @@ func TestWebSaverRefuses(t *testing.T) {
 	}
 	errsOf := func(out map[string]any) map[string]any { m, _ := out["errors"].(map[string]any); return m }
 
-	_, out := call("save-settings", map[string]any{"values": map[string]string{"WEBHOOK_URL": "https://hooks.example/x"}})
-	if e := errsOf(out); e == nil || !strings.Contains(e["WEBHOOK_URL"].(string), "HTTPS") {
+	_, out := call("save-settings", map[string]any{"values": map[string]string{"ALERT_1_URL": "https://hooks.example/x"}})
+	if e := errsOf(out); e == nil || !strings.Contains(e["ALERT_1_URL"].(string), "HTTPS") {
 		t.Errorf("a secret over HTTP: %v", out)
 	}
 	_, out = call("save-settings", map[string]any{"values": map[string]string{"WEB_PASSWORD": "new-password-1"}})

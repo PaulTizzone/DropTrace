@@ -506,6 +506,7 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 .dlg-field { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 10px; }
 .dlg-field > label { font-weight: 600; font-size: 13px; }
 .dlg-field .row { flex-wrap: wrap; }
+.dlg-field input[type="time"] { width: 120px; }
 .dlg-preview { padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 .dlg-btns { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 560px) {

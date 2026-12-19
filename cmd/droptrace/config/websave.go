@@ -76,6 +76,7 @@ func WebSaveCheck(changes, cur map[string]string) map[string]string {
 			}
 		}
 	}
+	alertSecretFence(changes, cur, bad)
 	return bad
 }
 

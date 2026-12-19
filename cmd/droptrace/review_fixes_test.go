@@ -80,8 +80,8 @@ func TestPlainHTTPWebhookWarning(t *testing.T) {
 		"http://gotify.lan/message?token": false,
 		"http://homeassistant:8123/api":   false,
 	} {
-		if got := plainHTTPOffLAN(u); got != want {
-			t.Errorf("plainHTTPOffLAN(%q) = %v", u, got)
+		if got := config.PlainHTTPOffLAN(u); got != want {
+			t.Errorf("PlainHTTPOffLAN(%q) = %v", u, got)
 		}
 	}
 }

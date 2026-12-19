@@ -39,7 +39,7 @@ func TestOtherConfigFormatsRefused(t *testing.T) {
 		{config.FileCore, "CONFIG_VERSION=\"99\"\nKEEP_DAYS=\"30\"\n", "config format 99"},
 		{config.FileCore, "KEEP_DAYS=\"30\"\n", "no CONFIG_VERSION line"},
 		{config.FileEvents, "EVENT_DROPOUT=\"3\"\n", "no CONFIG_VERSION line"},
-		{config.FileSecrets, "CONFIG_VERSION=\"2\"\nWEBHOOK_URL=\"https://ntfy.sh/my-topic\"\n", "config format 2"},
+		{config.FileSecrets, "CONFIG_VERSION=\"2\"\nALERT_1_URL=\"https://ntfy.sh/my-topic\"\n", "config format 2"},
 	} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, config.FileCore)

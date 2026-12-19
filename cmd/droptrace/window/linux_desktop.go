@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -598,33 +599,34 @@ func (d *linuxDesktop) nativeHandler() http.Handler {
 			} else {
 				out["error"] = res[0].Err
 			}
-		case "test-webhook":
-			if str("url") == "" { // the saved one, which only an administrator can read
+		case "test-alert":
+			n, vals := web.TestAlertArgs(in)
+			if vals == nil { // the saved one, which only an administrator can read
 				if platform.UserMode() {
 					cfg, _, _ := config.LoadConfig(d.app.Path())
-					if cfg == nil || cfg.WebhookURL == "" {
-						out["error"] = "no webhook URL is saved"
-					} else if err := analyser.SendTestAlert(cfg.WebhookURL, cfg.WebhookFormat); err != nil {
+					if cfg == nil {
+						out["error"] = "the settings can't be read"
+					} else if err := analyser.TestChannel(n, cfg.Raw); err != nil {
 						out["error"] = err.Error()
 					} else {
 						out["ok"] = true
 					}
 					break
 				}
-				code, err := d.asAdmin("test-webhook")
+				code, err := d.asAdmin("test-alert", strconv.Itoa(n))
 				switch {
 				case errors.Is(err, web.ErrCancelled):
 					out["cancelled"] = true
 				case err != nil:
 					out["error"] = err.Error()
 				case code != 0:
-					out["error"] = "it didn't send. To see why, run in a terminal: sudo " + about.Name + " test-webhook"
+					out["error"] = fmt.Sprintf("it didn't send. To see why, run in a terminal: sudo %s test-alert %d", about.Name, n)
 				default:
 					out["ok"] = true
 				}
 				break
 			}
-			if err := analyser.SendTestAlert(str("url"), str("format")); err != nil {
+			if err := analyser.TestChannel(n, vals); err != nil {
 				out["error"] = err.Error()
 			} else {
 				out["ok"] = true

@@ -32,7 +32,7 @@ func TestAIExport(t *testing.T) {
 	cfgPath := filepath.Join(dir, "droptrace.conf")
 	if err := config.SaveConfigSet(cfgPath, map[string]string{"TARGETS": "8.8.8.8 Google, 1.1.1.1 Cloudflare", "LOG_DIR": logDir,
 		"ISP_NAME": "Test ISP", "CONNECTION_TYPE": "FTTN", "CUSTOMER_NAME": "Jo Citizen", "SERVICE_ID": "SVC-98765",
-		"WEBHOOK_URL": "https://ntfy.sh/secret-topic", "WEB_USER": "admin", "WEB_PASSWORD": "a long test password"}, true); err != nil {
+		"ALERT_1_URL": "https://ntfy.sh/secret-topic", "WEB_USER": "admin", "WEB_PASSWORD": "a long test password"}, true); err != nil {
 		t.Fatal(err)
 	}
 	cfg, _, err := config.LoadConfig(cfgPath)

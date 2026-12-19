@@ -25,7 +25,7 @@ func TestSecretsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(dir, config.FileEvents), []byte(`CONFIG_VERSION="1"`+"\n"+`WEBHOOK_URL="https://ntfy.sh/old-topic"`+"\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, config.FileEvents), []byte(`CONFIG_VERSION="1"`+"\n"+`ALERT_1_URL="https://ntfy.sh/old-topic"`+"\n"), 0o644)
 	os.WriteFile(path, []byte(`CONFIG_VERSION="1"`+"\n"+`WEB_USER="paul"`+"\n"+`WEB_PASSWORD_HASH="`+hash+`"`+"\n"), 0o644)
 
 	set, _ := config.ReadConfigSet(path)
@@ -43,29 +43,29 @@ func TestSecretsFile(t *testing.T) {
 	}
 	sp := filepath.Join(dir, config.FileSecrets)
 	b, err := os.ReadFile(sp)
-	if err != nil || !strings.Contains(string(b), `WEBHOOK_URL="https://ntfy.sh/old-topic"`) || !strings.Contains(string(b), `WEB_PASSWORD_HASH="`+hash+`"`) {
+	if err != nil || !strings.Contains(string(b), `ALERT_1_URL="https://ntfy.sh/old-topic"`) || !strings.Contains(string(b), `WEB_PASSWORD_HASH="`+hash+`"`) {
 		t.Fatalf("secrets.conf: %v\n%s", err, b)
 	}
 	if fi, _ := os.Stat(sp); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("secrets.conf is %v, want 0600", fi.Mode().Perm())
 	}
 	c, _, err := config.LoadConfig(path)
-	if err != nil || c.WebhookURL != "https://ntfy.sh/old-topic" || c.WebPassHash == "" || c.WebPassPlain != "" || c.KeepDays != 30 {
+	if err != nil || c.Raw["ALERT_1_URL"] != "https://ntfy.sh/old-topic" || c.WebPassHash == "" || c.WebPassPlain != "" || c.KeepDays != 30 {
 		t.Fatalf("after the move: %v %+v", err, c)
 	}
 
 	// A new secret goes straight to secrets.conf; "" removes it.
-	if err := config.ApplySettings(path, map[string]string{"WEBHOOK_URL": "https://ntfy.sh/new-topic"}); err != nil {
+	if err := config.ApplySettings(path, map[string]string{"ALERT_1_URL": "https://ntfy.sh/new-topic"}); err != nil {
 		t.Fatal(err)
 	}
-	if c, _, _ := config.LoadConfig(path); c.WebhookURL != "https://ntfy.sh/new-topic" {
-		t.Errorf("webhook = %q", c.WebhookURL)
+	if c, _, _ := config.LoadConfig(path); c.Raw["ALERT_1_URL"] != "https://ntfy.sh/new-topic" {
+		t.Errorf("webhook = %q", c.Raw["ALERT_1_URL"])
 	}
-	if err := config.ApplySettings(path, map[string]string{"WEBHOOK_URL": ""}); err != nil {
+	if err := config.ApplySettings(path, map[string]string{"ALERT_1_URL": ""}); err != nil {
 		t.Fatal(err)
 	}
-	if c, _, _ := config.LoadConfig(path); c.WebhookURL != "" {
-		t.Errorf("webhook should be gone: %q", c.WebhookURL)
+	if c, _, _ := config.LoadConfig(path); c.Raw["ALERT_1_URL"] != "" {
+		t.Errorf("webhook should be gone: %q", c.Raw["ALERT_1_URL"])
 	}
 
 	// check doesn't print the password.
@@ -82,7 +82,7 @@ func TestSecretsFile(t *testing.T) {
 	}
 	var p SettingsPayload
 	json.Unmarshal(rw.Body.Bytes(), &p)
-	if p.Secrets["WEB_PASSWORD_HASH"] != "set" || p.Secrets["WEBHOOK_URL"] != "not set" {
+	if p.Secrets["WEB_PASSWORD_HASH"] != "set" || p.Secrets["ALERT_1_URL"] != "not set" {
 		t.Errorf("secrets = %v", p.Secrets)
 	}
 	if _, ok := p.Values["WEB_PASSWORD_HASH"]; ok {
@@ -93,14 +93,14 @@ func TestSecretsFile(t *testing.T) {
 // The page sends a secret only when one is typed (or "" to remove it); one it
 // doesn't send is never a change, and one it can't read is always a change.
 func TestSecretChanges(t *testing.T) {
-	file := map[string]string{"WEBHOOK_URL": "https://ntfy.sh/x", "KEEP_DAYS": "30"}
+	file := map[string]string{"ALERT_1_URL": "https://ntfy.sh/x", "KEEP_DAYS": "30"}
 	if ch := config.SettingsChanges(file, map[string]string{"KEEP_DAYS": "30"}, false); len(ch) != 0 {
 		t.Errorf("no secret sent: %v", ch)
 	}
-	if ch := config.SettingsChanges(file, map[string]string{"WEBHOOK_URL": "https://ntfy.sh/x"}, false); len(ch) != 0 {
+	if ch := config.SettingsChanges(file, map[string]string{"ALERT_1_URL": "https://ntfy.sh/x"}, false); len(ch) != 0 {
 		t.Errorf("same secret: %v", ch)
 	}
-	if ch := config.SettingsChanges(map[string]string{}, map[string]string{"WEBHOOK_URL": ""}, true); ch["WEBHOOK_URL"] != "" || len(ch) != 1 {
+	if ch := config.SettingsChanges(map[string]string{}, map[string]string{"ALERT_1_URL": ""}, true); ch["ALERT_1_URL"] != "" || len(ch) != 1 {
 		t.Errorf("removing a secret that can't be read: %v", ch)
 	}
 }

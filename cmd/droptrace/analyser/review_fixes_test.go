@@ -27,8 +27,8 @@ func TestRedactURLHidesSecrets(t *testing.T) {
 	}
 	u := "https://user:pass@ntfy.example.org/secret-topic"
 	err := &url.Error{Op: "Post", URL: "https://user:***@ntfy.example.org/secret-topic", Err: errors.New("connection refused")}
-	if got := webhookErrText(err, u); strings.Contains(got, "secret-topic") || strings.Contains(got, "pass") {
-		t.Errorf("webhookErrText leaks the URL: %q", got)
+	if got := AlertErrText(err, config.AlertChannel{URL: u}); strings.Contains(got, "secret-topic") || strings.Contains(got, "pass") {
+		t.Errorf("AlertErrText leaks the URL: %q", got)
 	}
 }
 

@@ -24,7 +24,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `status` | Is it running, and what's the connection doing right now. Exit code 0 when it's running, so it works in scripts. |
 | `check` | Checks the config and shows every setting and where it came from (default, file, or `DT_` variable), the event rules in use and the [baseline](configuration.md#baseline). It also lists the settings you've changed that this edition has no use for (kept for the editions that use them). |
 | `setup [--yes]` | Measures the connection for 5 minutes and saves it as the [baseline](configuration.md#baseline) (also `calibrate`). Shows the old and new numbers and asks first, unless `--yes`. Run it as root or an administrator. |
-| `set KEY=value ... [--stdin]` | Changes settings and restarts the service. Only those lines of the config change. `--stdin` also reads `KEY=value` lines from standard input: use it for `WEBHOOK_URL` and `WEB_PASSWORD` (saved as its hash), so they're never on a command line (which other programs and EDR process logs can see). With `--profile` another profile's settings change, and nothing restarts. |
+| `set KEY=value ... [--stdin]` | Changes settings and restarts the service. Only those lines of the config change. `--stdin` also reads `KEY=value` lines from standard input: use it for an alert channel's `ALERT_n_URL`, `ALERT_n_TOKEN` or `ALERT_n_PASSWORD`, and `WEB_PASSWORD` (saved as its hash), so they're never on a command line (which other programs and EDR process logs can see). With `--profile` another profile's settings change, and nothing restarts. |
 | `profile [list]` | Lists the [profiles](configuration.md#profiles); `*` marks the active one. |
 | `profile new NAME [--blank \| --copy-from P]` | Makes a profile, copying the active one's settings unless `--blank` or `--copy-from`. |
 | `profile use NAME` | Makes it the active profile and restarts the service, which then monitors it. |
@@ -41,7 +41,7 @@ Commands that change things need root (Linux) or an administrator prompt (Window
 | `web-password [--user NAME] [--stdin] [--print]` | Sets the web page's login: asks for the password twice without showing it (or reads one line from standard input, for scripts), and saves only its salted hash as `WEB_PASSWORD_HASH` in `secrets.conf`. `--user` sets `WEB_USER` in the same save; without it, it keeps `WEB_USER`, or asks for one if it's empty (with `--stdin`, give `--user`). Run it as root or an administrator. `--print` saves nothing and prints the hash instead, to paste into `secrets.conf` or `DT_WEB_PASSWORD_HASH` yourself. |
 | `cert [show \| renew]` | The web page's HTTPS certificate: `show` prints its names, expiry and fingerprint; `renew` makes a new self-signed one (as root / administrator), used after a restart. See [HTTPS](server.md#https). |
 | `cleanup` | Runs log cleanup now. It also runs by itself. |
-| `test-webhook` | Sends a test alert to `WEBHOOK_URL` (as root / administrator, since it's in `secrets.conf`). |
+| `test-alert [N]` | Sends a test through alert channel N, or every channel that's on (as root / administrator, since their secrets are in `secrets.conf`). |
 | `healthcheck` | Exits 0 if the monitor is running and recording (Docker uses this). |
 | `run` | Runs the monitor in this window instead of as a service. Ctrl+C stops it. |
 | `service` | Runs the monitor as the installed service: what the service starts (systemd, OpenRC, runit, SysV, Docker; on Windows only the service manager can start it). Its log says `server` where `run`'s says `cli`. |

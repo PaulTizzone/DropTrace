@@ -4,7 +4,6 @@ package config
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
@@ -354,11 +353,11 @@ func ComposeText(vals map[string]string) string {
 	}
 	var rules []string
 	for k := range vals {
-		if IsEventKey(k) && !HasDefault(k) && strings.TrimSpace(vals[k]) != "" {
+		if (IsEventKey(k) || (IsAlertKey(k) && !IsSecretKey(k))) && !HasDefault(k) && strings.TrimSpace(vals[k]) != "" {
 			rules = append(rules, k)
 		}
 	}
-	sort.Strings(rules)
+	sortOwnKeys(rules)
 	own = append(own, rules...)
 	b.WriteString("\n      # Any setting in droptrace.conf works here as DT_<SETTING>.")
 	if len(own) == 0 {
@@ -376,8 +375,20 @@ func ComposeText(vals map[string]string) string {
 			b.WriteString("      DT_" + k + ": " + composeQuote(vals[k]) + "\n")
 		}
 	}
-	// The webhook's URL is a secret: like the password, it goes in .env.
-	b.WriteString("      # Webhook alerts: put the URL in .env beside this file, as a line like\n      # DROPTRACE_WEBHOOK='https://ntfy.sh/your-secret-topic', and add:\n      # DT_WEBHOOK_URL: \"${DROPTRACE_WEBHOOK}\"\n")
+	// An alert channel's URL, token or password is a secret: like the
+	// web page's password, it goes in .env.
+	b.WriteString("      # An alert channel's secret (ALERT_1_URL, ALERT_1_TOKEN or ALERT_1_PASSWORD)\n      # goes in .env beside this file, as a line like\n      # DROPTRACE_ALERT_1_URL='https://ntfy.sh/your-secret-topic', and here as:\n      # DT_ALERT_1_URL: \"${DROPTRACE_ALERT_1_URL}\"\n")
+	for n := 1; n <= MaxAlertChannels; n++ {
+		if n == 1 && strings.TrimSpace(vals[AlertKey(n, "TYPE")]) == "" {
+			continue
+		}
+		switch t := strings.TrimSpace(vals[AlertKey(n, "TYPE")]); {
+		case t == "email" && strings.TrimSpace(vals[AlertKey(n, "SMTP_USER")]) != "":
+			b.WriteString(fmt.Sprintf("      # DT_ALERT_%d_PASSWORD: \"${DROPTRACE_ALERT_%d_PASSWORD}\"\n", n, n))
+		case t != "" && t != "email":
+			b.WriteString(fmt.Sprintf("      # DT_ALERT_%d_URL: \"${DROPTRACE_ALERT_%d_URL}\"\n", n, n))
+		}
+	}
 	return b.String()
 }
 

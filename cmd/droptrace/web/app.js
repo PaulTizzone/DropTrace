@@ -927,7 +927,7 @@ function renderMonitor(s) {
     add("Hops watched", st.hop_count === "0" ? "off" : st.hop_count);
   }
   if (s.metrics) add("Prometheus", el("a", { href: "/metrics", text: "/metrics" }));
-  if (s.alerts) add("Alerts", s.alerts.enabled ? `${s.alerts.format} · ${s.alerts.sent} sent${s.alerts.queued ? " · " + s.alerts.queued + " waiting" : ""}` : "off");
+  if (s.alerts) add("Alerts", s.alerts.enabled ? `${(s.alerts.channels || []).length} channel${(s.alerts.channels || []).length === 1 ? "" : "s"} · ${s.alerts.sent} sent${s.alerts.queued ? " · " + s.alerts.queued + " waiting" : ""}${s.alerts.failed ? " · " + s.alerts.failed + " failed" : ""}` : "off");
   const notes = [];
   if (c.warn) notes.push(el("div", { class: "note bad", text: c.warn }));
   if (s.clock === 0) notes.push(el("div", { class: "note warn", text: (s.os === "windows"

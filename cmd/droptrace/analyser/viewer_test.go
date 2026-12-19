@@ -36,7 +36,7 @@ func viewerTestData(t *testing.T) (*config.Config, *logstore.Store, time.Time) {
 	os.MkdirAll(logDir, 0o755)
 	cfgPath := filepath.Join(dir, "droptrace.conf")
 	if err := config.SaveConfigSet(cfgPath, map[string]string{"TARGETS": "8.8.8.8 Google, 1.1.1.1 Cloudflare", "LOG_DIR": logDir,
-		"ISP_NAME": "Test ISP", "CUSTOMER_NAME": "Paul", "WEBHOOK_URL": "https://ntfy.sh/secret-topic", "WEB_USER": "admin", "WEB_PASSWORD": "a long test password"}, true); err != nil {
+		"ISP_NAME": "Test ISP", "CUSTOMER_NAME": "Paul", "ALERT_1_URL": "https://ntfy.sh/secret-topic", "WEB_USER": "admin", "WEB_PASSWORD": "a long test password"}, true); err != nil {
 		t.Fatal(err)
 	}
 	cfg, _, err := config.LoadConfig(cfgPath)

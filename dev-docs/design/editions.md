@@ -1,8 +1,8 @@
 # Editions
 
-One program, one binary per front end. Each edition builds on the one before it (architecture.md): CLI (engine + analyser), Server (the CLI as a service, with webhooks and the web page), GUI (the server + window, tray and notifications), Viewer (analyser + window, no engine). Docker and Flatpak are packagings of the server and the GUI; what one can't do is a limitation, not an edition.
+One program, one binary per front end. Each edition builds on the one before it (architecture.md): CLI (engine + analyser), Server (the CLI as a service, with alert channels and the web page), GUI (the server + window, tray and notifications), Viewer (analyser + window, no engine). Docker and Flatpak are packagings of the server and the GUI; what one can't do is a limitation, not an edition.
 
-`about.Edition()` names what's running, in `version`, the status and the raw log's header: `viewer` (the Viewer build), `gui` (`droptrace-gui`, `defaultCommand=tray`), `server` (the `service` command, which every service definition and Docker start) and `cli` (anything else, including `run`). No build tags split the CLI from the server (Paul, 2026-12-09): the web page and webhooks are in the one binary, off until set.
+`about.Edition()` names what's running, in `version`, the status and the raw log's header: `viewer` (the Viewer build), `gui` (`droptrace-gui`, `defaultCommand=tray`), `server` (the `service` command, which every service definition and Docker start) and `cli` (anything else, including `run`). No build tags split the CLI from the server (Paul, 2026-12-09): the web page and alert channels are in the one binary, off until set.
 
 ## CLI
 
@@ -10,7 +10,7 @@ The `droptrace` command: the engine and the analyser, one static file, in every 
 
 ## Server
 
-The CLI installed as a service: `install.sh` (`--server` turns the web page on), the MSI with `TRAY=0`, `droptrace install`, Docker. Webhooks always; the web page when `WEB_PORT` is set.
+The CLI installed as a service: `install.sh` (`--server` turns the web page on), the MSI with `TRAY=0`, `droptrace install`, Docker. Alert channels always; the web page when `WEB_PORT` is set.
 
 ### Linux service
 

@@ -56,7 +56,7 @@ type AIManifest struct {
 
 // aiLeftOut is what the export never carries, as manifest.json says it.
 var aiLeftOut = []string{"the account holder's name (CUSTOMER_NAME)", "the service number (SERVICE_ID)",
-	"secrets (WEBHOOK_URL, the web page's password)", "the web page's settings and the log folder", "the system log"}
+	"the alert channels and secrets (the web page's password)", "the web page's settings and the log folder", "the system log"}
 
 // aiExcluded are settings never put in an AI export: the Viewer export's,
 // and the person's name and service number.

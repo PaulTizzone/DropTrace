@@ -110,7 +110,7 @@ func TestConfigSetAndRules(t *testing.T) {
 		"CONFIG_VERSION=\"1\"\n"+
 			"EVENT_DROPOUT=\"high | all targets | 5 lost in a row\"\n"+
 			"EVENT_MY_ROUTER=\"low | router | 2 lost within 1m\"\n"+
-			"WEBHOOK_SEVERITY=\"medium\"\n"+
+			"ALERT_1_SEVERITY=\"medium\"\n"+
 			"EVENT_HEAVY_PACKET_LOSS=\"off | internet | loss over 10% for 5m\"\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, FileReport), []byte("CONFIG_VERSION=\"1\"\nISP_NAME=\"Example Broadband\"\n"), 0o644)
 	c, warn, err := LoadConfig(main)
@@ -133,7 +133,7 @@ func TestConfigSetAndRules(t *testing.T) {
 		t.Error("a rule set to off counts as on")
 	}
 	// Interim: the dropout count comes from the rule, degraded loss is off
-	// with its rule, and webhook kinds follow WEBHOOK_SEVERITY.
+	// with its rule.
 	if c.DropAfter != 5 || c.DegLoss != 0 || c.DegJitter != 30 || c.DegLatency != FallbackLatencyHigh {
 		t.Errorf("interim: drop %d loss %v jitter %v latency %v", c.DropAfter, c.DegLoss, c.DegJitter, c.DegLatency)
 	}
@@ -171,22 +171,22 @@ func TestSaveConfigSet(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DT_LOG_DIR", dir)
 	main := filepath.Join(dir, "conf", FileCore)
-	if err := SaveConfigSet(main, map[string]string{"KEEP_DAYS": "30", "WEBHOOK_SEVERITY": "medium", "EVENT_MINE": "low | router | 1 lost"}, true); err != nil {
+	if err := SaveConfigSet(main, map[string]string{"KEEP_DAYS": "30", "ALERT_1_TYPE": "ntfy", "ALERT_1_SEVERITY": "medium", "EVENT_MINE": "low | router | 1 lost"}, true); err != nil {
 		t.Fatal(err)
 	}
 	read := func(f string) string { b, _ := os.ReadFile(filepath.Join(dir, "conf", f)); return string(b) }
-	if !strings.Contains(read(FileCore), "KEEP_DAYS=\"30\"") || strings.Contains(read(FileCore), "WEBHOOK") {
+	if !strings.Contains(read(FileCore), "KEEP_DAYS=\"30\"") || strings.Contains(read(FileCore), "ALERT_") {
 		t.Errorf("droptrace.conf:\n%s", read(FileCore))
 	}
 	ev := read(FileEvents)
-	if !strings.Contains(ev, "WEBHOOK_SEVERITY=\"medium\"") || !strings.Contains(ev, "EVENT_MINE=\"low | router | 1 lost\"") || !strings.Contains(ev, "EVENT_DROPOUT=") {
+	if !strings.Contains(ev, "ALERT_1_TYPE=\"ntfy\"\nALERT_1_SEVERITY=\"medium\"") || !strings.Contains(ev, "EVENT_MINE=\"low | router | 1 lost\"") || !strings.Contains(ev, "EVENT_DROPOUT=") {
 		t.Errorf("events.conf:\n%s", ev)
 	}
 	if !strings.Contains(read(FileReport), "ISP_NAME=\"\"") {
 		t.Errorf("report.conf:\n%s", read(FileReport))
 	}
 	c, warn, err := LoadConfig(main)
-	if err != nil || len(warn) > 0 || c.KeepDays != 30 || c.WebhookSeverity != SevMedium {
+	if err != nil || len(warn) > 0 || c.KeepDays != 30 || len(c.Alerts) != 1 || c.Alerts[0].Min != SevMedium {
 		t.Fatalf("reload: %v %v", err, warn)
 	}
 
@@ -204,8 +204,8 @@ func TestSaveConfigSet(t *testing.T) {
 
 	// Problems: nothing is written.
 	before := read(FileEvents)
-	err = ApplySettings(main, map[string]string{"WEBHOOK_SEVERITY": "loud"})
-	if err == nil || !strings.Contains(err.Error(), "WEBHOOK_SEVERITY") || read(FileEvents) != before {
+	err = ApplySettings(main, map[string]string{"ALERT_1_SEVERITY": "loud"})
+	if err == nil || !strings.Contains(err.Error(), "ALERT_1_SEVERITY") || read(FileEvents) != before {
 		t.Errorf("a bad value should be refused and change nothing: %v", err)
 	}
 

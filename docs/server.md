@@ -1,6 +1,6 @@
 # Server install (Linux)
 
-The server edition is the CLI installed as a service, with webhook alerts and, here, its web page turned on (`WEB_PORT`), over HTTPS. It runs all the time on a small machine (a Proxmox container, a VM, a Raspberry Pi or any Linux box). Open its address in any browser for graphs, every dropout with a verdict on **where** it happened, and downloads of the PDF report, the logs or a ZIP of everything.
+The server edition is the CLI installed as a service, with alerts to your phone or email and, here, its web page turned on (`WEB_PORT`), over HTTPS. It runs all the time on a small machine (a Proxmox container, a VM, a Raspberry Pi or any Linux box). Open its address in any browser for graphs, every dropout with a verdict on **where** it happened, and downloads of the PDF report, the logs or a ZIP of everything.
 
 It's one program with no dependencies, so the same file runs on any distro. It's also a [Docker image](docker.md). On Windows, the MSI with `WEB_PORT=443` does the same ([installer options](windows.md#installer-options)).
 
@@ -38,7 +38,7 @@ HTTPS on port 443 unless you set `WEB_PORT`, with plain HTTP on port 80 only red
 
 ### Settings from the web page
 
-Signed in, the page has Settings and Profiles, and runs the speed test and Re-measure, as the desktop app does (`WEB_SETTINGS`, on by default). **Treat its login like an administrator's password.** Saving hands the changes to DropTrace's settings helper, which checks them again, writes only DropTrace's own files and restarts the service; systemd confines it to `/etc/droptrace`, `/var/log/droptrace` and `/var/lib/droptrace`, with no network (on Windows, the `droptrace-settings` service, whose restricted token can write only DropTrace's folders). Some things are done only on the machine itself: `WEB_SETTINGS`, HTTPS, the ports and firewall rule (`WEB_TLS`, `WEB_PORT`, `WEB_REDIRECT_PORT`, `WEB_FIREWALL`), turning the login off, your own certificate, a log folder outside `/var/log/droptrace`, deleting logs, cleanup and updates. The page won't monitor a profile whose own page is off or can't save, as it would cut itself off; a profile made there with the standard settings keeps the page's settings and login, so it can. Secrets (the password, the webhook) change only over HTTPS. Each save is in the system log with the user and address. It needs systemd: with OpenRC, runit or SysV, or in Docker, the page stays read-only and says so. `sudo droptrace set WEB_SETTINGS=off` makes it read-only. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Server#settings-from-the-web-page).
+Signed in, the page has Settings and Profiles, and runs the speed test and Re-measure, as the desktop app does (`WEB_SETTINGS`, on by default). **Treat its login like an administrator's password.** Saving hands the changes to DropTrace's settings helper, which checks them again, writes only DropTrace's own files and restarts the service; systemd confines it to `/etc/droptrace`, `/var/log/droptrace` and `/var/lib/droptrace`, with no network (on Windows, the `droptrace-settings` service, whose restricted token can write only DropTrace's folders). Some things are done only on the machine itself: `WEB_SETTINGS`, HTTPS, the ports and firewall rule (`WEB_TLS`, `WEB_PORT`, `WEB_REDIRECT_PORT`, `WEB_FIREWALL`), turning the login off, your own certificate, a log folder outside `/var/log/droptrace`, deleting logs, cleanup and updates. The page won't monitor a profile whose own page is off or can't save, as it would cut itself off; a profile made there with the standard settings keeps the page's settings and login, so it can. Secrets (the password, an alert channel's URL, token or password) change only over HTTPS. Each save is in the system log with the user and address. It needs systemd: with OpenRC, runit or SysV, or in Docker, the page stays read-only and says so. `sudo droptrace set WEB_SETTINGS=off` makes it read-only. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Server#settings-from-the-web-page).
 
 ## HTTPS
 
@@ -60,7 +60,7 @@ Plain HTTP, and Prometheus scraping a self-signed page: [Wiki](https://github.co
 
 Keep it on your own network: **never forward a port to it** from the internet, use `WEB_BIND` to limit it to one network, or put it behind a reverse proxy. It only answers `GET` and `HEAD`, and sends the usual browser security headers.
 
-Outgoing connections: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your webhook if set, the speed test (only when someone runs one), and GitHub only if update checks are on (the service checks while the web page is on, for its update banner) or someone chooses **Check for updates now**.
+Outgoing connections: the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your alert channels if set, the speed test (only when someone runs one), and GitHub only if update checks are on (the service checks while the web page is on, for its update banner) or someone chooses **Check for updates now**.
 
 ## Supported systems
 

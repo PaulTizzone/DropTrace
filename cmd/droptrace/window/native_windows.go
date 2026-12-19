@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -459,22 +460,23 @@ func nativeHandler() http.Handler {
 			} else {
 				out["error"] = res[0].Err
 			}
-		case "test-webhook":
-			if str("url") == "" { // the saved one, which only an administrator can read
-				code, err := runElevated(trayExePath(), []string{"test-webhook"}, true)
+		case "test-alert":
+			n, vals := web.TestAlertArgs(in)
+			if vals == nil { // the saved one, which only an administrator can read
+				code, err := runElevated(trayExePath(), []string{"test-alert", strconv.Itoa(n)}, true)
 				switch {
 				case errors.Is(err, web.ErrCancelled):
 					out["cancelled"] = true
 				case err != nil:
 					out["error"] = err.Error()
 				case code != 0:
-					out["error"] = "it didn't send. To see why, run in an administrator terminal: droptrace test-webhook"
+					out["error"] = fmt.Sprintf("it didn't send. To see why, run in an administrator terminal: droptrace test-alert %d", n)
 				default:
 					out["ok"] = true
 				}
 				break
 			}
-			if err := analyser.SendTestAlert(str("url"), str("format")); err != nil {
+			if err := analyser.TestChannel(n, vals); err != nil {
 				out["error"] = err.Error()
 			} else {
 				out["ok"] = true

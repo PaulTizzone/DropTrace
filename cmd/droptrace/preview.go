@@ -110,7 +110,10 @@ func cmdPreview(_ string, opts []string) int {
 	os.Unsetenv("DT_LOG_DIR")
 	logDir := config.ProfileLogDir(config.DefaultProfile)
 	cfgPath := config.ProfileConfigPath(config.DefaultProfile)
-	config.SaveConfigSet(cfgPath, map[string]string{"WEBHOOK_URL": "https://ntfy.sh/example-topic", "KEEP_DAYS": "60", "SPEEDTEST_OOKLA": "on"}, true)
+	config.SaveConfigSet(cfgPath, map[string]string{"ALERT_1_TYPE": "ntfy", "ALERT_1_NAME": "Phone", "ALERT_1_URL": "https://ntfy.sh/example-topic",
+		"ALERT_2_TYPE": "email", "ALERT_2_NAME": "Email", "ALERT_2_SEVERITY": "medium", "ALERT_2_SEND": "daily 08:00",
+		"ALERT_2_SMTP_HOST": "smtp.example.com", "ALERT_2_SMTP_USER": "me@example.com", "ALERT_2_PASSWORD": "example",
+		"ALERT_2_FROM": "DropTrace <me@example.com>", "ALERT_2_TO": "me@example.com", "KEEP_DAYS": "60", "SPEEDTEST_OOKLA": "on"}, true)
 	if _, err := config.CreateProfile("Work", ""); err == nil {
 		wdir := config.ProfileLogDir("Work")
 		os.MkdirAll(wdir, 0o755)

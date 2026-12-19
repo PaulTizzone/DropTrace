@@ -92,12 +92,10 @@
         { key: "JITTER_HIGH", label: "High jitter", type: "auto", unit: "ms", def: "30" },
         { key: "DYNAMIC_SETUP", label: "Measure the connection on first start", type: "toggle" },
       ] },
-    { id: "alerts", title: "Alerts", intro: "Every event is logged. These decide which ones tell you. Webhook alerts wait in a queue during a dropout and go out when the internet is back.",
+    { id: "alerts", title: "Alerts", intro: "Every event is logged. These decide which ones tell you: the desktop app's notifications, and up to five alert channels (ntfy, Discord, Slack, Gotify, a JSON webhook or email), each with its own severity, sending each alert or a digest.",
       fields: [
         { key: "NOTIFY_SEVERITY", label: "Desktop notifications", type: "severity" },
-        { key: "WEBHOOK_URL", label: "Webhook URL", type: "webhook", placeholder: "https://ntfy.sh/your-topic" },
-        { key: "WEBHOOK_FORMAT", label: "Format", type: "select", options: [["auto", "Work it out from the URL"], ["discord", "Discord"], ["slack", "Slack"], ["ntfy", "ntfy"], ["gotify", "Gotify"], ["json", "Plain JSON"]], showIf: v => hookOn(v) },
-        { key: "WEBHOOK_SEVERITY", label: "Send alerts for", type: "severity", showIf: v => hookOn(v) },
+        { key: "_ALERTS", label: "Alert channels", type: "channels" },
       ] },
     { id: "rules", title: "Event rules", intro: "Every event is logged. A rule's severity decides how it's shown and whether it alerts (see Alerts above). Rules are saved in events.conf.",
       fields: [
@@ -195,7 +193,7 @@
       out.splice(out.findIndex(s => s.id === "storage"), 0, DESKTOP_WEB_SECTION);
       return out;
     }
-    const out = SECTIONS.map(s => s.id === "alerts" ? Object.assign({}, s, { intro: "Every event is logged. These decide which ones tell you. The webhook's URL is a secret, so it's set on the machine, never here.", fields: s.fields.filter(f => f.key !== "WEBHOOK_URL") }) : s);
+    const out = SECTIONS.map(s => s.id === "alerts" ? Object.assign({}, s, { intro: s.intro + " A channel's URL, token or password is a secret, so it's set on the machine, never here." }) : s);
     out.splice(out.findIndex(s => s.id === "storage"), 0, WEB_SECTION);
     return out;
   }
@@ -243,8 +241,6 @@
 
   // secrets.conf's settings: "set", "not set" or "unknown" (never the value)
   function secretState(key) { return (S.data && S.data.secrets && S.data.secrets[key]) || "unknown"; }
-  // Whether webhook alerts will be on: a URL typed in, or one already saved.
-  function hookOn(v) { if (CONF) return true; return v.WEBHOOK_URL !== undefined ? v.WEBHOOK_URL !== "" : secretState("WEBHOOK_URL") !== "not set"; }
 
   function set(key, value, rerender) {
     S.values[key] = value;
@@ -281,12 +277,12 @@
   // The service's web page, saving through DropTrace's settings helper (#80):
   // what it can't change, and secrets only over HTTPS.
   const WEB = () => (S.data && S.data.web) || null;
-  const SECRET_FIELDS = ["WEB_PASSWORD", "WEBHOOK_URL"];
+  const SECRET_FIELDS = ["WEB_PASSWORD"];
   function webLocked(key) {
     const w = WEB();
     if (!w) return "";
     if (w.fixed && w.fixed[key]) return capFirst(w.fixed[key]) + ". On the computer: droptrace set " + key + "=…";
-    if (SECRET_FIELDS.includes(key) && !w.secrets) return "Secrets can be changed from the web page only over HTTPS (WEB_TLS on).";
+    if ((SECRET_FIELDS.includes(key) || /^ALERT_\d_(URL|TOKEN|PASSWORD)$/.test(key)) && !w.secrets) return "Secrets can be changed from the web page only over HTTPS (WEB_TLS on).";
     return "";
   }
 
@@ -321,7 +317,6 @@
       if (n !== S.checking) return;
       S.errors = Object.assign(r.errors || {}, webErrors());
       S.changes = r.changes || {};
-      S.format = r.webhook_format || "";
       showErrors();
       updateFooter();
     } catch (e) { /* keep the last answer */ }
@@ -420,7 +415,7 @@
       otherProfile() ? h("div", { class: "note warn" }, "These are the settings of the profile " + d.profile + ", which isn't being monitored (" + d.active_profile +
         " is). Saving them doesn't restart anything: they're used once you switch to " + d.profile + ".") : null,
       WEB() ? h("div", { class: "note" }, "Saving here hands the changes to DropTrace's settings helper on the computer, which checks them again, saves them into these files only, and restarts the service. " +
-        "Settings shown greyed out can be changed only on the computer itself." + (WEB().secrets ? "" : " Secrets (the password, the webhook) need HTTPS.")) :
+        "Settings shown greyed out can be changed only on the computer itself." + (WEB().secrets ? "" : " Secrets (the password, alert channels' URLs and passwords) need HTTPS.")) :
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + "."),
       (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; "),
         (d.removed || []).length && !S.saving ? h("div", { class: "set-intro-btns" }, h("button", { class: "btn small-btn", onclick: clearRemoved },
@@ -454,9 +449,9 @@
     const def = S.data.defaults[f.key];
     const locked = webLocked(f.key);
     let control = (CONTROLS[f.type] || CONTROLS.text)(f, v);
-    if (f.type === "rules") return control;
+    if (f.type === "rules" || f.type === "channels") return control;
     if (locked) control = h("div", null, h("fieldset", { class: "set-locked", disabled: true }, control), h("div", { class: "small muted", text: locked }));
-    const reset = !locked && def !== undefined && v !== def && f.type !== "webhook" ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
+    const reset = !locked && def !== undefined && v !== def ? h("button", { class: "link-btn small", title: "Default: " + (def || "(empty)"), onclick: () => set(f.key, def, true) }, "Reset to default") : null;
     const env = S.data.env && S.data.env[f.key] !== undefined ? h("div", { class: "note warn small", text: "Overridden by DT_" + f.key + "=" + S.data.env[f.key] }) : null;
     return h("div", { class: "set-field", "data-key": f.key },
       h("div", { class: "set-label" },
@@ -548,7 +543,7 @@
 
   const SHIELD = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 2.5 3v4.3c0 3.4 2.3 6.2 5.5 7.2 3.2-1 5.5-3.8 5.5-7.2V3L8 1z" fill="#ffd24a" stroke="#7a5b00" stroke-width=".8"/><path d="M8 1v13.5c3.2-1 5.5-3.8 5.5-7.2V3L8 1z" fill="#3a7bd5"/></svg>';
 
-  /* ---------- tests (ping, DNS, TCP, webhook...) ---------- */
+  /* ---------- tests (ping, DNS, TCP, alerts...) ---------- */
 
   function testButton(what, args, label) {
     if (CONF) return null; // tests need the program on the machine
@@ -737,6 +732,237 @@
     if (first) first.focus();
   }
 
+  /* ---------- alert channels (#99) ---------- */
+
+  // Up to five, ALERT_1_ to ALERT_5_: each a type, a severity and when it
+  // sends. Their URLs, tokens and passwords are secrets: never shown, only
+  // replaced when typed (or removed).
+  const MAX_CHANNELS = 5;
+  const CH_TYPES = [["ntfy", "ntfy"], ["discord", "Discord"], ["slack", "Slack"], ["gotify", "Gotify"], ["json", "JSON webhook"], ["email", "Email"]];
+  const CH_FIELDS = ["TYPE", "NAME", "SEVERITY", "SEND", "URL", "TOKEN", "SMTP_HOST", "SMTP_PORT", "SMTP_TLS", "SMTP_USER", "PASSWORD", "FROM", "TO"];
+  const CH_SECRETS = ["URL", "TOKEN", "PASSWORD"];
+  const CH_LEVELS = [["critical", "Critical only"], ["high", "High and critical"], ["medium", "Medium and worse"], ["low", "Low and worse"], ["info", "Everything"], ["off", "Off (kept, sends nothing)"]];
+  const CH_DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
+  const chKey = (n, f) => "ALERT_" + n + "_" + f;
+  const isSecretKey = k => SECRET_FIELDS.includes(k) || /^ALERT_\d_(URL|TOKEN|PASSWORD)$/.test(k);
+  const chTypeName = t => (CH_TYPES.find(x => x[0] === t) || [t, t])[1];
+  // The schedule in words: "each as it happens", "a digest daily at 08:00".
+  function sendText(v) {
+    const s = String(v || "each").trim().toLowerCase().split(/\s+/);
+    if (s[0] === "every") return "a digest every " + s[1].replace(/m$/, " min").replace(/h$/, " h");
+    if (s[0] === "daily") return "a digest daily at " + s[1];
+    if (s[0] === "weekly") return "a digest " + ((CH_DAYS.find(d => d[0] === (s[1] || "").slice(0, 3)) || [0, s[1]])[1]) + "s at " + s[2];
+    return "each as it happens";
+  }
+  // A channel setting with its default filled in, to compare.
+  const chNorm = (k, v) => String(v || "").trim().toLowerCase() || ({ SEVERITY: "high", SEND: "each", SMTP_TLS: "starttls" })[k.replace(/^ALERT_\d_/, "")] || "";
+  const levelText = v => ((CH_LEVELS.find(l => l[0] === (v || "high")) || [0, v])[1]);
+
+  // The dialog to add or edit channel n, used by Settings and the wizard.
+  // o: { n, vals (the channel's settings as they stand), secrets (each
+  // secret's "set", "not set" or "unknown"), typed (secrets typed already),
+  // base (every value, to check with), conf, locked(key), onApply(changes) }.
+  // onApply gets the channel's settings, and each secret only when typed
+  // (or "" to remove it).
+  window.DT_channelDialog = function (o) {
+    const n = o.n, isNew = !String(o.vals[chKey(n, "TYPE")] || "").trim();
+    const d = {};
+    for (const f of CH_FIELDS) d[f] = isSecret(f) ? (o.typed && o.typed[f] !== undefined ? o.typed[f] : undefined) : String(o.vals[chKey(n, f)] || "");
+    if (!d.TYPE) d.TYPE = "ntfy";
+    if (!d.SEVERITY) d.SEVERITY = "high";
+    const sendParts = String(d.SEND || "each").trim().toLowerCase().split(/\s+/);
+    const sch = { mode: ["every", "daily", "weekly"].includes(sendParts[0]) ? sendParts[0] : "each", num: "30", unit: "m", day: "mon", at: "08:00" };
+    if (sch.mode === "every") { const m = /^(\d+)([mh])$/.exec(sendParts[1] || ""); if (m) { sch.num = m[1]; sch.unit = m[2]; } }
+    if (sch.mode === "daily") sch.at = sendParts[1] || "08:00";
+    if (sch.mode === "weekly") { sch.day = (sendParts[1] || "mon").slice(0, 3); sch.at = sendParts[2] || "08:00"; }
+    function isSecret(f) { return CH_SECRETS.includes(f); }
+    const email = () => d.TYPE === "email";
+    const sendValue = () => sch.mode === "every" ? "every " + (Number(sch.num) || 30) + sch.unit : sch.mode === "daily" ? "daily " + sch.at : sch.mode === "weekly" ? "weekly " + sch.day + " " + sch.at : "each";
+
+    // What the channel's settings become: the fields its type uses, the
+    // others emptied; secrets only when typed.
+    function result() {
+      const out = {};
+      const uses = email() ? ["TYPE", "NAME", "SEVERITY", "SEND", "SMTP_HOST", "SMTP_PORT", "SMTP_TLS", "SMTP_USER", "PASSWORD", "FROM", "TO"]
+        : ["TYPE", "NAME", "SEVERITY", "SEND", "URL"].concat(d.TYPE === "ntfy" || d.TYPE === "gotify" ? ["TOKEN"] : []);
+      for (const f of CH_FIELDS) {
+        const k = chKey(n, f);
+        if (isSecret(f)) {
+          if (!uses.includes(f)) { if (o.secrets[f] === "set") out[k] = ""; continue; }
+          if (d[f] !== undefined) out[k] = d[f].trim();
+          continue;
+        }
+        const v = f === "SEND" ? sendValue() : String(d[f] || "").trim();
+        out[k] = uses.includes(f) ? (f === "SEND" && v === "each" ? "" : f === "SEVERITY" && v === "high" ? "" : v) : "";
+      }
+      return out;
+    }
+
+    const errs = h("div", { class: "set-error small" });
+    let timer = null, problems = {};
+    function check() {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        try {
+          const r = await NT.post("/app/settings/check", { values: Object.assign({}, o.base, result()) });
+          problems = {};
+          for (const [k, msg] of Object.entries(r.errors || {})) if (k.startsWith("ALERT_" + n + "_")) problems[k] = msg;
+        } catch (e) { problems = {}; }
+        body.querySelectorAll("[data-cerr]").forEach(e => { e.textContent = capFirst(problems[e.dataset.cerr] || ""); });
+        const shown = new Set([...body.querySelectorAll("[data-cerr]")].map(e => e.dataset.cerr));
+        errs.textContent = Object.entries(problems).filter(([k]) => !shown.has(k)).map(([k, m]) => k + ": " + m).join(" · ");
+        apply.disabled = Object.keys(problems).length > 0;
+      }, 250);
+    }
+
+    const field = (label, f, ...kids) => h("div", { class: "dlg-field" }, h("label", { text: label }),
+      h("div", null, h("div", { class: "row" }, kids.filter(Boolean)), f ? h("div", { class: "set-error small", "data-cerr": chKey(n, f) }) : null));
+    const select = (opts, value, onchange) => {
+      const s = h("select", null, opts.map(([v, t]) => h("option", { value: v, selected: v === value }, t)));
+      s.addEventListener("change", () => onchange(s.value));
+      return s;
+    };
+    const text = (f, attrs) => {
+      const i = h("input", Object.assign({ type: "text", value: d[f] || "" }, attrs));
+      i.addEventListener("input", () => { d[f] = i.value; check(); });
+      return i;
+    };
+    // A secret: write-only. Empty leaves the saved one; Remove clears it.
+    const secret = (f, attrs) => {
+      const k = chKey(n, f);
+      const locked = o.locked ? o.locked(k) : "";
+      if (o.conf) return h("span", { class: "muted small", text: "A secret: set it on the computer (" + k + " in secrets.conf, or DT_" + k + " in Docker's .env)." });
+      if (locked) return h("span", { class: "muted small", text: locked });
+      const saved = o.secrets[f] || "not set";
+      const i = h("input", Object.assign({ type: "password", autocomplete: "off", value: d[f] || "",
+        placeholder: saved === "set" ? "Saved (hidden): type a new one to replace it" : saved === "unknown" ? "Only an administrator can see whether one is saved" : "" }, attrs));
+      i.addEventListener("input", () => { d[f] = i.value.trim() ? i.value : undefined; check(); });
+      const kids = [i];
+      if (d[f] === "") kids.push(h("span", { class: "small bad", text: "Removed when you save" }));
+      else if (saved !== "not set" && f === "TOKEN") kids.push(h("button", { class: "btn small-btn", onclick: () => { d.TOKEN = ""; draw(); } }, "Remove"));
+      return kids;
+    };
+
+    const body = h("div", { class: "dlg-body" });
+    const testOut = h("span", { class: "test-out small" });
+    const testBtn = o.conf ? null : h("button", { class: "btn", onclick: async () => {
+      if (!NT.inApp && !WEB()) { testOut.textContent = "Tests run in the app"; return; }
+      testBtn.disabled = true;
+      testOut.className = "test-out small";
+      testOut.textContent = "Sending…";
+      // As typed, with only typed secrets; or the saved channel when nothing
+      // here differs from it.
+      const vals = result();
+      const same = !isNew && Object.entries(vals).every(([k, v]) => isSecretKey(k) ? v === "" : chNorm(k, v) === chNorm(k, (o.saved || o.vals)[k]));
+      const r = await NT.native("test-alert", same ? { n } : { n, values: vals }).catch(e => ({ error: e.message }));
+      testBtn.disabled = false;
+      testOut.className = "test-out small " + (r.ok ? "good" : "bad");
+      testOut.textContent = r.ok ? "✓ Sent" : r.cancelled ? "Not sent: the administrator prompt was closed" : "✗ " + (r.error || "failed");
+    } }, "Send a test");
+    const apply = h("button", { class: "btn primary", onclick: () => { if (Object.keys(problems).length) return; close(); o.onApply(result()); } }, isNew ? "Add" : "Apply");
+
+    function draw() {
+      const tls = d.SMTP_TLS || "starttls";
+      body.replaceChildren(...[
+        field("Type", "TYPE", select(CH_TYPES, d.TYPE, v => { d.TYPE = v; draw(); })),
+        field("Name", "NAME", text("NAME", { class: "wide", placeholder: email() ? "e.g. My email" : "e.g. Phone", maxlength: 40 })),
+        h("div", { class: "muted small", text: "The name is what the logs and Settings call this channel, instead of its address." }),
+        field("Send", "SEVERITY", select(CH_LEVELS, d.SEVERITY, v => { d.SEVERITY = v; check(); })),
+        field("When", "SEND", select([["each", "Each as it happens"], ["every", "A digest every…"], ["daily", "A digest daily at…"], ["weekly", "A digest weekly on…"]], sch.mode, v => { sch.mode = v; draw(); }),
+          sch.mode === "every" ? numberInput(sch.num, { min: 1, class: "num" }, v => { sch.num = v; check(); }) : null,
+          sch.mode === "every" ? select([["m", "minutes"], ["h", "hours"]], sch.unit, v => { sch.unit = v; check(); }) : null,
+          sch.mode === "weekly" ? select(CH_DAYS, sch.day, v => { sch.day = v; check(); }) : null,
+          sch.mode === "daily" || sch.mode === "weekly" ? (() => { const t = h("input", { type: "time", value: sch.at, class: "num" }); t.addEventListener("input", () => { sch.at = t.value; check(); }); return t; })() : null),
+        sch.mode !== "each" ? h("div", { class: "muted small", text: "A digest lists what happened since the last one; with nothing to list, nothing is sent. Critical alerts still go straight away." }) : null,
+        !email() ? field("URL", "URL", ...[].concat(secret("URL", { class: "wide", placeholder: d.TYPE === "ntfy" ? "https://ntfy.sh/your-topic" : "https://…" }))) : null,
+        d.TYPE === "ntfy" || d.TYPE === "gotify" ? field(d.TYPE === "gotify" ? "App token" : "Access token", "TOKEN", ...[].concat(secret("TOKEN", { class: "wide", placeholder: "Optional" }))) : null,
+        email() ? field("Mail server", "SMTP_HOST", text("SMTP_HOST", { class: "wide", placeholder: "smtp.gmail.com" })) : null,
+        email() ? field("Security", "SMTP_TLS", select([["starttls", "STARTTLS (usually port 587)"], ["tls", "TLS (usually port 465)"], ["none", "None: only a server on your network"]], tls, v => { d.SMTP_TLS = v === "starttls" ? "" : v; draw(); })) : null,
+        email() ? field("Port", "SMTP_PORT", text("SMTP_PORT", { class: "num", placeholder: { starttls: "587", tls: "465", none: "25" }[tls] })) : null,
+        email() ? field("User name", "SMTP_USER", text("SMTP_USER", { class: "wide", placeholder: "Usually your email address (empty: no sign-in)" })) : null,
+        email() && (d.SMTP_USER || "").trim() ? field("Password", "PASSWORD", ...[].concat(secret("PASSWORD", { class: "wide" }))) : null,
+        email() ? field("From", "FROM", text("FROM", { class: "wide", placeholder: "DropTrace <you@example.com>" })) : null,
+        email() ? field("To", "TO", text("TO", { class: "wide", placeholder: "you@example.com, someone@example.com" })) : null,
+        email() ? h("div", { class: "muted small", text: "Gmail: smtp.gmail.com with an app password (Google Account, Security, App passwords). Some providers, Outlook.com and Microsoft 365 among them, no longer take a password here: see docs/configuration.md." })
+          : h("div", { class: "muted small", text: "Alerts wait in a queue during a dropout and go when the internet is back." }),
+        errs,
+      ].filter(Boolean));
+      check();
+    }
+
+    const back = h("div", { class: "dlg-back", onclick: e => { if (e.target === back) close(); } },
+      h("div", { class: "card dlg", role: "dialog", "aria-modal": "true" },
+        h("div", { class: "card-head" }, h("h2", { text: isNew ? "Add an alert channel" : "Edit: channel " + n + (d.NAME ? ", " + d.NAME : "") })),
+        body,
+        h("div", { class: "dlg-btns" }, testBtn, testOut, h("span", { class: "grow" }), h("button", { class: "btn", onclick: () => close() }, "Cancel"), apply)));
+    // Escape closes this dialog only, not the wizard under it.
+    const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    function close() { document.removeEventListener("keydown", onKey, true); back.remove(); }
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(back);
+    draw();
+    const first = back.querySelector("input, select");
+    if (first) first.focus();
+  };
+
+  // This page's channels: the numbers with a TYPE.
+  const channelsOn = () => Array.from({ length: MAX_CHANNELS }, (_, i) => i + 1).filter(n => String(S.values[chKey(n, "TYPE")] || "").trim());
+  // A channel's secrets as they'll be saved: typed, removed, or as saved.
+  function chSecrets(n) {
+    const out = {};
+    for (const f of CH_SECRETS) out[f] = S.values[chKey(n, f)] === "" ? "not set" : S.values[chKey(n, f)] ? "set" : secretState(chKey(n, f));
+    return out;
+  }
+  function chTyped(n) {
+    const out = {};
+    for (const f of CH_SECRETS) if (S.values[chKey(n, f)] !== undefined) out[f] = S.values[chKey(n, f)];
+    return out;
+  }
+  function openChannel(n) {
+    window.DT_channelDialog({ n, vals: S.values, saved: S.data.values, secrets: chSecrets(n), typed: chTyped(n), base: S.values, conf: !!CONF, locked: webLocked,
+      onApply: ch => { for (const [k, v] of Object.entries(ch)) S.values[k] = v; scheduleCheck(); render(); } });
+  }
+  function removeChannel(n) {
+    for (const f of CH_FIELDS) {
+      const k = chKey(n, f);
+      if (isSecretKey(k)) { if (secretState(k) !== "not set") S.values[k] = ""; else delete S.values[k]; }
+      else S.values[k] = "";
+    }
+    scheduleCheck();
+    render();
+  }
+
+  function channelRow(n) {
+    const v = k => String(S.values[chKey(n, k)] || "").trim();
+    const type = v("TYPE"), email = type === "email";
+    const sec = chSecrets(n);
+    const changed = Object.keys(S.changes || {}).some(k => k.startsWith("ALERT_" + n + "_"));
+    const where = email ? "email to " + (v("TO") || "nobody yet") : chTypeName(type);
+    const lines = [levelText(v("SEVERITY")) + " · " + sendText(v("SEND")) + " · " + where];
+    let warn = "";
+    if (!CONF && !email && sec.URL === "not set") warn = "No URL is set, so it sends nothing.";
+    if (!CONF && email && v("SMTP_USER") && sec.PASSWORD === "not set") warn = "No password is set, so it sends nothing.";
+    const live = !CONF && !changed && !otherProfile() && state.status && state.status.alerts && (state.status.alerts.channels || []).find(c => c.n === n);
+    if (live) {
+      const bits = [live.sent + " sent"];
+      if (live.queued) bits.push(live.queued + " waiting");
+      if (live.gathered) bits.push(live.gathered + " for the next digest" + (live.due ? " (" + fmtClock(live.due) + ")" : ""));
+      if (live.failed) bits.push(live.failed + " failed");
+      lines.push(bits.join(" · ") + (live.last_error ? " · last error: " + live.last_error : ""));
+    }
+    return h("div", { class: "rule-row set-field", "data-key": chKey(n, "TYPE") },
+      h("span", { class: "badge", text: String(n) }),
+      h("div", { class: "rule-main" },
+        h("div", { class: "rule-title" }, h("span", { text: v("NAME") || chTypeName(type) }), h("span", { class: "badge", text: chTypeName(type) }), changed ? h("span", { class: "muted small", text: "unsaved" }) : null),
+        lines.map(t => h("div", { class: "small muted", text: t })),
+        warn ? h("div", { class: "small bad", text: warn }) : null,
+        h("div", { class: "set-error small", "data-err": chKey(n, "TYPE") })),
+      h("div", { class: "rule-btns" },
+        h("button", { class: "btn small-btn", onclick: () => openChannel(n) }, "Edit"),
+        !CONF && !changed ? testButton("alert", () => ({ n }), "Test") : null,
+        h("button", { class: "link-btn small", onclick: () => removeChannel(n) }, "Remove")));
+  }
+
   /* ---------- controls ---------- */
 
   function rowList(rows, makeRow, addLabel, onAdd) {
@@ -860,8 +1086,7 @@
     select(f, v) {
       const s = h("select", null, f.options.map(([val, label]) => h("option", { value: val, selected: val === v }, label)));
       s.addEventListener("change", () => set(f.key, s.value, true));
-      const extra = f.key === "WEBHOOK_FORMAT" && v === "auto" && S.format ? h("span", { class: "small muted", text: " Detected: " + S.format }) : null;
-      return h("div", { class: "row" }, s, extra);
+      return h("div", { class: "row" }, s);
     },
 
     toggle(f, v) {
@@ -930,6 +1155,14 @@
       return h("div", { class: "row" }, s);
     },
 
+    channels() {
+      const on = channelsOn();
+      const free = Array.from({ length: MAX_CHANNELS }, (_, i) => i + 1).find(n => !on.includes(n));
+      return h("div", { class: "rules" },
+        on.length ? on.map(channelRow) : h("div", { class: "muted small", text: "No alert channels: events are only logged" + (CONF ? "." : " and shown here.") }),
+        free ? h("button", { class: "link-btn add", onclick: () => openChannel(free) }, "+ Add a channel") : h("div", { class: "muted small", text: "Five channels is the most." }));
+    },
+
     rules() {
       const keys = Object.keys(S.values).filter(k => k.startsWith("EVENT_") && S.values[k].trim() !== "");
       const groupOf = k => { const i = S.ruleInfo[k]; return !i || i.error ? "fix" : i.severity; };
@@ -988,25 +1221,6 @@
       }
       if (mode === "off") parts.push(h("span", { class: "muted small", text: "Without it, a fault in your home network can't be told apart from the ISP's." }));
       return h("div", { class: "row" }, parts);
-    },
-
-    // The webhook URL lives in secrets.conf, which only administrators can
-    // read: the page never shows it. Typing one replaces it; Remove clears it.
-    webhook(f, v) {
-      const saved = secretState(f.key);
-      const typed = S.values[f.key];
-      const i = h("input", { type: "url", value: typed || "", class: "wide",
-        placeholder: saved === "set" ? "Saved (hidden): type a new one to replace it" : f.placeholder });
-      i.addEventListener("input", () => { if (i.value.trim()) set(f.key, i.value.trim()); else { delete S.values[f.key]; scheduleCheck(); } });
-      i.addEventListener("change", () => render());
-      const row = [i];
-      if (typed) row.push(testButton("webhook", () => ({ url: i.value.trim(), format: S.values.WEBHOOK_FORMAT }), "Send test alert"));
-      else if (saved !== "not set" && typed === undefined) row.push(testButton("webhook", () => ({ url: "", saved: true }), "Test the saved one"));
-      if (saved !== "not set" && typed !== "") row.push(h("button", { class: "btn small-btn", onclick: () => set(f.key, "", true) }, "Remove"));
-      if (typed === "") row.push(h("span", { class: "small bad", text: "Will be removed when you save" }), h("button", { class: "btn small-btn", onclick: () => { delete S.values[f.key]; scheduleCheck(); render(); } }, "Keep it"));
-      const state = { set: "A webhook is saved.", "not set": "No webhook is set.", unknown: "Only an administrator can see whether one is saved." }[saved] || "";
-      return h("div", null, h("div", { class: "row" }, row),
-        h("div", { class: "small muted", text: state + " It's kept in secrets.conf, which only administrators can read, and never shown here. Works with Discord, Slack, ntfy, Gotify, or anything that accepts a JSON POST." }));
     },
 
     folder(f, v) {

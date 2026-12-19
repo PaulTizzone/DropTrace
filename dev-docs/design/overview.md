@@ -40,7 +40,7 @@ Each edition builds on the one before it (architecture.md).
 | Edition | Built from | Packaged as |
 |---|---|---|
 | CLI | Engine + analyser: the `droptrace` command, every export, `run` in the foreground | Portable binary; in every install |
-| Server | The CLI as a service, with webhooks and the web page (off until `WEB_PORT`) | Linux service, Windows service, Docker |
+| Server | The CLI as a service, with alert channels and the web page (off until `WEB_PORT`) | Linux service, Windows service, Docker |
 | Desktop app (GUI) | The server + window, tray, notifications: Windows (Win32 + WebView2), Linux (GTK3, WebKitGTK 4.1, Ayatana) | MSI, Linux desktop install; Flatpak in user mode (#23) |
 | Viewer | Analyser + window, no engine: read-only dashboard for logs from elsewhere (viewer-and-configurator.md) | Portable exe, AppImage; `droptrace viewer` in every edition |
 | Scripts, RMM scripts | Their own engine; on hold for a rewrite (#20) | bash, PowerShell, RMM |

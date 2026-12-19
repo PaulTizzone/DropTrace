@@ -29,7 +29,7 @@ DNS_EVERY=0  TCP_EVERY=0  PUBLIC_IP_CHECK=off  UPDATE_CHECK=off  WEB_PORT=0
 | DNS (`DNS_EVERY`, `DNS_SERVERS`) | UDP/TCP 53 to the system's resolvers, 1.1.1.1 and 8.8.8.8 (`DNS_SERVERS=system`: the system's only) | Telling "only DNS is down" from an outage |
 | TCP (`TCP_EVERY`, `TCP_CHECKS`) | TCP 443 to 1.1.1.1 and 8.8.8.8 (connect only, no data) | Telling "pings blocked, connections work" from an outage |
 | Public IP (`PUBLIC_IP_CHECK`) | HTTPS to `api.ipify.org`, `icanhazip.com` (`PUBLIC_IP_URLS`), and a traceroute to the address | A new public IP after a dropout; the CGNAT check |
-| Alerts (`WEBHOOK_URL`) | HTTPS to your webhook | Nothing: alerts only |
+| Alerts (`ALERT_n_`) | HTTPS to each webhook channel; SMTP (587 or 465, or 25 on your own network) to each email channel's server | Nothing: alerts only |
 | Speed tests | HTTPS to `speed.cloudflare.com`, your LibreSpeed server, or Ookla's servers | Speed results, only when someone runs one |
 | Updates (`UPDATE_CHECK`) | HTTPS to `api.github.com` and `github.com` | Nothing: deploy updates with your RMM |
 | Web page (`WEB_PORT`, `WEB_REDIRECT_PORT`) | In: TCP 443 and 80, or the ports you set | Nothing: the desktop app and `droptrace status` still work |

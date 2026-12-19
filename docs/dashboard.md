@@ -41,7 +41,7 @@ Without the dashboard, [`droptrace export`](commands.md#exports) makes every one
 
 A ZIP to give an AI assistant for a second opinion. Its guide (`README-AI.md`) tells the AI how DropTrace measures, and separates **measurements** from what's **calculated** and from **DropTrace's own conclusions**, so it can check the findings against the data. It also says how to line times up with other data you add, such as router logs.
 
-Left out: your name and service number, passwords, the webhook address, the web page's settings and the system log. The raw logs still hold your **public IP**, router and route addresses and this computer's name, so the AI service gets those: check its terms. It's about 1–2 MB a day; if an AI can't take it, pick a shorter period. What the AI says is its own reading, not DropTrace's. What's in the ZIP and how to use it: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Dashboard-and-Exports#ai-analysis-export).
+Left out: your name and service number, passwords, the alert channels, the web page's settings and the system log. The raw logs still hold your **public IP**, router and route addresses and this computer's name, so the AI service gets those: check its terms. It's about 1–2 MB a day; if an AI can't take it, pick a shorter period. What the AI says is its own reading, not DropTrace's. What's in the ZIP and how to use it: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Dashboard-and-Exports#ai-analysis-export).
 
 ## Welcome wizard
 
@@ -57,28 +57,20 @@ DropTrace can run Ookla's official **Speedtest CLI** as a third provider (`SPEED
 
 ## Alerts
 
-Alerts come from the [event rules](configuration.md#event-rules). Two settings in `events.conf` pick what alerts where, by severity (`info`, `low`, `medium`, `high`, `critical`, or `off`):
+Alerts come from the [event rules](configuration.md#event-rules). The desktop app shows notifications for events at `NOTIFY_SEVERITY` (`medium`) or worse (Windows, and Linux with `notify-send`). For your phone or inbox, add up to five **alert channels** in Settings → Alerts (or the Welcome Wizard): each is ntfy, Discord, Slack, Gotify, a JSON webhook or email, with its own minimum severity (`high` unless you change it), and sends each alert as it happens or a **digest** every so often, daily or weekly. A digest lists what happened since the last one (nothing happened, nothing is sent); critical alerts still go straight away. **Send a test** in its dialog, or `sudo droptrace test-alert N`.
 
-| Setting | Default | Alerts |
-|---|---|---|
-| `NOTIFY_SEVERITY` | `medium` | Desktop notifications from the tray app (Windows, and Linux with `notify-send`) |
-| `WEBHOOK_SEVERITY` | `high` | Webhooks, below |
+A rule's `alert=always` or `alert=never` overrides the severities, a repeat inside its cooldown doesn't alert again, and you get an "over" alert when an alerting event ends. Alerts are outgoing, so they work behind CGNAT. While the internet is down they wait in a queue and go when it's back, each channel on its own, so one that's failing holds up no other; for alerts **during** a dropout, use a channel on your own network (ntfy, Gotify or a mail server on the LAN). Each one sent or failed is an `ALERT` line in the events log, naming the channel, never its address.
 
-A rule's `alert=always` or `alert=never` overrides the severity, a repeat inside its cooldown doesn't alert again, and you get an "over" alert when an alerting event ends. More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Dashboard-and-Exports#alerts).
-
-### Webhooks
-
-Set `WEBHOOK_URL` (or Settings → Alerts). It's kept in `secrets.conf`, and the Settings page never shows it. Webhooks are outgoing, so they work behind CGNAT.
-
-| Service | Example `WEBHOOK_URL` |
+| Type | What it needs |
 |---|---|
-| Discord | `https://discord.com/api/webhooks/123/abc` |
-| Slack | `https://hooks.slack.com/services/...` |
-| ntfy | `https://ntfy.sh/your-secret-topic` (or your own) |
-| Gotify | `http://gotify.lan/message?token=YOURTOKEN` |
-| Anything else | A URL that accepts a JSON POST ([fields](https://github.com/PaulTizzone/droptrace/wiki/Dashboard-and-Exports#webhooks)) |
+| ntfy | The topic's URL, like `https://ntfy.sh/your-secret-topic` (or your own server), and an access token if the topic is protected |
+| Discord | The channel's webhook URL, `https://discord.com/api/webhooks/…` |
+| Slack | The app's incoming webhook URL, `https://hooks.slack.com/services/…` |
+| Gotify | `https://gotify.example/message`, and the app's token |
+| JSON webhook | A URL that takes a JSON POST ([fields](https://github.com/PaulTizzone/droptrace/wiki/Alerts#json-webhook)) |
+| Email | The mail server, its security (STARTTLS on 587 or TLS on 465; plain text only to a server on your own network), a user name and password, From and To |
 
-While the internet is down, alerts to internet services are queued and sent when it's back; for alerts **during** a dropout, point `WEBHOOK_URL` at something on your own network. Test with `droptrace test-webhook`.
+URLs, tokens and passwords are secrets: kept in `secrets.conf`, never shown by Settings, and never sent anywhere but the server they were saved for. Email works with servers that still take a password: **Gmail** with an [app password](https://myaccount.google.com/apppasswords) (it needs 2-Step Verification), and most others with an app password or their own; **Outlook.com and Hotmail** no longer take one, and **Microsoft 365** turns it off by default from late December 2026. The settings: [Alert channels](configuration.md#alert-channels). Each provider, step by step: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Alerts).
 
 ## Prometheus metrics
 

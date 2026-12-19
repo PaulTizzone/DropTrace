@@ -100,6 +100,7 @@ services:
       # DT_KEEP_DAYS: "90"
       # DT_DISK_MIN_FREE: "10%"
       # DT_METRICS: "on"
-      # Webhook alerts: put the URL in .env beside this file, as a line like
-      # DROPTRACE_WEBHOOK='https://ntfy.sh/your-secret-topic', and add:
-      # DT_WEBHOOK_URL: "${DROPTRACE_WEBHOOK}"
+      # An alert channel's secret (ALERT_1_URL, ALERT_1_TOKEN or ALERT_1_PASSWORD)
+      # goes in .env beside this file, as a line like
+      # DROPTRACE_ALERT_1_URL='https://ntfy.sh/your-secret-topic', and here as:
+      # DT_ALERT_1_URL: "${DROPTRACE_ALERT_1_URL}"

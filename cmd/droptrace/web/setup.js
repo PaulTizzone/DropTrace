@@ -300,11 +300,12 @@
     const w = {
       step: 0,
       CUSTOMER_NAME: v.CUSTOMER_NAME || "", ISP_NAME: v.ISP_NAME || "", SERVICE_ID: v.SERVICE_ID || "", CONNECTION_TYPE: v.CONNECTION_TYPE || "",
-      measure: "measure", NOTIFY_SEVERITY: v.NOTIFY_SEVERITY || "medium", WEBHOOK_URL: "", WEBHOOK_SEVERITY: v.WEBHOOK_SEVERITY || "high",
+      measure: "measure", NOTIFY_SEVERITY: v.NOTIFY_SEVERITY || "medium", channel: null,
     };
     if (v.LATENCY_HIGH && v.LATENCY_HIGH !== "auto") w.measure = "standard";
-    // The webhook URL is a secret: never shown, only replaced when one is typed.
-    const hookSet = settings.secrets && settings.secrets.WEBHOOK_URL === "set";
+    // Alert channels already set up are changed in Settings; with none, the
+    // wizard adds the first (#99). Its secrets are never shown.
+    const channels = [1, 2, 3, 4, 5].filter(n => String(v["ALERT_" + n + "_TYPE"] || "").trim());
     let tick = 0;
     const m = modal("dlg-wizard", () => { clearInterval(tick); NT.post("/app/wizard", { done: true }).catch(() => {}); });
 
@@ -361,28 +362,33 @@
             return s;
           };
           const levels = [["critical", "Critical only"], ["high", "High and critical"], ["medium", "Medium and worse"], ["low", "Low and worse"], ["info", "Everything"], ["off", "Off"]];
-          const test = el("button", { class: "btn small-btn", onclick: async () => {
-            if (!w.WEBHOOK_URL.trim()) { toast("Enter a webhook URL first", "bad"); return; }
-            test.disabled = true;
-            const r = await NT.native("test-webhook", { url: w.WEBHOOK_URL.trim(), format: "auto" }).catch(e => ({ error: e.message }));
-            test.disabled = false;
-            toast(r.ok ? "Test alert sent" : "Didn't send: " + (r.error || "unknown error"), r.ok ? "good" : "bad");
-          } }, "Send a test");
+          const secrets = {};
+          for (const f of ["URL", "TOKEN", "PASSWORD"]) secrets[f] = (settings.secrets || {})["ALERT_1_" + f] || "not set";
+          const open = () => window.DT_channelDialog({ n: 1, vals: Object.assign({}, v, w.channel || {}), saved: v, secrets, base: Object.assign({}, v, w.channel || {}),
+            typed: w.channel ? Object.fromEntries(["URL", "TOKEN", "PASSWORD"].filter(f => w.channel["ALERT_1_" + f]).map(f => [f, w.channel["ALERT_1_" + f]])) : {},
+            onApply: ch => { w.channel = ch; draw(); } });
+          const ch = w.channel || {};
+          let alerts;
+          if (channels.length) alerts = el("div", { class: "muted small", text: "Alerts go to " + channels.length + " channel" + (channels.length === 1 ? "" : "s") + " already: change them in Settings, Alerts." });
+          else if (w.channel) alerts = el("div", { class: "row" },
+            el("span", { text: (ch.ALERT_1_NAME || ch.ALERT_1_TYPE) + " (" + (ch.ALERT_1_TYPE === "email" ? "email" : ch.ALERT_1_TYPE) + ")" }),
+            el("button", { class: "btn small-btn", onclick: open }, "Edit"),
+            el("button", { class: "link-btn small", onclick: () => { w.channel = null; draw(); } }, "Remove"));
+          else alerts = el("button", { class: "btn", onclick: open }, "Add an alert channel…");
           return [
             el("p", { class: "wz-title", text: "How should it tell you?" }),
             el("p", { class: "muted small", text: "Every event is logged either way. These decide which ones interrupt you." }),
             field("Notifications", sev("NOTIFY_SEVERITY", levels)),
-            field("Webhook", input("WEBHOOK_URL", { placeholder: hookSet ? "Already set (hidden): type a new one to replace it" : "https://ntfy.sh/your-topic" }), test),
-            el("div", { class: "muted small", text: "Optional: Discord, Slack, ntfy, Gotify or any JSON webhook, for alerts on your phone. They wait in a queue during a dropout." }),
-            field("Webhook alerts", sev("WEBHOOK_SEVERITY", levels))];
+            field("Alerts", alerts),
+            el("div", { class: "muted small", text: "Optional: alerts to your phone or inbox, through ntfy, Discord, Slack, Gotify, a JSON webhook or email. They wait in a queue during a dropout. Up to five channels, in Settings." })];
         }
       }
     }
 
     async function finish(btn) {
       const values = {};
-      for (const k of ["CUSTOMER_NAME", "ISP_NAME", "SERVICE_ID", "CONNECTION_TYPE", "NOTIFY_SEVERITY", "WEBHOOK_SEVERITY"]) values[k] = w[k].trim();
-      if (w.WEBHOOK_URL.trim()) values.WEBHOOK_URL = w.WEBHOOK_URL.trim(); // only a new one: it's never shown
+      for (const k of ["CUSTOMER_NAME", "ISP_NAME", "SERVICE_ID", "CONNECTION_TYPE", "NOTIFY_SEVERITY"]) values[k] = w[k].trim();
+      if (w.channel) Object.assign(values, w.channel); // its secrets only as typed: they're never shown
       if (w.measure === "standard") Object.assign(values, { LATENCY_HIGH: "150", LATENCY_SEVERE: "400", JITTER_HIGH: "30", DYNAMIC_SETUP: "off" });
       else Object.assign(values, { LATENCY_HIGH: "auto", LATENCY_SEVERE: "auto", JITTER_HIGH: "auto", DYNAMIC_SETUP: "on" });
       btn.disabled = true;

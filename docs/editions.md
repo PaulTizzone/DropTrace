@@ -34,7 +34,7 @@ The [`droptrace` command](commands.md): one file with no dependencies, part of e
 
 ## Server
 
-The CLI installed as a service (systemd, OpenRC, runit or SysV on Linux; a Windows service), recording from boot, with webhook [alerts](dashboard.md#alerts) and an optional web page (the [dashboard](dashboard.md), every download and, signed in, Settings) over HTTPS with a login. It runs as its own `droptrace` user on Linux, or `NT SERVICE\droptrace` on Windows, and opens nothing until the web page is turned on (then 443, and 80 only redirecting). Get it with `install.sh --server` on Linux, or the MSI with `TRAY=0` on Windows (`WEB_PORT=443` turns the page on). More: [Server install](server.md), [Windows](windows.md).
+The CLI installed as a service (systemd, OpenRC, runit or SysV on Linux; a Windows service), recording from boot, with [alerts](dashboard.md#alerts) to your phone or email and an optional web page (the [dashboard](dashboard.md), every download and, signed in, Settings) over HTTPS with a login. It runs as its own `droptrace` user on Linux, or `NT SERVICE\droptrace` on Windows, and opens nothing until the web page is turned on (then 443, and 80 only redirecting). Get it with `install.sh --server` on Linux, or the MSI with `TRAY=0` on Windows (`WEB_PORT=443` turns the page on). More: [Server install](server.md), [Windows](windows.md).
 
 ### Docker
 

@@ -26,10 +26,10 @@ Every setting here also works on a normal install; these are the ones worth chan
 | `TCP_CHECKS` | addresses your firewall allows | The defaults connect to 1.1.1.1 and 8.8.8.8 on port 443. |
 | `UPDATE_CHECK` | `off` (the default) | Neither the desktop app nor the service checks GitHub for updates by itself unless this is on (the service checks only while the web page is on, for its update banner, and installs nothing). Someone at the machine can still ask once with **Check for updates now** (it only asks GitHub; installing needs an administrator). Deploy upgrades with your RMM instead. |
 
-**Secrets** (`WEBHOOK_URL`, the web page's password) never go on a command line, which EDR tools and process auditing (event 4688) record. They aren't MSI properties. Pipe them in after installing:
+**Secrets** (the web page's password, an alert channel's URL, token or password) never go on a command line, which EDR tools and process auditing (event 4688) record. They aren't MSI properties. Pipe them in after installing:
 
 ```powershell
-"WEBHOOK_URL=https://ntfy.example.com/acme" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
+"ALERT_1_TYPE=ntfy`nALERT_1_URL=https://ntfy.example.com/acme" | & "$env:ProgramFiles\DropTrace\droptrace.exe" set --stdin
 ```
 
 `install.ps1` does this for you when the secrets are in `-Settings`. The desktop app's Settings page hands a typed secret to its administrator prompt through a file in `C:\ProgramData\DropTrace\pending\`, not the command line.
@@ -54,7 +54,8 @@ What's required, what's optional and how to allow only DropTrace: [Network lockd
 | DNS lookups (UDP/TCP 53) | `DNS_SERVERS` (default the system's, 1.1.1.1 and 8.8.8.8), for `DNS_CHECK_NAMES` | Every 30 seconds (`DNS_EVERY`) | `DNS_EVERY=0`, or `DNS_SERVERS=system` |
 | TCP connect (no data sent) | `TCP_CHECKS` (default 1.1.1.1:443, 8.8.8.8:443) | Every 30 seconds, every 2 seconds during a dropout | `TCP_EVERY=0` |
 | HTTPS | `PUBLIC_IP_URLS` (default `api.ipify.org`, `icanhazip.com`) | Every 5 minutes | `PUBLIC_IP_CHECK=off` |
-| HTTPS | Your `WEBHOOK_URL` | When an alert is sent | Leave it empty |
+| HTTPS | Each webhook alert channel's `ALERT_n_URL` | When an alert is sent | No webhook channels |
+| SMTP (STARTTLS on 587, TLS on 465, plain text on 25 only to your own network) | Each email channel's `ALERT_n_SMTP_HOST` | When an alert is sent; the server's certificate is checked, and a password goes only over TLS | No email channels |
 | HTTPS | `speed.cloudflare.com` | Only when someone runs a speed test: the service, when someone asks from the desktop app, or `droptrace speedtest` | Don't run one; `LOGS_READABLE_BY=admins` lets only administrators ask |
 | HTTPS or HTTP | `SPEEDTEST_SERVER`, a LibreSpeed server (empty by default) | The same, when LibreSpeed is picked, and only while `SPEEDTEST_LIBRESPEED` is on. Requests from the app name only the provider: the address comes from the settings | `SPEEDTEST_LIBRESPEED=off` (the default); prefer `https://` (`check` warns on `http://`) |
 | Ookla's own | Ookla's servers, as [Ookla's Speedtest CLI](dashboard.md#ookla-speedtest) chooses (or `SPEEDTEST_OOKLA_SERVER`); it sends each result to Ookla | The same, when Ookla is picked, only while `SPEEDTEST_OOKLA` is on, and only if you've installed the CLI yourself | `SPEEDTEST_OOKLA=off` (the default); don't install it |

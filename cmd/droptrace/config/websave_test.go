@@ -19,7 +19,7 @@ func TestWebSaveCheck(t *testing.T) {
 		ok       bool
 	}{
 		{"KEEP_DAYS", "60", true},
-		{"WEBHOOK_URL", "https://ntfy.sh/x", true},
+		{"ALERT_1_URL", "https://ntfy.sh/x", true},
 		{"WEB_PORT", "8443", false}, // the firewall rule follows it
 		{"WEB_PORT", "443", true},   // unchanged
 		{"WEB_REDIRECT_PORT", "8080", false},

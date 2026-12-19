@@ -48,7 +48,7 @@ Once it's published, before the release counts as done:
 - [ ] The CGNAT check reads "No" behind pfSense with a static IP
 - [ ] Web page over HTTPS in Firefox and Chrome: login, lockout, the redirect on port 80, behind HAProxy (`WEB_TRUSTED_PROXY`); sign-in lines in the journal
 - [ ] `droptrace web-password` at a terminal
-- [ ] Webhooks: Discord and ntfy
+- [ ] Alert channels: Discord and ntfy, each alert and a digest; email through Gmail (an app password) and to a mail server on the LAN with `none`
 - [ ] The PDF report and evidence ZIP from real data, opened in a PDF viewer and a spreadsheet
 - [ ] `LOGS_READABLE_BY=admins` (the window says only administrators can read the logs) and a custom `LOG_DIR`
 - [ ] `INTERFACE` set to one adapter
@@ -60,7 +60,7 @@ Once it's published, before the release counts as done:
 - [ ] Server edition: `install.sh --server` asking for the login (and, skipped with Enter, the closing line saying the page is off until it has one; not asked again on a reinstall), `web-password --user`, the systemd service, the page over HTTPS from another machine; uninstall with `--purge` leaves no `/etc/droptrace`, `/var/log/droptrace` or `droptrace-logs` group (`getent group droptrace-logs` prints nothing)
 - [x] CLI: `check`, `set --stdin`, `profile`, every `export` format (v0.5.1-beta)
 - [x] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match (v0.5.1-beta)
-- [ ] Docker with a Compose file from the Configurator (a few settings changed, a webhook in `.env`): it starts and uses them
+- [ ] Docker with a Compose file from the Configurator (a few settings changed, an alert channel with its URL in `.env`): it starts and uses them
 - [ ] Docker with Compose: every capability dropped but two, read-only filesystem, a long PDF and ZIP export within the 256 MB limit, logs in `./data/default/`, a second container with `DT_PROFILE`, and the start-up warning for files from before profiles
 
 ### Red Hat Enterprise Linux 10
@@ -106,7 +106,7 @@ These are built for, and checked by CI or reasoning where they can be, but nobod
 
 ## What CI and the sandbox check
 
-- **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, webhooks, other formats refused, profiles, secrets, the Viewer and its exports, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI, the Viewer's exe and AppImages, the AppImage started and serving, the Configurator's WebAssembly checked in Node), govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
+- **On every push (CI):** the Go tests on Linux and Windows (config, rules, dropouts and verdicts, cleanup, the PDF, alert channels (webhooks, digests and email against a test mail server), other formats refused, profiles, secrets, the Viewer and its exports, fuzz seeds), every edition built (the GTK app against the real libraries, the MSI, the Viewer's exe and AppImages, the AppImage started and serving, the Configurator's WebAssembly checked in Node), govulncheck, staticcheck, gosec and PSScriptAnalyzer. Daily govulncheck and weekly fuzzing run on a schedule.
 - **In the development container (Linux, no desktop of its own):** the server installed and uninstalled as a SysV service and as the `droptrace` user, the page served over HTTPS and its login answered (curl only), the dashboard and wizard in a headless browser with simulated data, the Viewer in a headless browser on a Viewer export of that data, the Configurator in a headless browser (opening, pasting, both modes, making the files), ping replies on loopback. The desktop app builds there against the real GTK libraries and runs on a virtual display, where it is screenshotted.
 
 ## macOS

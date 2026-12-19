@@ -62,12 +62,12 @@ func TestLogChanges(t *testing.T) {
 	}
 
 	// Saved through DropTrace: how and by whom, and a secret never shown.
-	if err := config.ApplySettingsNoted(path, map[string]string{"KEEP_DAYS": "60", "WEBHOOK_URL": "https://ntfy.sh/very-secret-topic"}, config.ChangeSettings); err != nil {
+	if err := config.ApplySettingsNoted(path, map[string]string{"KEEP_DAYS": "60", "ALERT_1_URL": "https://ntfy.sh/very-secret-topic"}, config.ChangeSettings); err != nil {
 		t.Fatal(err)
 	}
 	m = startMonitor(t, path, now.Add(time.Minute))
 	s := systemLog(t, m.Cfg.LogDir)
-	for _, want := range []string{"SETTINGS CHANGED since the last start (saved from the desktop app's Settings page", "KEEP_DAYS: 90 → 60", "WEBHOOK_URL: set (a secret: not shown)"} {
+	for _, want := range []string{"SETTINGS CHANGED since the last start (saved from the desktop app's Settings page", "KEEP_DAYS: 90 → 60", "ALERT_1_URL: set (a secret: not shown)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in:\n%s", want, s)
 		}
@@ -102,14 +102,14 @@ func TestChangeLines(t *testing.T) {
 	at := time.Date(2026, 12, 11, 9, 58, 0, 0, time.Local)
 	prev := &settingsRecord{Version: "v0.4.0-beta", Started: at.Add(-time.Hour).Unix(),
 		Settings: map[string]string{"TARGETS": "1.1.1.1 Cloudflare", "OLD_KEY": "x"},
-		Secrets:  map[string]bool{"WEBHOOK_URL": true, "WEB_PASSWORD_HASH": true}, SecretsFile: &fileStamp{Size: 10, Mod: 1}}
+		Secrets:  map[string]bool{"ALERT_1_URL": true, "WEB_PASSWORD_HASH": true}, SecretsFile: &fileStamp{Size: 10, Mod: 1}}
 	cur := &settingsRecord{Version: "v0.4.1-beta",
 		Settings: map[string]string{"TARGETS": "1.1.1.1 Cloudflare, 9.9.9.9 Quad9", "NEW_KEY": ""},
-		Secrets:  map[string]bool{"WEBHOOK_URL": true, "WEB_PASSWORD_HASH": false}, SecretsFile: &fileStamp{Size: 12, Mod: 2}}
+		Secrets:  map[string]bool{"ALERT_1_URL": true, "WEB_PASSWORD_HASH": false}, SecretsFile: &fileStamp{Size: 12, Mod: 2}}
 	notes := []config.ChangeNote{
 		{At: at.Unix(), How: config.ChangeUpdate, By: "paul"},
 		{At: at.Unix(), How: config.ChangeInstall, By: "SYSTEM"},
-		{At: at.Unix(), How: config.ChangeCommand, By: "root", Keys: []string{"WEBHOOK_URL", "WEB_PASSWORD_HASH"}},
+		{At: at.Unix(), How: config.ChangeCommand, By: "root", Keys: []string{"ALERT_1_URL", "WEB_PASSWORD_HASH"}},
 	}
 	got := strings.Join(changeLines(prev, cur, notes), "\n")
 	for _, want := range []string{
@@ -118,7 +118,7 @@ func TestChangeLines(t *testing.T) {
 		`TARGETS: "1.1.1.1 Cloudflare" → "1.1.1.1 Cloudflare, 9.9.9.9 Quad9"`,
 		"NEW_KEY: (empty) (new in this version)",
 		"OLD_KEY: was x (no longer a setting)",
-		"WEBHOOK_URL: changed (a secret: not shown)",
+		"ALERT_1_URL: changed (a secret: not shown)",
 		"WEB_PASSWORD_HASH: cleared",
 		"UPDATED DropTrace v0.4.0-beta → v0.4.1-beta (installed by DropTrace's updater by paul at 2026-12-11 09:58)",
 	} {
@@ -143,7 +143,7 @@ func TestChangeLines(t *testing.T) {
 	// secrets.conf changed with no note: it says the file changed, not which.
 	got = strings.Join(changeLines(prev, &settingsRecord{Version: prev.Version, Settings: prev.Settings,
 		Secrets: prev.Secrets, SecretsFile: &fileStamp{Size: 11, Mod: 3}}, nil), "\n")
-	if !strings.Contains(got, "secrets.conf changed (its values aren't shown)") || strings.Contains(got, "WEBHOOK_URL") {
+	if !strings.Contains(got, "secrets.conf changed (its values aren't shown)") || strings.Contains(got, "ALERT_1_URL") {
 		t.Errorf("an unnoted secrets.conf change:\n%s", got)
 	}
 

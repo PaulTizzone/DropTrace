@@ -49,9 +49,10 @@ type ViewerFile struct {
 }
 
 // viewerExportExcluded are settings never put in a Viewer export: secrets,
-// where the logs were, and the web page's login.
+// where the logs were, the web page's login, and the alert channels (their
+// addresses, and a channel belongs to the computer it alerts from).
 func viewerExportExcluded(k string) bool {
-	return config.IsSecretKey(k) || k == "LOG_DIR" || strings.HasPrefix(k, "WEB_")
+	return config.IsSecretKey(k) || config.IsAlertKey(k) || k == "LOG_DIR" || strings.HasPrefix(k, "WEB_")
 }
 
 // WriteViewerExport writes the Viewer export for the days from..to.
@@ -152,7 +153,7 @@ func WriteViewerExport(w io.Writer, cfg *config.Config, store *logstore.Store, f
 		"(droptrace-viewer) to see the same dashboard as the app: Overview, Details,\n" +
 		"Logs and Export. Nothing in it needs installing.\n\n" +
 		"manifest.json  what made it, the period, the time zone, and each file's SHA-256\n" +
-		"config/        the settings in use (no passwords or webhook address)\n" +
+		"config/        the settings in use (no passwords or alert channels)\n" +
 		"logs/          the logs and data for each day, and the connection's baseline\n\n" +
 		"More: https://github.com/PaulTizzone/droptrace/blob/main/docs/viewer.md\n"
 	if f, err = zw.CreateHeader(&zip.FileHeader{Name: "README.txt", Method: zip.Deflate, Modified: now}); err == nil {

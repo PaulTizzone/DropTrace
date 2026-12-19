@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
@@ -111,14 +110,14 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 			known = s.Secrets
 		}
 	}
-	for _, d := range config.SecretDefs {
-		switch v, ok := known[d.Key]; {
+	for _, k := range config.SecretKeys() {
+		switch v, ok := known[k]; {
 		case set == nil || !set.SecretsHidden:
-			p.Secrets[d.Key] = map[bool]string{true: "set", false: "not set"}[strings.TrimSpace(vals[d.Key]) != ""]
+			p.Secrets[k] = map[bool]string{true: "set", false: "not set"}[strings.TrimSpace(vals[k]) != ""]
 		case ok:
-			p.Secrets[d.Key] = map[bool]string{true: "set", false: "not set"}[v]
+			p.Secrets[k] = map[bool]string{true: "set", false: "not set"}[v]
 		default:
-			p.Secrets[d.Key] = "unknown"
+			p.Secrets[k] = "unknown"
 		}
 	}
 	if fi, err := os.Stat(path); err == nil {
@@ -234,7 +233,6 @@ func (a *App) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 		OK      bool              `json:"ok"`
 		Errors  map[string]string `json:"errors"`
 		Changes map[string]string `json:"changes"`
-		Format  string            `json:"webhook_format,omitempty"`
 	}{Errors: map[string]string{}}
 	changes, check := config.PendingSettings(a.Path(), req.Values)
 	out.Changes = changes
@@ -242,10 +240,27 @@ func (a *App) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 		out.Errors = config.ErrorsByKey(err)
 	}
 	out.OK = len(out.Errors) == 0
-	if u := strings.TrimSpace(req.Values["WEBHOOK_URL"]); u != "" {
-		out.Format = analyser.DetectWebhookFormat(u)
-	}
 	WriteJSON(rw, out)
+}
+
+// TestAlertArgs reads a Settings page's Test of an alert channel: its number,
+// and the values typed in, or nil to test the saved channel.
+func TestAlertArgs(in map[string]any) (int, map[string]string) {
+	n := 0
+	if f, ok := in["n"].(float64); ok && f >= 1 && f <= config.MaxAlertChannels {
+		n = int(f)
+	}
+	m, ok := in["values"].(map[string]any)
+	if !ok {
+		return n, nil
+	}
+	vals := map[string]string{}
+	for k, v := range m {
+		if s, ok := v.(string); ok {
+			vals[k] = s
+		}
+	}
+	return n, config.ChannelValues(n, vals)
 }
 
 // systemZone names the system's time zone for the Settings page.

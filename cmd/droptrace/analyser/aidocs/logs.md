@@ -35,7 +35,7 @@ Lines in the events log:
 | `Network back after waking up` | A target answered after the computer woke up |
 | `LOG ENDS` | The raw log ends with no `STOP` line (the monitor was killed, or the computer lost power): what was still going ends there |
 | `ANALYSER` | The monitor started: the analyser's version, and the day it read the raw log back from |
-| `ALERT sent` / `ALERT failed` | An alert went to `WEBHOOK_URL`, or couldn't (with when it tries again; never the address) |
+| `ALERT sent` / `ALERT failed` | An alert or a digest went through an alert channel, or couldn't (with when it tries again): `ALERT sent (channel 2, Phone): …`, naming the channel by its number and name, never its address |
 
 The events log is written by the analyser, which reads the raw log as the monitor writes it (within about a second) and concludes from that alone. When the monitor starts, the analyser reads the log back first, so a dropout or incident that was going on carries on; what the last run concluded isn't written or alerted again.
 
@@ -46,7 +46,7 @@ Lines in the system log:
 | Line | When |
 |---|---|
 | `MONITOR STARTED` / `MONITOR STOPPED` | The monitor itself |
-| `SETTINGS CHANGED` | The monitor started with different settings from the last time: each one that changed, from what to what, and how it was changed (the desktop app's Settings page, `droptrace set` or the installer, and by whom), that DropTrace's version changed (for a setting new in it, or no longer one), or that it wasn't saved through DropTrace (the files were edited or replaced, or Docker's environment changed). A secret (`WEBHOOK_URL`, the web page's password) only says set, changed or cleared, never its value. A `LOG_DIR` change saved through DropTrace is in both folders' system logs |
+| `SETTINGS CHANGED` | The monitor started with different settings from the last time: each one that changed, from what to what, and how it was changed (the desktop app's Settings page, `droptrace set` or the installer, and by whom), that DropTrace's version changed (for a setting new in it, or no longer one), or that it wasn't saved through DropTrace (the files were edited or replaced, or Docker's environment changed). A secret (an alert channel's URL, token or password, the web page's password) only says set, changed or cleared, never its value. A `LOG_DIR` change saved through DropTrace is in both folders' system logs |
 | `UPDATED` | The monitor started on a different version of DropTrace, and how it was installed when that's known (the desktop app's Install update, `droptrace update` or the installer, by whom and when) |
 | `REINSTALLED` | The monitor started again after an update installed the same version again (`droptrace update --reinstall`) |
 | `UPDATE CHECK` | The desktop app, `droptrace update` or the service (for the web page's update banner) checked for updates (automatically or because you asked) and what it found. With `UPDATE_CHECK` off, nothing checks by itself |
@@ -67,7 +67,7 @@ For example, after a change in the desktop app's Settings page:
 [2026-12-11 14:05:12 +1100] MONITOR STARTED (DropTrace v0.5.0-beta, server)
 [2026-12-11 14:05:12 +1100] SETTINGS CHANGED since the last start (saved from the desktop app's Settings page by paul at 2026-12-11 14:04):
   KEEP_DAYS: 90 → 60
-  WEBHOOK_URL: set (a secret: not shown)
+  ALERT_1_URL: set (a secret: not shown)
 ```
 
 Timestamps include the UTC offset, so logs can't be confused across time zones.

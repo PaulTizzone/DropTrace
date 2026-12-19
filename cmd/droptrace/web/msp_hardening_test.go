@@ -17,12 +17,12 @@ import (
 // set --stdin reads KEY=value lines, so secrets needn't be on a command line.
 func TestSetArgsStdin(t *testing.T) {
 	var warn bytes.Buffer
-	in := "\ufeffWEB_PASSWORD=s3cret=with=equals\r\n# a comment\n\nWEBHOOK_URL=https://ntfy.sh/x\n"
+	in := "\ufeffWEB_PASSWORD=s3cret=with=equals\r\n# a comment\n\nALERT_1_URL=https://ntfy.sh/x\n"
 	got, err := config.SetArgs([]string{"KEEP_DAYS=30", "--stdin"}, strings.NewReader(in), &warn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["KEEP_DAYS"] != "30" || got["WEB_PASSWORD"] != "s3cret=with=equals" || got["WEBHOOK_URL"] != "https://ntfy.sh/x" {
+	if got["KEEP_DAYS"] != "30" || got["WEB_PASSWORD"] != "s3cret=with=equals" || got["ALERT_1_URL"] != "https://ntfy.sh/x" {
 		t.Fatalf("got %v", got)
 	}
 	if warn.Len() != 0 {
@@ -82,7 +82,7 @@ func TestMSIProperties(t *testing.T) {
 		t.Skip(err)
 	}
 	wxs := string(b)
-	for _, key := range []string{"WEB_PASSWORD", "WEB_PASSWORD_HASH", "WEBHOOK_URL"} {
+	for _, key := range []string{"WEB_PASSWORD", "WEB_PASSWORD_HASH", "ALERT_1_URL"} {
 		if strings.Contains(wxs, "["+key+"]") || strings.Contains(wxs, `Property Id="`+key+`"`) {
 			t.Errorf("the MSI must not take the secret %s", key)
 		}

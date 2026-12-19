@@ -118,8 +118,8 @@ func main() {
 		cmdCollect(cfgPath, opts)
 	case "cleanup":
 		cmdCleanup(cfgPath)
-	case "test-webhook":
-		cmdTestWebhook(cfgPath)
+	case "test-alert":
+		cmdTestAlert(cfgPath, opts)
 	case "healthcheck":
 		exitAfter(cmdHealthcheck(cfgPath))
 	case "icon":

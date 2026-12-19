@@ -24,8 +24,8 @@ const importUsage = `usage: droptrace import FILE [--name NAME]
 Makes a new profile from a Viewer export (droptrace export viewer, or the
 Export tab), named after the computer it came from unless --name: its
 settings, and its logs byte for byte. Every file must match the export's
-manifest. The export never holds the web page's settings, the webhook or
-passwords. The active profile doesn't change: "droptrace profile use NAME"
+manifest. The export never holds the web page's settings, the alert channels
+or passwords. The active profile doesn't change: "droptrace profile use NAME"
 monitors the new one here.
 `
 
@@ -70,7 +70,7 @@ func cmdImport(opts []string) int {
 	}
 	name, zone := done.Name, done.Zone
 	fmt.Printf("Imported into the profile %s: %s.\n", name, done.Summary)
-	fmt.Println("Its settings came too, except the web page's settings, the webhook and passwords: a Viewer export never holds them.")
+	fmt.Println("Its settings came too, except the web page's settings, the alert channels and passwords: a Viewer export never holds them.")
 	if zone != "" {
 		fmt.Printf("Its times show in %s, as recorded (TIMEZONE in its settings).\n", zone)
 	}

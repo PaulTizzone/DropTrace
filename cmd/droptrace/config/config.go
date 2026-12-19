@@ -44,8 +44,9 @@ const (
 	FileCore   = "droptrace.conf"
 	FileEvents = "events.conf"
 	FileReport = "report.conf"
-	// Passwords and webhook URLs: readable only by root / administrators and
-	// the service, so other users of the machine can't see them.
+	// Passwords and alert channels' URLs, tokens and passwords: readable only
+	// by root / administrators and the service, so other users of the
+	// machine can't see them.
 	FileSecrets = "secrets.conf"
 )
 
@@ -64,8 +65,6 @@ var SettingDefs = append(append(append(coreDefs, eventDefs...), reportDefs...), 
 // SecretDefs live in secrets.conf, which only root / administrators (and the
 // service) can read. The Settings page never shows their values.
 var SecretDefs = withFile(FileSecrets, []settingDef{
-	{Key: "WEBHOOK_URL", Default: "", Section: "Alerts",
-		Help: "Where to send webhook alerts (WEBHOOK_SEVERITY and WEBHOOK_FORMAT are in\nevents.conf). Empty turns them off. Works with Discord, Slack, ntfy, Gotify, or\nany service that accepts a JSON POST. The URL is usually the secret itself."},
 	{Key: "WEB_PASSWORD_HASH", Default: "", Section: "Web page",
 		Help: "The web page's password, as a salted hash (WEB_USER is in droptrace.conf). Set\nit with `droptrace web-password`, which asks for the password; or paste in a\nhash it made. Needs WEB_USER too to turn the login on."},
 })
@@ -80,7 +79,7 @@ const hiddenValue = "(hidden)"
 
 // IsSecretKey says whether a key belongs in secrets.conf.
 func IsSecretKey(k string) bool {
-	if k == PlainPasswordKey {
+	if k == PlainPasswordKey || isAlertSecret(k) {
 		return true
 	}
 	for _, d := range SecretDefs {
@@ -219,10 +218,6 @@ var coreDefs = withFile(FileCore, []settingDef{
 var eventDefs = withFile(FileEvents, append([]settingDef{
 	{Key: "NOTIFY_SEVERITY", Default: "medium", Section: "Alerts",
 		Help: "Desktop notifications from the app for events of this severity or worse:\ninfo, low, medium, high, critical, or off."},
-	{Key: "WEBHOOK_SEVERITY", Default: "high", Section: "Alerts",
-		Help: "Webhook alerts for events of this severity or worse: info, low, medium, high,\ncritical, or off. Alerts that can't be sent during a dropout go when it ends."},
-	{Key: "WEBHOOK_FORMAT", Default: "auto", Section: "Alerts",
-		Help: "auto (worked out from the URL), discord, slack, ntfy, gotify or json."},
 }, inSection("Event rules", defaultRuleDefs)...))
 
 // The rules shipped in events.conf, in order. Each is a normal setting with a
@@ -284,7 +279,10 @@ var removedKeys = map[string]string{
 	"DEGRADED_LOSS":    "the EVENT_HEAVY_PACKET_LOSS rule in events.conf replaces it",
 	"DEGRADED_LATENCY": "LATENCY_HIGH and the latency rules in events.conf replace it",
 	"DEGRADED_JITTER":  "the EVENT_HIGH_JITTER rule in events.conf replaces it",
-	"WEBHOOK_EVENTS":   "WEBHOOK_SEVERITY in events.conf picks what to alert on",
+	"WEBHOOK_EVENTS":   "the alert channels (ALERT_1_SEVERITY and on, in events.conf) pick what to alert on",
+	"WEBHOOK_URL":      "the alert channels replace it: ALERT_1_TYPE (ntfy, discord, slack, gotify or json) in events.conf, ALERT_1_URL in secrets.conf",
+	"WEBHOOK_SEVERITY": "the alert channels replace it: ALERT_1_SEVERITY in events.conf",
+	"WEBHOOK_FORMAT":   "the alert channels replace it: ALERT_1_TYPE in events.conf",
 	"TARGET":           "use TARGETS (a list); TARGET was the old scripts' setting",
 	"TRACE_PROTOCOL":   "DropTrace always traces with ICMP; TRACE_PROTOCOL was the old scripts' setting",
 }
@@ -460,11 +458,9 @@ type Config struct {
 	UpdateCheck   bool
 
 	// events.conf
-	Rules           []Rule
-	NotifySeverity  Severity
-	WebhookSeverity Severity
-	WebhookURL      string
-	WebhookFormat   string
+	Rules          []Rule
+	NotifySeverity Severity
+	Alerts         []AlertChannel // ALERT_n_: the channels that are on (#99)
 
 	// report.conf
 	Service ServiceDetails
@@ -743,11 +739,11 @@ func ReadConfigSet(main string) (*configSet, error) {
 
 // KeyFile is the file a key is written to.
 func KeyFile(k string) string {
-	if IsEventKey(k) {
-		return FileEvents
-	}
-	if k == PlainPasswordKey {
+	if k == PlainPasswordKey || isAlertSecret(k) {
 		return FileSecrets
+	}
+	if IsEventKey(k) || IsAlertKey(k) {
+		return FileEvents
 	}
 	for _, d := range SettingDefs {
 		if d.Key == k {
@@ -758,7 +754,7 @@ func KeyFile(k string) string {
 }
 
 func IsKnownKey(k string) bool {
-	if IsEventKey(k) || k == PlainPasswordKey {
+	if IsEventKey(k) || IsAlertKey(k) || k == PlainPasswordKey {
 		return true
 	}
 	for _, d := range SettingDefs {
@@ -1109,16 +1105,7 @@ func (c *Config) parse() []string {
 			bad("SPEEDTEST_SERVER", err.Error())
 		}
 	}
-	c.WebhookURL = strings.TrimSpace(c.Raw["WEBHOOK_URL"])
-	if c.WebhookURL != "" && !strings.HasPrefix(c.WebhookURL, "http://") && !strings.HasPrefix(c.WebhookURL, "https://") {
-		bad("WEBHOOK_URL", "must start with http:// or https://")
-	}
-	c.WebhookFormat = strings.ToLower(strings.TrimSpace(c.Raw["WEBHOOK_FORMAT"]))
-	switch c.WebhookFormat {
-	case "auto", "discord", "slack", "ntfy", "gotify", "json":
-	default:
-		bad("WEBHOOK_FORMAT", "must be auto, discord, slack, ntfy, gotify or json")
-	}
+	c.Alerts = ParseAlertChannels(c.Raw, bad)
 	sev := func(key string) Severity {
 		v, err := ParseSeverity(c.Raw[key])
 		if err != nil {
@@ -1127,7 +1114,6 @@ func (c *Config) parse() []string {
 		return v
 	}
 	c.NotifySeverity = sev("NOTIFY_SEVERITY")
-	c.WebhookSeverity = sev("WEBHOOK_SEVERITY")
 	rules, ruleErrs := parseRules(c.Raw)
 	c.Rules = rules
 	for _, k := range human.SortedKeys(ruleErrs) {
@@ -1361,12 +1347,30 @@ var configHeaders = map[string]string{ // #nosec G101 -- config file headers tha
 #            goes down, clock not synced, disk below DISK_MIN_FREE,
 #            monitor starts or stops, web login locked out,
 #            not this profile's network
-# options:   alert=always or alert=never (ignore the severity settings below),
+# options:   alert=always or alert=never (ignore the severity settings),
 #            cooldown=<time> (quiet time before this rule shows or alerts again)
 #
 # Times look like 30s, 5m, 1h. Counted conditions count pings (one every
 # PING_EVERY seconds in droptrace.conf). Every event is logged, whatever its
-# severity; the severities below decide which ones alert.
+# severity; NOTIFY_SEVERITY and each alert channel's severity decide which
+# ones alert.
+#
+# Alert channels: up to 5, numbered 1 to 5, added at the end of this file
+# (Settings > Alerts writes them). Each one's settings:
+#
+#   ALERT_1_TYPE       ntfy, discord, slack, gotify, json or email; empty is off
+#   ALERT_1_NAME       a label for the logs and Settings (not the address)
+#   ALERT_1_SEVERITY   alerts of this severity or worse: info ... critical (high)
+#   ALERT_1_SEND       each (as they happen), or a digest: every 30m, every 2h,
+#                      daily 08:00, weekly mon 08:00. Critical alerts still
+#                      go straight away.
+#   Email:  ALERT_1_SMTP_HOST, ALERT_1_SMTP_PORT, ALERT_1_SMTP_TLS (starttls,
+#           tls, or none for a server on your network), ALERT_1_SMTP_USER,
+#           ALERT_1_FROM and ALERT_1_TO (addresses, comma-separated)
+#
+# Their secrets are in secrets.conf: ALERT_1_URL (the webhook's address),
+# ALERT_1_TOKEN (an ntfy or Gotify access token, optional) and
+# ALERT_1_PASSWORD (the mail server's).
 `,
 	FileReport: `# DropTrace service details
 #
@@ -1374,7 +1378,8 @@ var configHeaders = map[string]string{ // #nosec G101 -- config file headers tha
 `,
 	FileSecrets: `# DropTrace secrets
 #
-# The webhook URL and the web page's password (as a hash). Only root /
+# The alert channels' URLs, tokens and passwords (ALERT_n_URL, ALERT_n_TOKEN,
+# ALERT_n_PASSWORD) and the web page's password (as a hash). Only root /
 # administrators and the DropTrace service can read this file, so other people
 # using this computer can't see them. The desktop app's Settings page can replace them
 # (after the administrator prompt) but never shows them.
@@ -1408,14 +1413,23 @@ func DefaultConfigText(file string, overrides map[string]string) string {
 		}
 		b.WriteString(d.Key + "=\"" + cleanValue(v) + "\"\n")
 	}
-	var extra []string
-	for _, k := range human.SortedKeys(overrides) {
+	var rules, alerts []string
+	own := human.SortedKeys(overrides)
+	sortOwnKeys(own)
+	for _, k := range own {
 		if KeyFile(k) == file && !HasDefault(k) && strings.TrimSpace(overrides[k]) != "" {
-			extra = append(extra, k+"=\""+cleanValue(overrides[k])+"\"")
+			if IsAlertKey(k) {
+				alerts = append(alerts, k+"=\""+cleanValue(overrides[k])+"\"")
+			} else {
+				rules = append(rules, k+"=\""+cleanValue(overrides[k])+"\"")
+			}
 		}
 	}
-	if len(extra) > 0 {
-		b.WriteString("\n# ---- Your own rules " + strings.Repeat("-", 45) + "\n\n" + strings.Join(extra, "\n") + "\n")
+	if len(rules) > 0 {
+		b.WriteString("\n# ---- Your own rules " + strings.Repeat("-", 45) + "\n\n" + strings.Join(rules, "\n") + "\n")
+	}
+	if len(alerts) > 0 {
+		b.WriteString("\n# ---- Alert channels " + strings.Repeat("-", 45) + "\n\n" + strings.Join(alerts, "\n") + "\n")
 	}
 	if runtime.GOOS == "windows" {
 		return strings.ReplaceAll(b.String(), "\n", "\r\n")
@@ -1507,7 +1521,9 @@ func updateConfigText(text string, changes map[string]string) string {
 		}
 		add = append(add, d.Key+"=\""+cleanValue(v)+"\"")
 	}
-	for _, k := range human.SortedKeys(changes) { // then the person's own rules
+	own := human.SortedKeys(changes)
+	sortOwnKeys(own)
+	for _, k := range own { // then the person's own rules and the alert channels
 		if !HasDefault(k) && !done[k] && !removable(k, changes[k]) {
 			add = append(add, k+"=\""+cleanValue(changes[k])+"\"")
 		}
@@ -1527,9 +1543,10 @@ func updateConfigText(text string, changes map[string]string) string {
 }
 
 // removable says whether setting key to v takes its line out: only the
-// person's own rules can go; a built-in one is turned off instead.
+// person's own rules and the alert channels' settings can go; a built-in
+// rule is turned off instead.
 func removable(key, v string) bool {
-	return v == dropKey || (IsEventKey(key) && !HasDefault(key) && strings.TrimSpace(v) == "")
+	return v == dropKey || ((IsEventKey(key) || IsAlertKey(key)) && !HasDefault(key) && strings.TrimSpace(v) == "")
 }
 
 // dropKey, as a change, removes the key's line from a file (a secret moving
@@ -1589,8 +1606,10 @@ func (c *Config) Describe() string {
 			switch {
 			case IsSecretKey(k) && c.SecretsHidden && c.Sources[k] == "default":
 				v = "(only an administrator can see this)"
-			case k == "WEBHOOK_URL" && v != "":
+			case IsAlertKey(k) && strings.HasSuffix(k, "_URL") && v != "":
 				v = RedactURL(v)
+			case isAlertSecret(k) && v != "":
+				v = "(set, hidden)"
 			case (k == "WEB_PASSWORD_HASH" || k == PlainPasswordKey) && v != "":
 				v = "(set, hidden)"
 			}
@@ -1601,6 +1620,7 @@ func (c *Config) Describe() string {
 }
 
 // RedactURL hides everything after the host, since webhook URLs carry secrets.
+// (Only `check` and Describe show even that much: logs name the channel.)
 func RedactURL(u string) string {
 	i := strings.Index(u, "://")
 	if i < 0 {

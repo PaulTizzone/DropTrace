@@ -75,3 +75,11 @@ Or run it as root (comment `user:` out again). More: [Wiki](https://github.com/P
 **Cause:** on most Windows desktops, Windows Time starts only to sync the clock and then stops. While it's stopped it can't say whether the clock is synchronised, so DropTrace says it doesn't know rather than guess. "Windows Time hadn't synchronised yet" is the same: it was checked just as Windows Time started, and is checked again 10 minutes later before DropTrace says the clock isn't synchronised.
 
 **Fix:** nothing is wrong. To see it synchronised, sync once (Settings > Time & language > Date & time > **Sync now**); a clock that really isn't synchronised is shown in red and raises the "clock not synced" event. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#windows-clock-says-unknown-windows-time-only-runs-while-it-syncs).
+
+## Email alerts: "the mail server refused the sign-in"
+
+**You see** it from **Send a test**, `droptrace test-alert`, or an `ALERT failed` line in the events log.
+
+**Cause:** most mail providers no longer take your normal password from another program. Gmail needs an app password; Outlook.com and Hotmail take no password at all (only OAuth, which DropTrace doesn't do), and Microsoft 365 turns it off by default from late December 2026.
+
+**Fix:** Gmail: turn on 2-Step Verification, make an [app password](https://myaccount.google.com/apppasswords) and type it as the channel's password, with your full address as the user name. Outlook.com or Hotmail: send through another provider, a mail relay service or your own mail server instead, or use an ntfy channel. Each provider: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#email-alerts-the-mail-server-refused-the-sign-in).

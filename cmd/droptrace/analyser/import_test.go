@@ -42,8 +42,8 @@ func TestImportViewerExport(t *testing.T) {
 	if !strings.Contains(im.Summary(), "recorded on "+host+" by DropTrace ") || im.ProfileName() == "" {
 		t.Errorf("summary %q, name %q", im.Summary(), im.ProfileName())
 	}
-	if im.Cfg.Service.ISP != "Test ISP" || im.Cfg.WebhookURL != "" || im.Cfg.WebUser != "" {
-		t.Errorf("settings: ISP %q, webhook %q, web user %q", im.Cfg.Service.ISP, im.Cfg.WebhookURL, im.Cfg.WebUser)
+	if im.Cfg.Service.ISP != "Test ISP" || im.Cfg.Raw["ALERT_1_URL"] != "" || im.Cfg.WebUser != "" {
+		t.Errorf("settings: ISP %q, webhook %q, web user %q", im.Cfg.Service.ISP, im.Cfg.Raw["ALERT_1_URL"], im.Cfg.WebUser)
 	}
 
 	cfgDir, logDir := t.TempDir(), filepath.Join(t.TempDir(), "imported")

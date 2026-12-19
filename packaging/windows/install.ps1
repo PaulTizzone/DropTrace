@@ -12,7 +12,7 @@
   Runtime if the dashboard needs it, and runs the MSI.
   To pass settings, run it as a script block:
 
-    & ([scriptblock]::Create((irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1))) -Settings @{ WEBHOOK_URL = 'https://ntfy.sh/your-topic' }
+    & ([scriptblock]::Create((irm https://github.com/PaulTizzone/droptrace/releases/latest/download/install.ps1))) -Settings @{ ALERT_1_TYPE = 'ntfy'; ALERT_1_URL = 'https://ntfy.sh/your-topic' }
 
   -Version installs that release instead of the latest. Only its X.Y.Z counts
   (0.4.0 finds v0.4.0-beta); a whole tag picks between two with the same X.Y.Z.
@@ -197,15 +197,16 @@ try {
     }
 
     $msiArgs = @('/i', "`"$msi`"", '/passive', '/norestart', "TRAY=$(if ($NoTray) { '0' } else { '1' })")
-    # Secrets (WEBHOOK_URL, WEB_PASSWORD, WEB_PASSWORD_HASH) never go on
-    # msiexec's command line, which EDR tools and process auditing record, or
-    # on the console: they're piped to `droptrace set --stdin` after the
-    # install instead.
+    # Secrets (WEB_PASSWORD, WEB_PASSWORD_HASH, an alert channel's URL,
+    # token or password) never go on msiexec's command line, which EDR tools
+    # and process auditing record, or on the console: they're piped to
+    # `droptrace set --stdin` after the install instead, with the alert
+    # channels' other settings (the MSI doesn't take ALERT_n_).
     $secrets = @()
     foreach ($k in $Settings.Keys) {
         $key = ([string]$k).ToUpper().Trim(); $val = [string]$Settings[$k]
         if ($val.Contains('"')) { throw "The value of $key contains a double quote (`"), which settings can't hold." }
-        if (@('WEBHOOK_URL', 'WEB_PASSWORD', 'WEB_PASSWORD_HASH') -contains $key) { $secrets += "$key=$val"; continue }
+        if ((@('WEB_PASSWORD', 'WEB_PASSWORD_HASH') -contains $key) -or $key -match '^ALERT_[1-5]_') { $secrets += "$key=$val"; continue }
         $msiArgs += "$key=`"$val`""
     }
     Write-Host "Installing DropTrace $($rel.tag_name)..."
@@ -218,7 +219,7 @@ try {
     if ($secrets) {
         $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
         ($secrets -join "`n") | & $exe set --stdin
-        if ($LASTEXITCODE) { Write-Warning 'Saving WEBHOOK_URL / WEB_PASSWORD failed; set them with: droptrace set --stdin' }
+        if ($LASTEXITCODE) { Write-Warning 'Saving the alert channels / WEB_PASSWORD failed; set them with: droptrace set --stdin' }
     }
     Write-Host ''
     # The service writes its first status a few seconds after it starts:

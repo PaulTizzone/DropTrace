@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
@@ -128,7 +129,10 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	}
 	zone, _ := now.Zone()
 	s.TZ = zone
-	s.Secrets = map[string]bool{"WEBHOOK_URL": m.Cfg.WebhookURL != "", "WEB_PASSWORD_HASH": m.Cfg.WebPassHash != "" || m.Cfg.WebPassPlain != ""}
+	s.Secrets = map[string]bool{"WEB_PASSWORD_HASH": m.Cfg.WebPassHash != "" || m.Cfg.WebPassPlain != ""}
+	for _, k := range config.AlertSecretKeys() {
+		s.Secrets[k] = strings.TrimSpace(m.Cfg.Raw[k]) != ""
+	}
 	if m.Wifi.Adapter != "" {
 		w := m.Wifi
 		s.Wifi = &w
