@@ -61,7 +61,7 @@ staticcheck -f binary -tags preview ./... > $sc/preview; GOOS=windows staticchec
 staticcheck -merge $sc/*                             # must print nothing
 ```
 
-gosec blocks CI too (#101), over the same four builds with the rules `ci.yml` leaves out; a by-design finding gets `// #nosec Gxxx -- why` on its line:
+gosec blocks CI too (#101), over the same four builds and Go version (keep `GOTOOLCHAIN` set: newer Go makes it fail with "package without types") with the rules `ci.yml` leaves out; a by-design finding gets `// #nosec Gxxx -- why` on its line:
 
 ```bash
 x=G103,G104,G304,G703,G301,G302,G306,G704
