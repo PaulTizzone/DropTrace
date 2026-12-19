@@ -257,6 +257,8 @@ var composeSkip = map[string]bool{"LOG_DIR": true, "TIMEZONE": true, "WEB_PORT":
 var composeHints = []struct{ Key, Comment string }{
 	{"WEB_LOGIN_ATTEMPTS", ""},
 	{"WEB_LOGIN_LOCKOUT", ""},
+	{"WEB_SESSION_IDLE", ""},
+	{"WEB_SESSION_REMEMBER", ""},
 	{"WEB_TRUSTED_PROXY", "Behind HAProxy, nginx or another reverse proxy, its address, so the\nlockout locks out the visitor rather than the proxy:"},
 	{"WEB_CERT", "Your own certificate instead of the self-signed one (mount it read-only):"},
 	{"WEB_KEY", ""},

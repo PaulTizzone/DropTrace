@@ -45,9 +45,9 @@ func TestLoginLockout(t *testing.T) {
 	var locked []string
 	lock := newLockout(cfg, func(ip string, n int) { locked = append(locked, ip) })
 	ok := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("page")) })
-	h := withLogin("paul", NewWebCredentials("paul", "", "s3cret"), lock, ok)
+	h := withLogin("paul", NewWebCredentials("paul", "", "s3cret"), lock, testSessions(), ok)
 	try := func(remote, xff, pass string) int {
-		req := httptest.NewRequest("GET", "/", nil)
+		req := httptest.NewRequest("GET", "/metrics", nil)
 		req.RemoteAddr = remote + ":5555"
 		if xff != "" {
 			req.Header.Set("X-Forwarded-For", xff)

@@ -464,6 +464,21 @@ func parseRuleDur(s string) (time.Duration, error) {
 	return d, nil
 }
 
+// parseLongDur is a time from 1h to 365d, written as parseRuleDur takes it.
+func parseLongDur(s string) (time.Duration, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	d, err := time.ParseDuration(s)
+	if n, ok := strings.CutSuffix(s, "d"); ok {
+		var v int
+		v, err = strconv.Atoi(n)
+		d = time.Duration(v) * 24 * time.Hour
+	}
+	if err != nil || d < time.Hour || d > 365*24*time.Hour {
+		return 0, fmt.Errorf("%q isn't a time from 1h to 365d", s)
+	}
+	return d, nil
+}
+
 // FmtRuleDur writes a duration the way people write rules: 90s, 5m, 1h30m.
 func FmtRuleDur(d time.Duration) string {
 	switch {

@@ -75,6 +75,8 @@ services:
       DT_WEB_PASSWORD: "${DROPTRACE_PASSWORD:?set DROPTRACE_PASSWORD (see the top of this file)}"
       # DT_WEB_LOGIN_ATTEMPTS: "5"
       # DT_WEB_LOGIN_LOCKOUT: "1h"
+      # DT_WEB_SESSION_IDLE: "15m"
+      # DT_WEB_SESSION_REMEMBER: "30d"
       # Behind HAProxy, nginx or another reverse proxy, its address, so the
       # lockout locks out the visitor rather than the proxy:
       # DT_WEB_TRUSTED_PROXY: "192.168.1.2"

@@ -54,6 +54,8 @@ Plain HTTP, and Prometheus scraping a self-signed page: [Wiki](https://github.co
 
 **The page needs a login.** With `WEB_PORT` set but no `WEB_USER` and password, the page doesn't start (the monitor keeps recording; `droptrace check` says why). Set both with `sudo droptrace web-password --user NAME`, which asks for the password without showing it. Only a salted hash is kept, in `secrets.conf`. `WEB_NO_LOGIN="yes"` serves it without a login, and the reports then leave out your service details and Diagnostics entries.
 
+**Signing in:** the page has its own sign-in page, and **Sign out** at the bottom. It signs a browser out after `WEB_SESSION_IDLE` (15 minutes) with nobody using it (its own refreshes don't count); **Remember me** keeps a browser signed in for `WEB_SESSION_REMEMBER` (30 days), for a wall display. Restarting the service (an update does) signs everyone out. Prometheus signs in to `/metrics` with HTTP basic authentication, the only part of the page that takes it.
+
 **Lockout:** `WEB_LOGIN_ATTEMPTS` (5) wrong logins from one address lock it out for `WEB_LOGIN_LOCKOUT` (1 hour); `sudo droptrace restart` clears lockouts. Sign-ins, failures and lockouts are logged for auditing, including to the system's own log ([details](https://github.com/PaulTizzone/droptrace/wiki/Server#security)).
 
 Keep it on your own network: **never forward a port to it** from the internet, use `WEB_BIND` to limit it to one network, or put it behind a reverse proxy. It only answers `GET` and `HEAD`, and sends the usual browser security headers.

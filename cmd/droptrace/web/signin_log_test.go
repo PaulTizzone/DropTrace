@@ -11,8 +11,9 @@ import (
 )
 
 // Every wrong login is logged with why (never the password or a wrong user
-// name), and a right one once per address until it's been quiet an hour or
-// got the login wrong since.
+// name), and a right basic authentication (/metrics, sent with every scrape)
+// once per address until it's been quiet an hour or got the login wrong
+// since. Sign-ins on the sign-in page are each logged (session_test.go).
 func TestWebSignInLog(t *testing.T) {
 	var lines []string
 	lock := &lockout{max: 5, window: time.Hour, clients: map[string]*loginTries{}}
@@ -21,9 +22,9 @@ func TestWebSignInLog(t *testing.T) {
 		bad: func(ip, why string) { lines = append(lines, "bad "+ip+" "+why) },
 	}
 	ok := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("page")) })
-	h := withLogin("paul", NewWebCredentials("paul", "", "s3cret"), lock, ok)
+	h := withLogin("paul", NewWebCredentials("paul", "", "s3cret"), lock, testSessions(), ok)
 	try := func(remote, user, pass string, auth bool) int {
-		req := httptest.NewRequest("GET", "/", nil)
+		req := httptest.NewRequest("GET", "/metrics", nil) // basic authentication, for Prometheus
 		req.RemoteAddr = remote + ":5555"
 		if auth {
 			req.SetBasicAuth(user, pass)

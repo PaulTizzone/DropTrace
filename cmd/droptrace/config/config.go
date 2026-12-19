@@ -173,7 +173,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "WEB_BIND", Default: "0.0.0.0", Section: "Web page",
 		Help: "Address to listen on. 0.0.0.0 is every address; set one IP to limit it.\nKeep the page on a trusted network: never expose it to the internet."},
 	{Key: "WEB_USER", Default: "", Section: "Web page",
-		Help: "A user name and password for the web page (a browser login box). The page\nneeds both: without them it doesn't start, unless WEB_NO_LOGIN is yes. Set\nboth with `droptrace web-password --user NAME` (the password goes in\nsecrets.conf, only as a hash: WEB_PASSWORD_HASH)."},
+		Help: "A user name and password for the web page (its sign-in page). The page\nneeds both: without them it doesn't start, unless WEB_NO_LOGIN is yes. Set\nboth with `droptrace web-password --user NAME` (the password goes in\nsecrets.conf, only as a hash: WEB_PASSWORD_HASH)."},
 	{Key: "WEB_NO_LOGIN", Default: "no", Section: "Web page",
 		Help: "yes serves the web page without a login, to anyone who can reach it (it shows\nyour public IP, router and route). Its reports then leave your service details\n(report.conf) out. no (the default) keeps the page off until there's a login."},
 	{Key: "WEB_SETTINGS", Default: "on", Section: "Web page",
@@ -182,10 +182,14 @@ var coreDefs = withFile(FileCore, []settingDef{
 		Help: "Wrong logins from one address before it's locked out for WEB_LOGIN_LOCKOUT.\n0 turns the lockout off."},
 	{Key: "WEB_LOGIN_LOCKOUT", Default: "1h", Section: "Web page",
 		Help: "How long an address is locked out, and how long wrong logins are remembered:\ne.g. 15m, 1h, 1d. A right login clears them. Lockouts end when the service restarts."},
+	{Key: "WEB_SESSION_IDLE", Default: "15m", Section: "Web page",
+		Help: "Signs the web page out after this long with nobody using it (the dashboard\nrefreshing itself doesn't count): e.g. 15m, 1h. 0 never does, until the\nbrowser closes. A service restart signs everyone out."},
+	{Key: "WEB_SESSION_REMEMBER", Default: "30d", Section: "Web page",
+		Help: "How long Remember me on the sign-in page keeps a browser signed in, whether\nit's used or not (for a wall display): e.g. 7d, 30d, at most 365d. 0 takes\nRemember me off the sign-in page. A service restart still signs it out."},
 	{Key: "WEB_TRUSTED_PROXY", Default: "", Section: "Web page",
 		Help: "Reverse proxies in front of the page (HAProxy, nginx...), as IPs or ranges like\n192.168.1.0/24. From them, the visitor's address is read from X-Forwarded-For,\nso the lockout locks out the visitor, not the proxy."},
 	{Key: "METRICS", Default: "off", Section: "Web page",
-		Help: "on or off. Serves Prometheus metrics at /metrics on the web page (behind its\nlogin, if there is one)."},
+		Help: "on or off. Serves Prometheus metrics at /metrics on the web page. With a\nlogin, Prometheus signs in with HTTP basic authentication (its basic_auth\nsetting): the only part of the page that takes it."},
 
 	// Storage
 	{Key: "LOG_DIR", Default: "", Section: "Logs and cleanup",
@@ -430,6 +434,8 @@ type Config struct {
 	WebFirewall   bool
 	LoginAttempts int
 	LoginLockout  time.Duration
+	SessionIdle   time.Duration // 0: no idle limit
+	SessionKeep   time.Duration // Remember me; 0: not offered
 	TrustedProxy  []*net.IPNet
 	Metrics       bool
 	WebUser       string
@@ -1176,6 +1182,16 @@ func (c *Config) parse() []string {
 			bad("WEB_LOGIN_LOCKOUT", "must be a time from 1s to 7d, like 15m or 1h, or 0 (got "+strconv.Quote(v)+")")
 		}
 	}
+	if v := strings.TrimSpace(c.Raw["WEB_SESSION_IDLE"]); v != "0" {
+		if c.SessionIdle, err = parseRuleDur(v); err != nil || c.SessionIdle < time.Minute || c.SessionIdle > 24*time.Hour {
+			bad("WEB_SESSION_IDLE", "must be a time from 1m to 24h, like 15m or 1h, or 0 (got "+strconv.Quote(v)+")")
+		}
+	}
+	if v := strings.TrimSpace(c.Raw["WEB_SESSION_REMEMBER"]); v != "0" {
+		if c.SessionKeep, err = parseLongDur(v); err != nil {
+			bad("WEB_SESSION_REMEMBER", "must be a time from 1h to 365d, like 7d or 30d, or 0 (got "+strconv.Quote(v)+")")
+		}
+	}
 	for _, p := range splitList(c.Raw["WEB_TRUSTED_PROXY"]) {
 		if !strings.Contains(p, "/") {
 			if ip := net.ParseIP(p); ip != nil {
@@ -1536,7 +1552,8 @@ func (c *Config) WebSaveOff() string {
 // from the web page with the standard settings keeps of the monitored
 // profile's, so the page can still reach it (#87).
 var WebPageKeys = []string{"WEB_PORT", "WEB_TLS", "WEB_CERT", "WEB_KEY", "WEB_REDIRECT_PORT", "WEB_FIREWALL", "WEB_BIND",
-	"WEB_USER", "WEB_PASSWORD_HASH", "WEB_NO_LOGIN", "WEB_SETTINGS", "WEB_LOGIN_ATTEMPTS", "WEB_LOGIN_LOCKOUT", "WEB_TRUSTED_PROXY"}
+	"WEB_USER", "WEB_PASSWORD_HASH", "WEB_NO_LOGIN", "WEB_SETTINGS", "WEB_LOGIN_ATTEMPTS", "WEB_LOGIN_LOCKOUT",
+	"WEB_SESSION_IDLE", "WEB_SESSION_REMEMBER", "WEB_TRUSTED_PROXY"}
 
 // Describe lists every setting with its value and where it came from,
 // grouped by file.

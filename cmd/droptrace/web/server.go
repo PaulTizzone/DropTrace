@@ -17,7 +17,6 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 )
@@ -75,9 +74,9 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 		page.HandleFunc("/metrics", func(rw http.ResponseWriter, _ *http.Request) { writeMetrics(rw, mon) })
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/", withLogin(loginUser(cfg), NewWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, limitExports(page)))
+	mux.Handle("/", withLogin(loginUser(cfg), NewWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, newSessions(cfg), limitExports(page)))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
-	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux, a.webSave.On, a.diagPosts()...),
+	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux, a.webSave.On, append(a.diagPosts(), "/logout")...),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 10 * time.Minute,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	var note string
@@ -331,7 +330,8 @@ func WebPageLine(cfg *config.Config) string {
 }
 
 // webGuard makes the page answer GET and HEAD only (it's read-only; the
-// desktop apps' POST routes don't exist here) and adds the usual browser
+// desktop apps' POST routes don't exist here), and POST to the sign-in
+// page, and adds the usual browser
 // security headers to every response.
 //
 // posts are more paths that take a POST whatever saves says (the
@@ -349,6 +349,8 @@ func webGuard(next http.Handler, saves bool, posts ...string) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
+		case r.Method == http.MethodPost && r.URL.Path == "/login":
+			// The sign-in form (#111): it checks where it came from itself.
 		case r.Method == http.MethodPost && (saves && webPostAllowed(r.URL.Path) || extra[r.URL.Path]):
 			// Saving from the page (#80): only from the page itself, and
 			// never much.
@@ -362,40 +364,6 @@ func webGuard(next http.Handler, saves bool, posts ...string) http.Handler {
 			http.Error(rw, "This page is read-only.", http.StatusMethodNotAllowed)
 			return
 		}
-		next.ServeHTTP(rw, r)
-	})
-}
-
-// withLogin asks for WEB_USER and the password (HTTP basic auth) before
-// anything else, when they're set. An address that gets them wrong
-// WEB_LOGIN_ATTEMPTS times is locked out for WEB_LOGIN_LOCKOUT.
-func withLogin(user string, creds *webCredentials, lock *lockout, next http.Handler) http.Handler {
-	if user == "" {
-		return next
-	}
-	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		ip := lock.client(r)
-		if left := lock.locked(ip, time.Now()); left > 0 {
-			rw.Header().Set("Retry-After", strconv.Itoa(int(left.Seconds())+1))
-			http.Error(rw, "Too many wrong logins from this address. Try again in "+human.Dur(left.Truncate(time.Second)+time.Second)+".", http.StatusTooManyRequests)
-			return
-		}
-		u, p, ok := r.BasicAuth()
-		if !ok || !creds.Check(u, p) {
-			if ok { // a browser's first request carries no login: only a wrong one counts
-				why := "wrong password"
-				if u != user {
-					why = "wrong user name"
-				}
-				lock.signIns().wrong(ip, why)
-				lock.failed(ip, time.Now())
-			}
-			rw.Header().Set("WWW-Authenticate", `Basic realm="DropTrace", charset="UTF-8"`)
-			http.Error(rw, "Log in to see this page.", http.StatusUnauthorized)
-			return
-		}
-		lock.succeeded(ip)
-		lock.signIns().good(ip, u, time.Now())
 		next.ServeHTTP(rw, r)
 	})
 }
@@ -456,6 +424,20 @@ func (s *signInLog) good(ip, user string, now time.Time) {
 	if !had || now.Sub(last) >= signInQuiet {
 		s.ok(ip, user)
 	}
+}
+
+// signedIn logs a sign-in on the sign-in page: every one, since each is
+// someone typing the login.
+func (s *signInLog) signedIn(ip, user string) {
+	if s == nil || s.ok == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.seen != nil {
+		delete(s.seen, ip)
+	}
+	s.mu.Unlock()
+	s.ok(ip, user)
 }
 
 func (s *signInLog) wrong(ip, why string) {

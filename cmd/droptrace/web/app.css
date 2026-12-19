@@ -374,6 +374,17 @@ td.wrap { white-space: normal; }
 
 .foot { text-align: center; padding: 8px 24px 28px; }
 
+/* The web page's sign-in page (#111): its own small page, no scripts. */
+.signin { display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; box-sizing: border-box; }
+.signin-box { width: 100%; max-width: 340px; padding: 24px; }
+.signin-box h1 { font-size: 18px; margin: 18px 0 12px; }
+.signin-box form { display: flex; flex-direction: column; gap: 6px; }
+.signin-box label { font-size: 13px; font-weight: 600; margin-top: 6px; }
+.signin-box input[type="text"], .signin-box input[type="password"] { font-size: 15px; padding: 8px 10px; }
+.signin-box .signin-check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 8px 0 4px; }
+.signin-box .btn { justify-content: center; margin-top: 10px; padding: 9px 12px; }
+.signin-error { color: var(--bad); font-weight: 600; margin: 0 0 6px; }
+
 @media (max-width: 1000px) {
   .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid-2 { grid-template-columns: 1fr; gap: 0; }

@@ -82,4 +82,4 @@ While the internet is down, alerts to internet services are queued and sent when
 
 ## Prometheus metrics
 
-With `METRICS="on"` the web page serves live numbers at `/metrics` for [Prometheus](https://prometheus.io/) and Grafana, behind the login if there is one. Metric list and a sample scrape config: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Dashboard-and-Exports#prometheus-metrics).
+With `METRICS="on"` the web page serves live numbers at `/metrics` for [Prometheus](https://prometheus.io/) and Grafana, behind the login if there is one: give Prometheus the page's user name and password in its `basic_auth` setting. Metric list and a sample scrape config: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Dashboard-and-Exports#prometheus-metrics).

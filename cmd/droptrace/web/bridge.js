@@ -26,6 +26,11 @@ const NT = (() => {
   }
   if (wv) wv.addEventListener("message", e => receive(e.data));
   if (gtk) window.__dtReceive = receive;
+  // The web page signs out after a time with nobody using it (#111): its own
+  // refreshes while nobody has touched it for a minute say so, and don't
+  // count as using it. Signed out, it goes back to the sign-in page.
+  let touched = Date.now();
+  if (!app) for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) window.addEventListener(ev, () => { touched = Date.now(); }, { capture: true, passive: true });
   function call(msg) {
     return new Promise(resolve => {
       const id = ++seq;
@@ -36,7 +41,13 @@ const NT = (() => {
   async function request(method, path, body) {
     const text = body === undefined ? "" : JSON.stringify(body);
     if (!app) {
-      const r = await fetch(path, { method, cache: "no-store", body: method === "GET" ? undefined : text, headers: { "Content-Type": "application/json", "X-DropTrace": "1" } }); // the web page refuses a POST without both (#80)
+      const headers = { "Content-Type": "application/json", "X-DropTrace": "1" }; // the web page refuses a POST without both (#80)
+      if (Date.now() - touched > 60000) headers["X-DropTrace-Idle"] = "1";
+      const r = await fetch(path, { method, cache: "no-store", body: method === "GET" ? undefined : text, headers });
+      if (r.status === 401 && r.headers.get("WWW-Authenticate") === null && !path.startsWith("/login")) {
+        window.location.href = "/login?why=expired";
+        return new Promise(() => {}); // the page is going
+      }
       return { status: r.status, body: await r.text() };
     }
     const m = await call({ op: "req", method, path, body: text });
@@ -54,6 +65,7 @@ const NT = (() => {
     // Native things the app does for the page: dialogs, UAC, tests.
     native: (what, args) => json("POST", "/app/native/" + what, args || {}),
     // Save an export: the app asks where with the usual Save As box.
+    signOut: () => json("POST", "/logout").then(() => { window.location.href = "/login?why=out"; }),
     save: path => (app ? call({ op: "save", path }) : (window.location.href = path, Promise.resolve({ ok: true, file: "" }))),
   };
 })();

@@ -484,6 +484,7 @@ function renderStatus() {
     : server ? "Read-only page " + (s.web_login ? "with a login" : "with no login") + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ": keep it on your own network." +
       (s.web_settings_no ? " Settings can't be changed here: " + s.web_settings_no + "." : "")
     : "Reads this computer's logs directly: nothing is served on the network, and the logs aren't uploaded.";
+  $("#foot-out").hidden = !(server && s.web_login);
   const setTab = document.querySelector('[data-tab="settings"]');
   if (setTab) setTab.hidden = !canChange(s);
   if (!canChange(s) && currentTab() === "settings") location.hash = "overview";
@@ -1346,6 +1347,7 @@ function updateInfo(u) {
   done.focus();
 }
 
+$("#sign-out").addEventListener("click", () => NT.signOut().catch(() => { window.location.href = "/login"; }));
 showTab();
 refreshStatus();
 loadUpdateBanner();
