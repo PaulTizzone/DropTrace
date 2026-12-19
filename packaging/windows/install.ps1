@@ -123,7 +123,9 @@ if (Test-Path -LiteralPath $installed) {
     $have = ((& $installed version) -split '\s+')[1]
     if (Test-NewerVersion $have $rel.tag_name) { throw "DropTrace $have is installed, and $($rel.tag_name) is older. Windows doesn't install an older version over a newer one: uninstall DropTrace first (Settings > Apps > Installed apps; the settings and logs are kept), then run this again. Nothing was installed." }
 }
-$asset = $rel.assets | Where-Object { $_.name -like "*-$arch.msi" } | Select-Object -First 1
+# DropTrace's own MSI by its exact name: the release holds the Viewer's MSI too.
+$msiName = "DropTrace-$($rel.tag_name)-$arch.msi"
+$asset = $rel.assets | Where-Object { $_.name -eq $msiName } | Select-Object -First 1
 $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
 $sumsSig = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS.sig' } | Select-Object -First 1
 if (-not $asset -or -not $sums -or -not $sumsSig) { throw "The release $($rel.tag_name) is missing the $arch MSI, SHA256SUMS or SHA256SUMS.sig, so it can't be checked. Nothing was installed." }

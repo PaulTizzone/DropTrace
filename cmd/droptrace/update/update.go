@@ -105,21 +105,30 @@ func FetchLatestRelease() (*ReleaseInfo, error) {
 	} else if err := json.NewDecoder(body).Decode(&r); err != nil {
 		return nil, err
 	}
+	return releaseInfo(r, msiArch()), nil
+}
+
+// MSIName is the name of DropTrace's own MSI in a release (build.ps1's), by
+// its exact name: the release holds the Viewer's MSI too (#112).
+func MSIName(tag, arch string) string { return "DropTrace-" + tag + "-" + arch + ".msi" }
+
+// releaseInfo is what the updates need from a release, for this machine's
+// MSI (arch x64 or arm64).
+func releaseInfo(r ghRelease, arch string) *ReleaseInfo {
 	info := &ReleaseInfo{Version: r.Tag, URL: r.URL, Assets: map[string]string{}}
-	arch := msiArch()
 	for _, a := range r.Assets {
 		name := path.Base(a.Name) // a file name, never a path
 		info.Assets[name] = a.URL
-		switch {
-		case name == "SHA256SUMS":
+		switch name {
+		case "SHA256SUMS":
 			info.Sums = a.URL
-		case name == "SHA256SUMS.sig":
+		case "SHA256SUMS.sig":
 			info.SumsSig = a.URL
-		case strings.HasSuffix(name, "-"+arch+".msi"):
+		case MSIName(r.Tag, arch):
 			info.MSI, info.MSIName = a.URL, name
 		}
 	}
-	return info, nil
+	return info
 }
 
 // UpdateAnswer is what "Check for updates now" says: always something, even
