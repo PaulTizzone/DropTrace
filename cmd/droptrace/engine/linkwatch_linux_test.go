@@ -198,3 +198,33 @@ func TestNl80211Live(t *testing.T) {
 		t.Fatalf("nlctrl: %d, %v", id, err)
 	}
 }
+
+// #102, #103: an adapter's counters, and a network card's speed and duplex.
+func TestReadStatsLinux(t *testing.T) {
+	sys, _ := fakeNet(t)
+	put := func(name string, files map[string]string) {
+		os.MkdirAll(filepath.Join(sys, name, "statistics"), 0o755)
+		for f, v := range files {
+			os.WriteFile(filepath.Join(sys, name, f), []byte(v+"\n"), 0o644)
+		}
+	}
+	stats := map[string]string{"statistics/rx_bytes": "1000", "statistics/tx_bytes": "2000", "statistics/rx_errors": "3",
+		"statistics/tx_errors": "4", "statistics/rx_crc_errors": "1", "carrier_changes": "6", "speed": "1000", "duplex": "full"}
+	put("enp3s0", stats)
+	put("tailscale0", stats) // no device folder: a virtual adapter
+	want := adapterStats{ok: true, rxBytes: 1000, txBytes: 2000, rxErr: 3, txErr: 4, crc: 1, carrierChanges: 6, mbps: 1000, duplex: "full"}
+	if got := readStats(adapterState{name: "enp3s0"}); got != want {
+		t.Errorf("network card: %+v", got)
+	}
+	want.mbps, want.duplex = 0, ""
+	if got := readStats(adapterState{name: "tailscale0"}); got != want {
+		t.Errorf("virtual adapter: %+v", got)
+	}
+	put("enp3s0", map[string]string{"speed": "-1", "duplex": "unknown", "carrier_changes": "x"})
+	if got := readStats(adapterState{name: "enp3s0"}); got.mbps != 0 || got.duplex != "" || got.carrierChanges != -1 || !got.ok {
+		t.Errorf("link down: %+v", got)
+	}
+	if got := readStats(adapterState{name: "wlp2s0"}); got.ok {
+		t.Errorf("no statistics: %+v", got)
+	}
+}

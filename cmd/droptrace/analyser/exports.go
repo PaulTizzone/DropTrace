@@ -91,7 +91,7 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 			case logstore.SystemExt:
 				return prefix(body, "WARNING", "CLEANUP", "SETTINGS CHANGED", "PROFILES ", "UPDATED", "REINSTALLED", "UPDATE STARTED", "UPDATE CANCELLED", "UPDATE FAILED")
 			}
-			return !prefix(body, "PING ", "DNS ", "TCP ", "PUBLIC IP ", "TRACEROUTE ", "SETTINGS ", "DROPTRACE ") && !(prefix(body, "WIFI ") && strings.Contains(body, " signal "))
+			return !prefix(body, "PING ", "DNS ", "TCP ", "PUBLIC IP ", "TRACEROUTE ", "SETTINGS ", "DROPTRACE ", "TRAFFIC ") && !(prefix(body, "WIFI ") && strings.Contains(body, " signal "))
 		}
 	case "dropouts":
 		keep = func(_, body string) bool {
@@ -125,8 +125,10 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 		keep = func(_, body string) bool { return prefix(body, "SPEEDTEST ") || contains(body, "Speed test") }
 	case "adapter":
 		keep = func(_, body string) bool {
-			return prefix(body, "ADAPTER", "WIFI", "SLEEP", "RESUME") || contains(body, "Network adapter down", "Wi-Fi disconnected")
+			return prefix(body, "ADAPTER", "ADDRESS ", "WIFI", "SLEEP", "RESUME") || contains(body, "Network adapter", "Wi-Fi disconnected", "Address changed", "IPv6 prefix changed")
 		}
+	case "traffic":
+		keep = func(_, body string) bool { return prefix(body, "TRAFFIC ") }
 	case "alerts":
 		keep = func(_, body string) bool { return prefix(body, "ALERT ") }
 	case "diagnostics": // changes to the person's own entries (#100)

@@ -84,7 +84,7 @@ msiexec /x DropTrace-v1.0.0-x64.msi /qn PURGE=1                                 
 
 ## Windows extras
 
-It also records Wi-Fi and adapter drops (a dropout during one gets the **Local network** verdict, and the Wi-Fi signal is charted), ignores time asleep, and writes start, stop, settings changes and web sign-ins to the Windows **Application** event log (source `droptrace`).
+It also records Wi-Fi and adapter drops (a dropout during one gets the **Local network** verdict, and the Wi-Fi signal is charted), the adapter's traffic, link speed, errors and addresses (shown beside each dropout), ignores time asleep, and writes start, stop, settings changes and web sign-ins to the Windows **Application** event log (source `droptrace`).
 
 ## Supported systems
 

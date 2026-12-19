@@ -13,6 +13,12 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - A [Network lockdown](docs/network-lockdown.md) page: what DropTrace needs from the network, what's optional, and how to allow only that (#113).
 - The web page has its own sign-in page and a **Sign out** link, and signs a browser out after 15 minutes with nobody using it (`WEB_SESSION_IDLE`; the dashboard refreshing itself doesn't count). **Remember me** keeps a browser signed in for 30 days (`WEB_SESSION_REMEMBER`), for a wall display. Restarting the service signs everyone out. Prometheus still signs in to `/metrics` with HTTP basic authentication; nothing else takes it any more (#111).
 - The Docker container can run as a user of your own instead of its root, with no capabilities at all: a `user:` line in `docker-compose.yml` ([how](docs/docker.md#running-as-another-user)). Root stays the default (#110).
+- Windows and Linux record more about the network adapter carrying the internet, each with a setting that's on by default:
+  - its traffic every 10 seconds, the average and the busiest second (`TRAFFIC`, #102);
+  - a wired card's link speed, the adapter's errors, and on Linux its link dropping between the 3-second checks, which now counts in a dropout's verdict like the adapter going down (`ADAPTER_HEALTH`, #103);
+  - its IPv4 address and IPv6 prefix, and each change (`ADDRESS_CHANGES`, #104).
+
+  Each dropout's evidence shows the traffic just before it, and any errors, speed or address changes near it. The Logs tab has a **Traffic** choice.
 
 ### Changed
 

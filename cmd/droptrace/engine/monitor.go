@@ -881,6 +881,19 @@ func (m *Monitor) Link(t time.Time, ev LinkEvent) {
 	}
 }
 
+// RawLines writes lines the adapter watcher made (TRAFFIC, ADDRESS, and
+// ADAPTER's health lines) to the raw log.
+func (m *Monitor) RawLines(t time.Time, lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	m.Mu.Lock()
+	defer m.Mu.Unlock()
+	for _, l := range lines {
+		m.Store.Raw(t, l)
+	}
+}
+
 // WifiSignal takes the current Wi-Fi state, about every 10 seconds, and
 // writes the signal when it changes.
 func (m *Monitor) WifiSignal(w WifiLive) {

@@ -46,6 +46,9 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `LAN_ADDRESSES` | (none) | Devices on your side that a traceroute never shows, to ping as well: up to 5 private IPv4 addresses, each with an optional label, such as a bridged modem (`"192.168.1.2 modem"`). They count as your side in the verdicts, so "the modem answered, the ISP's first hop didn't" is told apart. Not every router passes traffic to a modem's own address: `droptrace check` says when one doesn't answer ([Troubleshooting](troubleshooting.md#a-lan-address-never-answers)). |
 | `HOP_COUNT` | `auto` | How many route hops to ping, found by traceroute. `auto` watches up to the first ISP hop (the first public or CGNAT address, past any modem or second router) and one more, at most 6. A number from 1 to 10 watches that many; `0` turns it off. |
 | `INTERFACE` | *(empty)* | Interface to test from: `eth0` (Linux), or the adapter's name in Network Connections, like `Ethernet` (Windows). Empty uses the default route. The pings, traceroutes, DNS, TCP and public IP checks all use it; the speed test always uses the default route. |
+| `TRAFFIC` | `on` | Windows and Linux: this computer's own traffic through the adapter every 10 seconds (the average in and out, and the busiest second), shown beside each dropout. Not other devices on the network. |
+| `ADAPTER_HEALTH` | `on` | Windows and Linux: a wired network card's link speed (and on Linux its duplex), the adapter's receive and send errors, and on Linux its link dropping between the 3-second checks. A short drop counts in a dropout's verdict like the adapter going down; errors and speed changes are shown beside the dropout. |
+| `ADDRESS_CHANGES` | `on` | Windows and Linux: this computer's IPv4 addresses and IPv6 /64 prefix, and each change (DHCP, a new prefix from the ISP), shown beside a dropout. |
 
 **Timing and thresholds**
 

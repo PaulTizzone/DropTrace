@@ -44,6 +44,7 @@ Once it's published, before the release counts as done:
 - [ ] A real dropout for each verdict (Wi-Fi off, router unplugged, the modem's WAN cable pulled), with `HOP_COUNT=auto`, the TCP checks every 2 s in the raw log, and the verdict with its evidence in the events log and the report
 - [ ] `LAN_ADDRESSES` set to a device of your own on the LAN: `check` saying whether it answers, and its box on the dashboard's path
 - [ ] On Wi-Fi: the baseline, report and speed tests say Wi-Fi; leaving the access point's range logs `WIFI … disconnected` (and `connected` on return) and gives a Local network verdict; the Wi-Fi network's name and signal show on the dashboard (Windows and Linux)
+- [ ] The raw log has `TRAFFIC` every 10 seconds (a download shows in it), a wired card's `ADAPTER … link … Mbps` at the start, and `ADDRESS … IPv4 …` at the start; renewing the address (`ipconfig /renew`, or a new DHCP lease) logs the change. On Linux, unplugging and replugging the cable within 3 seconds logs `link dropped 1 time between checks`, and a dropout around it gets the Local network verdict (Windows and Linux)
 - [ ] The CGNAT check reads "No" behind pfSense with a static IP
 - [ ] Web page over HTTPS in Firefox and Chrome: login, lockout, the redirect on port 80, behind HAProxy (`WEB_TRUSTED_PROXY`); sign-in lines in the journal
 - [ ] `droptrace web-password` at a terminal

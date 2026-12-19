@@ -104,6 +104,47 @@ func TestVerdictWifiDrop(t *testing.T) {
 	}
 }
 
+// #103: a link drop too brief for the 3-second look counts like the adapter
+// going down. #102, #104: the traffic before, and the adapter's errors and
+// address changes, are shown beside it and don't change the verdict.
+func TestVerdictAdapterHealth(t *testing.T) {
+	a, gw, hops, tgts := fakeAnalyser(t)
+	for _, p := range a.order {
+		fill(p, vBase, vStart, true)
+	}
+	fill(gw, vStart, vEnd, true)
+	for _, p := range hops {
+		fill(p, vStart, vEnd, true)
+	}
+	for _, p := range tgts {
+		fill(p, vStart, vEnd, false)
+	}
+	at := func(s int64) time.Time { return time.Unix(s, 0) }
+	a.trafficLine(at(vStart-20), logstore.Traffic{Adapter: "eth0", In: 9, Out: 9})
+	a.trafficLine(at(vStart-4), logstore.Traffic{Adapter: "eth0", In: 1.2, Out: 18.4, PeakIn: 3.1, PeakOut: 41})
+	a.adapterHealth(at(vStart-30), logstore.AdapterHealth{Adapter: "eth0", What: "errors", Secs: 60, Receive: 12, CRC: 3, Send: 0})
+	a.adapterHealth(at(vStart-3000), logstore.AdapterHealth{Adapter: "eth0", What: "errors", Secs: 60, Receive: 99, CRC: -1})
+	a.address(at(vStart+30), logstore.Address{Adapter: "eth0", IPv6: true, Now: []string{"2001:db8:2::/64"}, Was: []string{"2001:db8:1::/64"}, Changed: true})
+	v := a.dropoutVerdict(vStart, vEnd)
+	if v.Layer != "isp" {
+		t.Errorf("errors and an address change changed the verdict: %s (%s)", v.Layer, v.Text)
+	}
+	for _, want := range []string{"eth0 traffic in the 10s before: in 1.20 out 18.40 Mbps, busiest second in 3.10 out 41.00",
+		"eth0 counted 12 receive (3 CRC) and 0 send errors in the 1m",
+		"eth0 IPv6 prefix changed to 2001:db8:2::/64 (was 2001:db8:1::/64)"} {
+		if !strings.Contains(v.Evidence, want) {
+			t.Errorf("evidence lacks %q: %s", want, v.Evidence)
+		}
+	}
+	if strings.Contains(v.Evidence, "99 receive") || strings.Contains(v.Evidence, "in 9.00") {
+		t.Errorf("evidence from long before: %s", v.Evidence)
+	}
+	a.adapterHealth(at(vStart+10), logstore.AdapterHealth{Adapter: "eth0", What: "dropped", Drops: 2})
+	if v := a.dropoutVerdict(vStart, vEnd); v.Layer != "lan" || !strings.Contains(v.Text, "eth0's link dropped 2 times between 3-second checks") {
+		t.Errorf("short drop: %s (%s)", v.Layer, v.Text)
+	}
+}
+
 func TestVerdictPingsOnly(t *testing.T) {
 	a, _, _, _ := fakeAnalyser(t)
 	a.tcpHist = []tcpSample{{t: vBase + 610, ok: true}, {t: vBase + 612, ok: true}, {t: vBase + 614, ok: false}}

@@ -263,6 +263,95 @@ func WifiSignalLine(name string, quality int) string {
 	return fmt.Sprintf("WIFI %s signal %d%%", clean(name), quality)
 }
 
+// Traffic is the traffic through an adapter in the 10 seconds before a
+// TRAFFIC line (#102), in Mbps: the average each way, and the most in any
+// one second each way.
+type Traffic struct {
+	Adapter                  string
+	In, Out, PeakIn, PeakOut float64
+}
+
+// TrafficLine is an adapter's traffic over the last 10 seconds.
+func TrafficLine(t Traffic) string {
+	f := func(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
+	return "TRAFFIC " + clean(t.Adapter) + " in " + f(t.In) + " out " + f(t.Out) + " Mbps, busiest second in " + f(t.PeakIn) + " out " + f(t.PeakOut)
+}
+
+// AdapterHealth is one of the ADAPTER lines about the adapter's health
+// (#103): its link speed, the errors it counted, or the times its link
+// dropped too briefly for a check to see.
+type AdapterHealth struct {
+	Adapter string
+	What    string // "link", "errors" or "dropped"
+
+	Mbps, WasMbps     int    // link: the speed, and the one before (0: none)
+	Duplex, WasDuplex string // link: "full" or "half"; "" when not known
+
+	Secs          int   // errors: counted over this many seconds
+	Receive, Send int64 // errors: receive and send errors
+	CRC           int64 // errors: receive errors that failed their checksum; -1 when not known
+
+	Drops int // dropped: how many times
+}
+
+// AdapterHealthLine writes an AdapterHealth.
+func AdapterHealthLine(h AdapterHealth) string {
+	s := "ADAPTER " + clean(h.Adapter)
+	speed := func(mbps int, duplex string) string {
+		v := strconv.Itoa(mbps) + " Mbps"
+		if duplex != "" {
+			v += " " + duplex + " duplex"
+		}
+		return v
+	}
+	switch h.What {
+	case "link":
+		s += " link " + speed(h.Mbps, h.Duplex)
+		if h.WasMbps > 0 {
+			s += " (was " + speed(h.WasMbps, h.WasDuplex) + ")"
+		}
+	case "errors":
+		s += fmt.Sprintf(" errors in %ds: %d receive", h.Secs, h.Receive)
+		if h.CRC >= 0 {
+			s += fmt.Sprintf(" (%d CRC)", h.CRC)
+		}
+		s += fmt.Sprintf(", %d send", h.Send)
+	case "dropped":
+		s += " link dropped " + human.Plural("time", h.Drops) + " between checks"
+	}
+	return s
+}
+
+// Address is an adapter's addresses (#104): its IPv4 addresses, or the
+// /64 prefixes of its global IPv6 addresses, written at the start and when
+// they change.
+type Address struct {
+	Adapter string
+	IPv6    bool
+	Now     []string // address/prefix length; none: empty
+	Was     []string // before the change
+	Changed bool     // the line says what they were
+}
+
+// AddressLine writes an Address.
+func AddressLine(a Address) string {
+	list := func(v []string) string {
+		if len(v) == 0 {
+			return "none"
+		}
+		return strings.Join(v, ", ")
+	}
+	s := "ADDRESS " + clean(a.Adapter) + " IPv4 "
+	if a.IPv6 {
+		s = "ADDRESS " + clean(a.Adapter) + " IPv6 prefix "
+	}
+	s += list(a.Now)
+	if a.Changed {
+		s += " (was " + list(a.Was) + ")"
+	}
+	return s
+}
+
 // SpeedTestLine is a speed test's result, stamped when the test started and
 // saying how long it took. It ends with the provider and its server: "server
 // Cloudflare SYD" (the provider is one word).

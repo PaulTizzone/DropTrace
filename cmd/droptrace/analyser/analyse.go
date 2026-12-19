@@ -79,7 +79,9 @@ type Analyser struct {
 	dnsOut, dnsSysOut  outage
 	tcpOut             outage
 	tcpHist            []tcpSample
-	links              []*linkSpan // recent adapter and Wi-Fi outages, for verdicts
+	links              []*linkSpan   // recent adapter and Wi-Fi outages, for verdicts
+	traffic            []trafficAt   // the last TRAFFIC lines (#102)
+	adapterNotes       []adapterNote // recent adapter errors, speed and address changes (#103, #104)
 	linkDown           map[string]*linkSpan
 	pending            []*pendingDrop // dropouts waiting for their traceroute or the public IP check after them
 	ipAfterDrop        bool           // this run checks the public IP when a dropout ends (#92)
@@ -318,7 +320,9 @@ func (a *Analyser) Feed(e logstore.RawEntry) {
 	case "RESUME":
 		a.resume(e.T)
 	case "ADAPTER":
-		if name, up, detail, err := logstore.ParseAdapter(e.Text); err == nil {
+		if h, err := logstore.ParseAdapterHealth(e.Text); err == nil {
+			a.adapterHealth(e.T, h)
+		} else if name, up, detail, err := logstore.ParseAdapter(e.Text); err == nil {
 			a.link(e.T, "adapter", name, up, detail)
 		}
 	case "WIFI":
@@ -328,6 +332,14 @@ func (a *Analyser) Feed(e logstore.RawEntry) {
 			} else {
 				a.link(e.T, "wifi", name, conn, "")
 			}
+		}
+	case "TRAFFIC":
+		if tr, err := logstore.ParseTraffic(e.Text); err == nil {
+			a.trafficLine(e.T, tr)
+		}
+	case "ADDRESS":
+		if ad, err := logstore.ParseAddress(e.Text); err == nil {
+			a.address(e.T, ad)
 		}
 	case "SPEEDTEST":
 		if r, err := logstore.ParseSpeedTest(e.Text); err == nil {

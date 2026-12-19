@@ -139,6 +139,7 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 		ev = append(ev, fmt.Sprintf("TCP %d/%d worked", tcpOK, tcpN))
 	}
 	ev = append(ev, fmt.Sprintf("replies counted over %ds", to-from))
+	ev = append(ev, a.adapterEvidence(start, end)...)
 	v := func(layer, text string) verdict {
 		return verdict{layer, text, strings.Join(ev, ", ")}
 	}
@@ -166,8 +167,11 @@ func (a *Analyser) verdict(evType string, start, end time.Time) verdict {
 
 	if lk := a.linkDuring(start, end); lk != nil {
 		what := "network adapter " + lk.name + " went down"
-		if lk.kind == "wifi" {
+		switch lk.kind {
+		case "wifi":
 			what = "Wi-Fi (" + lk.name + ") disconnected"
+		case "drop":
+			what = "network adapter " + lk.name + "'s " + lk.detail
 		}
 		ev = append([]string{what}, ev...)
 		return v("lan", fmt.Sprintf("This computer's %s during the dropout.", what))

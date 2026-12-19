@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -72,6 +73,43 @@ func linkUp(dir string) bool {
 		return readSys(dir, "carrier") == "1"
 	}
 	return false
+}
+
+// readStats reads an adapter's counters from /sys/class/net/<name>: its
+// statistics, carrier changes, and for a network card (not a virtual
+// adapter), its speed and duplex (-1 and "unknown" when the driver can't
+// say, or the link is down).
+func readStats(a adapterState) adapterStats {
+	dir := filepath.Join(sysClassNet, a.name)
+	u := func(f string) (uint64, bool) {
+		v, err := strconv.ParseUint(readSys(dir, f), 10, 64)
+		return v, err == nil
+	}
+	i := func(f string) int64 {
+		v, err := strconv.ParseInt(readSys(dir, f), 10, 64)
+		if err != nil || v < 0 {
+			return -1
+		}
+		return v
+	}
+	var s adapterStats
+	var ok [4]bool
+	s.rxBytes, ok[0] = u("statistics/rx_bytes")
+	s.txBytes, ok[1] = u("statistics/tx_bytes")
+	s.rxErr, ok[2] = u("statistics/rx_errors")
+	s.txErr, ok[3] = u("statistics/tx_errors")
+	s.ok = ok[0] && ok[1] && ok[2] && ok[3]
+	s.crc, s.carrierChanges = i("statistics/rx_crc_errors"), i("carrier_changes")
+	if _, err := os.Stat(filepath.Join(dir, "device")); err != nil {
+		return s
+	}
+	if v := i("speed"); v > 0 && v < 10_000_000 {
+		s.mbps = int(v)
+	}
+	if d := readSys(dir, "duplex"); d == "full" || d == "half" {
+		s.duplex = d
+	}
+	return s
 }
 
 // defaultRouteAdapters are the adapters with a default route, IPv4 or IPv6.

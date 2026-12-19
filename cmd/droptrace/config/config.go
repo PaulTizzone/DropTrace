@@ -107,6 +107,12 @@ var coreDefs = withFile(FileCore, []settingDef{
 		Help: "How many hops along the route to ping, found by traceroute (hop 1 is usually\nyour router). auto watches up to the first ISP hop (the first public or CGNAT\naddress, past any modem or second router) and one more, at most 6. A number\nfrom 1 to 10 watches that many; 0 turns hop monitoring off."},
 	{Key: "INTERFACE", Default: "", Section: "What to test",
 		Help: "Network interface to test from: e.g. eth0 (Linux), en0 (macOS), or the adapter's\nname in Network Connections, like Ethernet or Wi-Fi (Windows). Empty uses the\ndefault route."},
+	{Key: "TRAFFIC", Default: "on", Section: "What to test",
+		Help: "on or off. Windows and Linux: records this computer's own traffic every 10\nseconds, from the network adapter's counters (the average in and out, and the\nbusiest second), so a report can show what it was sending and receiving when a\ndropout began. Only this computer: not other devices on the network."},
+	{Key: "ADAPTER_HEALTH", Default: "on", Section: "What to test",
+		Help: "on or off. Windows and Linux: records the network adapter's link speed and\nduplex, its receive and send errors, and (Linux) link drops too short for the\n3-second adapter check. A short drop counts in a dropout's verdict like the\nadapter going down; errors and speed changes are shown beside the dropout."},
+	{Key: "ADDRESS_CHANGES", Default: "on", Section: "What to test",
+		Help: "on or off. Windows and Linux: records this computer's own IPv4 address and its\nIPv6 prefix, and every change (DHCP, a new prefix from the ISP), so a change can\nbe tied to a dropout."},
 
 	// Timing and thresholds
 	{Key: "PING_EVERY", Default: "1", Section: "Timing and thresholds",
@@ -415,6 +421,9 @@ type Config struct {
 	TCPChecks     []string
 	TCPEvery      time.Duration
 	PublicIP      bool
+	Traffic       bool // TRAFFIC: this computer's own traffic (#102)
+	AdapterHealth bool // ADAPTER_HEALTH: link speed, errors, short drops (#103)
+	AddrChanges   bool // ADDRESS_CHANGES: this computer's addresses (#104)
 	PublicIPURLs  []string
 	PublicIPEvery time.Duration
 	SpeedProvider string // cloudflare, or librespeed or ookla while it's on: the speed test's default
@@ -1053,6 +1062,7 @@ func (c *Config) parse() []string {
 		bad("TCP_EVERY", "must be 0 (off) or at least 5")
 	}
 	c.PublicIP = onOff("PUBLIC_IP_CHECK")
+	c.Traffic, c.AdapterHealth, c.AddrChanges = onOff("TRAFFIC"), onOff("ADAPTER_HEALTH"), onOff("ADDRESS_CHANGES")
 	c.PublicIPURLs = splitList(c.Raw["PUBLIC_IP_URLS"])
 	for _, u := range c.PublicIPURLs {
 		if !strings.HasPrefix(u, "https://") {

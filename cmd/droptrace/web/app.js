@@ -1203,10 +1203,10 @@ function renderDetailEvents() {
   const r = state.dtReport;
   if (!r) return;
   const f = $("#ev-filter").value;
-  const known = ["dropout", "degraded", "ipv6", "dns", "dns_system", "tcp", "target", "gateway", "public_ip", "route", "adapter", "wifi", "sleep"];
+  const known = ["dropout", "degraded", "ipv6", "dns", "dns_system", "tcp", "target", "gateway", "public_ip", "route", "adapter", "wifi", "adapter_health", "address", "sleep"];
   let evs = (r.events || []).slice().reverse();
   if (f === "dns") evs = evs.filter(e => e.type === "dns" || e.type === "dns_system");
-  else if (f === "adapter") evs = evs.filter(e => e.type === "adapter" || e.type === "wifi");
+  else if (f === "adapter") evs = evs.filter(e => ["adapter", "wifi", "adapter_health", "address"].includes(e.type));
   else if (f === "other") evs = evs.filter(e => !known.includes(e.type));
   else if (f) evs = evs.filter(e => e.type === f);
   const box = $("#dt-events");

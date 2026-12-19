@@ -31,7 +31,7 @@ type RawEntry struct {
 // RawKinds are the raw log's lines. The two triggers are written between
 // "***" marks: "*** DROPOUT DETECTED *** no internet target...".
 var RawKinds = []string{"DROPTRACE", "START", "SETTINGS", "STOP", "PING", "TRACEROUTE", "DNS", "TCP", "PUBLIC IP",
-	"ROUTER", "CLOCK", "SLEEP", "RESUME", "ADAPTER", "WIFI", "SPEEDTEST", "DIAGNOSTICS", "DROPOUT DETECTED", "CONNECTION RESTORED"}
+	"ROUTER", "CLOCK", "SLEEP", "RESUME", "ADAPTER", "WIFI", "TRAFFIC", "ADDRESS", "SPEEDTEST", "DIAGNOSTICS", "DROPOUT DETECTED", "CONNECTION RESTORED"}
 
 // ParseRawLine reads one "[time] KIND text" line.
 func ParseRawLine(line string) (RawEntry, bool) {
@@ -392,6 +392,83 @@ func ParseWifi(text string) (name string, connected bool, quality int, err error
 		return m[1], true, q, nil
 	}
 	return m[1], m[2] == "connected", 0, nil
+}
+
+var trafficRe = regexp.MustCompile(`^(.+) in (\d+\.\d\d) out (\d+\.\d\d) Mbps, busiest second in (\d+\.\d\d) out (\d+\.\d\d)$`)
+
+// ParseTraffic reads a TRAFFIC line's text.
+func ParseTraffic(text string) (Traffic, error) {
+	m := trafficRe.FindStringSubmatch(text)
+	if m == nil {
+		return Traffic{}, fmt.Errorf("can't read %q", text)
+	}
+	t := Traffic{Adapter: m[1]}
+	for i, p := range []*float64{&t.In, &t.Out, &t.PeakIn, &t.PeakOut} {
+		*p, _ = strconv.ParseFloat(m[i+2], 64)
+	}
+	return t, nil
+}
+
+var (
+	healthLinkRe  = regexp.MustCompile(`^(.+) link (\d{1,7}) Mbps(?: (full|half) duplex)?(?: \(was (\d{1,7}) Mbps(?: (full|half) duplex)?\))?$`)
+	healthErrRe   = regexp.MustCompile(`^(.+) errors in (\d{1,7})s: (\d{1,18}) receive(?: \((\d{1,18}) CRC\))?, (\d{1,18}) send$`)
+	healthDropsRe = regexp.MustCompile(`^(.+) link dropped (\d{1,7}) times? between checks$`)
+)
+
+// ParseAdapterHealth reads an ADAPTER line about the adapter's health: its
+// link speed, its errors, or its link dropping between checks. Other ADAPTER
+// lines (up and down) are for ParseAdapter.
+func ParseAdapterHealth(text string) (AdapterHealth, error) {
+	n := func(s string) int64 { v, _ := strconv.ParseInt(s, 10, 64); return v }
+	if m := healthLinkRe.FindStringSubmatch(text); m != nil {
+		h := AdapterHealth{Adapter: m[1], What: "link", Mbps: int(n(m[2])), Duplex: m[3], WasDuplex: m[5]}
+		if m[4] != "" {
+			h.WasMbps = int(n(m[4]))
+		}
+		return h, nil
+	}
+	if m := healthErrRe.FindStringSubmatch(text); m != nil {
+		h := AdapterHealth{Adapter: m[1], What: "errors", Secs: int(n(m[2])), Receive: n(m[3]), CRC: -1, Send: n(m[5])}
+		if m[4] != "" {
+			h.CRC = n(m[4])
+		}
+		return h, nil
+	}
+	if m := healthDropsRe.FindStringSubmatch(text); m != nil {
+		return AdapterHealth{Adapter: m[1], What: "dropped", Drops: int(n(m[2]))}, nil
+	}
+	return AdapterHealth{}, fmt.Errorf("can't read %q", text)
+}
+
+var addressRe = regexp.MustCompile(`^(.+) (IPv4|IPv6 prefix) (none|[0-9a-fA-F.:/, ]+?)(?: \(was (none|[0-9a-fA-F.:/, ]+)\))?$`)
+
+// ParseAddress reads an ADDRESS line's text.
+func ParseAddress(text string) (Address, error) {
+	m := addressRe.FindStringSubmatch(text)
+	if m == nil {
+		return Address{}, fmt.Errorf("can't read %q", text)
+	}
+	a := Address{Adapter: m[1], IPv6: m[2] != "IPv4", Changed: m[4] != ""}
+	list := func(s string) ([]string, bool) {
+		if s == "none" || s == "" {
+			return nil, true
+		}
+		v := strings.Split(s, ", ")
+		for _, c := range v {
+			ip, _, err := net.ParseCIDR(c)
+			if err != nil || (ip.To4() == nil) != a.IPv6 {
+				return nil, false
+			}
+		}
+		return v, true
+	}
+	var ok1, ok2 bool
+	a.Now, ok1 = list(m[3])
+	a.Was, ok2 = list(m[4])
+	if !ok1 || !ok2 {
+		return Address{}, fmt.Errorf("can't read %q", text)
+	}
+	return a, nil
 }
 
 var speedRe = regexp.MustCompile(`^(\S+) test: ([0-9.]+) Mbps down( \(capped\))?, ([0-9.]+) Mbps up( \(capped\))?; latency ([0-9.]+|\?) ms idle, ([0-9.]+|\?) ms downloading, ([0-9.]+|\?) ms uploading; used ([0-9.]+) MB down, ([0-9.]+) MB up(?:; took ([0-9]+)s)?(?:; jitter ([0-9.]+) ms)?(?:; loss ([0-9.]+)%)?(?:; connection ([^;]+))?(?:; server (\S+)(?: ([^;]+))?)?(?:; result (\S+))?$`)

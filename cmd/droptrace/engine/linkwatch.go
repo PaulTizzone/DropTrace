@@ -26,7 +26,8 @@ type adapterState struct {
 	name, desc string
 	kind       string // "wifi" or "adapter"
 	up         bool
-	gateway    bool // it carries a default route now
+	gateway    bool   // it carries a default route now
+	index      uint32 // Windows: its interface index
 }
 
 // isVPNAdapter skips VPN adapters: a VPN dropping isn't the local network failing.
@@ -75,6 +76,17 @@ func (lt *linkTracker) step(ads []adapterState) []adapterState {
 	return out
 }
 
+// watched are the adapters that have carried the internet, as last seen.
+func (lt *linkTracker) watched(ads []adapterState) []adapterState {
+	var out []adapterState
+	for _, a := range ads {
+		if lt.tracked[a.name] {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // wifiToWatch is the tracked Wi-Fi adapter whose signal is recorded.
 func (lt *linkTracker) wifiToWatch(ads []adapterState) (adapterState, bool) {
 	for _, a := range ads {
@@ -85,10 +97,27 @@ func (lt *linkTracker) wifiToWatch(ads []adapterState) (adapterState, bool) {
 	return adapterState{}, false
 }
 
-// StartPlatformWatchers watches adapters every 3 seconds and Wi-Fi every 10.
+// StartPlatformWatchers watches adapters every 3 seconds and Wi-Fi every 10,
+// and their traffic every second (adapterhealth.go).
 func StartPlatformWatchers(ctx context.Context, m *Monitor, cfg *config.Config) {
 	go func() {
 		lt := newLinkTracker(cfg)
+		aw := &adapterWatch{traffic: cfg.Traffic, health: cfg.AdapterHealth, addrs: cfg.AddrChanges}
+		if aw.traffic {
+			go func() {
+				var tt trafficTracker
+				tk := time.NewTicker(time.Second)
+				defer tk.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case now := <-tk.C:
+						aw.sampleTraffic(now, m, &tt)
+					}
+				}
+			}()
+		}
 		tk := time.NewTicker(3 * time.Second)
 		defer tk.Stop()
 		for n := 0; ; n++ {
@@ -101,6 +130,7 @@ func StartPlatformWatchers(ctx context.Context, m *Monitor, cfg *config.Config) 
 				}
 				m.Link(now, LinkEvent{Adapter: a.name, Kind: a.kind, Up: a.up, Detail: detail})
 			}
+			aw.look(now, m, lt.watched(ads))
 			if n%3 == 0 {
 				if a, ok := lt.wifiToWatch(ads); ok {
 					m.WifiSignal(wifiInfo(a))

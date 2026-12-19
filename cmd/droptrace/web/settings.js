@@ -122,6 +122,9 @@
     { id: "advanced", title: "Advanced",
       fields: [
         { key: "INTERFACE", label: "Network adapter", type: "adapter" },
+        { key: "TRAFFIC", label: "This computer's traffic", type: "toggle", note: "Records what this computer sends and receives every 10 seconds, from the adapter's counters, so a report can show it when a dropout began. Not other devices on the network." },
+        { key: "ADAPTER_HEALTH", label: "Adapter health", type: "toggle", note: "Records the adapter's link speed, its receive and send errors, and link drops too short to see otherwise (Linux). None counted shows the ISP it isn't the cabling." },
+        { key: "ADDRESS_CHANGES", label: "Address changes", type: "toggle", note: "Records this computer's IPv4 address and IPv6 prefix, and every change, so one can be tied to a dropout." },
         { key: "TIMEZONE", label: "Time zone for logs", type: "timezone" },
       ] },
     { id: "updates", title: "Updates",

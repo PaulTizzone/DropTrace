@@ -91,6 +91,8 @@ func TestRawLinesReadBack(t *testing.T) {
 		StopLine(90 * time.Second): "STOP", PublicIPLine("203.0.113.7", ""): "PUBLIC IP", RouterLine("192.168.1.1", ""): "ROUTER",
 		ClockLine(false, "no time server"): "CLOCK", SleepLine(): "SLEEP", ResumeLine(time.Hour): "RESUME", AdapterLine("Ethernet", false, "cable unplugged"): "ADAPTER",
 		WifiLine("Wi-Fi", true): "WIFI", WifiSignalLine("Wi-Fi", 78): "WIFI", SpeedTestLine(&SpeedResult{Mode: "quick", DownMbps: 95.2}): "SPEEDTEST",
+		TrafficLine(Traffic{Adapter: "eth0"}): "TRAFFIC", AddressLine(Address{Adapter: "eth0"}): "ADDRESS",
+		AdapterHealthLine(AdapterHealth{Adapter: "eth0", What: "dropped", Drops: 1}): "ADAPTER",
 	} {
 		if e := entry(text); e.Kind != kind {
 			t.Errorf("%q reads back as kind %q", text, e.Kind)
@@ -122,6 +124,45 @@ func TestRawLinesReadBack(t *testing.T) {
 	}{{"Ethernet 2", false, "cable unplugged"}, {"Ethernet 2", false, ""}, {"Ethernet 2", true, ""}} {
 		if name, up, detail, err := ParseAdapter(entry(AdapterLine(c.name, c.up, c.detail)).Text); name != c.name || up != c.up || detail != c.detail || err != nil {
 			t.Errorf("ADAPTER reads back as %q %v %q %v", name, up, detail, err)
+		}
+	}
+	for _, tr := range []Traffic{{Adapter: "Ethernet 2", In: 1.2, Out: 18.4, PeakIn: 3.1, PeakOut: 41}, {Adapter: "eth0"}} {
+		if got, err := ParseTraffic(entry(TrafficLine(tr)).Text); got != tr || err != nil {
+			t.Errorf("TRAFFIC reads back as %+v %v", got, err)
+		}
+	}
+	for _, h := range []AdapterHealth{
+		{Adapter: "eth0", What: "link", Mbps: 1000, Duplex: "full"},
+		{Adapter: "eth0", What: "link", Mbps: 100, Duplex: "half", WasMbps: 1000, WasDuplex: "full"},
+		{Adapter: "Ethernet 2", What: "link", Mbps: 2500, WasMbps: 1000},
+		{Adapter: "eth0", What: "errors", Secs: 60, Receive: 12, CRC: 3, Send: 0},
+		{Adapter: "Ethernet 2", What: "errors", Secs: 61, Receive: 0, CRC: -1, Send: 4},
+		{Adapter: "eth0", What: "dropped", Drops: 1},
+		{Adapter: "eth0", What: "dropped", Drops: 3},
+	} {
+		text := entry(AdapterHealthLine(h)).Text
+		if got, err := ParseAdapterHealth(text); got != h || err != nil {
+			t.Errorf("%q reads back as %+v %v", text, got, err)
+		}
+		if _, _, _, err := ParseAdapter(text); err == nil {
+			t.Errorf("%q reads as an adapter going up or down", text)
+		}
+	}
+	for _, c := range []Address{
+		{Adapter: "eth0", Now: []string{"192.168.1.40/24"}},
+		{Adapter: "Ethernet 2", Now: []string{"192.168.1.40/24", "10.0.0.2/8"}, Was: []string{"192.168.1.23/24"}, Changed: true},
+		{Adapter: "eth0", Changed: true, Was: []string{"192.168.1.40/24"}},
+		{Adapter: "eth0", IPv6: true, Now: []string{"2001:db8:1:5600::/64"}, Was: []string{"2001:db8:1:7a00::/64"}, Changed: true},
+		{Adapter: "eth0", IPv6: true, Now: []string{"2001:db8:1:5600::/64"}, Changed: true},
+	} {
+		text := entry(AddressLine(c)).Text
+		if got, err := ParseAddress(text); !reflect.DeepEqual(got, c) || err != nil {
+			t.Errorf("%q reads back as %+v %v", text, got, err)
+		}
+	}
+	for _, bad := range []string{"eth0 IPv4 2001:db8::/64", "eth0 IPv6 prefix 192.168.1.2/24", "eth0 IPv4 192.168.1.2"} {
+		if _, err := ParseAddress(bad); err == nil {
+			t.Errorf("ADDRESS %q reads", bad)
 		}
 	}
 	for text, want := range map[string]struct {
@@ -208,6 +249,12 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST standard test: 805.5 Mbps down, 61.4 Mbps up; latency 12.0 ms idle, 13.1 ms downloading, 7.8 ms uploading; used 1075.9 MB down, 28.6 MB up; jitter 1.3 ms; loss 0.0%; connection wired; server Ookla Servers Australia, Sydney (39108); result https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001",
 		"[2026-12-08 21:22:41 +1100] ADAPTER Ethernet 2 down (cable unplugged)",
 		"[2026-12-08 21:22:41 +1100] WIFI Wi-Fi signal 78%",
+		"[2026-12-08 21:22:41 +1100] TRAFFIC eth0 in 1.20 out 18.40 Mbps, busiest second in 3.10 out 41.00",
+		"[2026-12-08 21:22:41 +1100] ADAPTER eth0 link 100 Mbps half duplex (was 1000 Mbps full duplex)",
+		"[2026-12-08 21:22:41 +1100] ADAPTER Ethernet 2 errors in 60s: 12 receive (3 CRC), 0 send",
+		"[2026-12-08 21:22:41 +1100] ADAPTER eth0 link dropped 2 times between checks",
+		"[2026-12-08 21:22:41 +1100] ADDRESS eth0 IPv4 192.168.1.40/24 (was 192.168.1.23/24)",
+		"[2026-12-08 21:22:41 +1100] ADDRESS eth0 IPv6 prefix 2001:db8:1:5600::/64 (was none)",
 		"[2026-12-08 21:22:41 +1100] ROUTER 192.168.1.1 (was 10.0.0.138)",
 		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS added entry 3 (from the desktop app)",
 		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS deleted entry 12 (from the web page)",
@@ -244,6 +291,19 @@ func FuzzRawLine(f *testing.F) {
 				ParseClock(e.Text)
 			case "ADAPTER":
 				ParseAdapter(e.Text)
+				if h, err := ParseAdapterHealth(e.Text); err == nil {
+					if again, err := ParseAdapterHealth(strings.TrimPrefix(AdapterHealthLine(h), "ADAPTER ")); err != nil || again.What != h.What {
+						t.Errorf("ADAPTER %q is written again as %q", e.Text, AdapterHealthLine(h))
+					}
+				}
+			case "TRAFFIC":
+				ParseTraffic(e.Text)
+			case "ADDRESS":
+				if a, err := ParseAddress(e.Text); err == nil {
+					if again, err := ParseAddress(strings.TrimPrefix(AddressLine(a), "ADDRESS ")); err != nil || again.IPv6 != a.IPv6 || len(again.Now) != len(a.Now) {
+						t.Errorf("ADDRESS %q is written again as %q", e.Text, AddressLine(a))
+					}
+				}
 			case "WIFI":
 				ParseWifi(e.Text)
 			case "SPEEDTEST":

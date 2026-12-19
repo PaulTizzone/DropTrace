@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"encoding/binary"
 	"syscall"
 	"unsafe"
 
@@ -75,11 +76,50 @@ func readAdapters() []adapterState {
 			if a.IfType == ifTypeWifi {
 				kind = "wifi"
 			}
-			out = append(out, adapterState{name: name, desc: desc, kind: kind, up: a.OperStatus == operUp, gateway: a.FirstGatewayAddress != 0})
+			out = append(out, adapterState{name: name, desc: desc, kind: kind, up: a.OperStatus == operUp, gateway: a.FirstGatewayAddress != 0, index: a.IfIndex})
 		}
 		return out
 	}
 	return nil
+}
+
+// MIB_IF_ROW2 (netioapi.h) is 1352 bytes; these are the offsets of the
+// fields read from it. Read by offset, so Go's own layout doesn't matter.
+const (
+	ifRow2Size       = 1352
+	ifRow2Index      = 8    // InterfaceIndex
+	ifRow2Flags      = 1152 // InterfaceAndOperStatusFlags: bit 0 HardwareInterface
+	ifRow2Speed      = 1192 // TransmitLinkSpeed, bits a second
+	ifRow2InOctets   = 1208
+	ifRow2InErrors   = 1240
+	ifRow2OutOctets  = 1280
+	ifRow2OutErrors  = 1312
+	ifRow2BufU64     = ifRow2Size / 8
+	ifRow2SpeedLimit = 10_000_000 // Mbps; above it, the speed isn't known
+)
+
+// readStats reads an adapter's counters with GetIfEntry2. Windows counts
+// no CRC errors or carrier changes on their own, and doesn't say the duplex.
+func readStats(a adapterState) adapterStats {
+	s := adapterStats{crc: -1, carrierChanges: -1}
+	if a.index == 0 || platform.ProcGetIfEntry2.Find() != nil {
+		return s
+	}
+	var row [ifRow2BufU64]uint64 // 8-byte aligned, as MIB_IF_ROW2 is
+	b := unsafe.Slice((*byte)(unsafe.Pointer(&row[0])), ifRow2Size)
+	binary.LittleEndian.PutUint32(b[ifRow2Index:], a.index)
+	if r, _, _ := platform.ProcGetIfEntry2.Call(uintptr(unsafe.Pointer(&row[0]))); r != 0 {
+		return s
+	}
+	u := func(off int) uint64 { return binary.LittleEndian.Uint64(b[off:]) }
+	s.ok = true
+	s.rxBytes, s.txBytes, s.rxErr, s.txErr = u(ifRow2InOctets), u(ifRow2OutOctets), u(ifRow2InErrors), u(ifRow2OutErrors)
+	if b[ifRow2Flags]&1 != 0 {
+		if v := u(ifRow2Speed) / 1_000_000; v > 0 && v < ifRow2SpeedLimit {
+			s.mbps = int(v)
+		}
+	}
+	return s
 }
 
 func ListAdaptersPlatform() []AdapterInfo {

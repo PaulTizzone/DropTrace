@@ -30,7 +30,7 @@ DropTrace logs intermittent internet dropouts as evidence for your ISP. It watch
 
 ## What it does
 
-- **Monitors the connection every second.** Several internet targets, your router and the ISP's first hops (found by traceroute), and any device of your own you name (such as a bridged modem), with traceroutes, DNS, TCP, IPv6 and public IP checks (each dropout shows the public IP before and after it), and Wi-Fi and network adapter changes. A dropout is declared only when **every** target stops answering.
+- **Monitors the connection every second.** Several internet targets, your router and the ISP's first hops (found by traceroute), and any device of your own you name (such as a bridged modem), with traceroutes, DNS, TCP, IPv6 and public IP checks (each dropout shows the public IP before and after it), and Wi-Fi and network adapter changes, with the adapter's own traffic, errors and addresses. A dropout is declared only when **every** target stops answering.
 - **Says where it broke.** Each dropout gets a verdict (**Local network**, **Router to ISP**, **Inside the ISP or beyond**, **Past your network**, **Pings only**) with the evidence behind it, so you or your ISP can check the reasoning. It states what was measured, never a guessed cause.
 - **Knows what's normal for you.** A baseline measured on first start sets the latency and jitter limits for your connection.
 - **Raises events and incidents.** Built-in event rules (turn off, tune or add your own) roll up into incidents by severity.

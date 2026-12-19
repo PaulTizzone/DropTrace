@@ -107,6 +107,7 @@ var (
 	ProcGetBestRoute         = ModIphlpapi.NewProc("GetBestRoute")
 	ProcGetIpForwardTable    = ModIphlpapi.NewProc("GetIpForwardTable")
 	ProcGetAdaptersAddresses = ModIphlpapi.NewProc("GetAdaptersAddresses")
+	ProcGetIfEntry2          = ModIphlpapi.NewProc("GetIfEntry2")
 
 	ProcWlanOpenHandle     = modWlanapi.NewProc("WlanOpenHandle")
 	ProcWlanCloseHandle    = modWlanapi.NewProc("WlanCloseHandle")
