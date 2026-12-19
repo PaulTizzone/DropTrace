@@ -414,6 +414,7 @@ func (a *App) Routes() http.Handler {
 		analyser.WriteViewerExport(rw, cfg, store, from, to, a.hideService)
 	})
 	mux.HandleFunc("/api/diagnostics", a.diagnosticsList)
+	mux.HandleFunc("/api/diagnostics/photo", a.diagnosticsPhoto)
 	mux.HandleFunc("/api/speedtests", func(rw http.ResponseWriter, r *http.Request) {
 		cfg, _ := a.Config()
 		list := analyser.LoadSpeedTests(cfg.LogDir)

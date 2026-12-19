@@ -71,6 +71,8 @@ func (v *ViewerSource) Close() {
 	}
 }
 
+var viewerPhotoRe = regexp.MustCompile(`^[0-9a-f]{64}\.jpg$`)
+
 var dayFileRe = regexp.MustCompile(`^droptrace-\d{4}-\d{2}-\d{2}\.(log|hits\.log|events\.log|system\.log)(\.gz)?$`)
 
 // viewerKeep says where a file in the source goes in the temporary folder
@@ -85,6 +87,8 @@ func viewerKeep(name string) (dest string) {
 		return "logs/" + base
 	case base == config.BaselineFile || base == config.SpeedFile || base == config.DiagnosticsFile:
 		return "logs/" + base
+	case parent == config.DiagPhotosDir && viewerPhotoRe.MatchString(base): // a Diagnostics photo (#106)
+		return "logs/" + config.DiagPhotosDir + "/" + base
 	case parent == "config" && (base == config.FileCore || base == config.FileEvents || base == config.FileReport):
 		return "config/" + base
 	case name == viewerManifest || name == "summary.txt":
@@ -294,6 +298,7 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 	if err := checkLogFormats(v.LogDir, days, "Viewer"); err != nil {
 		return nil, err
 	}
+	v.checkPhotos(u)
 
 	// The settings: the export's own, or what the logs say.
 	started := lastStartedLine(v.LogDir, days)
@@ -364,6 +369,19 @@ func checkLogFormats(logDir string, days []logstore.DayFile, what string) error 
 		}
 	}
 	return nil
+}
+
+// checkPhotos removes a Diagnostics photo that isn't the one its name says
+// (#106): its name is its SHA-256.
+func (v *ViewerSource) checkPhotos(u *unpacker) {
+	for dest, sum := range u.sums {
+		h, ok := strings.CutSuffix(path.Base(dest), ".jpg")
+		if ok && path.Dir(dest) == "logs/"+config.DiagPhotosDir && sum != h {
+			os.Remove(filepath.Join(u.dir, filepath.FromSlash(dest)))
+			v.Info.Problems = append(v.Info.Problems, u.srcName[dest]+" isn't the photo its name says (its SHA-256 doesn't match): it's left out")
+		}
+	}
+	sort.Strings(v.Info.Problems)
 }
 
 // checkManifest compares every file kept with the manifest's SHA-256.

@@ -64,6 +64,7 @@ Profiles aren't made, switched or imported from inside a container (`/config` is
 docker exec droptrace droptrace status        # what it's doing right now
 docker exec droptrace droptrace check         # every setting and where it came from
 docker exec droptrace droptrace diagnostics add --condition rain --notes "..."   # a Diagnostics entry
+docker exec -i droptrace droptrace diagnostics photo 1 - < lights.jpg              # a photo on entry 1
 docker logs droptrace                         # its start-up messages
 docker compose pull && docker compose up -d   # update to the latest version (DT_UPDATE_CHECK=on shows a banner when one is out)
 ```

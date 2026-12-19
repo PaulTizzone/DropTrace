@@ -5,7 +5,10 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -182,5 +185,54 @@ func TestWebDiagnosticsLocked(t *testing.T) {
 	t.Cleanup(func() { os.Chmod(cfgPath, 0o644) })
 	if cfg, _ := NewApp(cfgPath).Config(); cfg.Path != cfgPath {
 		t.Errorf("unreadable settings: path %q", cfg.Path)
+	}
+}
+
+// #106: a photo is posted on its own, base64 in JSON, and read back as JSON
+// (so it comes through the desktop app's bridge too); not with no login.
+func TestWebDiagnosticsPhotos(t *testing.T) {
+	m, h := diagServer(t, true, true)
+	img := image.NewGray(image.Rect(0, 0, 30, 20))
+	var jb bytes.Buffer
+	jpeg.Encode(&jb, img, nil)
+	photo := base64.StdEncoding.EncodeToString(jb.Bytes())
+	if rw := diagPost(h, `{"op":"add","entry":{},"photo":"`+photo+`","caption":"The pit"}`, true); rw.Code != 200 {
+		t.Fatalf("add with a photo: %d %s", rw.Code, rw.Body)
+	}
+	if rw := diagPost(h, `{"op":"photo","id":1,"photo":"`+base64.StdEncoding.EncodeToString([]byte("not a photo"))+`"}`, true); rw.Code != http.StatusConflict || !strings.Contains(rw.Body.String(), "only JPEG and PNG") {
+		t.Errorf("not a photo: %d %s", rw.Code, rw.Body)
+	}
+	// Bigger than the usual 64 KB a save may be, but within a photo's.
+	var jb2 bytes.Buffer
+	jpeg.Encode(&jb2, image.NewGray(image.Rect(0, 0, 20, 30)), nil)
+	pad := base64.StdEncoding.EncodeToString(append(jb2.Bytes(), make([]byte, 200<<10)...))
+	if rw := diagPost(h, `{"op":"photo","id":1,"photo":"`+pad+`"}`, true); rw.Code != 200 {
+		t.Errorf("a larger photo: %d %s", rw.Code, rw.Body)
+	}
+	l := diagGet(t, h)
+	if len(l.Entries) != 1 || len(l.Entries[0].Photos) != 2 || l.Entries[0].Photos[0].Caption != "The pit" {
+		t.Fatalf("listed: %+v", l.Entries)
+	}
+	hash := l.Entries[0].Photos[0].SHA256
+	get := func(h http.Handler, q string) *httptest.ResponseRecorder {
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, httptest.NewRequest("GET", "/api/diagnostics/photo?h="+q, nil))
+		return rw
+	}
+	rw := get(h, hash)
+	var got struct{ JPEG []byte }
+	if rw.Code != 200 || json.Unmarshal(rw.Body.Bytes(), &got) != nil || analyser.PhotoHash(got.JPEG) != hash {
+		t.Errorf("the photo: %d %.80s", rw.Code, rw.Body)
+	}
+	for _, q := range []string{strings.Repeat("0", 64), "../../etc/passwd", ""} {
+		if rw := get(h, q); rw.Code != 404 {
+			t.Errorf("%q: %d", q, rw.Code)
+		}
+	}
+	// With no login, left out.
+	_, hidden := diagServer(t, true, false)
+	analyser.SaveDiagPhoto(m.Cfg.LogDir, got.JPEG)
+	if rw := get(hidden, hash); rw.Code != 404 {
+		t.Errorf("no login: %d", rw.Code)
 	}
 }

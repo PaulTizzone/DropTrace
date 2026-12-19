@@ -4,6 +4,7 @@ package analyser
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -140,6 +141,11 @@ func WriteViewerExport(w io.Writer, cfg *config.Config, store *logstore.Store, f
 			return err
 		}
 	}
+	if !hideService { // the entries' photos (#106), which the Viewer reads back
+		if err := eachDiagPhoto(store.Dir, func(name string, jpg []byte) error { return add(name, bytes.NewReader(jpg), false) }); err != nil {
+			return err
+		}
+	}
 
 	f, err := zw.CreateHeader(&zip.FileHeader{Name: viewerManifest, Method: zip.Deflate, Modified: now})
 	if err != nil {
@@ -154,7 +160,8 @@ func WriteViewerExport(w io.Writer, cfg *config.Config, store *logstore.Store, f
 		"Logs and Export. Nothing in it needs installing.\n\n" +
 		"manifest.json  what made it, the period, the time zone, and each file's SHA-256\n" +
 		"config/        the settings in use (no passwords or alert channels)\n" +
-		"logs/          the logs and data for each day, and the connection's baseline\n\n" +
+		"logs/          the logs and data for each day, the connection's baseline, and\n" +
+		"               your Diagnostics entries with their photos (logs/diagnostics/)\n\n" +
 		"More: https://github.com/PaulTizzone/droptrace/blob/main/docs/viewer.md\n"
 	if f, err = zw.CreateHeader(&zip.FileHeader{Name: "README.txt", Method: zip.Deflate, Modified: now}); err == nil {
 		_, err = io.WriteString(f, readme)

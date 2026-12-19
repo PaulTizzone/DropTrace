@@ -21,6 +21,9 @@ const (
 	SpeedFile    = "speedtests.json" // saved speed tests
 	// DiagnosticsFile is the Diagnostics tab's entries (analyser/diagnostics.go).
 	DiagnosticsFile = "diagnostics.json"
+	// DiagPhotosDir is the folder of the entries' photos, each named by its
+	// SHA-256 (analyser/diagphotos.go).
+	DiagPhotosDir = "diagnostics"
 	// DiagStatus is the service's answers to Diagnostics requests (engine/diagnostics.go).
 	DiagStatus     = ".diagnostics-requests.json"
 	NetworksFile   = "networks.json"   // the networks this profile is used on (engine/network.go)

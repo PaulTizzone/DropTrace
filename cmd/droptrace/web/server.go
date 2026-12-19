@@ -366,7 +366,11 @@ func webGuard(next http.Handler, saves bool, posts ...string) http.Handler {
 				http.Error(rw, "Refused: this request didn't come from DropTrace's own page.", http.StatusForbidden)
 				return
 			}
-			r.Body = http.MaxBytesReader(rw, r.Body, webSaveMaxBody)
+			limit := int64(webSaveMaxBody)
+			if r.URL.Path == "/app/diagnostics" {
+				limit = diagMaxBody // a photo (#106)
+			}
+			r.Body = http.MaxBytesReader(rw, r.Body, limit)
 		default:
 			h.Set("Allow", "GET, HEAD")
 			http.Error(rw, "This page is read-only.", http.StatusMethodNotAllowed)

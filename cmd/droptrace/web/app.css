@@ -614,3 +614,10 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 .diag-kv dd { margin: 0; }
 .diag-kv .diag-v { text-align: left; white-space: pre-wrap; font-variant-numeric: normal; }
 .diag-noted { font-style: italic; }
+.diag-photos { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0; }
+.diag-photo { width: 160px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.diag-photo input { width: 100%; box-sizing: border-box; }
+.diag-thumb { width: 160px; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; justify-content: center; }
+.diag-thumb-btn { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 8px; }
+.diag-big { width: min(1000px, 100%); }
+.diag-big img { width: 100%; height: auto; max-height: calc(100vh - 160px); object-fit: contain; }

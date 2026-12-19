@@ -11,25 +11,32 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 )
 
 // The Diagnostics tab (#100): GET /api/diagnostics lists the entries for
-// every front end (the Viewer's from its export); POST /app/diagnostics
-// makes a change. The monitor makes every change (engine.Monitor.Diagnose):
+// every front end (the Viewer's from its export), and GET
+// /api/diagnostics/photo?h=SHA256 is one of their photos (#106); POST
+// /app/diagnostics makes a change, a photo one at a time. The monitor makes every change (engine.Monitor.Diagnose):
 // straight away when it runs in this process (the service's web page, the
 // desktop app in user mode), otherwise through the requests folder, and
 // where that's refused (LOGS_READABLE_BY=admins) the page asks for the
 // admin prompt (native "save-diagnostics").
 
-// diagMaxBody is the most a change's request may be.
-const diagMaxBody = 16 << 10
+// diagMaxBody is the most a change's request may be: a photo of
+// analyser.DiagPhotoMaxUpload bytes in base64, and the rest.
+const diagMaxBody = 14 << 20
+
+// diagPhotoWait is how long the page may take to send a photo.
+const diagPhotoWait = 5 * time.Minute
 
 // diagWebOff says why the web page can't change entries, or "" when it can:
 // the same rule as its settings (WEB_SETTINGS on and a login), without the
@@ -62,7 +69,8 @@ type diagChoices struct {
 }
 
 var theDiagChoices = diagChoices{analyser.DiagSteps, analyser.DiagConditions, analyser.DiagAffected,
-	map[string]int{"notes": analyser.DiagMaxNotes, "text": analyser.DiagMaxText, "short": analyser.DiagMaxShort, "ref": analyser.DiagMaxRef}}
+	map[string]int{"notes": analyser.DiagMaxNotes, "text": analyser.DiagMaxText, "short": analyser.DiagMaxShort, "ref": analyser.DiagMaxRef,
+		"photos": analyser.DiagMaxPhotos, "photo_bytes": analyser.DiagPhotoMaxUpload, "caption": analyser.DiagMaxCaption}}
 
 // diagView is an entry as the page shows it, with its times worded in the
 // logs' time zone (the page's pickers are in it too).
@@ -140,9 +148,12 @@ func (a *App) diagnosticsChange(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
+	// A photo over a slow connection takes longer than the server's usual
+	// 30 seconds.
+	http.NewResponseController(rw).SetReadDeadline(time.Now().Add(diagPhotoWait))
 	b, err := io.ReadAll(io.LimitReader(r.Body, diagMaxBody+1))
 	if err != nil || len(b) > diagMaxBody {
-		http.Error(rw, "the entry is too long", http.StatusRequestEntityTooLarge)
+		http.Error(rw, fmt.Sprintf("the entry is too long: a photo can be %s at most", human.Bytes(analyser.DiagPhotoMaxUpload)), http.StatusRequestEntityTooLarge)
 		return
 	}
 	c, err := analyser.ParseDiagChange(b)
@@ -193,7 +204,11 @@ func (a *App) diagnose(c analyser.DiagChange) (id int, needsAdmin bool, err erro
 	}
 	if engine.LogsLocked(cfg.LogDir) {
 		// LOGS_READABLE_BY=admins: this account can't see the monitor's
-		// status or use the requests folder, so the admin prompt saves it.
+		// status or use the requests folder, so the admin prompt saves it,
+		// but not a photo (too big for the prompt's command line).
+		if len(c.Photo) > 0 {
+			return 0, false, errLockedPhoto
+		}
 		return 0, true, nil
 	}
 	if _, fresh := engine.ReadStatus(cfg.LogDir); !fresh {
@@ -201,6 +216,8 @@ func (a *App) diagnose(c analyser.DiagChange) (id int, needsAdmin bool, err erro
 	}
 	rid, err := engine.RequestDiagnostics(a.RequestsDir, c, engine.DiagFromApp)
 	switch {
+	case errors.Is(err, fs.ErrPermission) && len(c.Photo) > 0:
+		return 0, false, errLockedPhoto
 	case errors.Is(err, fs.ErrPermission):
 		return 0, true, nil
 	case errors.Is(err, fs.ErrNotExist):
@@ -212,9 +229,19 @@ func (a *App) diagnose(c analyser.DiagChange) (id int, needsAdmin bool, err erro
 	return id, false, err
 }
 
+// errLockedPhoto: the requests folder is for administrators only, and a
+// photo can't go through the admin prompt.
+var errLockedPhoto = errors.New("only administrators can hand changes to the monitor here (LOGS_READABLE_BY=admins), and a photo can't go through the administrator prompt: add it as an administrator with droptrace diagnostics photo, or on the web page")
+
 // diagPrecheck checks a change's entry as the monitor will, on a copy (the
 // times stay as typed, for the monitor to read).
 func diagPrecheck(c analyser.DiagChange) error {
+	if len(c.Photo) > analyser.DiagPhotoMaxUpload {
+		return fmt.Errorf("the photo is %s: %s at most", human.Bytes(int64(len(c.Photo))), human.Bytes(analyser.DiagPhotoMaxUpload))
+	}
+	if _, err := analyser.CleanCaption(c.Caption); err != nil {
+		return err
+	}
 	if c.Entry == nil {
 		return nil
 	}
@@ -223,8 +250,41 @@ func diagPrecheck(c analyser.DiagChange) error {
 	if err := c.ResolveTimes(); err != nil {
 		return err
 	}
+	if c.Op == "add" && len(c.Photo) > 0 {
+		e.Photos = []analyser.DiagPhoto{{SHA256: strings.Repeat("0", 64)}} // it isn't empty
+	}
 	_, err := analyser.CleanDiagEntry(e, time.Now())
 	return err
+}
+
+// diagnosticsPhoto is GET /api/diagnostics/photo?h=SHA256: a photo an
+// entry names, as it's kept (a JPEG with no EXIF), in base64 in JSON's
+// "jpeg". Left out as the entries are.
+func (a *App) diagnosticsPhoto(rw http.ResponseWriter, r *http.Request) {
+	h := r.URL.Query().Get("h")
+	cfg, _ := a.Config()
+	if a.hideService || cfg == nil || !analyser.ValidPhotoHash(h) {
+		http.NotFound(rw, r)
+		return
+	}
+	named := false
+	for _, e := range analyser.LoadDiagnostics(cfg.LogDir) {
+		for _, p := range e.Photos {
+			named = named || p.SHA256 == h
+		}
+	}
+	if !named {
+		http.NotFound(rw, r)
+		return
+	}
+	b, err := analyser.ReadDiagPhoto(cfg.LogDir, h)
+	if err != nil {
+		http.NotFound(rw, r)
+		return
+	}
+	// As JSON, so it comes through the desktop app's bridge as on the web
+	// page; the page shows it as a data: URL.
+	WriteJSON(rw, map[string][]byte{"jpeg": b})
 }
 
 // diagWait is how long the app waits for the service to take up a change.
@@ -278,6 +338,10 @@ func SaveDiagnosticsNative(in map[string]any, asAdmin func(args ...string) (int,
 	raw, _ := json.Marshal(in["data"])
 	if string(raw) == "null" || asAdmin == nil {
 		out["error"] = "nothing to save"
+		return out
+	}
+	if len(raw) > 8<<10 {
+		out["error"] = errLockedPhoto.Error()
 		return out
 	}
 	code, err := asAdmin("save-diagnostics", base64.RawURLEncoding.EncodeToString(raw))

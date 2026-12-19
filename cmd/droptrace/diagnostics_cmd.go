@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"runtime"
@@ -18,6 +19,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
@@ -26,7 +28,7 @@ import (
 // service through its requests folder, as the desktop app does, and the
 // service saves it and notes it in the raw log ("from the command line").
 
-const diagnosticsUsage = `Usage: droptrace diagnostics [list [--json] | add OPTIONS | edit N OPTIONS | delete N [--yes]]
+const diagnosticsUsage = `Usage: droptrace diagnostics [list [--json] | add OPTIONS | edit N OPTIONS | photo N FILE [--caption TEXT] | delete N [--yes]]
 
 Your own record of what you tried and what was going on, shown on the fault
 report as your account (never as a cause). Everything is optional but one
@@ -45,11 +47,21 @@ thing besides the date.
   --line-test-notes TEXT       its result, in your words
   --lights TEXT                what the lights on the NTD, NTU or modem showed
   --notes TEXT                 anything else
+  --photo FILE                 add: a photo (JPEG or PNG, up to 10 MB)
+  --caption TEXT               add: the photo's caption
 
 edit N changes only what's given: --step none, --condition none and an empty
-TEXT ("") clear a part, and --until none ends a period. The service saves it:
-it needs the service running, and the rights to its requests folder (root or
-administrator, or the droptrace-logs group on Linux).
+TEXT ("") clear a part, and --until none ends a period. With edit:
+  --remove-photo K             take photo K off (list shows their numbers)
+  --photo-caption K TEXT       change photo K's caption
+
+photo N FILE adds a photo to entry N (FILE "-" reads it from what's piped
+in, as with docker exec -i): up to 4 an entry, 500 MB in all. The
+service keeps a copy without EXIF (no location, no camera details), at most
+2048 pixels across.
+
+The service saves it: it needs the service running, and the rights to its
+requests folder (root or administrator, or the droptrace-logs group on Linux).
 `
 
 func diagIDs(list []analyser.DiagChoice) string {
@@ -85,6 +97,35 @@ func cmdDiagnostics(cfgPath string, opts []string) int {
 			return 1
 		}
 		return diagSend(cfg, c, "Added entry %d.\n")
+	case "photo":
+		if len(opts) < 3 {
+			fmt.Fprint(os.Stderr, usage)
+			return 1
+		}
+		id, err := strconv.Atoi(opts[1])
+		if err != nil || id < 1 {
+			fmt.Fprintf(os.Stderr, "%s: %q isn't an entry's number (droptrace diagnostics list shows them)\n", about.Name, opts[1])
+			return 1
+		}
+		c := analyser.DiagChange{Op: "photo", ID: id}
+		rest := opts[3:]
+		switch {
+		case len(rest) == 2 && rest[0] == "--caption":
+			c.Caption = rest[1]
+		case len(rest) == 1 && strings.HasPrefix(rest[0], "--caption="):
+			c.Caption = strings.TrimPrefix(rest[0], "--caption=")
+		case len(rest) != 0:
+			fmt.Fprint(os.Stderr, usage)
+			return 1
+		}
+		if c.Photo, err = diagReadPhoto(opts[2]); err == nil {
+			_, err = analyser.CleanCaption(c.Caption)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
+			return 1
+		}
+		return diagSend(cfg, c, "Added the photo to entry %d.\n")
 	case "edit", "delete":
 		if len(opts) < 2 {
 			fmt.Fprint(os.Stderr, usage)
@@ -127,6 +168,7 @@ func cmdDiagnostics(cfgPath string, opts []string) int {
 		}
 		e := *old
 		e.Steps, e.Conditions = append([]string(nil), old.Steps...), append([]string(nil), old.Conditions...)
+		e.Photos = append([]analyser.DiagPhoto(nil), old.Photos...)
 		c := analyser.DiagChange{Op: "edit", ID: id, Entry: &e}
 		if err := diagFlags(&c, opts[2:], true); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n\n%s", about.Name, err, usage)
@@ -146,6 +188,14 @@ func cmdDiagnostics(cfgPath string, opts []string) int {
 func diagFlags(c *analyser.DiagChange, opts []string, edit bool) error {
 	e := c.Entry
 	replaced := map[string]bool{}
+	removed := map[int]bool{}
+	photoNum := func(v string) (int, error) {
+		k, err := strconv.Atoi(v)
+		if err != nil || k < 1 || k > len(e.Photos) {
+			return 0, fmt.Errorf("%q isn't one of the entry's photos (it has %d)", v, len(e.Photos))
+		}
+		return k, nil
+	}
 	list := func(name string, to *[]string, v string) {
 		if edit && !replaced[name] {
 			*to, replaced[name] = nil, true
@@ -207,9 +257,55 @@ func diagFlags(c *analyser.DiagChange, opts []string, edit bool) error {
 			e.Lights = v
 		case "--notes":
 			e.Notes = v
+		case "--photo":
+			if edit || c.Photo != nil {
+				return errors.New("--photo adds one photo to a new entry: add more with droptrace diagnostics photo N FILE")
+			}
+			if c.Photo, err = diagReadPhoto(v); err != nil {
+				return err
+			}
+		case "--caption":
+			if edit {
+				return errors.New("with edit, a photo's caption is --photo-caption K TEXT")
+			}
+			c.Caption = v
+		case "--remove-photo":
+			if !edit {
+				return errors.New("--remove-photo goes with edit")
+			}
+			k, err := photoNum(v)
+			if err != nil {
+				return err
+			}
+			removed[k] = true
+		case "--photo-caption":
+			if !edit {
+				return errors.New("--photo-caption goes with edit")
+			}
+			k, err := photoNum(v)
+			if err != nil {
+				return err
+			}
+			if i+1 >= len(opts) {
+				return errors.New("--photo-caption needs the photo's number and its caption")
+			}
+			i++
+			e.Photos[k-1].Caption = opts[i]
 		default:
 			return fmt.Errorf("unknown option %q", o)
 		}
+	}
+	if len(removed) > 0 {
+		var keep []analyser.DiagPhoto
+		for k, p := range e.Photos {
+			if !removed[k+1] {
+				keep = append(keep, p)
+			}
+		}
+		e.Photos = keep
+	}
+	if c.Caption != "" && c.Photo == nil {
+		return errors.New("--caption is for the photo given with --photo")
 	}
 	// Checked here first, so a mistake is told before the service is asked.
 	check := *e
@@ -218,8 +314,36 @@ func diagFlags(c *analyser.DiagChange, opts []string, edit bool) error {
 	if err := cc.ResolveTimes(); err != nil {
 		return err
 	}
+	if c.Photo != nil {
+		if _, err := analyser.CleanCaption(c.Caption); err != nil {
+			return err
+		}
+		check.Photos = []analyser.DiagPhoto{{SHA256: strings.Repeat("0", 64)}} // it isn't empty
+	}
 	_, err := analyser.CleanDiagEntry(check, time.Now())
 	return err
+}
+
+// diagReadPhoto reads a photo to send, from a file or "-" (what's piped in:
+// docker exec -i): within the size the service takes.
+func diagReadPhoto(path string) ([]byte, error) {
+	var f io.Reader = os.Stdin
+	if path != "-" {
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		f = file
+	}
+	b, err := io.ReadAll(io.LimitReader(f, analyser.DiagPhotoMaxUpload+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > analyser.DiagPhotoMaxUpload {
+		return nil, fmt.Errorf("%s is more than %s: make it smaller first", path, human.Bytes(analyser.DiagPhotoMaxUpload))
+	}
+	return b, nil
 }
 
 // diagSend hands a change to the service and waits for its answer.
@@ -284,6 +408,13 @@ func diagList(cfg *config.Config, asJSON bool) int {
 		fmt.Printf("%d. %s%s\n", e.ID, e.WhenText("Mon 2 Jan 2006 15:04"), latest)
 		for _, p := range e.DiagParts() {
 			fmt.Printf("   %s: %s\n", p[0], strings.ReplaceAll(p[1], "\n", "\n     "))
+		}
+		for k, p := range e.Photos {
+			text := p.Caption
+			if text == "" {
+				text = "(no caption)"
+			}
+			fmt.Printf("   Photo %d: %s\n     %s\n", k+1, text, analyser.DiagPhotoPath(cfg.LogDir, p.SHA256))
 		}
 		meta := "   Added " + time.Unix(e.Added, 0).Format("2006-01-02 15:04")
 		if e.Edited != 0 {

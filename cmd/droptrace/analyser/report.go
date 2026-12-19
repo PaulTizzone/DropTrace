@@ -196,6 +196,10 @@ type Report struct {
 	Gaps          []Gap                   `json:"gaps"`
 	Unread        []Unread                `json:"unread,omitempty"` // the log left out: it's in another format
 	Thresholds    map[string]float64      `json:"thresholds"`
+
+	// photo reads a Diagnostics entry's photo by its hash (#106), for the
+	// PDF: read only when it's drawn.
+	photo func(hash string) ([]byte, error)
 }
 
 type bucket struct {
@@ -277,6 +281,8 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	rep.Totals.Verdicts = map[string]int{}
 	rep.Service = cfg.Service
 	rep.Diagnostics = DiagForReport(LoadDiagnostics(cfg.LogDir), t)
+	logDir := cfg.LogDir
+	rep.photo = func(h string) ([]byte, error) { return ReadDiagPhoto(logDir, h) }
 	if rep.Diagnostics == nil {
 		rep.Diagnostics = []DiagEntry{}
 	}

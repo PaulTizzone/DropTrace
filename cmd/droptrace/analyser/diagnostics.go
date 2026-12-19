@@ -95,6 +95,8 @@ type DiagEntry struct {
 	Lights string `json:"lights,omitempty"` // what the lights on the NTD, NTU or modem showed
 	Notes  string `json:"notes,omitempty"`
 
+	Photos []DiagPhoto `json:"photos,omitempty"` // at most DiagMaxPhotos (#106, diagphotos.go)
+
 	Added  int64 `json:"added"`            // when it was saved
 	Edited int64 `json:"edited,omitempty"` // when it was last changed
 }
@@ -109,9 +111,19 @@ type DiagFile struct {
 // DiagChange is an add, edit or delete, as the front ends and the requests
 // folder hand it to the monitor.
 type DiagChange struct {
-	Op    string     `json:"op"`              // add, edit or delete
-	ID    int        `json:"id,omitempty"`    // edit, delete
+	Op    string     `json:"op"`              // add, edit, delete or photo (a photo added to entry ID)
+	ID    int        `json:"id,omitempty"`    // edit, delete, photo
 	Entry *DiagEntry `json:"entry,omitempty"` // add, edit: the whole entry as it should be
+
+	// A photo (#106), on an add or a photo change: as it was sent (JPEG or
+	// PNG; base64 in JSON), with its caption. One a change: the requests
+	// folder takes one photo a file. An edit's entry lists the photos it
+	// keeps, and may change their captions, but can't add one.
+	Photo   []byte `json:"photo,omitempty"`
+	Caption string `json:"caption,omitempty"`
+	// PhotoHash is the photo once the monitor has kept it (PreparePhoto,
+	// SaveDiagPhoto): never taken from outside.
+	PhotoHash string `json:"-"`
 
 	// The entry's When and Until as the form and the command line give
 	// them, "YYYY-MM-DD HH:MM" in the logs' time zone: the monitor reads
@@ -244,6 +256,20 @@ func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
 	if err := c.ResolveTimes(); err != nil {
 		return 0, err
 	}
+	var added []DiagPhoto // the photo the change adds, once kept
+	if c.Op == "add" || c.Op == "photo" {
+		switch {
+		case c.PhotoHash != "":
+			added = []DiagPhoto{{SHA256: c.PhotoHash, Caption: c.Caption}}
+		case len(c.Photo) > 0:
+			return 0, errors.New("the photo wasn't kept") // the monitor keeps it first
+		case c.Op == "photo":
+			return 0, errors.New("there's no photo to add")
+		}
+	}
+	if c.Op != "add" && c.Op != "photo" && (len(c.Photo) > 0 || c.Caption != "") {
+		return 0, errors.New("only adding an entry or a photo takes a photo")
+	}
 	switch c.Op {
 	case "add":
 		if c.Entry == nil {
@@ -252,7 +278,12 @@ func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
 		if len(f.Entries) >= DiagMaxEntries {
 			return 0, fmt.Errorf("there are already %d entries, the most kept: delete some first", DiagMaxEntries)
 		}
-		e, err := CleanDiagEntry(*c.Entry, now)
+		if len(c.Entry.Photos) > 0 {
+			return 0, errors.New("a new entry's photo is added with it, one at a time")
+		}
+		in := *c.Entry
+		in.Photos = added
+		e, err := CleanDiagEntry(in, now)
 		if err != nil {
 			return 0, err
 		}
@@ -276,9 +307,37 @@ func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		for _, p := range e.Photos {
+			if photoIndex(f.Entries[i].Photos, p.SHA256) < 0 {
+				return 0, fmt.Errorf("photo %.12s… isn't on entry %d: add a photo on its own", p.SHA256, c.ID)
+			}
+		}
 		e.ID, e.Added, e.Edited = c.ID, f.Entries[i].Added, now.Unix()
 		f.Entries[i] = e
 		SortDiagnostics(f.Entries)
+		return e.ID, nil
+	case "photo":
+		i := find(c.ID)
+		if i < 0 {
+			return 0, fmt.Errorf("there's no entry %d", c.ID)
+		}
+		if c.Entry != nil {
+			return 0, errors.New("adding a photo takes no entry")
+		}
+		e := f.Entries[i]
+		if photoIndex(e.Photos, c.PhotoHash) >= 0 {
+			return 0, fmt.Errorf("that photo is already on entry %d", c.ID)
+		}
+		if len(e.Photos) >= DiagMaxPhotos {
+			return 0, fmt.Errorf("entry %d already has %d photos, the most an entry takes", c.ID, DiagMaxPhotos)
+		}
+		e.Photos = append(append([]DiagPhoto(nil), e.Photos...), added...)
+		e, err := CleanDiagEntry(e, now)
+		if err != nil {
+			return 0, err
+		}
+		e.ID, e.Added, e.Edited = c.ID, f.Entries[i].Added, now.Unix()
+		f.Entries[i] = e
 		return e.ID, nil
 	case "delete":
 		i := find(c.ID)
@@ -291,7 +350,7 @@ func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
 		f.Entries = append(f.Entries[:i], f.Entries[i+1:]...)
 		return c.ID, nil
 	}
-	return 0, errors.New("the change is not add, edit or delete")
+	return 0, errors.New("the change is not add, edit, delete or photo")
 }
 
 // diagFuture is how far ahead of the clock an entry may be (clocks differ a
@@ -365,6 +424,25 @@ func CleanDiagEntry(e DiagEntry, now time.Time) (DiagEntry, error) {
 	e.LineTestNotes = text("The line test's result", e.LineTestNotes, DiagMaxText, false)
 	e.Lights = text("What the lights showed", e.Lights, DiagMaxText, false)
 	e.Notes = text("Notes", e.Notes, DiagMaxNotes, true)
+	var photos []DiagPhoto
+	for _, p := range e.Photos {
+		var cerr error
+		if p.Caption, cerr = CleanCaption(p.Caption); cerr != nil && err == nil {
+			err = cerr
+		}
+		switch {
+		case !ValidPhotoHash(p.SHA256):
+			if err == nil {
+				err = errors.New("a photo has no SHA-256")
+			}
+		case photoIndex(photos, p.SHA256) < 0:
+			photos = append(photos, p)
+		}
+	}
+	e.Photos = photos
+	if len(photos) > DiagMaxPhotos && err == nil {
+		err = fmt.Errorf("an entry takes %d photos at most", DiagMaxPhotos)
+	}
 	if err != nil {
 		return e, err
 	}
@@ -375,16 +453,43 @@ func CleanDiagEntry(e DiagEntry, now time.Time) (DiagEntry, error) {
 		e.LineTest = true
 	}
 	if e.Empty() {
-		return e, errors.New("the entry is empty: fill in at least one thing besides the date")
+		return e, errors.New("the entry is empty: fill in at least one thing besides the date, or add a photo")
 	}
 	return e, nil
+}
+
+// CleanCaption tidies a photo's caption and checks its length.
+func CleanCaption(s string) (string, error) {
+	s = cleanDiagText(s, false)
+	if utf8.RuneCountInString(s) > DiagMaxCaption {
+		return s, fmt.Errorf("a photo's caption is longer than %d characters", DiagMaxCaption)
+	}
+	return s, nil
 }
 
 // Empty says nothing but the date is filled in.
 func (e DiagEntry) Empty() bool {
 	return len(e.Steps) == 0 && e.StepsOther == "" && len(e.Conditions) == 0 && e.ConditionsOther == "" &&
 		e.Affected == "" && !e.ISPReported && e.ISPRef == "" && !e.LineTest && e.LineTestNotes == "" &&
-		e.Lights == "" && e.Notes == ""
+		e.Lights == "" && e.Notes == "" && len(e.Photos) == 0
+}
+
+func photoIndex(ps []DiagPhoto, hash string) int {
+	for i, p := range ps {
+		if p.SHA256 == hash {
+			return i
+		}
+	}
+	return -1
+}
+
+// PhotoHashes are the entry's photos' hashes, in order.
+func (e DiagEntry) PhotoHashes() []string {
+	var out []string
+	for _, p := range e.Photos {
+		out = append(out, p.SHA256)
+	}
+	return out
 }
 
 func diagIndex(list []DiagChoice, id string) int {

@@ -3,8 +3,13 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,5 +169,135 @@ func TestDiagRequests(t *testing.T) {
 	}
 	if es := analyser.LoadDiagnostics(m.Cfg.LogDir); len(es) != 1 {
 		t.Errorf("entries: %+v", es)
+	}
+}
+
+func smallJPEG(t *testing.T, w, h int, c color.Color) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// #106: a photo is kept as the monitor's own copy, named by its hash, which
+// the raw log's line records; one no entry names any more is deleted, and
+// the limits are checked before anything is decoded.
+func TestDiagnosePhotos(t *testing.T) {
+	m := diagMonitor(t)
+	dir := m.Cfg.LogDir
+	now := time.Now()
+	red, blue := smallJPEG(t, 40, 30, color.RGBA{200, 0, 0, 255}), smallJPEG(t, 30, 40, color.RGBA{0, 0, 200, 255})
+	id, err := m.Diagnose(now, analyser.DiagChange{Op: "add", Entry: &analyser.DiagEntry{}, Photo: red, Caption: "The lights"}, logstore.DiagFromWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	es := analyser.LoadDiagnostics(dir)
+	if len(es) != 1 || len(es[0].Photos) != 1 || es[0].Photos[0].Caption != "The lights" {
+		t.Fatalf("saved: %+v", es)
+	}
+	h1 := es[0].Photos[0].SHA256
+	if _, err := analyser.ReadDiagPhoto(dir, h1); err != nil {
+		t.Fatalf("kept: %v", err)
+	}
+	if _, err := m.Diagnose(now, analyser.DiagChange{Op: "photo", ID: id, Photo: blue}, logstore.DiagFromApp); err != nil {
+		t.Fatal(err)
+	}
+	h2 := analyser.LoadDiagnostics(dir)[0].Photos[1].SHA256
+	// Refused: an unknown entry, a photo that isn't one, with nothing kept.
+	if _, err := m.Diagnose(now, analyser.DiagChange{Op: "photo", ID: 9, Photo: red}, logstore.DiagFromApp); err == nil || !strings.Contains(err.Error(), "no entry 9") {
+		t.Errorf("no entry: %v", err)
+	}
+	if _, err := m.Diagnose(now, analyser.DiagChange{Op: "photo", ID: id, Photo: []byte("GIF89a")}, logstore.DiagFromApp); err == nil || !strings.Contains(err.Error(), "only JPEG and PNG") {
+		t.Errorf("not a photo: %v", err)
+	}
+	if _, err := m.Diagnose(now, analyser.DiagChange{Op: "edit", ID: id, Entry: &analyser.DiagEntry{Notes: "x"}, Photo: red}, logstore.DiagFromApp); err == nil {
+		t.Error("an edit took a photo")
+	}
+	// Taking one off deletes it; deleting the entry deletes the rest.
+	if _, err := m.Diagnose(now.Add(time.Second), analyser.DiagChange{Op: "edit", ID: id, Entry: &analyser.DiagEntry{Photos: []analyser.DiagPhoto{{SHA256: h2}}}}, logstore.DiagFromApp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(analyser.DiagPhotoPath(dir, h1)); !os.IsNotExist(err) {
+		t.Error("a photo taken off was kept")
+	}
+	if _, err := m.Diagnose(now.Add(2*time.Second), analyser.DiagChange{Op: "delete", ID: id}, logstore.DiagFromApp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(analyser.DiagPhotoPath(dir, h2)); !os.IsNotExist(err) {
+		t.Error("a deleted entry's photo was kept")
+	}
+	raw := rawLog(t, dir)
+	for _, want := range []string{
+		"DIAGNOSTICS added entry 1 (from the web page); photos sha256 " + h1 + "\n",
+		"DIAGNOSTICS edited entry 1 (from the desktop app); photos sha256 " + h1 + ", " + h2 + "\n",
+		"DIAGNOSTICS edited entry 1 (from the desktop app); photos sha256 " + h2 + "\n",
+		"DIAGNOSTICS deleted entry 1 (from the desktop app)\n",
+	} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("the raw log lacks %q:\n%s", want, raw)
+		}
+	}
+	if strings.Contains(raw, "The lights") {
+		t.Error("the raw log holds a caption")
+	}
+
+	// The profile's photos are full: refused before decoding.
+	big := filepath.Join(dir, config.DiagPhotosDir, "big")
+	f, _ := os.Create(big)
+	f.Truncate(analyser.DiagPhotoMaxTotal)
+	f.Close()
+	if _, err := m.Diagnose(now.Add(time.Minute), analyser.DiagChange{Op: "add", Entry: &analyser.DiagEntry{}, Photo: red}, logstore.DiagFromApp); err == nil || !strings.Contains(err.Error(), "delete some first") {
+		t.Errorf("full: %v", err)
+	}
+}
+
+// #106: a photo comes through the requests folder one a file, up to
+// diagPhotoRequestMax; only one such file is read each time.
+func TestDiagPhotoRequests(t *testing.T) {
+	m := diagMonitor(t)
+	reqs := t.TempDir()
+	jpg := smallJPEG(t, 50, 50, color.RGBA{0, 200, 0, 255})
+	// Big enough to be read as a photo's request.
+	pad := append(append([]byte{}, jpg...), make([]byte, diagRequestMax)...)
+	for i := 0; i < 2; i++ {
+		if _, err := RequestDiagnostics(reqs, analyser.DiagChange{Op: "add", Entry: &analyser.DiagEntry{}, Photo: pad}, DiagFromApp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := takeRequests(reqs, time.Now(), map[string]bool{})
+	if left, _ := os.ReadDir(reqs); len(got) != 1 || len(left) != 1 || len(got[0].Diagnostics.Photo) != len(pad) {
+		t.Fatalf("took %d, left %d", len(got), len(left))
+	}
+	if got = takeRequests(reqs, time.Now(), map[string]bool{}); len(got) != 1 {
+		t.Fatalf("the second time: %d", len(got))
+	}
+	// Long without a photo, or too long: deleted unread.
+	long, _ := json.Marshal(map[string]any{"diagnostics": map[string]any{"op": "add", "from": "app", "entry": map[string]any{"notes": strings.Repeat("y", 2*diagRequestMax)}}})
+	os.WriteFile(filepath.Join(reqs, strings.Repeat("b", 32)+".json"), long, 0o644)
+	huge := make([]byte, diagPhotoRequestMax+1)
+	os.WriteFile(filepath.Join(reqs, strings.Repeat("c", 32)+".json"), huge, 0o644)
+	takeRequests(reqs, time.Now(), map[string]bool{})
+	got = takeRequests(reqs, time.Now(), map[string]bool{})
+	if left, _ := os.ReadDir(reqs); len(got) != 0 || len(left) != 0 {
+		t.Errorf("took %d, left %v", len(got), left)
+	}
+
+	// Through the monitor, with its answer.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go WatchSpeedRequests(ctx, NewSpeedTests(m.Cfg, nil), reqs, m.Cfg.LogDir, m)
+	id, err := RequestDiagnostics(reqs, analyser.DiagChange{Op: "add", Entry: &analyser.DiagEntry{}, Photo: jpg, Caption: "The NTD"}, DiagFromCommand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := WaitDiagnostics(m.Cfg.LogDir, id, 5*time.Second); err != nil || n != 1 {
+		t.Fatalf("answer: %d %v", n, err)
+	}
+	if es := analyser.LoadDiagnostics(m.Cfg.LogDir); len(es) != 1 || len(es[0].Photos) != 1 || es[0].Photos[0].Caption != "The NTD" {
+		t.Errorf("saved: %+v", es)
 	}
 }

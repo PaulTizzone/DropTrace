@@ -492,17 +492,21 @@ func ParseSpeedTest(text string) (*SpeedResult, error) {
 	return r, nil
 }
 
-var diagRe = regexp.MustCompile(`^(added|edited|deleted) entry ([1-9][0-9]{0,8}) \(from (the desktop app|the web page|the command line)\)$`)
+var diagRe = regexp.MustCompile(`^(added|edited|deleted) entry ([1-9][0-9]{0,8}) \(from (the desktop app|the web page|the command line)\)(?:; photos sha256 ([0-9a-f]{64}(?:, [0-9a-f]{64}){0,3}))?$`)
 
 // ParseDiagnostics reads a DIAGNOSTICS line's text: what was done to which
-// entry, and from where.
-func ParseDiagnostics(text string) (op string, id int, from string, err error) {
+// entry, from where, and the entry's photos then.
+func ParseDiagnostics(text string) (DiagLine, error) {
 	m := diagRe.FindStringSubmatch(text)
 	if m == nil {
-		return "", 0, "", fmt.Errorf("can't read %q", text)
+		return DiagLine{}, fmt.Errorf("can't read %q", text)
 	}
-	id, _ = strconv.Atoi(m[2])
-	return m[1], id, m[3], nil
+	d := DiagLine{Op: m[1], From: m[3]}
+	d.ID, _ = strconv.Atoi(m[2])
+	if m[4] != "" {
+		d.Photos = strings.Split(m[4], ", ")
+	}
+	return d, nil
 }
 
 // ParseStop reads a STOP line's text: how long the monitor ran, as written

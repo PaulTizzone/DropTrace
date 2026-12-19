@@ -411,11 +411,25 @@ const (
 	DiagFromCommand = "the command line"
 )
 
+// DiagLine is what a DIAGNOSTICS line says.
+type DiagLine struct {
+	Op     string   // DiagAdded, DiagEdited or DiagDeleted
+	ID     int      // the entry's
+	From   string   // DiagFromApp, DiagFromWeb or DiagFromCommand
+	Photos []string // the SHA-256 of each photo on the entry after the change (#106)
+}
+
 // DiagnosticsLine is a change to the Diagnostics tab's entries: which entry,
-// and from where. The entry's text isn't in it (that's the person's own, in
-// diagnostics.json): the line shows only that a change was made, and when.
-func DiagnosticsLine(op string, id int, from string) string {
-	return fmt.Sprintf("DIAGNOSTICS %s entry %d (from %s)", op, id, from)
+// from where, and the SHA-256 of each photo it then has, so a photo in an
+// export can be matched to the log. The entry's text isn't in it (that's the
+// person's own, in diagnostics.json): the line shows only that a change was
+// made, and when.
+func DiagnosticsLine(d DiagLine) string {
+	s := fmt.Sprintf("DIAGNOSTICS %s entry %d (from %s)", d.Op, d.ID, d.From)
+	if len(d.Photos) > 0 {
+		s += "; photos sha256 " + strings.Join(d.Photos, ", ")
+	}
+	return s
 }
 
 // DropoutLine: no internet target answered for rounds rounds in a row, the

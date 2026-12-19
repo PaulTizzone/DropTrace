@@ -13,6 +13,7 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
@@ -25,13 +26,15 @@ import (
 // log as a DIAGNOSTICS line without the entry's text.
 //
 // A request can be up to diagRequestMax bytes (the others stay at
-// requestMaxRead). Anyone who may drop requests may add an entry: these are
-// the person's own notes, not measurements, and every change is logged.
+// requestMaxRead), or diagPhotoRequestMax with a photo (#106), one photo a
+// request. Anyone who may drop requests may add an entry: these are the
+// person's own notes, not measurements, and every change is logged.
 
 const (
-	diagRequestMax  = 8 << 10 // bytes read from a Diagnostics request
-	diagPerMinute   = 10      // changes taken a minute, from anywhere
-	diagAnswersKept = 20      // answers kept in the status file
+	diagRequestMax      = 8 << 10  // bytes read from a Diagnostics request
+	diagPhotoRequestMax = 14 << 20 // with a photo: 10 MB in base64, and the entry
+	diagPerMinute       = 10       // changes taken a minute, from anywhere
+	diagAnswersKept     = 20       // answers kept in the status file
 )
 
 // Where a request says it came from.
@@ -49,6 +52,9 @@ type DiagRequest struct {
 
 	WhenAt  string `json:"when_at,omitempty"` // as analyser.DiagChange's
 	UntilAt string `json:"until_at,omitempty"`
+
+	Photo   []byte `json:"photo,omitempty"` // as analyser.DiagChange's (#106)
+	Caption string `json:"caption,omitempty"`
 }
 
 // parseDiagRequest reads a request file that holds a Diagnostics change:
@@ -98,21 +104,78 @@ func (m *Monitor) Diagnose(t time.Time, c analyser.DiagChange, from string) (int
 	if len(recent) >= diagPerMinute {
 		return 0, fmt.Errorf("too many changes in the last minute (%d at most): try again in a minute", diagPerMinute)
 	}
-	f, err := analyser.ReadDiagnostics(m.Cfg.LogDir)
+	dir := m.Cfg.LogDir
+	f, err := analyser.ReadDiagnostics(dir)
 	if err != nil {
 		return 0, err
+	}
+	if len(c.Photo) > 0 {
+		if err := keepPhoto(dir, f, &c); err != nil {
+			return 0, err
+		}
+		// Whatever happens next, a photo no entry names isn't kept.
+		defer func() { analyser.RemoveUnusedPhotos(dir, f) }()
 	}
 	id, err := analyser.ApplyDiagChange(f, c, t)
 	if err != nil {
 		return 0, err
 	}
-	if err := analyser.SaveDiagnostics(m.Cfg.LogDir, f); err != nil {
+	if err := analyser.SaveDiagnostics(dir, f); err != nil {
+		if again, rerr := analyser.ReadDiagnostics(dir); rerr == nil {
+			f = again // so only what the saved file doesn't name is deleted
+		}
 		return 0, fmt.Errorf("couldn't save it: %v", err)
 	}
+	analyser.RemoveUnusedPhotos(dir, f) // an entry deleted, or a photo taken off one
 	m.diagChanges = append(m.diagChanges, t)
-	op := map[string]string{"add": logstore.DiagAdded, "edit": logstore.DiagEdited, "delete": logstore.DiagDeleted}[c.Op]
-	m.Store.Raw(t, logstore.DiagnosticsLine(op, id, from))
+	line := logstore.DiagLine{ID: id, From: from}
+	line.Op = map[string]string{"add": logstore.DiagAdded, "edit": logstore.DiagEdited, "photo": logstore.DiagEdited, "delete": logstore.DiagDeleted}[c.Op]
+	for _, e := range f.Entries {
+		if e.ID == id && c.Op != "delete" {
+			line.Photos = e.PhotoHashes()
+		}
+	}
+	m.Store.Raw(t, logstore.DiagnosticsLine(line))
 	return id, nil
+}
+
+// keepPhoto checks a change's photo against the limits, makes the copy
+// that's kept and keeps it, and sets c.PhotoHash. Nothing is decoded for a
+// change that would be refused anyway.
+func keepPhoto(dir string, f *analyser.DiagFile, c *analyser.DiagChange) error {
+	if c.Op != "add" && c.Op != "photo" {
+		return errors.New("only adding an entry or a photo takes a photo")
+	}
+	if _, err := analyser.CleanCaption(c.Caption); err != nil {
+		return err
+	}
+	if c.Op == "photo" {
+		found := false
+		for _, e := range f.Entries {
+			if e.ID == c.ID {
+				found = true
+				if len(e.Photos) >= analyser.DiagMaxPhotos {
+					return fmt.Errorf("entry %d already has %d photos, the most an entry takes", c.ID, analyser.DiagMaxPhotos)
+				}
+			}
+		}
+		if !found {
+			return fmt.Errorf("there's no entry %d", c.ID)
+		}
+	}
+	if used := analyser.DiagPhotosSize(dir); used+int64(len(c.Photo)) > analyser.DiagPhotoMaxTotal {
+		return fmt.Errorf("the photos already take %s of the %s kept for them: delete some first", human.Bytes(used), human.Bytes(analyser.DiagPhotoMaxTotal))
+	}
+	jpg, err := analyser.PreparePhoto(c.Photo)
+	if err != nil {
+		return err
+	}
+	h, err := analyser.SaveDiagPhoto(dir, jpg)
+	if err != nil {
+		return fmt.Errorf("couldn't keep the photo: %v", err)
+	}
+	c.Photo, c.PhotoHash = nil, h
+	return nil
 }
 
 // DiagAnswer is the service's answer to one request, in the status file.
@@ -152,7 +215,7 @@ func takeDiagRequest(d Diagnoser, ans *diagAnswers, req SpeedRequest) {
 		a.Error = "the monitor isn't taking Diagnostics changes"
 	} else {
 		r := req.Diagnostics
-		id, err := d.Diagnose(time.Now(), analyser.DiagChange{Op: r.Op, ID: r.ID, Entry: r.Entry, WhenAt: r.WhenAt, UntilAt: r.UntilAt}, diagFromText(r.From))
+		id, err := d.Diagnose(time.Now(), analyser.DiagChange{Op: r.Op, ID: r.ID, Entry: r.Entry, WhenAt: r.WhenAt, UntilAt: r.UntilAt, Photo: r.Photo, Caption: r.Caption}, diagFromText(r.From))
 		a.OK, a.Entry = err == nil, id
 		if err != nil {
 			a.Error = err.Error()
@@ -164,7 +227,7 @@ func takeDiagRequest(d Diagnoser, ans *diagAnswers, req SpeedRequest) {
 // RequestDiagnostics is the app's and the command line's side: a request
 // file for the service. It returns the request's ID, for WaitDiagnostics.
 func RequestDiagnostics(dir string, c analyser.DiagChange, from string) (string, error) {
-	return writeRequest(dir, SpeedRequest{Diagnostics: &DiagRequest{Op: c.Op, ID: c.ID, Entry: c.Entry, From: from, WhenAt: c.WhenAt, UntilAt: c.UntilAt}})
+	return writeRequest(dir, SpeedRequest{Diagnostics: &DiagRequest{Op: c.Op, ID: c.ID, Entry: c.Entry, From: from, WhenAt: c.WhenAt, UntilAt: c.UntilAt, Photo: c.Photo, Caption: c.Caption}})
 }
 
 // WaitDiagnostics waits up to wait for the service's answer to a request.

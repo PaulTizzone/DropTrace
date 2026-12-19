@@ -258,6 +258,7 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] ROUTER 192.168.1.1 (was 10.0.0.138)",
 		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS added entry 3 (from the desktop app)",
 		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS deleted entry 12 (from the web page)",
+		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS edited entry 4 (from the command line); photos sha256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, 60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
 	} {
 		f.Add(s)
 	}
@@ -309,8 +310,8 @@ func FuzzRawLine(f *testing.F) {
 			case "SPEEDTEST":
 				ParseSpeedTest(e.Text)
 			case "DIAGNOSTICS":
-				if op, id, from, err := ParseDiagnostics(e.Text); err == nil {
-					if again := DiagnosticsLine(op, id, from); again != "DIAGNOSTICS "+e.Text {
+				if d, err := ParseDiagnostics(e.Text); err == nil {
+					if again := DiagnosticsLine(d); again != "DIAGNOSTICS "+e.Text {
 						t.Errorf("DIAGNOSTICS %q is written again as %q", e.Text, again)
 					}
 				}
@@ -323,24 +324,29 @@ func FuzzRawLine(f *testing.F) {
 }
 
 // A Diagnostics change reads back as it was written, and holds no text of
-// the entry's own (#100).
+// the entry's own (#100), only its photos' hashes (#106).
 func TestDiagnosticsLine(t *testing.T) {
-	for _, c := range []struct {
-		op, from string
-		id       int
-	}{{DiagAdded, DiagFromApp, 1}, {DiagEdited, DiagFromWeb, 42}, {DiagDeleted, DiagFromCommand, 7}} {
-		line := DiagnosticsLine(c.op, c.id, c.from)
+	h1, h2 := strings.Repeat("ab", 32), strings.Repeat("0f", 32)
+	for _, d := range []DiagLine{
+		{Op: DiagAdded, ID: 1, From: DiagFromApp},
+		{Op: DiagEdited, ID: 42, From: DiagFromWeb, Photos: []string{h1}},
+		{Op: DiagAdded, ID: 9, From: DiagFromCommand, Photos: []string{h1, h2, h1, h2}},
+		{Op: DiagDeleted, ID: 7, From: DiagFromCommand},
+	} {
+		line := DiagnosticsLine(d)
 		e, ok := ParseRawLine("[2026-12-14 10:00:00 +1100] " + line)
 		if !ok || e.Kind != "DIAGNOSTICS" {
 			t.Fatalf("%q isn't read as a DIAGNOSTICS line: %+v", line, e)
 		}
-		op, id, from, err := ParseDiagnostics(e.Text)
-		if err != nil || op != c.op || id != c.id || from != c.from {
-			t.Errorf("%q read back as %s %d %s %v", line, op, id, from, err)
+		got, err := ParseDiagnostics(e.Text)
+		if err != nil || !reflect.DeepEqual(got, d) {
+			t.Errorf("%q read back as %+v %v", line, got, err)
 		}
 	}
-	for _, bad := range []string{"added entry 0 (from the web page)", "added entry 3", "renamed entry 3 (from the web page)", "added entry 3 (from somewhere)", "added entry 3 (from the web page) raining"} {
-		if _, _, _, err := ParseDiagnostics(bad); err == nil {
+	for _, bad := range []string{"added entry 0 (from the web page)", "added entry 3", "renamed entry 3 (from the web page)", "added entry 3 (from somewhere)", "added entry 3 (from the web page) raining",
+		"added entry 3 (from the web page); photos sha256 ", "added entry 3 (from the web page); photos sha256 " + h1[:63],
+		"added entry 3 (from the web page); photos sha256 " + strings.Repeat(h1+", ", 4) + h1, "added entry 3 (from the web page); photos sha256 " + strings.ToUpper(h1)} {
+		if _, err := ParseDiagnostics(bad); err == nil {
 			t.Errorf("%q should be refused", bad)
 		}
 	}

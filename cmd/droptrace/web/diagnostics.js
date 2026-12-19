@@ -4,7 +4,10 @@
    Edit and Delete. The monitor saves every change (the page only asks), so
    the evidence log notes each one. Read-only in the Viewer, and on the web
    page unless it may save (WEB_SETTINGS and its login). Nothing here says
-   an entry caused anything: it's shown as the person's note. */
+   an entry caused anything: it's shown as the person's note.
+   Photos (#106): up to four an entry, each sent on its own after the entry
+   (the first with a new entry, so one can be just a photo). The monitor
+   keeps a copy without EXIF; the page shows them as data: URLs. */
 "use strict";
 
 (function () {
@@ -80,6 +83,7 @@
     const notes = el("textarea", { rows: 4, maxlength: lim.notes, class: "wide", placeholder: "Anything else worth noting" });
     notes.value = e.notes || "";
     const err = el("div", { class: "set-error", role: "alert" });
+    const photos = photoPicker(e, lim);
 
     const field = (label, help, ...controls) => el("div", { class: "set-field" },
       el("div", { class: "set-label" }, el("label", { text: label }), help ? el("div", { class: "set-help muted small", text: help }) : null),
@@ -90,6 +94,7 @@
       err.textContent = "";
       const day = whenDay.value, time = whenTime.value;
       if (!day || !time) { err.textContent = "Give the date and the time."; return; }
+      if (photos.busy()) { err.textContent = "Wait for the photos to finish loading."; return; }
       const change = { op: editing ? "edit" : "add", entry: {
         steps: picked(steps), steps_other: stepsOther.value, conditions: picked(conds), conditions_other: condsOther.value,
         affected: affected.value, isp_reported: reported.checked, isp_ref: ref.value, line_test: lineTest.checked,
@@ -99,13 +104,32 @@
         if (!untilDay.value || !untilTime.value) { err.textContent = "Give the date and the time it ended, or untick \"Over a period\"."; return; }
         change.until_at = untilDay.value + " " + untilTime.value;
       }
-      if (editing) change.id = editing.id;
+      const fresh = photos.added();
+      if (editing) {
+        change.id = editing.id;
+        change.entry.photos = photos.kept();
+      } else if (fresh.length) {
+        const first = fresh.shift();
+        change.photo = first.data;
+        change.caption = first.caption;
+      }
+      const label = btn.textContent;
       btn.disabled = true;
+      if (change.photo) btn.textContent = "Sending the photo…";
       const r = await send(change);
+      if (r.error) { btn.disabled = false; btn.textContent = label; err.textContent = r.error; return; }
+      if (r.cancelled) { btn.disabled = false; btn.textContent = label; return; }
+      const id = editing ? editing.id : r.id;
+      const failed = [];
+      for (let i = 0; i < fresh.length; i++) {
+        btn.textContent = "Sending photo " + (i + 1) + " of " + fresh.length + "…";
+        const p = await send({ op: "photo", id, photo: fresh[i].data, caption: fresh[i].caption });
+        if (p.error) failed.push(fresh[i].name + ": " + p.error);
+      }
       btn.disabled = false;
-      if (r.error) { err.textContent = r.error; return; }
-      if (r.cancelled) return;
-      toast(editing ? "Saved your changes to the entry." : "Added the entry.", "good");
+      btn.textContent = label;
+      if (failed.length) toast("The entry was saved, but not " + (failed.length === 1 ? "this photo" : "these photos") + ". " + failed.join(" "), "bad");
+      else toast(editing ? "Saved your changes to the entry." : "Added the entry.", "good");
       editing = null;
       await load();
     }
@@ -125,7 +149,96 @@
         el("label", { class: "check-item" }, lineTest, "The ISP ran a line test"), lineNotes),
       field("What the lights showed", "On the NTD, NTU or modem (the box where the line comes in), as you saw them.", lights),
       field("Notes", null, notes),
+      data.locked ? null : field("Photos", "Of the lights, a cable or the pit outside, say: JPEG or PNG, up to " + (lim.photos || 4) + ", " + Math.round((lim.photo_bytes || 10485760) / 1048576) + " MB each. They're kept without the location and camera details a phone adds, at most 2048 pixels across.", photos.node),
       err, buttons);
+  }
+
+  /* ---------- photos ---------- */
+
+  const shown = new Map(); // a kept photo's hash -> its data: URL
+
+  // photoURL loads a kept photo for an img (once; then it's remembered).
+  async function photoURL(hash) {
+    if (!shown.has(hash)) {
+      const r = await NT.get("/api/diagnostics/photo?h=" + encodeURIComponent(hash));
+      shown.set(hash, "data:image/jpeg;base64," + r.jpeg);
+    }
+    return shown.get(hash);
+  }
+
+  function photoImg(hash, alt) {
+    const img = el("img", { class: "diag-thumb", alt: alt || "A photo with no caption" });
+    photoURL(hash).then(u => { img.src = u; }, () => { img.alt = "This photo can't be shown."; });
+    return img;
+  }
+
+  // photoPicker is the form's photos: those the entry has (each with its
+  // caption, and Remove), and new ones picked from files.
+  function photoPicker(e, lim) {
+    const max = lim.photos || 4;
+    const maxBytes = lim.photo_bytes || 10485760;
+    const kept = (e.photos || []).map(p => ({ sha256: p.sha256, caption: p.caption || "" }));
+    const fresh = []; // { name, data (base64), url, caption }
+    let loading = 0;
+    const list = el("div", { class: "diag-photos" });
+    const note = el("div", { class: "set-error", role: "alert" });
+    const input = el("input", { type: "file", accept: "image/jpeg,image/png", multiple: true, hidden: true });
+    const add = el("button", { class: "btn small-btn", type: "button", onclick: () => input.click() }, "Add photos…");
+    input.addEventListener("change", () => {
+      note.textContent = "";
+      for (const f of Array.from(input.files)) {
+        if (kept.length + fresh.length >= max) { note.textContent = "An entry takes " + max + " photos at most."; break; }
+        if (!/^image\/(jpeg|png)$/.test(f.type) && !/\.(jpe?g|png)$/i.test(f.name)) {
+          note.textContent = f.name + ": only JPEG and PNG photos can be added. An iPhone's HEIC photo: share it as a JPEG, or set Settings > Camera > Formats to Most Compatible.";
+          continue;
+        }
+        if (f.size > maxBytes) { note.textContent = f.name + " is " + (f.size / 1048576).toFixed(1) + " MB: " + Math.round(maxBytes / 1048576) + " MB at most."; continue; }
+        const p = { name: f.name, data: "", url: "", caption: "" };
+        fresh.push(p);
+        loading++;
+        const rd = new FileReader();
+        rd.onload = () => { p.url = rd.result; p.data = String(rd.result).replace(/^data:[^,]*,/, ""); loading--; draw(); };
+        rd.onerror = () => { fresh.splice(fresh.indexOf(p), 1); note.textContent = f.name + " can't be read."; loading--; draw(); };
+        rd.readAsDataURL(f);
+      }
+      input.value = "";
+      draw();
+    });
+    function tile(img, p, label, remove) {
+      const cap = el("input", { type: "text", value: p.caption, maxlength: lim.caption || 200, placeholder: "Caption (optional)", "aria-label": "Caption for " + label });
+      cap.addEventListener("input", () => { p.caption = cap.value; });
+      return el("div", { class: "diag-photo" }, img, cap,
+        el("button", { class: "btn small-btn", type: "button", "aria-label": "Remove " + label, onclick: remove }, "Remove"));
+    }
+    function draw() {
+      list.replaceChildren(
+        ...kept.map((p, i) => tile(photoImg(p.sha256, p.caption), p, "photo " + (i + 1), () => { kept.splice(i, 1); draw(); })),
+        ...fresh.map(p => tile(p.url ? el("img", { class: "diag-thumb", src: p.url, alt: p.caption || p.name }) : el("div", { class: "diag-thumb muted small", text: "Loading…" }),
+          p, p.name, () => { fresh.splice(fresh.indexOf(p), 1); draw(); })));
+      add.hidden = kept.length + fresh.length >= max;
+    }
+    draw();
+    return {
+      node: el("div", {}, list, el("div", { class: "row" }, add), input, note),
+      kept: () => kept.map(p => ({ sha256: p.sha256, caption: p.caption })),
+      added: () => fresh.filter(p => p.data).map(p => ({ name: p.name, data: p.data, caption: p.caption })),
+      busy: () => loading > 0,
+    };
+  }
+
+  // showPhoto opens a photo at its full size.
+  function showPhoto(hash, caption) {
+    const back = el("div", { class: "dlg-back" });
+    const close = () => { document.removeEventListener("keydown", onKey); back.remove(); };
+    const onKey = k => { if (k.key === "Escape") { k.stopPropagation(); close(); } };
+    const shut = el("button", { class: "btn", onclick: close }, "Close");
+    back.append(el("div", { class: "card dlg diag-big", role: "dialog", "aria-modal": "true", "aria-label": caption || "Photo" },
+      photoImg(hash, caption), caption ? el("p", { class: "small", text: caption }) : null,
+      el("div", { class: "dlg-btns" }, shut)));
+    back.addEventListener("click", ev => { if (ev.target === back) close(); });
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(back);
+    shut.focus();
   }
 
   // send hands a change to the program: on a system install where the
@@ -150,14 +263,18 @@
       return card;
     }
     es.forEach((e, i) => {
-      const parts = el("dl", { class: "kv diag-kv" }, e.parts.flatMap(p => [el("dt", { text: p[0] }), el("dd", { class: "diag-v", text: p[1] })]));
+      const parts = e.parts.length ? el("dl", { class: "kv diag-kv" }, e.parts.flatMap(p => [el("dt", { text: p[0] }), el("dd", { class: "diag-v", text: p[1] })])) : null;
       const meta = "Added " + e.added_text + (e.edited_text ? " · edited " + e.edited_text : "");
       const btns = data.can_edit ? el("div", { class: "row" },
         el("button", { class: "btn small-btn", onclick: () => { editing = e; render(); const f = $("#diag-form"); if (f) f.scrollIntoView({ block: "start" }); } }, "Edit"),
         el("button", { class: "btn small-btn", onclick: () => confirmDelete(e) }, "Delete")) : null;
+      const pics = (e.photos || []).length ? el("div", { class: "diag-photos" }, e.photos.map((p, k) =>
+        el("figure", { class: "diag-photo" },
+          el("button", { class: "diag-thumb-btn", type: "button", "aria-label": "Open photo " + (k + 1) + (p.caption ? ": " + p.caption : ""), onclick: () => showPhoto(p.sha256, p.caption) }, photoImg(p.sha256, p.caption)),
+          p.caption ? el("figcaption", { class: "muted small", text: p.caption }) : null))) : null;
       card.append(el("div", { class: "diag-entry" },
         el("div", { class: "diag-head" }, el("b", { text: e.when_text }), i === 0 ? el("span", { class: "badge", text: "Latest" }) : null, el("span", { class: "grow" }), btns),
-        parts, el("div", { class: "muted small", text: meta })));
+        parts, pics, el("div", { class: "muted small", text: meta })));
     });
     return card;
   }

@@ -405,7 +405,9 @@ func WatchSpeedRequests(ctx context.Context, s *SpeedTests, dir, logDir string, 
 }
 
 // takeRequests reads and deletes the requests in dir. One that can't be
-// read is deleted unread.
+// read is deleted unread. Only one with a photo is read each time (#106):
+// the others wait for the next, so a few hundred MB of them are never read
+// at once.
 func takeRequests(dir string, now time.Time, seen map[string]bool) []SpeedRequest {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -413,6 +415,7 @@ func takeRequests(dir string, now time.Time, seen map[string]bool) []SpeedReques
 	}
 	var out []SpeedRequest
 	here := map[string]bool{}
+	large := false
 	for _, e := range entries {
 		name := e.Name()
 		here[name] = true
@@ -420,7 +423,11 @@ func takeRequests(dir string, now time.Time, seen map[string]bool) []SpeedReques
 			continue
 		}
 		path := filepath.Join(dir, name)
-		req, ok := readRequest(path, name, now)
+		req, ok, big := readRequest(path, name, now, !large)
+		if big && large {
+			continue // the next time
+		}
+		large = large || big
 		if os.Remove(path) != nil {
 			seen[name] = true
 		}
@@ -436,29 +443,41 @@ func takeRequests(dir string, now time.Time, seen map[string]bool) []SpeedReques
 	return out
 }
 
-func readRequest(path, name string, now time.Time) (SpeedRequest, bool) {
+// readRequest reads a request file. big says it's longer than a request
+// without a photo: it's read only when large is true.
+func readRequest(path, name string, now time.Time, large bool) (req SpeedRequest, ok, big bool) {
 	if !requestName.MatchString(name) {
-		return SpeedRequest{}, false
+		return SpeedRequest{}, false, false
 	}
 	f, err := platform.OpenNoFollow(path, os.O_RDONLY, 0)
 	if err != nil {
-		return SpeedRequest{}, false
+		return SpeedRequest{}, false, false
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return SpeedRequest{}, false
+		return SpeedRequest{}, false, false
 	}
 	if age := now.Sub(fi.ModTime()); age > requestMaxAge || age < -time.Minute {
-		return SpeedRequest{}, false
+		return SpeedRequest{}, false, false
 	}
-	b, err := io.ReadAll(io.LimitReader(f, diagRequestMax+1))
-	if err != nil || len(b) > diagRequestMax {
-		return SpeedRequest{}, false
+	limit := int64(diagRequestMax)
+	if fi.Size() > limit {
+		if !large {
+			return SpeedRequest{}, false, true
+		}
+		big, limit = true, diagPhotoRequestMax
 	}
-	req, err := ParseSpeedRequest(b)
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || int64(len(b)) > limit {
+		return SpeedRequest{}, false, big
+	}
+	req, err = ParseSpeedRequest(b)
+	if err == nil && len(b) > diagRequestMax && (req.Diagnostics == nil || len(req.Diagnostics.Photo) == 0) {
+		err = errors.New("the request is too long") // only a photo makes one this long
+	}
 	req.ID = strings.TrimSuffix(name, ".json")
-	return req, err == nil
+	return req, err == nil, big
 }
 
 // ReadSpeedStatus reads the service's status file. A test it says is running

@@ -19,6 +19,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
   - its IPv4 address and IPv6 prefix, and each change (`ADDRESS_CHANGES`, #104).
 
   Each dropout's evidence shows the traffic just before it, and any errors, speed or address changes near it. The Logs tab has a **Traffic** choice.
+- **Photos** on Diagnostics entries: up to four an entry (JPEG or PNG, up to 10 MB each), each with an optional caption, from the Diagnostics tab or `droptrace diagnostics photo N FILE`. DropTrace keeps its own copy without the location and camera details a phone adds, the right way up and at most 2048 pixels across. The fault report prints the latest entry's photos small with their captions, the evidence ZIP and the Viewer export carry them all, and the raw log's `DIAGNOSTICS` line records each photo's SHA-256 (#106).
 
 ### Changed
 

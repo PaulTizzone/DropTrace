@@ -5,6 +5,8 @@ package analyser
 import (
 	"bytes"
 	"fmt"
+	"image/color"
+	"image/jpeg"
 	"math"
 	"slices"
 	"sort"
@@ -62,6 +64,15 @@ type pdf struct {
 	doc, se, tocElem *selem
 	mcids            []int
 	raw              bool // inside marked content or an artifact already
+	// The photos drawn (#106), as /Im0, /Im1 … on every page.
+	images []pdfImage
+}
+
+// pdfImage is a JPEG drawn in the report, embedded as it is (DCTDecode).
+type pdfImage struct {
+	jpg  []byte
+	w, h int
+	gray bool
 }
 
 func newPDF() *pdf {
@@ -627,6 +638,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			latest = append(latest, []string{part[0], part[1]})
 		}
 		p.kvTable(latest)
+		p.diagPhotos(ds[0], rep.photo)
 		if len(ds) > 1 {
 			var earlier [][]string
 			for i, e := range ds[1:] {
@@ -634,7 +646,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 					earlier = append(earlier, []string{"", fmt.Sprintf("And %d earlier, in diagnostics.json in the evidence pack.", len(ds)-1-diagEarlierMax)})
 					break
 				}
-				earlier = append(earlier, []string{e.WhenText("2 Jan 2006 15:04"), e.Summary()})
+				earlier = append(earlier, []string{e.WhenText("2 Jan 2006 15:04"), strings.TrimSpace(e.Summary() + " " + e.PhotosNote())})
 			}
 			p.subhead("Earlier entries")
 			p.table([]string{"When", "What you noted"}, []float64{.3, .7}, earlier, nil, false)
@@ -1077,6 +1089,66 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 
 var sevColor = map[string]rgb{"critical": rgb{0.78, 0.12, 0.14}, "high": rgb{0.93, 0.45, 0.22}, "medium": rgb{0.93, 0.68, 0.10}, "low": cBlue, "info": cMuted}
 
+// diagPhotos draws an entry's photos small, side by side, each a Figure
+// described by its caption (or a description made for it), with the
+// caption under it (#106). read gets a photo's JPEG by its hash.
+func (p *pdf) diagPhotos(e DiagEntry, read func(string) ([]byte, error)) {
+	if len(e.Photos) == 0 {
+		return
+	}
+	const gap, boxH, capSize, capLine = 10.0, 110.0, 7.0, 9.0
+	cw := (pageW - 2*margin - gap*float64(DiagMaxPhotos-1)) / float64(DiagMaxPhotos)
+	type cell struct {
+		img    int // index in p.images, or -1: it can't be read
+		dw, dh float64
+		lines  []string
+	}
+	var cells []cell
+	tallest := 0
+	for i, ph := range e.Photos {
+		c := cell{img: -1}
+		if read != nil {
+			if b, err := read(ph.SHA256); err == nil {
+				if cfg, err := jpeg.DecodeConfig(bytes.NewReader(b)); err == nil && cfg.Width > 0 && cfg.Height > 0 &&
+					(cfg.ColorModel == color.YCbCrModel || cfg.ColorModel == color.GrayModel) {
+					sc := math.Min(cw/float64(cfg.Width), boxH/float64(cfg.Height))
+					c.dw, c.dh = float64(cfg.Width)*sc, float64(cfg.Height)*sc
+					p.images = append(p.images, pdfImage{jpg: b, w: cfg.Width, h: cfg.Height, gray: cfg.ColorModel == color.GrayModel})
+					c.img = len(p.images) - 1
+				}
+			}
+		}
+		text := ph.Caption
+		if text == "" {
+			text = fmt.Sprintf("Photo %d", i+1)
+		}
+		c.lines = spaced(wrapText(text, cw, capSize, "F1"))
+		tallest = max(tallest, len(c.lines))
+		cells = append(cells, c)
+	}
+	p.ensure(boxH + 6 + float64(tallest)*capLine + 10)
+	p.y += 4
+	top := p.y
+	for i, c := range cells {
+		x := margin + float64(i)*(cw+gap)
+		if c.img >= 0 {
+			y := top + boxH - c.dh // their feet on one line
+			p.figure(PhotoAlt(e, i), func() {
+				fmt.Fprintf(p.cur, "q %.2f 0 0 %.2f %.2f %.2f cm /Im%d Do Q\n", c.dw, c.dh, x, pageH-y-c.dh, c.img)
+			})
+		} else {
+			p.rect(x, top, cw, boxH, cPanel)
+			p.in("P", func() { p.text(x+6, top+boxH/2, 7.5, "F1", cMuted, "This photo can't be read.") })
+		}
+		p.in("P", func() {
+			for j, l := range c.lines {
+				p.text(x, top+boxH+6+capSize+float64(j)*capLine, capSize, "F1", cMuted, l)
+			}
+		})
+	}
+	p.y = top + boxH + 6 + float64(tallest)*capLine + 8
+}
+
 // subhead is a small heading inside a section, listed in the contents and
 // bookmarks as itself.
 func (p *pdf) subhead(s string) { p.subheadAs(s, s) }
@@ -1378,6 +1450,15 @@ func (p *pdf) bytes(rep *Report) []byte {
 	tags := map[int]string{}
 	last := tagBase - 1
 	tagged := p.writeTags(func() int { last++; return last }, func(n int, b string) { tags[n] = b }, pageObj, linkObj, pdfTitle)
+	// The photos come last, after the structure tree.
+	xobjects := ""
+	if len(p.images) > 0 {
+		var ims []string
+		for i := range p.images {
+			ims = append(ims, fmt.Sprintf("/Im%d %d 0 R", i, last+1+i))
+		}
+		xobjects = " /XObject << " + strings.Join(ims, " ") + " >>"
+	}
 	dests := map[string]string{}
 	for _, e := range p.toc {
 		// A little above the heading, keeping the reader's zoom.
@@ -1424,7 +1505,7 @@ func (p *pdf) bytes(rep *Report) []byte {
 			annot = " /Annots [" + strings.Join(annots, " ") + "]"
 		}
 		// /Tabs /S: the tab key goes through the links in reading order.
-		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents %d 0 R%s /StructParents %d /Tabs /S >>", pageW, pageH, 8+2*i, annot, i))
+		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>%s >> /Contents %d 0 R%s /StructParents %d /Tabs /S >>", pageW, pageH, xobjects, 8+2*i, annot, i))
 		obj(fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", pg.Len(), pg.String()))
 	}
 	// Links go straight to their page (explicit destinations open in more
@@ -1447,6 +1528,13 @@ func (p *pdf) bytes(rep *Report) []byte {
 	}
 	for n := tagBase; n <= last; n++ {
 		obj(tags[n])
+	}
+	for _, im := range p.images {
+		cs := "/DeviceRGB"
+		if im.gray {
+			cs = "/DeviceGray"
+		}
+		obj(fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream", im.w, im.h, cs, len(im.jpg), im.jpg))
 	}
 	xref := out.Len()
 	fmt.Fprintf(&out, "xref\n0 %d\n0000000000 65535 f \n", len(offsets)+1)

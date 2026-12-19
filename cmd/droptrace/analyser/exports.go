@@ -237,6 +237,13 @@ func SummaryText(rep *Report) string {
 		for _, part := range ds[0].DiagParts() {
 			fmt.Fprintf(&b, "  %s: %s\n", part[0], wrap(strings.ReplaceAll(part[1], "\n", " "), 66, "    "))
 		}
+		for k, ph := range ds[0].Photos {
+			text := ph.Caption
+			if text == "" {
+				text = "(no caption)"
+			}
+			fmt.Fprintf(&b, "  Photo %d: %s\n", k+1, wrap(text+" (in the evidence ZIP: "+DiagPhotoZipName(ph.SHA256)+")", 66, "    "))
+		}
 		for i, e := range ds[1:] {
 			if i == 0 {
 				b.WriteString("Earlier:\n")
@@ -245,7 +252,7 @@ func SummaryText(rep *Report) string {
 				fmt.Fprintf(&b, "  And %d earlier, in diagnostics.json in the evidence pack.\n", len(ds)-1-diagEarlierMax)
 				break
 			}
-			fmt.Fprintf(&b, "  %s  %s\n", e.WhenText("2006-01-02 15:04"), wrap(e.Summary(), 52, "                    "))
+			fmt.Fprintf(&b, "  %s  %s\n", e.WhenText("2006-01-02 15:04"), wrap(strings.TrimSpace(e.Summary()+" "+e.PhotosNote()), 52, "                    "))
 		}
 		b.WriteString("\n")
 	}
@@ -487,7 +494,9 @@ logs/          The raw log for each day: every ping, check and traceroute,
                Days logged by the scripts edition also have a hits log.
                diagnostics.json, when there is one, is every entry the
                customer made in the Diagnostics tab: their own account of
-               what they tried and what was going on, not measured
+               what they tried and what was going on, not measured.
+               diagnostics/ holds the entries' photos, each named by its
+               SHA-256, which the raw log's DIAGNOSTICS lines record
 
 Timestamps include the UTC offset, e.g. +1100.
 `
@@ -517,6 +526,15 @@ Timestamps include the UTC offset, e.g. +1100.
 			}
 			return err
 		})
+		if err == nil { // and their photos (#106), as kept: JPEGs, so stored as they are
+			err = eachDiagPhoto(store.Dir, func(name string, jpg []byte) error {
+				f, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store, Modified: time.Now()})
+				if err == nil {
+					_, err = f.Write(jpg)
+				}
+				return err
+			})
+		}
 		if err != nil {
 			return err
 		}
