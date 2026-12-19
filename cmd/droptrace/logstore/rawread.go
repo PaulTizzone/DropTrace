@@ -410,9 +410,9 @@ func ParseTraffic(text string) (Traffic, error) {
 }
 
 var (
-	healthLinkRe  = regexp.MustCompile(`^(.+) link (\d{1,7}) Mbps(?: (full|half) duplex)?(?: \(was (\d{1,7}) Mbps(?: (full|half) duplex)?\))?$`)
-	healthErrRe   = regexp.MustCompile(`^(.+) errors in (\d{1,7})s: (\d{1,18}) receive(?: \((\d{1,18}) CRC\))?, (\d{1,18}) send$`)
-	healthDropsRe = regexp.MustCompile(`^(.+) link dropped (\d{1,7}) times? between checks$`)
+	healthLinkRe  = regexp.MustCompile(`^(\S(?:.*\S)?) link (\d{1,7}) Mbps(?: (full|half) duplex)?(?: \(was (\d{1,7}) Mbps(?: (full|half) duplex)?\))?$`)
+	healthErrRe   = regexp.MustCompile(`^(\S(?:.*\S)?) errors in (\d{1,7})s: (\d{1,18}) receive(?: \((\d{1,18}) CRC\))?, (\d{1,18}) send$`)
+	healthDropsRe = regexp.MustCompile(`^(\S(?:.*\S)?) link dropped (\d{1,7}) times? between checks$`)
 )
 
 // ParseAdapterHealth reads an ADAPTER line about the adapter's health: its
@@ -440,7 +440,7 @@ func ParseAdapterHealth(text string) (AdapterHealth, error) {
 	return AdapterHealth{}, fmt.Errorf("can't read %q", text)
 }
 
-var addressRe = regexp.MustCompile(`^(.+) (IPv4|IPv6 prefix) (none|[0-9a-fA-F.:/, ]+?)(?: \(was (none|[0-9a-fA-F.:/, ]+)\))?$`)
+var addressRe = regexp.MustCompile(`^(\S(?:.*\S)?) (IPv4|IPv6 prefix) (none|[0-9a-fA-F.:/, ]+?)(?: \(was (none|[0-9a-fA-F.:/, ]+)\))?$`)
 
 // ParseAddress reads an ADDRESS line's text.
 func ParseAddress(text string) (Address, error) {
