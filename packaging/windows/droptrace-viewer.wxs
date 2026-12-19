@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The DropTrace Viewer's MSI (WiX Toolset v5, #112). Built by
+  packaging/windows/build.ps1 beside DropTrace's own MSI; the portable
+  droptrace-viewer-windows-<arch>.exe stays too.
+
+  Only the Viewer: no service, no settings, no custom actions, nothing that
+  needs an administrator. It installs for the person running it, with no UAC
+  prompt (into %LOCALAPPDATA%\Programs\DropTrace Viewer), or for everyone on
+  the machine (Program Files) from an administrator's command prompt:
+    msiexec /i DropTrace-Viewer-<version>-x64-setup.msi                 (just me)
+    msiexec /i DropTrace-Viewer-<version>-x64-setup.msi ALLUSERS=1      (everyone)
+
+  Its file name doesn't end in -<arch>.msi: DropTrace v0.7 and older take any
+  file that does as their own update.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="DropTrace Viewer" Manufacturer="DropTrace (github.com/PaulTizzone)" Version="$(Version)"
+           UpgradeCode="3afa1c92-734d-4931-9068-54c2062e6e4f" Scope="perUserOrMachine" InstallerVersion="500" Compressed="yes">
+    <SummaryInformation Description="DropTrace Viewer: shows DropTrace logs from another computer, read-only" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of the DropTrace Viewer is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" />
+    <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="The DropTrace Viewer needs 64-bit Windows 10 or Windows Server 2016 or later." />
+
+    <Icon Id="AppIcon" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/PaulTizzone/droptrace/blob/main/docs/viewer.md" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/PaulTizzone/droptrace" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="DropTrace Viewer">
+        <Component Id="ViewerExe">
+          <File Id="ViewerExeFile" Source="$(BinDir)\droptrace-viewer.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="WebView2Loader">
+          <File Id="WebView2LoaderDll" Source="$(BinDir)\WebView2Loader.dll" KeyPath="yes" />
+        </Component>
+        <Component Id="ViewerIcon">
+          <File Id="ViewerIconFile" Name="droptrace-viewer.ico" Source="$(IconFile)" KeyPath="yes" />
+        </Component>
+        <Component Id="License">
+          <File Id="LicenseFile" Source="$(BinDir)\LICENSE.txt" KeyPath="yes" />
+        </Component>
+        <Component Id="Notice">
+          <File Id="NoticeFile" Source="$(BinDir)\NOTICE.txt" KeyPath="yes" />
+        </Component>
+
+        <!-- "Open with" for the files it opens (a Viewer export or evidence ZIP, a
+             .tar.gz of logs). Only offered: it never becomes the default app.
+             HKMU is HKCU for a per-user install and HKLM for everyone. -->
+        <Component Id="OpenWith">
+          <RegistryKey Root="HKMU" Key="Software\Classes\DropTrace.Viewer.File">
+            <RegistryValue Type="string" Value="DropTrace logs" KeyPath="yes" />
+            <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[#ViewerIconFile]&quot;" />
+            <RegistryValue Key="shell\open" Name="FriendlyAppName" Type="string" Value="DropTrace Viewer" />
+            <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[#ViewerExeFile]&quot; &quot;%1&quot;" />
+          </RegistryKey>
+          <RegistryValue Root="HKMU" Key="Software\Classes\Applications\droptrace-viewer.exe" Name="FriendlyAppName" Type="string" Value="DropTrace Viewer" />
+          <RegistryValue Root="HKMU" Key="Software\Classes\.zip\OpenWithProgids" Name="DropTrace.Viewer.File" Type="string" Value="" />
+          <RegistryValue Root="HKMU" Key="Software\Classes\.gz\OpenWithProgids" Name="DropTrace.Viewer.File" Type="string" Value="" />
+          <RegistryValue Root="HKMU" Key="Software\Classes\.tgz\OpenWithProgids" Name="DropTrace.Viewer.File" Type="string" Value="" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="ViewerShortcut" Name="DropTrace Viewer" Description="View DropTrace logs from another computer, read-only"
+                  Target="[#ViewerExeFile]" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKMU" Key="Software\DropTrace\Viewer" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="DropTrace Viewer" Level="1">
+      <ComponentRef Id="ViewerExe" />
+      <ComponentRef Id="WebView2Loader" />
+      <ComponentRef Id="ViewerIcon" />
+      <ComponentRef Id="License" />
+      <ComponentRef Id="Notice" />
+      <ComponentRef Id="OpenWith" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

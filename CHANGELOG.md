@@ -8,6 +8,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Added
 
+- The **Viewer can be installed**: on Windows from its own MSI (`DropTrace-Viewer-…-setup.msi`), just for you with no administrator needed, or for everyone with `ALLUSERS=1`. It's in the Start menu and in **Open with** for ZIP and `.tar.gz` files. The portable `.exe` stays ([Viewer](docs/viewer.md#get-it), #112).
 - The OpenSSF Scorecard runs weekly and on every push to main, with its results in code scanning and published to OpenSSF and a badge in the README, so the security baselines' Scorecard rows are measured (#97).
 - Settings DropTrace no longer has (such as `DROP_AFTER` or `TARGET`) can be taken out of the config files: **Remove …** on the note at the top of Settings, or `droptrace set --clear-removed` (#107).
 - A [Network lockdown](docs/network-lockdown.md) page: what DropTrace needs from the network, what's optional, and how to allow only that (#113).

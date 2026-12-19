@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Builds droptrace for one architecture: both programs, the MSI
-  and a portable ZIP. GitHub Actions runs this for each release; it also
+  Builds droptrace for one architecture: the programs, DropTrace's MSI,
+  the Viewer's MSI and a portable ZIP. GitHub Actions runs this for each release; it also
   works on any Windows PC with Go and the .NET SDK installed.
 .EXAMPLE
   .\packaging\windows\build.ps1 -Version v1.0.0 -Arch x64
@@ -33,7 +33,7 @@ if ($LASTEXITCODE) { throw 'go build (service) failed' }
 go build -trimpath -ldflags "$ld -H=windowsgui -X main.defaultCommand=tray" -o "$bin\droptrace-gui.exe" ./cmd/droptrace
 if ($LASTEXITCODE) { throw 'go build (tray) failed' }
 # The DropTrace Viewer: the same program again, opening the Viewer by default.
-# Portable only (not in the MSI): one .exe that runs from anywhere.
+# Not in DropTrace's MSI: it has its own (below), and runs portable too.
 go build -trimpath -ldflags "$ld -H=windowsgui -X main.defaultCommand=viewer" -o "$bin\droptrace-viewer.exe" ./cmd/droptrace
 if ($LASTEXITCODE) { throw 'go build (viewer) failed' }
 Remove-Item Env:GOOS, Env:GOARCH
@@ -69,6 +69,12 @@ $msi = Join-Path $OutDir "DropTrace-$Version-$Arch.msi"
 wix build packaging\windows\droptrace.wxs -arch $Arch -ext WixToolset.Util.wixext `
     -d "Version=$msiVersion" -d "BinDir=$bin" -d "IconFile=$OutDir\app.ico" -o $msi
 if ($LASTEXITCODE) { throw 'wix build failed' }
+# The Viewer's own MSI (#112): per-user by default, or for everyone with ALLUSERS=1.
+# Its name mustn't end in -<arch>.msi: DropTrace v0.7 and older update from any file that does.
+$viewerMsi = Join-Path $OutDir "DropTrace-Viewer-$Version-$Arch-setup.msi"
+wix build packaging\windows\droptrace-viewer.wxs -arch $Arch `
+    -d "Version=$msiVersion" -d "BinDir=$bin" -d "IconFile=$OutDir\app.ico" -o $viewerMsi
+if ($LASTEXITCODE) { throw 'wix build (Viewer) failed' }
 
 # Portable ZIP: the two programs and the loader, for use without installing.
 $zipOut = Join-Path $OutDir "DropTrace-$Version-$Arch.zip"
@@ -79,4 +85,4 @@ Compress-Archive -Force -Path "$stage\*" -DestinationPath $zipOut
 # A bare copy of the program too, for scripts that only need the CLI.
 Copy-Item -Force "$bin\droptrace.exe" (Join-Path $OutDir "droptrace-windows-$goarch.exe")
 Copy-Item -Force "$bin\droptrace-viewer.exe" (Join-Path $OutDir "droptrace-viewer-windows-$goarch.exe")
-Write-Host "Built $msi and $zipOut"
+Write-Host "Built $msi, $viewerMsi and $zipOut"

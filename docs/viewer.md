@@ -2,13 +2,23 @@
 
 The Viewer shows DropTrace logs from another computer in the same dashboard as the desktop app: **Overview**, **Details**, **Logs** and **Export**, read-only. Use it when the logs were recorded somewhere without a dashboard (the CLI, a server with its web page off, Docker) or when you want to look at them on another machine, or hand them to someone who doesn't have DropTrace installed.
 
-Nothing is installed, nothing is sent anywhere, and the files you open are never changed.
+Nothing is sent anywhere, and the files you open are never changed. Install it, or run it portable without installing anything.
 
 > **More detail:** the [Viewer page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Viewer) has the AppImage and file-dialog troubleshooting, what's in a Viewer export, how files are unpacked and where it shows.
 
 ## Get it
 
-Download it from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest). It's portable: one file, nothing to install, and nothing left behind.
+Download it from the [latest release](https://github.com/PaulTizzone/droptrace/releases/latest).
+
+**Installed:**
+
+| System | File | Install |
+|---|---|---|
+| Windows 10/11, Server 2016+ | `DropTrace-Viewer-<version>-x64-setup.msi` (or `-arm64-setup.msi`) | Double-click it: it installs for you alone, with no administrator needed. For everyone on the computer, from an administrator's command prompt: `msiexec /i DropTrace-Viewer-<version>-x64-setup.msi ALLUSERS=1` |
+
+Open it from the Start menu (**DropTrace Viewer**), or right-click a ZIP, `.tar.gz` or `.tgz` → **Open with** → **DropTrace Viewer** (it's offered there, never made the default). It doesn't update itself: install a newer release's file over it. Remove it in Settings → Apps.
+
+**Portable** (one file, nothing installed, nothing left behind):
 
 | System | File | To open a file |
 |---|---|---|
