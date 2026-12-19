@@ -30,6 +30,9 @@ type CheckResult struct {
 }
 
 func ShortErr(err error) string {
+	if w := winsockErr(err); w != "" {
+		return w
+	}
 	s := err.Error()
 	switch {
 	case strings.Contains(s, "i/o timeout"), strings.Contains(s, "deadline exceeded"):
