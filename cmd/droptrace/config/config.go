@@ -347,8 +347,6 @@ func UnusedKeys() map[string]string {
 		out["EVENT_WRONG_NETWORK"] = "Docker has no wrong-network check: each container keeps to its own profile"
 	}
 	if platform.UserMode() {
-		noTrace := "in user mode, pings can't trace the route"
-		out["HOP_COUNT"], out["TRACE_EVERY"], out["TRACE_MAX_HOPS"] = noTrace, noTrace, noTrace
 		out["WEB_FIREWALL"] = "in user mode no firewall ports are opened"
 		out["WEB_SETTINGS"] = "in user mode there's no web page"
 	}

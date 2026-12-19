@@ -43,7 +43,7 @@ func TestUnusedSettings(t *testing.T) {
 	delete(vals, "WEB_PORT")
 
 	t.Setenv("DT_USER_MODE", "1")
-	if got, want := unused(), []string{"TRACE_EVERY", "WEB_FIREWALL", "UPDATE_CHECK"}; !reflect.DeepEqual(got, want) {
+	if got, want := unused(), []string{"WEB_FIREWALL", "UPDATE_CHECK"}; !reflect.DeepEqual(got, want) { // user mode traces through ping sockets (#110)
 		t.Errorf("user mode: %v, want %v", got, want)
 	}
 
