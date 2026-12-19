@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DropTrace Viewer
+GenericName=Log viewer
+Comment=View DropTrace logs from another computer, read-only
+Exec=droptrace-viewer %f
+Icon=io.github.paultizzone.DropTrace.Viewer
+Terminal=false
+Categories=Network;Monitor;
+Keywords=internet;dropout;ISP;network;log;
+MimeType=application/zip;application/gzip;application/x-compressed-tar;

@@ -15,8 +15,11 @@ Download it from the [latest release](https://github.com/PaulTizzone/droptrace/r
 | System | File | Install |
 |---|---|---|
 | Windows 10/11, Server 2016+ | `DropTrace-Viewer-<version>-x64-setup.msi` (or `-arm64-setup.msi`) | Double-click it: it installs for you alone, with no administrator needed. For everyone on the computer, from an administrator's command prompt: `msiexec /i DropTrace-Viewer-<version>-x64-setup.msi ALLUSERS=1` |
+| Debian, Ubuntu | `DropTrace-Viewer-<version>-amd64.deb` (or `-arm64`) | `sudo apt install ./DropTrace-Viewer-<version>-amd64.deb` |
+| Fedora, RHEL, openSUSE | `DropTrace-Viewer-<version>-amd64.rpm` (or `-arm64`) | `sudo dnf install ./DropTrace-Viewer-<version>-amd64.rpm` (openSUSE: `sudo zypper install`). The package isn't signed, so dnf says it skipped the OpenPGP check, and plain `rpm -i` refuses it on Fedora: check it against `SHA256SUMS` instead |
+| Arch, CachyOS, Manjaro | `DropTrace-Viewer-<version>-amd64.pkg.tar.zst` (or `-arm64`) | `sudo pacman -U DropTrace-Viewer-<version>-amd64.pkg.tar.zst` |
 
-Open it from the Start menu (**DropTrace Viewer**), or right-click a ZIP, `.tar.gz` or `.tgz` → **Open with** → **DropTrace Viewer** (it's offered there, never made the default). It doesn't update itself: install a newer release's file over it. Remove it in Settings → Apps.
+Open it from the Start menu or your desktop's app menu (**DropTrace Viewer**), or right-click a ZIP, `.tar.gz` or `.tgz` → **Open with** → **DropTrace Viewer** (it's offered there, never made the default). It doesn't update itself: install a newer release's file over it. Remove it in Settings → Apps on Windows, or with your package manager (`sudo apt remove droptrace-viewer`, `sudo dnf remove droptrace-viewer`, `sudo pacman -R droptrace-viewer`). On Linux the packages hold the same program as the AppImage, so it shows the dashboard in your browser, and the Open box needs kdialog or zenity: apt and dnf install them with it, and on Arch install `zenity` or `kdialog` yourself.
 
 **Portable** (one file, nothing installed, nothing left behind):
 

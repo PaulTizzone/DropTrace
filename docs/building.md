@@ -10,7 +10,7 @@ The editions are the same code in `cmd/droptrace`, and each builds on the one be
 |---|---|---|
 | `droptrace` | `go build ./cmd/droptrace` | The **CLI** (any OS; static, no cgo), and the **server**: the same file installed as a service, which starts it with `droptrace service`. Its web page and `/metrics` are built in, off until `WEB_PORT` is set. On Windows it includes the tray and window too (plain Win32 calls, no cgo). |
 | `droptrace-gui` | Linux: `CGO_ENABLED=1 go build -tags gui -ldflags "-X main.defaultCommand=tray" ./cmd/droptrace`. Windows: `-H=windowsgui -X main.defaultCommand=tray` | The **desktop app**'s tray and window, beside the server. The Linux build needs GTK 3, WebKitGTK 4.1 and Ayatana AppIndicator development packages (below). |
-| [Viewer](viewer.md) | `go build -ldflags "-X main.defaultCommand=viewer" ./cmd/droptrace` | The **Viewer**: the program that only opens the Viewer, so the monitor never runs (every edition also has `droptrace viewer`). Released as `droptrace-viewer.exe` (with `-H=windowsgui`), portable and in its own MSI (`packaging/windows/droptrace-viewer.wxs`), and as an AppImage (`packaging/linux/build-appimage.sh`). |
+| [Viewer](viewer.md) | `go build -ldflags "-X main.defaultCommand=viewer" ./cmd/droptrace` | The **Viewer**: the program that only opens the Viewer, so the monitor never runs (every edition also has `droptrace viewer`). Released as `droptrace-viewer.exe` (with `-H=windowsgui`), portable and in its own MSI (`packaging/windows/droptrace-viewer.wxs`), and as an AppImage (`packaging/linux/build-appimage.sh`) and .deb, .rpm and Arch packages (`packaging/linux/build-packages.sh`). |
 
 `about.Edition()` names what's running, in `droptrace version`, the dashboard and each log's first line: `viewer` and `gui` from the build, `server` for `droptrace service`, and `cli` otherwise. So every edition reads the config, pings, works out verdicts, writes logs and makes reports with exactly the same code. Only the front end differs.
 
@@ -44,6 +44,7 @@ The GTK packages are only for the desktop app; leave them out to build the CLI.
 ./build.sh gui         # the Linux desktop app            -> dist/droptrace-gui
 ./build.sh viewer      # the Viewer for this machine       -> dist/droptrace-viewer
 packaging/linux/build-appimage.sh v1.0.0 amd64   # the Viewer AppImage (x86_64 build machine; downloads the pinned appimagetool and runtime)
+packaging/linux/build-packages.sh v1.0.0 amd64   # the Viewer's .deb, .rpm and Arch packages (needs dpkg-deb, rpmbuild and Docker)
 configurator/build.sh  # the Configurator (the program built for WebAssembly) -> dist/configurator/
 ./build.sh --all       # the CLI for Linux and Windows, every CPU, plus SHA256SUMS
 go test ./...           # the tests (CI also runs them with -race)
@@ -86,7 +87,7 @@ GitHub Actions then tests everything and builds, in parallel:
 
 | Job | Makes |
 |---|---|
-| CLI | `droptrace-linux-*` (amd64, arm64, armv7, armv6, 386, riscv64) and the Viewer's `DropTrace-Viewer-vX.Y.Z-amd64.AppImage` / `-arm64` |
+| CLI | `droptrace-linux-*` (amd64, arm64, armv7, armv6, 386, riscv64) and the Viewer's `DropTrace-Viewer-vX.Y.Z-amd64.AppImage`, `.deb`, `.rpm` and `.pkg.tar.zst` / `-arm64` |
 | Linux desktop app | `droptrace-gui-linux-amd64` and `-arm64` (built on Ubuntu 22.04, so they run on newer distros) |
 | Windows | `DropTrace-vX.Y.Z-x64.msi` / `-arm64.msi`, portable ZIPs, `droptrace-windows-*.exe`, the Viewer's `DropTrace-Viewer-vX.Y.Z-x64-setup.msi` / `-arm64-setup.msi` and `droptrace-viewer-windows-amd64.exe` / `-arm64.exe`, `install.ps1` |
 | Docker (`docker.yml`) | `ghcr.io/paultizzone/droptrace` for amd64, arm64 and armv7, with an SBOM and signed build provenance |
@@ -119,7 +120,7 @@ Version numbers come from the tag only: `droptrace version` shows it.
 | `cmd/droptrace/web/` | The dashboard page and its Go package, shared by the web page, both desktop apps and the Viewer |
 | `cmd/droptrace/desktop/` | The Linux desktop files (menu entry and icon named after the app ID `io.github.paultizzone.DropTrace`, autostart, polkit policy), embedded in the program |
 | `packaging/windows/` | The MSIs (WiX: `droptrace.wxs`, and the Viewer's `droptrace-viewer.wxs`), their build script (which also builds the Viewer's `.exe`), `install.ps1`, and `devvm/`: setup scripts for the Windows development VM (not for installed systems) |
-| `packaging/linux/` | `build-appimage.sh`: the Viewer as an AppImage |
+| `packaging/linux/` | The Viewer's Linux packaging: `build-appimage.sh` (AppImage), `build-packages.sh` (.deb, .rpm, Arch), and `viewer/`: its menu entry and AppStream metadata |
 | `.github/workflows/` | CI, the release, the Docker image, the Configurator's GitHub Pages site, and the scheduled checks; `.github/release-notes.sh` takes a release's notes from `CHANGELOG.md` |
 
 Inside `cmd/droptrace/`, one Go package per folder. Each one uses only the packages above it in this table:

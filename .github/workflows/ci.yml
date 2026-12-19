@@ -61,6 +61,17 @@ jobs:
             > /tmp/vlogs/droptrace-2026-12-04.log
           timeout 5 "./$f" --appimage-extract-and-run /tmp/vlogs --no-open | tee /tmp/viewer.out || true
           grep -q 'http://127.0.0.1:' /tmp/viewer.out
+      - name: Build the Viewer's .deb, .rpm and Arch packages, and install the .deb
+        run: |
+          sudo apt-get update && sudo apt-get install -y rpm
+          bash packaging/linux/build-packages.sh v0.0.0-ci amd64
+          sudo apt-get install -y --no-install-recommends ./dist/DropTrace-Viewer-v0.0.0-ci-amd64.deb
+          droptrace-viewer version
+          timeout 5 droptrace-viewer /tmp/vlogs --no-open | tee /tmp/viewer.out || true
+          grep -q 'http://127.0.0.1:' /tmp/viewer.out
+          sudo apt-get remove -y droptrace-viewer
+          rpm -qp --nosignature --info dist/DropTrace-Viewer-v0.0.0-ci-amd64.rpm | head -4
+          tar --zstd -tf dist/DropTrace-Viewer-v0.0.0-ci-amd64.pkg.tar.zst | grep -qx usr/bin/droptrace-viewer
 
   vulncheck:
     name: govulncheck (known vulnerabilities, with the release's Go)
@@ -226,6 +237,7 @@ jobs:
           & $exe --config "$env:TEMP\dt.conf" check
           # Exit code 1 is fine here (no service installed); a crash isn't.
           if (-not (Test-Path 'dist/droptrace-viewer-windows-amd64.exe')) { throw 'no Viewer exe' }
+          if (-not (Test-Path 'dist/DropTrace-Viewer-v0.0.0-ci-x64-setup.msi')) { throw 'no Viewer MSI' }
           & $exe --config "$env:TEMP\dt.conf" status; if ($LASTEXITCODE -gt 2) { exit 1 } else { exit 0 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

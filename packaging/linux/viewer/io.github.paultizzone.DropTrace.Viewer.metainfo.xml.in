@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The DropTrace Viewer's AppStream metadata, for software centres (#112).
+     build-packages.sh and build-flatpak.sh fill in @VERSION@ and @DATE@. -->
+<component type="desktop-application">
+  <id>io.github.paultizzone.DropTrace.Viewer</id>
+  <name>DropTrace Viewer</name>
+  <summary>View DropTrace logs from another computer, read-only</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.paultizzone">
+    <name>Paul Tizzone</name>
+  </developer>
+  <description>
+    <p>
+      DropTrace logs internet dropouts as evidence for your ISP. The Viewer opens
+      DropTrace logs recorded on another computer in the same dashboard as the
+      desktop app: Overview, Details, Logs and Export, read-only.
+    </p>
+    <p>
+      It opens a DropTrace Viewer export, an evidence ZIP, or a ZIP or .tar.gz of
+      logs, checks a Viewer export's files against its checksums, and makes every
+      export again from what it shows: the PDF fault report, the evidence ZIP, the
+      CSV tables and another Viewer export. Nothing is sent anywhere, and the files
+      it opens are never changed.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.paultizzone.DropTrace.Viewer.desktop</launchable>
+  <url type="homepage">https://github.com/PaulTizzone/droptrace</url>
+  <url type="bugtracker">https://github.com/PaulTizzone/droptrace/issues</url>
+  <url type="help">https://github.com/PaulTizzone/droptrace/blob/main/docs/viewer.md</url>
+  <provides>
+    <binary>droptrace-viewer</binary>
+  </provides>
+  <categories>
+    <category>Network</category>
+    <category>Monitor</category>
+  </categories>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="@VERSION@" date="@DATE@" />
+  </releases>
+</component>
