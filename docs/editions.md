@@ -7,7 +7,7 @@ DropTrace's programs are one Go program, and each edition builds on the one befo
 | [CLI](#cli) | The monitor (engine) and the analyser | One portable file; in every install |
 | [Server](#server) | The CLI, installed as a service, with alerts and the web page | A Linux service, a Windows service, [Docker](#docker) |
 | [Desktop app](#desktop-app) | The server, plus the window, tray icon and notifications | The Windows MSI, the Linux desktop install; [Flatpak](#flatpak) planned |
-| [Viewer](#viewer) | The analyser and the window, without the monitor | A portable `.exe` and an AppImage; `droptrace viewer` in every edition |
+| [Viewer](#viewer) | The analyser and the window, without the monitor | An MSI, .deb, .rpm, Arch package or Flatpak, or a portable `.exe` or AppImage; `droptrace viewer` in every edition |
 
 `droptrace version` names the edition that's running, and so does the first line of each day's log: `cli` for a command, `server` for the installed monitor, `gui` for the desktop app (when it runs the monitor itself) and `viewer`. The [feature table in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Editions#features-by-edition) compares them side by side. What one packaging can't do (the Flatpak can't trace the route) is a limitation of that packaging, not another edition.
 
@@ -22,7 +22,7 @@ DropTrace's programs are one Go program, and each edition builds on the one befo
 | The monitor on a machine with no desktop, driven by commands | [Server](#server), with its web page off |
 | To try it, or make a report, with nothing installed | [CLI](#cli) |
 | A quick check, or a machine you can't install a program on | [CLI](#cli) (portable, nothing installed) |
-| To look at someone else's logs, with nothing installed | [Viewer](#viewer) |
+| To look at someone else's logs, installed or portable | [Viewer](#viewer) |
 | Config files made in advance, e.g. to copy onto a server over SSH | [Configurator](#configurator) |
 | Many managed machines (RMM, EDR, application control) | The Windows MSI or the Linux server, as in [Hardened and managed installs](hardening.md) |
 
