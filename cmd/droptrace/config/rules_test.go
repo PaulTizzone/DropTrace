@@ -117,7 +117,7 @@ func TestConfigSetAndRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(warn) != 1 || !strings.Contains(warn[0], "DROP_AFTER was removed") || !strings.Contains(warn[0], "EVENT_DROPOUT") {
+	if len(warn) != 1 || !strings.Contains(warn[0], "DROP_AFTER is no longer a setting") || !strings.Contains(warn[0], "EVENT_DROPOUT") {
 		t.Errorf("warnings = %v", warn)
 	}
 	if c.PingEvery != 1500*time.Millisecond || c.PingTimeout != 2*time.Second || c.HopCount != 2 || c.Service.ISP != "Example Broadband" {

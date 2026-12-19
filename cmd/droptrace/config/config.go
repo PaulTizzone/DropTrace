@@ -285,7 +285,7 @@ func withFile(file string, defs []settingDef) []settingDef {
 	return defs
 }
 
-// removedKeys are settings from before v1.0, with what replaced them. `check`
+// removedKeys are settings DropTrace no longer has, with what replaced them. `check`
 // and the Settings page point them out; they're otherwise ignored.
 var removedKeys = map[string]string{
 	"DROP_AFTER":       "EVENT_DROPOUT in events.conf decides when the internet counts as down",
@@ -688,7 +688,7 @@ func ParseConfigText(text string) (map[string]string, []string) {
 			continue // the file's format (formats.go), not a setting
 		}
 		if why, gone := removedKeys[key]; gone {
-			warnings = append(warnings, fmt.Sprintf("line %d: %s was removed in v1.0 and is ignored: %s", n+1, key, why))
+			warnings = append(warnings, fmt.Sprintf("line %d: %s is no longer a setting and is ignored: %s", n+1, key, why))
 			continue
 		}
 		if !IsKnownKey(key) {

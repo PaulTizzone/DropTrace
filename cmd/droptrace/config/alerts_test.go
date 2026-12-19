@@ -133,7 +133,7 @@ func TestSaveAlertChannel(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(dir, FileSecrets), []byte(read(FileSecrets)+"WEBHOOK_URL=\"https://ntfy.sh/old\"\n"), 0o600)
 	_, warn, _ := LoadConfig(main)
-	if len(warn) != 1 || !strings.Contains(warn[0], "WEBHOOK_URL was removed") || !strings.Contains(warn[0], "ALERT_1_TYPE") {
+	if len(warn) != 1 || !strings.Contains(warn[0], "WEBHOOK_URL is no longer a setting") || !strings.Contains(warn[0], "ALERT_1_TYPE") {
 		t.Errorf("warnings: %v", warn)
 	}
 }
