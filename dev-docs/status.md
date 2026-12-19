@@ -13,7 +13,7 @@ Where things are now. Edit the lines that change; don't append history (that's g
 ## Next
 
 0. Docs (#49): the guides in `docs/` are short, each linking to its Wiki page (the Wiki is its own git repo, `droptrace.wiki.git`); docs changes touch both. Each release, the pages its changes touched are checked before it goes out (done for v0.7.0-beta; no `TODO(check against code)` placeholders left). The full review, and a rewrite if they've grown too long, waits until the features settle before v1.0.
-1. Check the first Scorecard run (#97) and its badge.
+1. Scorecard (#97) runs and publishes (7.1 on 2026-12-19, badge live). Alerts checked; open only Maintained (clears about 2027-03-03, 90 days old) and CII Best Practices (the bestpractices.dev badge, left until near v1.0).
 2. Paul: decide on the test machines' state and the `v0.5.1-beta` snapshot (above), then test what's still untested below, mostly what needs a person: pkexec and UAC prompts, the tray's Install update, Wi-Fi and cable dropouts, alert channels (a real mail server).
 3. Then: #17 code signing, v1.0.0. Last: #20 the scripts' rewrite (writing the new raw log); the RMM scripts become lite network stability monitors, their features decided with Paul then.
 
