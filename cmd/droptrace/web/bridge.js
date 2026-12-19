@@ -31,6 +31,9 @@ const NT = (() => {
   // count as using it (a longer wait would push the sign-out well past
   // WEB_SESSION_IDLE). Signed out, it goes back to the sign-in page.
   let touched = Date.now();
+  // Why a refused request means signed out: idle, unless a save that
+  // restarts the service (which ends every session) said otherwise.
+  let signedOutWhy = "expired";
   if (!app) for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) window.addEventListener(ev, () => { touched = Date.now(); }, { capture: true, passive: true });
   function call(msg) {
     return new Promise(resolve => {
@@ -46,7 +49,7 @@ const NT = (() => {
       if (Date.now() - touched > 10000) headers["X-DropTrace-Idle"] = "1";
       const r = await fetch(path, { method, cache: "no-store", body: method === "GET" ? undefined : text, headers });
       if (r.status === 401 && r.headers.get("WWW-Authenticate") === null && !path.startsWith("/login")) {
-        window.location.href = "/login?why=expired";
+        window.location.href = "/login?why=" + signedOutWhy;
         return new Promise(() => {}); // the page is going
       }
       return { status: r.status, body: await r.text() };
@@ -67,6 +70,8 @@ const NT = (() => {
     native: (what, args) => json("POST", "/app/native/" + what, args || {}),
     // Save an export: the app asks where with the usual Save As box.
     signOut: () => json("POST", "/logout").then(() => { window.location.href = "/login?why=out"; }),
+    // A save restarted the service: its sign-out says so ("restart" or "mfa").
+    restarting: why => { signedOutWhy = why; },
     save: path => (app ? call({ op: "save", path }) : (window.location.href = path, Promise.resolve({ ok: true, file: "" }))),
   };
 })();

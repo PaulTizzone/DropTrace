@@ -520,7 +520,8 @@ func keepText(d time.Duration) string {
 // signInNotes are what the page says when it sends someone back here.
 var signInNotes = map[string]string{
 	"out":     "Signed out.",
-	"expired": "Signed out after a time with nobody using the page. Sign in again.",
+	"expired": "Signed out: nobody used the page for a while, or the service restarted. Sign in again.",
+	"restart": "Saved. The service restarted with the new settings, which signs everyone out: sign in again.",
 	"code":    "The sign-in took too long: type the password again, then the code.",
 	"mfa":     "Two-step sign-in changed and the service restarted: sign in again.",
 }

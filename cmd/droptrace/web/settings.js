@@ -352,6 +352,7 @@
       const was = state.status && state.status.started;
       const r = await NT.native("save-settings", { values: S.values });
       if (r.ok && r.restarting && WEB()) {
+        NT.restarting("restart");
         toast("Saved. The service is restarting with the new settings…", "good");
         if (!await waitForService(was)) toast("The service hasn't come back yet. If the page stays unreachable, check it on the computer: droptrace status", "bad");
         S.saving = false;
@@ -389,7 +390,10 @@
     try {
       const was = state.status && state.status.started;
       const r = await NT.native("save-settings", { values: { CLEAR_REMOVED_SETTINGS: "1" } });
-      if (r.ok && r.restarting && WEB()) await waitForService(was);
+      if (r.ok && r.restarting && WEB()) {
+        NT.restarting("restart");
+        await waitForService(was);
+      }
       if (r.cancelled) toast("Not removed: the administrator prompt was cancelled.", "bad");
       else if (r.error) toast(r.error, "bad");
       else if (r.errors) toast(Object.values(r.errors).join("; "), "bad");
@@ -1038,6 +1042,7 @@
     async function save(args, done) {
       await step(kind === "off" ? "mfa-off" : "mfa-save", args, r => {
         busy = true;
+        if (r.restarting) NT.restarting("mfa");
         show([h("p", { text: done }), r.restarting ? h("p", { class: "muted", text: "The service is restarting, which signs everyone out. Sign in again in a moment" + (kind === "off" ? "." : ", with a code from the app.") }) : null],
           [h("button", { class: "btn primary", onclick: () => { window.location.href = "/login?why=mfa"; } }, "Sign in again")]);
       });
