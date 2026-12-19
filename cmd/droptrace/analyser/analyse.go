@@ -954,7 +954,7 @@ func (a *Analyser) dropoutEnded(t time.Time, pd *pendingDrop) {
 		return
 	}
 	pd.engDone = true
-	a.Eng.DropoutEnd(t, pd.end.Sub(pd.start), strings.ToLower(LayerNames[pd.verdict.Layer]))
+	a.Eng.DropoutEnd(t, pd.end.Sub(pd.start), human.LowerFirst(LayerNames[pd.verdict.Layer]))
 }
 
 // ---- every minute ----

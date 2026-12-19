@@ -173,7 +173,7 @@ func (a *Analyser) trackOutage(t time.Time, o *outage, failing, inetUp bool, typ
 		}
 		a.linef(t, "%s ENDED (lasted %s)", logName, human.Dur(d))
 		if w, c := outageRule(typ); w != "" {
-			a.Eng.Signal(t, w, c, false, false, strings.ToLower(title)+" ended")
+			a.Eng.Signal(t, w, c, false, false, human.LowerFirst(title)+" ended")
 		}
 		a.event(t, logstore.Rec{Type: typ, ID: o.id, Start: o.start.Unix(), End: t.Unix(), Dur: human.Round1(d.Seconds()), Title: title, Detail: startDetail, Verdict: v, Layer: layer, Reason: reason})
 	}

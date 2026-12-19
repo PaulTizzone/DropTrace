@@ -45,6 +45,17 @@ func StartOfDay(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
 }
 
+// LowerFirst puts a title mid-sentence: its first letter in lower case,
+// unless its first word is an acronym (DNS, TCP). The rest keeps its case
+// ("Inside the ISP or beyond" → "inside the ISP or beyond").
+func LowerFirst(s string) string {
+	w, _, _ := strings.Cut(s, " ")
+	if s == "" || (len(w) > 1 && strings.ToUpper(w) == w) {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
+}
+
 func CapFirst(s string) string {
 	if s == "" {
 		return s

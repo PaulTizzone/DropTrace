@@ -35,6 +35,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Fixed
 
 - The PDF's charts show the date beside the time when they run past midnight, so a report over a day no longer seems to go back in time (#114).
+- Alerts and the events log keep acronyms in capitals mid-sentence: "DNS outage ended" and "pings stopped: inside the ISP or beyond", not "dns" and "isp" (#99).
 
 ### Removed
 

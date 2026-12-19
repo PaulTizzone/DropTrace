@@ -11,3 +11,12 @@ func TestMsShort(t *testing.T) {
 		}
 	}
 }
+
+func TestLowerFirst(t *testing.T) {
+	for in, want := range map[string]string{"Inside the ISP or beyond": "inside the ISP or beyond", "DNS outage": "DNS outage",
+		"TCP failing": "TCP failing", "Local network": "local network", "A": "a", "": ""} {
+		if got := LowerFirst(in); got != want {
+			t.Errorf("LowerFirst(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

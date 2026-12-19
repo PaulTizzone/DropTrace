@@ -43,9 +43,9 @@
 [2026-12-04 09:13:25 +1100] EVENT medium TCP failing: 1 of 1 connections failed: 1.1.1.1:443 (timed out)
 [2026-12-04 09:13:25 +1100] *** TCP FAILING *** every TCP connection check failed (during an internet dropout)
 [2026-12-04 09:14:20 +1100] VERDICT internet dropout from 09:13:20, down for 1m 0s: ISP hops answered up to hop 2 (100.64.1.1), but hop 3 (203.0.113.1) answered 0 of 60 pings. The pings appear to have stopped inside the ISP's network, after hop 2. (evidence: router 192.168.1.1 60/60, hop 2 100.64.1.1 60/60, hop 3 203.0.113.1 0/60, internet targets 0/120, TCP 0/5 worked, replies counted over 60s)
-[2026-12-04 09:14:20 +1100] EVENT END high Dropout: down for 1m 0s, pings stopped: inside the isp or beyond
+[2026-12-04 09:14:20 +1100] EVENT END high Dropout: down for 1m 0s, pings stopped: inside the ISP or beyond
 [2026-12-04 09:14:30 +1100] DNS OUTAGE ENDED (lasted 1m 5s)
-[2026-12-04 09:14:30 +1100] EVENT END high DNS outage: dns outage ended (lasted 1m 5s)
+[2026-12-04 09:14:30 +1100] EVENT END high DNS outage: DNS outage ended (lasted 1m 5s)
 [2026-12-04 09:14:30 +1100] EVENT END medium TCP failing: TCP connections working again (lasted 1m 5s)
 [2026-12-04 09:14:30 +1100] TCP FAILING ENDED (lasted 1m 5s)
 [2026-12-04 09:15:01 +1100] *** GATEWAY DOWN *** gateway 192.168.1.1 stopped answering (2 missed in a row)
@@ -705,7 +705,7 @@
 [2026-12-04 09:50:00 +1100] *** DNS OUTAGE *** every DNS lookup failed on every server
 [2026-12-04 09:50:00 +1100] EVENT high DNS outage: every DNS lookup failed on every server
 [2026-12-04 09:51:30 +1100] DNS OUTAGE ENDED (lasted 1m 30s)
-[2026-12-04 09:51:30 +1100] EVENT END high DNS outage: dns outage ended (lasted 1m 30s)
+[2026-12-04 09:51:30 +1100] EVENT END high DNS outage: DNS outage ended (lasted 1m 30s)
 [2026-12-04 09:51:40 +1100] EVENT medium TCP failing: 1 of 1 connections failed: 1.1.1.1:443 (timed out)
 [2026-12-04 09:51:40 +1100] *** TCP FAILING *** every TCP connection check failed
 [2026-12-04 09:52:30 +1100] INCIDENT high DNS outage: 2 events from 09:50:00 to 09:51:30 (1m 30s)
