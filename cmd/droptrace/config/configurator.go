@@ -434,7 +434,7 @@ services:
       - no-new-privileges:true
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:mode=1777
 
     # To run as a user of your own instead of the container's root
     # (docs/docker.md#running-as-another-user), uncomment "user:" with its

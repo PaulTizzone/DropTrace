@@ -25,7 +25,7 @@ ARG TARGETOS TARGETARCH TARGETVARIANT
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X main.packaging=docker" -o /out/droptrace ./cmd/droptrace \
- && mkdir -p /out/data /out/config
+ && mkdir -p /out/data /out/config /out/tmp
 
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
@@ -33,6 +33,11 @@ COPY --from=build /out/droptrace /droptrace
 COPY LICENSE NOTICE /
 COPY --from=build /out/data /data
 COPY --from=build /out/config /config
+# /tmp is a tmpfs (docker-compose.yml). Docker gives it the mode of the image's
+# own /tmp, so the image has one that anyone can write to, as usual: without
+# it a restarted container's /tmp is root's alone, and the container run as
+# another user can't make its requests folder or its exports there.
+COPY --from=build --chmod=1777 /out/tmp /tmp
 
 # The build above marks this as the Docker image (main.packaging), which uses
 # the same profile layout as every DropTrace edition under two roots: each
