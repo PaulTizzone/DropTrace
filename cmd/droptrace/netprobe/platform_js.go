@@ -24,4 +24,7 @@ func (p *Pinger) Close()                                  {}
 func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bool, error) {
 	return icmpReply{}, false, platform.ErrBrowser
 }
+func (p *Pinger) ProbeDF(ip net.IP, size int, timeout time.Duration) (icmpReply, bool, error) {
+	return icmpReply{}, false, platform.ErrBrowser
+}
 func DefaultGateway(iface string) net.IP { return nil }

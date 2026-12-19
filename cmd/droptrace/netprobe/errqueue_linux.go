@@ -32,6 +32,7 @@ type queuedError struct {
 	from  net.IP // the router that answered
 	dst   net.IP // where the echo it answers was sent
 	inner []byte // that echo, as quoted back: type, code, checksum, ID, sequence...
+	mtu   int    // the next hop's MTU, from a "fragmentation needed" answer
 }
 
 // recvErrQueue takes one entry off fd's error queue. empty says there was
@@ -82,10 +83,12 @@ func parseErrQueue(payload, oob []byte, dst net.IP, v6 bool) (queuedError, bool)
 		if len(d) < extErrLen+4 {
 			continue
 		}
-		origin, typ := d[4], d[5]
+		origin, typ, code := d[4], d[5], d[6]
 		switch {
 		case !v6 && origin == eeOriginICMP && typ == 11, v6 && origin == eeOriginICMPv6 && typ == 3:
 			q.kind = KindTimeExceeded
+		case !v6 && origin == eeOriginICMP && typ == 3 && code == 4: // fragmentation needed: ee_info is the MTU
+			q.kind, q.mtu = KindTooBig, int(binary.NativeEndian.Uint32(d[8:12]))
 		case !v6 && origin == eeOriginICMP && typ == 3, v6 && origin == eeOriginICMPv6 && typ == 1:
 			q.kind = KindUnreachable
 		default:

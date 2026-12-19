@@ -16,6 +16,7 @@ type queuedError struct {
 	from  net.IP
 	dst   net.IP
 	inner []byte
+	mtu   int
 }
 
 func recvErrQueue(int, []byte, []byte, bool) (q queuedError, ok, empty bool) { return q, false, true }

@@ -48,12 +48,14 @@ const (
 	KindEcho         ReplyKind = iota // the target answered
 	KindTimeExceeded                  // a router on the way answered (traceroute)
 	KindUnreachable                   // a router said the target is unreachable
+	KindTooBig                        // a router said a don't-fragment packet was too big to pass
 )
 
 type icmpReply struct {
 	From net.IP
 	RTT  time.Duration
 	Kind ReplyKind
+	MTU  int // KindTooBig: the next hop's MTU, when the router gave it
 }
 
 type Hop struct {

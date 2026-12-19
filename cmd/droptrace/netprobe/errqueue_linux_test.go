@@ -62,6 +62,12 @@ func TestParseErrQueue(t *testing.T) {
 	if q, ok := parseErrQueue(echoRequest(false, 7), cmsg(syscall.IPPROTO_IP, syscall.IP_RECVERR, extErr(eeOriginICMP, 3, router)), dst, false); !ok || q.kind != KindUnreachable {
 		t.Errorf("unreachable: %+v ok %v", q, ok)
 	}
+	tooBig := extErr(eeOriginICMP, 3, router)
+	tooBig[6] = 4 // fragmentation needed
+	binary.NativeEndian.PutUint32(tooBig[8:12], 1492)
+	if q, ok := parseErrQueue(echoRequest(false, 7), cmsg(syscall.IPPROTO_IP, syscall.IP_RECVERR, tooBig), dst, false); !ok || q.kind != KindTooBig || q.mtu != 1492 || !q.from.Equal(router) {
+		t.Errorf("fragmentation needed: %+v ok %v", q, ok)
+	}
 	dst6, router6 := net.ParseIP("2606:4700:4700::1111"), net.ParseIP("2001:db8::1")
 	if q, ok := parseErrQueue(echoRequest(true, 9), cmsg(syscall.IPPROTO_IPV6, syscall.IPV6_RECVERR, extErr(eeOriginICMPv6, 3, router6)), dst6, true); !ok || q.kind != KindTimeExceeded || !q.from.Equal(router6) {
 		t.Errorf("IPv6 time exceeded: %+v ok %v", q, ok)
@@ -93,13 +99,13 @@ func TestErrQueueDelivers(t *testing.T) {
 	pp := &pendingProbe{dst: dst, sent: time.Now(), ch: make(chan icmpReply, 1)}
 	p.pending[pendingKey{false, 7}] = pp
 	router := net.ParseIP("192.168.1.1")
-	p.deliver(false, KindTimeExceeded, router, net.ParseIP("8.8.8.8"), echoRequest(false, 7), time.Now())
+	p.deliver(false, KindTimeExceeded, router, net.ParseIP("8.8.8.8"), echoRequest(false, 7), 0, time.Now())
 	select {
 	case r := <-pp.ch:
 		t.Fatalf("an answer about another address was taken: %+v", r)
 	default:
 	}
-	p.deliver(false, KindTimeExceeded, router, dst, echoRequest(false, 7), time.Now())
+	p.deliver(false, KindTimeExceeded, router, dst, echoRequest(false, 7), 0, time.Now())
 	select {
 	case r := <-pp.ch:
 		if r.Kind != KindTimeExceeded || !r.From.Equal(router) {

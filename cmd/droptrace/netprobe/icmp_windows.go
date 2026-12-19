@@ -26,6 +26,7 @@ const (
 	ipDestHostUnreachable = 11003
 	ipDestProtUnreachable = 11004
 	ipDestPortUnreachable = 11005
+	ipPacketTooBig        = 11009 // a don't-fragment packet: "fragmentation needed"
 	ipReqTimedOut         = 11010
 	ipTTLExpiredTransit   = 11013 // also IPv6 "hop limit exceeded"
 	ipTTLExpiredReassem   = 11014
@@ -114,6 +115,44 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 	return p.probe6(ip.To16(), ttl, timeout)
 }
 
+// ProbeDF sends one IPv4 echo request of size bytes (the whole packet, as an
+// MTU is counted) with don't-fragment set, for the path MTU test. Windows
+// doesn't pass on the MTU a router gives with its refusal.
+func (p *Pinger) ProbeDF(ip net.IP, size int, timeout time.Duration) (icmpReply, bool, error) {
+	if ip.To4() == nil {
+		return icmpReply{}, false, errors.New("the path MTU test is IPv4 only")
+	}
+	payload := make([]byte, max(size-28, len(icmpPayload)))
+	for i := 0; i < len(payload); {
+		i += copy(payload[i:], icmpPayload)
+	}
+	opts := icmpOptions(0)
+	opts.Flags = ipFlagDF
+	r, ok, err := p.send4(ip.To4(), opts, payload, timeout)
+	if ok && r.Kind == KindTooBig && (r.From.Equal(net.IPv4zero) || isLocalAddr(r.From)) {
+		return icmpReply{}, false, errTooBigHere
+	}
+	return r, ok, err
+}
+
+// isLocalAddr says ip is one of this computer's own addresses: Windows names
+// one as the sender when the packet was too big for its own adapter.
+func isLocalAddr(ip net.IP) bool {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// ipFlagDF is IP_FLAG_DF, don't fragment, in IP_OPTION_INFORMATION's Flags.
+const ipFlagDF = 0x2
+
 func icmpOptions(ttl int) ipOptionInformation {
 	if ttl <= 0 || ttl > 255 {
 		ttl = 128
@@ -129,24 +168,29 @@ func kindFor(status uint32) (ReplyKind, bool) {
 		return KindTimeExceeded, true
 	case ipDestNetUnreachable, ipDestHostUnreachable, ipDestProtUnreachable, ipDestPortUnreachable, ipDestUnreachable:
 		return KindUnreachable, true
+	case ipPacketTooBig:
+		return KindTooBig, true
 	}
 	return 0, false
 }
 
 func (p *Pinger) probe4(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bool, error) {
+	return p.send4(ip, icmpOptions(ttl), icmpPayload, timeout)
+}
+
+func (p *Pinger) send4(ip net.IP, opts ipOptionInformation, payload []byte, timeout time.Duration) (icmpReply, bool, error) {
 	h, _, err := platform.ProcIcmpCreateFile.Call()
 	if h == 0 || h == uintptr(syscall.InvalidHandle) {
 		return icmpReply{}, false, err
 	}
 	defer platform.ProcIcmpCloseHandle.Call(h)
-	opts := icmpOptions(ttl)
-	reply := make([]byte, 256+len(icmpPayload))
+	reply := make([]byte, 256+len(payload))
 	dst := binary.LittleEndian.Uint32(ip)
 	ms := uint32(timeout / time.Millisecond) // #nosec G115 -- PING_TIMEOUT, at most 10 s
 	start := time.Now()
 	n, _, callErr := platform.ProcIcmpSendEcho2Ex.Call(h, 0, 0, 0,
 		uintptr(p.src4), uintptr(dst),
-		uintptr(unsafe.Pointer(&icmpPayload[0])), uintptr(len(icmpPayload)),
+		uintptr(unsafe.Pointer(&payload[0])), uintptr(len(payload)),
 		uintptr(unsafe.Pointer(&opts)),
 		uintptr(unsafe.Pointer(&reply[0])), uintptr(len(reply)), uintptr(ms))
 	rtt := time.Since(start)
@@ -168,7 +212,7 @@ func (p *Pinger) probe4(ip net.IP, ttl int, timeout time.Duration) (icmpReply, b
 	}
 	from := make(net.IP, 4)
 	copy(from, reply[0:4])
-	if from.Equal(net.IPv4zero) {
+	if from.Equal(net.IPv4zero) && kind != KindTooBig { // too big for this computer's adapter: no sender
 		return icmpReply{}, false, nil
 	}
 	if kind == KindEcho && !from.Equal(ip) {

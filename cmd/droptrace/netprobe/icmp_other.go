@@ -164,6 +164,25 @@ func icmpChecksum(b []byte) uint16 {
 // Probe sends one echo request to ip with the given TTL (0 = normal) and waits
 // up to timeout for any answer that matches it.
 func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bool, error) {
+	return p.probe(ip, ttl, 0, timeout)
+}
+
+// ProbeDF sends one IPv4 echo request of size bytes (the whole packet, as an
+// MTU is counted) with don't-fragment set, for the path MTU test. A packet
+// too big for this computer's own adapter isn't sent: errTooBigHere.
+func (p *Pinger) ProbeDF(ip net.IP, size int, timeout time.Duration) (icmpReply, bool, error) {
+	if ip.To4() == nil {
+		return icmpReply{}, false, errors.New("the path MTU test is IPv4 only")
+	}
+	if !canSetNoFragment {
+		return icmpReply{}, false, errors.New("the path MTU test isn't available on this system")
+	}
+	return p.probe(ip.To4(), 0, size, timeout)
+}
+
+// probe sends an echo request: a small one, or with size set, one of that
+// many bytes with don't-fragment set (IPv4 only).
+func (p *Pinger) probe(ip net.IP, ttl, size int, timeout time.Duration) (icmpReply, bool, error) {
 	v6 := ip.To4() == nil
 	conn := p.conn4
 	if v6 {
@@ -191,7 +210,11 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 		p.mu.Unlock()
 	}()
 
-	msg := make([]byte, 8+24)
+	n := 8 + 24
+	if size > 0 {
+		n = max(size-20, n) // the IPv4 header is 20 bytes
+	}
+	msg := make([]byte, n)
 	if v6 {
 		msg[0] = 128
 	} else {
@@ -200,7 +223,9 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 	binary.BigEndian.PutUint16(msg[4:], p.id)
 	binary.BigEndian.PutUint16(msg[6:], key.seq)
 	copy(msg[8:], pp.token[:])
-	copy(msg[16:], "droptrace-probe!")
+	for i := 16; i < len(msg); {
+		i += copy(msg[i:], "droptrace-probe!")
+	}
 	if !v6 { // the kernel fills in the ICMPv6 checksum itself
 		binary.BigEndian.PutUint16(msg[2:], icmpChecksum(msg))
 	}
@@ -208,6 +233,10 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 	p.sendMu.Lock()
 	if ttl > 0 {
 		setHopLimit(conn, v6, ttl)
+	}
+	was := -1
+	if size > 0 {
+		was = setNoFragment(conn, -1)
 	}
 	p.mu.Lock() // the reader takes the send time under the same lock
 	pp.sent = time.Now()
@@ -220,8 +249,14 @@ func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bo
 	if ttl > 0 {
 		setHopLimit(conn, v6, 64)
 	}
+	if size > 0 {
+		setNoFragment(conn, was)
+	}
 	p.sendMu.Unlock()
 	if err != nil {
+		if size > 0 && errors.Is(err, syscall.EMSGSIZE) {
+			return icmpReply{}, false, errTooBigHere
+		}
 		return icmpReply{}, false, err
 	}
 	select {
@@ -298,7 +333,7 @@ func (p *Pinger) readDgram(rc syscall.RawConn, v6 bool) {
 					break
 				}
 				if ok {
-					p.deliver(v6, q.kind, q.from, q.dst, q.inner, time.Now())
+					p.deliver(v6, q.kind, q.from, q.dst, q.inner, q.mtu, time.Now())
 				}
 			}
 			n, sa, err := syscall.Recvfrom(int(fd), buf, syscall.MSG_DONTWAIT)
@@ -340,11 +375,14 @@ func (p *Pinger) packet(b []byte, from net.IP, v6 bool, now time.Time) {
 	typ := b[0]
 	var inner, quotedDst []byte
 	var kind ReplyKind
+	mtu := 0
 	switch {
 	case !v6 && typ == 0, v6 && typ == 129:
 		inner, kind = b, KindEcho
 	case !v6 && typ == 11, v6 && typ == 3:
 		kind = KindTimeExceeded
+	case !v6 && typ == 3 && b[1] == 4: // fragmentation needed, with the next hop's MTU
+		kind, mtu = KindTooBig, int(binary.BigEndian.Uint16(b[6:8]))
 	case !v6 && typ == 3, v6 && typ == 1:
 		kind = KindUnreachable
 	default:
@@ -368,13 +406,14 @@ func (p *Pinger) packet(b []byte, from net.IP, v6 bool, now time.Time) {
 			quotedDst, inner = q[16:20], q[ihl:]
 		}
 	}
-	p.deliver(v6, kind, from, quotedDst, inner, now)
+	p.deliver(v6, kind, from, quotedDst, inner, mtu, now)
 }
 
 // deliver hands an answer to the probe waiting for it. inner is the echo it
 // answers (the reply itself, or the request quoted in an error); quotedDst is
-// where that request was sent (errors only).
-func (p *Pinger) deliver(v6 bool, kind ReplyKind, from, quotedDst net.IP, inner []byte, now time.Time) {
+// where that request was sent (errors only); mtu is the next hop's MTU a
+// "fragmentation needed" answer gave.
+func (p *Pinger) deliver(v6 bool, kind ReplyKind, from, quotedDst net.IP, inner []byte, mtu int, now time.Time) {
 	if len(inner) < 8 {
 		return
 	}
@@ -401,7 +440,7 @@ func (p *Pinger) deliver(v6 bool, kind ReplyKind, from, quotedDst net.IP, inner 
 		return
 	}
 	select {
-	case pp.ch <- icmpReply{From: from, RTT: now.Sub(sent), Kind: kind}:
+	case pp.ch <- icmpReply{From: from, RTT: now.Sub(sent), Kind: kind, MTU: mtu}:
 	default:
 	}
 }
