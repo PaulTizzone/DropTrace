@@ -110,7 +110,10 @@ func TestSaveAlertChannel(t *testing.T) {
 	if err := SaveConfigSet(main, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	read := func(f string) string { b, _ := os.ReadFile(filepath.Join(dir, f)); return string(b) }
+	read := func(f string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, f))
+		return strings.ReplaceAll(string(b), "\r\n", "\n")
+	} // Windows writes CRLF
 	ch := map[string]string{"ALERT_2_URL": "https://ntfy.sh/t", "ALERT_2_NAME": "Phone", "ALERT_2_TYPE": "ntfy", "ALERT_1_SEVERITY": "medium", "ALERT_1_TYPE": "slack", "ALERT_1_URL": "https://hooks.slack.com/x"}
 	if err := ApplySettings(main, ch); err != nil {
 		t.Fatal(err)

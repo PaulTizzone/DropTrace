@@ -174,7 +174,10 @@ func TestSaveConfigSet(t *testing.T) {
 	if err := SaveConfigSet(main, map[string]string{"KEEP_DAYS": "30", "ALERT_1_TYPE": "ntfy", "ALERT_1_SEVERITY": "medium", "EVENT_MINE": "low | router | 1 lost"}, true); err != nil {
 		t.Fatal(err)
 	}
-	read := func(f string) string { b, _ := os.ReadFile(filepath.Join(dir, "conf", f)); return string(b) }
+	read := func(f string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, "conf", f))
+		return strings.ReplaceAll(string(b), "\r\n", "\n")
+	} // Windows writes CRLF
 	if !strings.Contains(read(FileCore), "KEEP_DAYS=\"30\"") || strings.Contains(read(FileCore), "ALERT_") {
 		t.Errorf("droptrace.conf:\n%s", read(FileCore))
 	}
