@@ -37,7 +37,13 @@ func TestTLSChecks(t *testing.T) {
 		}()
 		return ln.Addr().String()
 	}
-	closes := listen(func(c net.Conn) { c.Close() })
+	// Reads the ClientHello before closing: closing with it unread sends a
+	// reset instead, which some runs saw first ("connection reset").
+	closes := listen(func(c net.Conn) {
+		c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		io.Copy(io.Discard, c)
+		c.Close()
+	})
 	stalls := listen(func(c net.Conn) { time.Sleep(3 * time.Second); c.Close() })
 	plain := listen(func(c net.Conn) {
 		c.Write([]byte("HTTP/1.1 400 Bad Request\r\n\r\n"))
