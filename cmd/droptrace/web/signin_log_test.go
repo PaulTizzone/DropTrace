@@ -18,11 +18,11 @@ func TestWebSignInLog(t *testing.T) {
 	var lines []string
 	lock := &lockout{max: 5, window: time.Hour, clients: map[string]*loginTries{}}
 	lock.log = &signInLog{
-		ok:  func(ip, user string) { lines = append(lines, "ok "+ip+" "+user) },
+		ok:  func(ip, user, how string) { lines = append(lines, "ok "+ip+" "+user) },
 		bad: func(ip, why string) { lines = append(lines, "bad "+ip+" "+why) },
 	}
 	ok := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("page")) })
-	h := withLogin("paul", NewWebCredentials("paul", "", "s3cret"), lock, testSessions(), ok)
+	h := withLogin("paul", NewWebCredentials("paul", "", "s3cret"), lock, testSessions(), nil, ok)
 	try := func(remote, user, pass string, auth bool) int {
 		req := httptest.NewRequest("GET", "/metrics", nil) // basic authentication, for Prometheus
 		req.RemoteAddr = remote + ":5555"

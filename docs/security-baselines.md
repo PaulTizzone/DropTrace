@@ -76,7 +76,7 @@ Every control that isn't met, with its workaround. Details are in the notes unde
 | VW2 Viewer runs from a protected folder | Viewer | 🟡 | Copy it to a protected folder, or use `droptrace viewer` from an installed edition |
 | PA1, CS1 Found by scanners | Linux programs | 🟡 | Scan the Go binary (Trivy, Grype, govulncheck), or collect `droptrace version` with your RMM |
 | PA3 Fixes within patch timeframes | All | 🟡 | Watch releases and advisories; build a fix yourself, turn off what's affected, or remove it |
-| MF2, MF3, WA6 MFA on the web page | Server, Docker | 🟡 | Keep it off, or behind a reverse proxy with phishing-resistant MFA |
+| MF2, MF3, WA6 MFA on the web page | Server, Docker | 🟡 | Turn on two-step sign-in (a code from an app); where phishing-resistant MFA is needed, keep it off or behind a reverse proxy with it |
 | RA1 Service least privilege | Docker | 🟡 | A dedicated host, or the server edition on the host |
 | RA3 Administrator prompt shows what changes | GUI | 🟡 | `TRAY=0` and `droptrace set` as an administrator; approve only prompts you started |
 | UA2, WA2 Trusted certificate, HSTS | Server, Docker | 🟡 | Your own certificate, or a reverse proxy |

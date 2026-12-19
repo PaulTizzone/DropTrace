@@ -77,6 +77,7 @@ type WebSavePayload struct {
 	Fixed   map[string]string `json:"fixed"`    // settings it can't change, and why
 	Secrets bool              `json:"secrets"`  // secrets can be changed: the page is HTTPS
 	LogRoot string            `json:"log_root"` // LOG_DIR may only be a folder directly inside it
+	MFA     *MFAState         `json:"mfa"`      // two-step sign-in (#109)
 }
 
 func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
@@ -186,7 +187,7 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 	}
 	p.DiskFree, p.DiskTotal, _ = platform.DiskSpace(cfg.LogDir)
 	if a.ReadOnly {
-		p.Web = &WebSavePayload{Fixed: config.WebFixed(), Secrets: r.TLS != nil, LogRoot: config.LogRoot()}
+		p.Web = &WebSavePayload{Fixed: config.WebFixed(), Secrets: r.TLS != nil, LogRoot: config.LogRoot(), MFA: a.mfaState()}
 		// What config.WebSaveCheck allows only one way (it's that way here).
 		p.Web.Fixed["WEB_NO_LOGIN"] = "the login can be turned off only on the computer itself"
 	}

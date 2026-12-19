@@ -56,7 +56,9 @@ Plain HTTP, and Prometheus scraping a self-signed page: [Wiki](https://github.co
 
 **Signing in:** the page has its own sign-in page, and **Sign out** at the bottom. It signs a browser out after `WEB_SESSION_IDLE` (15 minutes) with nobody using it (its own refreshes don't count); **Remember me** keeps a browser signed in for `WEB_SESSION_REMEMBER` (30 days), for a wall display. Restarting the service (an update does) signs everyone out. Prometheus signs in to `/metrics` with HTTP basic authentication, the only part of the page that takes it.
 
-**Lockout:** `WEB_LOGIN_ATTEMPTS` (5) wrong logins from one address lock it out for `WEB_LOGIN_LOCKOUT` (1 hour); `sudo droptrace restart` clears lockouts. Sign-ins, failures and lockouts are logged for auditing, including to the system's own log ([details](https://github.com/PaulTizzone/droptrace/wiki/Server#security)).
+**Two-step sign-in** (optional, off until set up): after the password, the sign-in asks for a code from an authenticator app on your phone (Google or Microsoft Authenticator, Aegis, 1Password and others), or one of ten one-time recovery codes. Set it up on the page in Settings → Web page → **Two-step sign-in** (it shows a QR code and the secret as text, asks for a code to check it, then shows the recovery codes; over HTTPS, with `WEB_SETTINGS` on), or on the machine with `sudo droptrace web-mfa setup` (Docker: [`--print`](docker.md#settings-and-data)). Lost the phone and the codes? `sudo droptrace web-mfa off` turns it off. Remember me covers both steps. `/metrics` still takes the password only. The machine's clock must be right for the codes to match.
+
+**Lockout:** `WEB_LOGIN_ATTEMPTS` (5) wrong logins or codes from one address lock it out for `WEB_LOGIN_LOCKOUT` (1 hour); `sudo droptrace restart` clears lockouts. Sign-ins, failures and lockouts are logged for auditing, including to the system's own log ([details](https://github.com/PaulTizzone/droptrace/wiki/Server#security)).
 
 Keep it on your own network: **never forward a port to it** from the internet, use `WEB_BIND` to limit it to one network, or put it behind a reverse proxy. It only answers `GET` and `HEAD`, and sends the usual browser security headers.
 
@@ -79,6 +81,7 @@ The service runs as its own **`droptrace` user** with only `CAP_NET_RAW` and `CA
 
 - **The page doesn't load:** run `droptrace status` and `droptrace check`. Another program may hold port 443 or 80 (set `WEB_PORT` / `WEB_REDIRECT_PORT`), or the firewall blocks them. A "not private" warning is the self-signed certificate.
 - **"Too many wrong logins":** `sudo droptrace restart` clears the lockout.
+- **Two-step sign-in's codes are always wrong, or the phone is lost:** [Troubleshooting](troubleshooting.md#web-page-two-step-sign-in-says-wrong-code).
 - **The service won't start:** `droptrace check`, then `journalctl -u droptrace -n 50` (systemd) or `/var/log/droptrace.service.log`.
 - **Wrong time zone:** `sudo droptrace set TIMEZONE=Australia/Sydney` ([Time zone](configuration.md#time-zone)).
 

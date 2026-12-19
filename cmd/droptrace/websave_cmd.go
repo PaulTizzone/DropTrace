@@ -6,6 +6,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
@@ -46,6 +47,8 @@ func processWebSaves(cfgPath string) bool {
 			webSaveSettings(active, req, &res)
 		case req.Kind == system.WebSaveProfile:
 			webSaveProfile(active, req, &res)
+		case req.Kind == system.WebSaveMFA:
+			webSaveMFA(active, req, &res)
 		}
 		if res.OK && res.Restart {
 			restart = true
@@ -101,6 +104,55 @@ func webSaveSettings(active string, req system.WebSaveRequest, res *system.WebSa
 	if bad := config.WebSaveCheck(changes, vals); len(bad) > 0 {
 		res.Errors = bad
 		return
+	}
+	switch saveSettings(active, changes, config.ChangeWeb, req.By) {
+	case web.ApplyOK:
+		res.OK, res.Restart = true, true
+	case web.ApplyInvalid:
+		res.Error = "the settings have problems, so nothing was saved"
+	default:
+		res.Error = "the settings couldn't be written (see the system log)"
+	}
+}
+
+// webSaveMFA saves two-step sign-in's secret and recovery codes (#109): set
+// up, new recovery codes, or off. The service asked for the password and a
+// code first; this checks only what's saved: a secret and codes that parse,
+// or both empty, and never codes without a secret.
+func webSaveMFA(active string, req system.WebSaveRequest, res *system.WebSaveResult) {
+	if want := config.ProfileOf(active); config.CfgExplicit && req.Profile != "" || !config.CfgExplicit && req.Profile != want {
+		res.Error = "only the monitored profile's sign-in can be changed from the web page"
+		return
+	}
+	changes := map[string]string{}
+	for _, k := range []string{"WEB_TOTP_SECRET", "WEB_RECOVERY_CODES"} {
+		if v, ok := req.Changes[k]; ok {
+			changes[k] = strings.TrimSpace(v)
+		}
+	}
+	if len(changes) != len(req.Changes) || len(changes) == 0 {
+		res.Error = "a two-step sign-in save can change only its secret and recovery codes"
+		return
+	}
+	vals, _, _ := config.FileValues(active)
+	secret, hasSecret := changes["WEB_TOTP_SECRET"]
+	if !hasSecret {
+		secret = strings.TrimSpace(vals["WEB_TOTP_SECRET"])
+	}
+	codes, hasCodes := changes["WEB_RECOVERY_CODES"]
+	switch {
+	case secret == "" && (!hasCodes || codes != ""):
+		res.Error = "two-step sign-in isn't set up, so it has no recovery codes"
+		return
+	case secret != "":
+		if _, err := config.ParseTOTPSecret(secret); err != nil {
+			res.Errors = map[string]string{"WEB_TOTP_SECRET": err.Error()}
+			return
+		}
+		if _, err := config.ParseRecoveryCodes(codes); err != nil {
+			res.Errors = map[string]string{"WEB_RECOVERY_CODES": err.Error()}
+			return
+		}
 	}
 	switch saveSettings(active, changes, config.ChangeWeb, req.By) {
 	case web.ApplyOK:

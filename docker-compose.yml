@@ -82,6 +82,10 @@ services:
       # ones lock that address out (5 tries, then 1h).
       DT_WEB_USER: "droptrace"
       DT_WEB_PASSWORD: "${DROPTRACE_PASSWORD:?set DROPTRACE_PASSWORD (see the top of this file)}"
+      # Two-step sign-in: `docker exec -it droptrace droptrace web-mfa setup --print`
+      # gives two lines for .env; then here:
+      # DT_WEB_TOTP_SECRET: "${DROPTRACE_TOTP_SECRET}"
+      # DT_WEB_RECOVERY_CODES: "${DROPTRACE_RECOVERY_CODES}"
       # DT_WEB_LOGIN_ATTEMPTS: "5"
       # DT_WEB_LOGIN_LOCKOUT: "1h"
       # DT_WEB_SESSION_IDLE: "15m"

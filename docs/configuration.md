@@ -108,12 +108,13 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `WEB_FIREWALL` | `off` | `on` opens the page's ports in Windows Firewall, firewalld or ufw, moves them when they change and closes them on uninstall. `off` leaves the firewall to you. |
 | `WEB_BIND` | `0.0.0.0` | Address to listen on. Set one IP to limit it to one network. |
 | `WEB_USER`, `WEB_PASSWORD_HASH` | empty | The web page's login. Without both the page doesn't start, unless `WEB_NO_LOGIN` is `yes`. The password is kept only as a salted hash in `secrets.conf`: set both with `droptrace web-password --user NAME`. See [Security](server.md#security). |
+| `WEB_TOTP_SECRET`, `WEB_RECOVERY_CODES` | empty | Two-step sign-in for the web page: the authenticator app's secret, and the recovery codes' hashes, in `secrets.conf`. Set up from the web page's Settings or with `droptrace web-mfa setup`, never typed in; `droptrace web-mfa off` empties both. See [Security](server.md#security). |
 | `WEB_NO_LOGIN` | `no` | `yes` serves the web page without a login, to anyone who can reach it. Its reports then leave out your service details. |
 | `WEB_SETTINGS` | `on` | Someone signed in to the web page can change the settings and profiles, run a speed test and re-measure. A few settings are changed only on the machine ([server](server.md#settings-from-the-web-page)). Needs the login, and systemd or Windows. `off`: the page is read-only. Never changed from the page. |
 | `WEB_LOGIN_ATTEMPTS` | `5` | Wrong logins from one address before it's locked out. `0` turns the lockout off. |
 | `WEB_LOGIN_LOCKOUT` | `1h` | How long it's locked out, and how long wrong logins are remembered (`15m`, `1h`, `1d`...). A right login clears them; restarting the service clears every lockout. |
 | `WEB_SESSION_IDLE` | `15m` | Signs the page out after this long with nobody using it (its own refreshes don't count), from `1m` to `24h`. `0` never does, until the browser closes. Restarting the service signs everyone out. |
-| `WEB_SESSION_REMEMBER` | `30d` | How long **Remember me** on the sign-in page keeps a browser signed in, used or not, up to `365d`. `0` takes Remember me off the sign-in page. |
+| `WEB_SESSION_REMEMBER` | `30d` | How long **Remember me** on the sign-in page keeps a browser signed in, used or not, up to `365d`; with two-step sign-in, it isn't asked for a code again until then. `0` takes Remember me off the sign-in page. |
 | `WEB_TRUSTED_PROXY` | empty | Reverse proxies in front of the page (IPs or ranges like `192.168.1.0/24`). From them, the visitor's address comes from `X-Forwarded-For`, so the lockout locks out the visitor, not the proxy. |
 | `METRICS` | `off` | `on` serves [Prometheus metrics](dashboard.md#prometheus-metrics) at `/metrics`, behind the login if there is one (Prometheus signs in with HTTP basic authentication: its `basic_auth` setting). |
 

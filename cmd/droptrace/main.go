@@ -106,6 +106,12 @@ Usage: %s <command> [options]
   web-password [--stdin] [--print]
                       Set the web page's password (asks for it twice; saved only
                       as a hash). --print just prints the hash.
+  web-mfa [setup | recovery-codes | off] [--print]
+                      Two-step sign-in for the web page: whether it's on; set it
+                      up (shows the secret for the authenticator app, then the
+                      recovery codes); make new recovery codes; or turn it off
+                      (for a lost phone). As root/administrator. --print saves
+                      nothing and prints the values for Docker's .env file.
   cleanup             Run log cleanup now (it also runs by itself).
   test-alert [N]      Send a test alert through alert channel N, or every one
                       that's on (as root/administrator: secrets.conf).

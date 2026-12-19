@@ -92,6 +92,13 @@ type webSaver struct {
 	user string // WEB_USER, for the change notes
 	lock *lockout
 	mu   sync.Mutex // one save at a time
+
+	// Two-step sign-in's setup (#109, mfasetup.go).
+	cfg    *config.Config
+	creds  *webCredentials
+	sess   *sessions
+	mfa    *mfa // nil while it's off
+	setups mfaSetups
 }
 
 func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
@@ -106,6 +113,8 @@ func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		out = s.saveSettings(r, in, by)
 	case "profile":
 		out = s.profile(r.Context(), in, by)
+	case "mfa-start", "mfa-verify", "mfa-codes", "mfa-save", "mfa-off":
+		out = s.mfaStep(r, what, in)
 	case "save-baseline":
 		out = SaveRecordNative(what, in, s.a.Path(), true, false, nil)
 	case "test-ping":

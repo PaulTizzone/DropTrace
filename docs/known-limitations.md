@@ -9,7 +9,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 3 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
 | 4 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
 | 5 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
-| 6 | [The web page's login is a password only](#the-web-pages-login-is-a-password-only) | By design |
+| 6 | [The web page's second step isn't phishing-resistant](#the-web-pages-second-step-isnt-phishing-resistant) | By design |
 | 7 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
 | 8 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
 | 9 | [Uninstalling leaves what's in each person's own folders](#uninstalling-leaves-whats-in-each-persons-own-folders) | By design |
@@ -47,11 +47,11 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **What:** the HTTPS page doesn't send `Strict-Transport-Security`.
 **Why:** browsers ignore it from a certificate they don't trust, which a self-signed one is. With your own certificate, a reverse proxy in front can add it.
 
-## The web page's login is a password only
+## The web page's second step isn't phishing-resistant
 
-**What:** the page signs in with one user name and password: no second factor (yet: #109).
-**Why:** the page is off unless you turn it on, and meant for your own network. What it can change is fenced in (`WEB_SETTINGS`; [server](server.md#settings-from-the-web-page)), and `WEB_SETTINGS=off` makes it read-only. Only a salted hash of the password is stored (`WEB_PASSWORD_HASH`), and wrong tries lock an address out.
-**Meanwhile:** where a second factor is needed (Essential Eight asks for it on anything reachable from the internet), keep `WEB_BIND` on `127.0.0.1` and put the page behind a proxy that does multi-factor sign-in (Microsoft Entra application proxy, Cloudflare Access, Authentik), with `WEB_TRUSTED_PROXY` set.
+**What:** the page's optional [two-step sign-in](server.md#security) takes a code from an authenticator app (or a recovery code), which a fake page could ask for and pass on. There are no passkeys or security keys, and `/metrics` takes the password only.
+**Why:** passkeys and security keys need the page reached by a name, not an IP address, and a certificate the browser trusts, which the self-signed one isn't; the page is off unless you turn it on, and meant for your own network. What it can change is fenced in (`WEB_SETTINGS`; [server](server.md#settings-from-the-web-page)), and `WEB_SETTINGS=off` makes it read-only. Only hashes of the password and recovery codes are stored, and wrong tries lock an address out.
+**Meanwhile:** turn on two-step sign-in. Where phishing-resistant multi-factor sign-in is needed (Essential Eight asks for it on anything reachable from the internet), keep `WEB_BIND` on `127.0.0.1` and put the page behind a proxy that does it (Microsoft Entra application proxy, Cloudflare Access, Authentik), with `WEB_TRUSTED_PROXY` set.
 
 ## The HTTP redirect uses whatever host name was asked for
 

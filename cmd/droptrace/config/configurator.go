@@ -325,6 +325,8 @@ func ComposeText(vals map[string]string) string {
 		b.WriteString("      # The page's login. The password must be given (step 3 above); wrong\n      # ones lock that address out (" + get("WEB_LOGIN_ATTEMPTS") + " tries, then " + get("WEB_LOGIN_LOCKOUT") + ").\n")
 		b.WriteString("      DT_WEB_USER: " + composeQuote(user) + "\n")
 		b.WriteString("      DT_WEB_PASSWORD: \"${DROPTRACE_PASSWORD:?set DROPTRACE_PASSWORD (see the top of this file)}\"\n")
+		b.WriteString("      # Two-step sign-in: `docker exec -it droptrace droptrace web-mfa setup --print`\n      # gives two lines for .env; then here:\n")
+		b.WriteString("      # DT_WEB_TOTP_SECRET: \"${DROPTRACE_TOTP_SECRET}\"\n      # DT_WEB_RECOVERY_CODES: \"${DROPTRACE_RECOVERY_CODES}\"\n")
 	}
 	done := map[string]bool{}
 	for _, h := range composeHints {

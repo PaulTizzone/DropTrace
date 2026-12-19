@@ -164,6 +164,7 @@
       { key: "_WEB_ON", label: "Web page", type: "webon", note: "Turns the page on, on the port under More (443 for HTTPS unless changed)." },
       { key: "WEB_USER", label: "User name", type: "text", placeholder: "droptrace", showIf: webLogin, note: "For the page's sign-in. No colons." },
       { key: "WEB_PASSWORD", label: "Password", type: "webpass", note: "What the page's sign-in asks for, with the user name.", showIf: webLogin },
+      { key: "_WEB_MFA", label: "Two-step sign-in", type: "webmfa", showIf: webLogin },
       { key: "_WEB_URL", label: "Address", type: "weburl", note: "Open it from another computer on your network.", showIf: webOn },
       { key: "WEB_PORT", label: "Port", type: "number", min: 1, max: 65535, more: true, showIf: webMore },
       { key: "WEB_TLS", label: "HTTPS", type: "toggle", more: true, showIf: webMore, note: "Encrypts the page and its login, with a self-signed certificate your browser warns about once. Off: plain HTTP, readable on the way." },
@@ -963,6 +964,119 @@
         h("button", { class: "link-btn small", onclick: () => removeChannel(n) }, "Remove")));
   }
 
+  /* ---------- two-step sign-in (#109) ---------- */
+
+  // mfaQR draws the setup link's QR code: rows of "1" (dark) and "0", black
+  // on white whatever the theme, with the quiet zone scanners need.
+  function mfaQR(rows) {
+    const n = rows.length, q = 4;
+    let d = "";
+    rows.forEach((row, r) => { for (let c = 0; c < n; c++) if (row[c] === "1") d += "M" + (c + q) + " " + (r + q) + "h1v1h-1z"; });
+    return h("svg", { viewBox: "0 0 " + (n + 2 * q) + " " + (n + 2 * q), class: "mfa-qr", role: "img", "aria-label": "QR code for the authenticator app", "shape-rendering": "crispEdges" },
+      h("rect", { width: n + 2 * q, height: n + 2 * q, fill: "#fff" }), h("path", { d, fill: "#000" }));
+  }
+
+  // copyText copies to the clipboard, or selects the text for Ctrl+C where
+  // the browser won't.
+  function copyButton(text, target) {
+    return h("button", { class: "btn small-btn", type: "button", onclick: async () => {
+      try { await navigator.clipboard.writeText(text); toast("Copied.", "good"); }
+      catch (e) { const r = document.createRange(); r.selectNodeContents(target); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Selected: press Ctrl+C (or ⌘C) to copy."); }
+    } }, "Copy");
+  }
+
+  // mfaDialog walks through setting up two-step sign-in, new recovery codes,
+  // or turning it off. Nothing is saved until the last step; the service
+  // then restarts, which signs everyone out.
+  function mfaDialog(kind) {
+    const title = { setup: "Set up two-step sign-in", codes: "New recovery codes", off: "Turn off two-step sign-in" }[kind];
+    const body = h("div", { class: "dlg-body" });
+    const btns = h("div", { class: "dlg-btns" });
+    const err = h("div", { class: "small bad", role: "alert" });
+    const back = h("div", { class: "dlg-back", onclick: e => { if (e.target === back && !busy) close(); } },
+      h("div", { class: "card dlg", role: "dialog", "aria-modal": "true", "aria-label": title }, h("div", { class: "card-head" }, h("h2", { text: title })), body, err, btns));
+    let busy = false;
+    const onKey = e => { if (e.key === "Escape" && !busy) { e.stopPropagation(); close(); } };
+    function close() { document.removeEventListener("keydown", onKey, true); back.remove(); }
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(back);
+
+    function show(kids, buttons) {
+      body.replaceChildren(...kids.filter(Boolean));
+      btns.replaceChildren(h("span", { class: "grow" }), ...buttons);
+      err.textContent = "";
+      const first = body.querySelector("input");
+      if (first) first.focus();
+    }
+    async function step(what, args, then) {
+      if (busy) return;
+      busy = true;
+      btns.querySelectorAll("button").forEach(b => { b.disabled = true; });
+      let r;
+      try { r = await NT.native(what, args); } catch (e) { r = { error: e.message }; }
+      busy = false;
+      btns.querySelectorAll("button").forEach(b => { b.disabled = false; });
+      if (r.error) { err.textContent = r.error.charAt(0).toUpperCase() + r.error.slice(1) + "."; return; }
+      then(r);
+    }
+    const input = (attrs, onEnter) => {
+      const i = h("input", Object.assign({ class: "wide" }, attrs));
+      i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } });
+      return i;
+    };
+    const cancel = () => h("button", { class: "btn", onclick: close }, "Cancel");
+    const pwField = () => input({ type: "password", autocomplete: "current-password", "aria-label": "Password" }, () => go());
+    const codeField = (label, onEnter) => input({ type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: 20, placeholder: label, "aria-label": label }, onEnter);
+    let go = () => {};
+
+    // The last step: saved, the service restarts, and everyone signs in again.
+    async function save(args, done) {
+      await step(kind === "off" ? "mfa-off" : "mfa-save", args, r => {
+        busy = true;
+        show([h("p", { text: done }), r.restarting ? h("p", { class: "muted", text: "The service is restarting, which signs everyone out. Sign in again in a moment" + (kind === "off" ? "." : ", with a code from the app.") }) : null],
+          [h("button", { class: "btn primary", onclick: () => { window.location.href = "/login?why=mfa"; } }, "Sign in again")]);
+      });
+    }
+
+    function codesStep(codes) {
+      const list = h("div", { class: "mfa-codes mono" }, codes.map(c => h("span", { text: c })));
+      const saved = h("input", { type: "checkbox" });
+      const finish = h("button", { class: "btn primary", disabled: true, onclick: () => save({}, kind === "setup" ? "Two-step sign-in is on." : "The new recovery codes are saved; the old ones no longer work.") }, "Finish");
+      saved.addEventListener("change", () => { finish.disabled = !saved.checked; });
+      show([h("p", { text: "Recovery codes: each signs in once instead of a code from the app, if you lose your phone. Keep them somewhere safe (a password manager, or printed). They're shown only now." }),
+        list, h("div", { class: "row" }, copyButton(codes.join("\n"), list)),
+        h("label", { class: "row" }, saved, h("span", { text: "I've saved these codes" })),
+        h("p", { class: "small muted", text: "Nothing is saved until Finish. The service then restarts, which signs everyone out." })],
+        [cancel(), finish]);
+    }
+
+    if (kind === "setup") {
+      const pw = pwField();
+      go = () => step("mfa-start", { password: pw.value }, r => {
+        const secret = h("div", { class: "mfa-secret mono", text: r.secret });
+        const code = codeField("6-digit code", () => go());
+        go = () => step("mfa-verify", { code: code.value }, v => codesStep(v.codes));
+        show([h("p", { text: "1. In your authenticator app, add an account and scan this QR code:" }),
+          r.qr ? mfaQR(r.qr) : null,
+          h("p", { text: "Or type in this secret key (time-based; the app may call it a setup key):" }),
+          secret, h("div", { class: "row" }, copyButton(r.secret.replace(/ /g, ""), secret), h("a", { href: r.uri, class: "small" }, "Open in an authenticator app on this device")),
+          h("p", { class: "small muted", text: "The account shows as DropTrace (" + r.account + ")." }),
+          h("p", { text: "2. Type the code the app shows now, to check it went in right:" }), code],
+          [cancel(), h("button", { class: "btn primary", onclick: () => go() }, "Check")]);
+      });
+      show([h("p", { text: "Type your password again to start." }), pw], [cancel(), h("button", { class: "btn primary", onclick: () => go() }, "Continue")]);
+      return;
+    }
+    const pw = pwField();
+    const code = codeField("Code from the app, or a recovery code", () => go());
+    go = kind === "codes" ? () => step("mfa-codes", { password: pw.value, code: code.value }, r => codesStep(r.codes))
+      : () => save({ password: pw.value, code: code.value }, "Two-step sign-in is off: the sign-in asks only for the password.");
+    show([h("p", { text: kind === "codes" ? "New codes replace the old ones, used or not. Type your password and a code to make them." : "The sign-in will ask only for the password. Type your password and a code to turn it off." }),
+      h("label", { class: "small", text: "Password" }), pw, h("label", { class: "small", text: "Code" }), code,
+      kind === "off" ? h("p", { class: "small muted", text: "Lost your phone and your recovery codes? Turn it off on the computer itself: droptrace web-mfa off" }) : null],
+      [cancel(), h("button", { class: "btn primary", onclick: () => go() }, kind === "codes" ? "Make new codes" : "Turn off")]);
+  }
+
   /* ---------- controls ---------- */
 
   function rowList(rows, makeRow, addLabel, onAdd) {
@@ -1005,6 +1119,30 @@
       const state = { set: "A password is set.", "not set": "No password is set yet.", unknown: "Only an administrator can see whether one is set." }[saved] || "";
       return h("div", null, h("div", { class: "row" }, a, b),
         h("div", { class: "small muted", text: state + " It's kept only as a hash, in secrets.conf, and never shown here." }));
+    },
+
+    // Two-step sign-in (#109): set up, new recovery codes and off, from the
+    // web page only (over HTTPS); the desktop app shows whether it's on.
+    webmfa() {
+      const w = WEB();
+      const cmd = h("span", { class: "mono", text: "droptrace web-mfa setup" });
+      if (!w) {
+        const on = secretState("WEB_TOTP_SECRET");
+        return h("div", { class: "small muted" },
+          on === "set" ? "On: the web page asks for a code from an authenticator app after the password. " : on === "not set" ? "Off. " : "",
+          "Set it up, or turn it off, from the web page's Settings, or on this computer with ", cmd, " (", h("span", { class: "mono", text: "web-mfa off" }), " turns it off).");
+      }
+      const st = w.mfa || {};
+      const note = "After the password, the sign-in asks for a code from an authenticator app on your phone (Google or Microsoft Authenticator, Aegis, 1Password…), or a one-time recovery code. Remember me covers both. Prometheus' /metrics still takes the password only.";
+      if (!w.secrets) return h("div", { class: "small muted" }, (st.on ? "On. " : "Off. ") + "It can be changed here only over HTTPS; on the computer itself, use ", cmd, ".");
+      if (!st.on) return h("div", null, h("div", { class: "row" }, h("span", { class: "muted", text: "Off" }), h("button", { class: "btn small-btn", onclick: () => mfaDialog("setup") }, "Set up…")),
+        h("div", { class: "small muted", text: note }));
+      return h("div", null, h("div", { class: "row" },
+        h("span", { text: "On · " + st.left + " of " + st.total + " recovery codes left" }),
+        h("button", { class: "btn small-btn", onclick: () => mfaDialog("codes") }, "New recovery codes…"),
+        h("button", { class: "link-btn small", onclick: () => mfaDialog("off") }, "Turn off…")),
+        st.left <= 2 ? h("div", { class: "small bad", text: "Few recovery codes left: make new ones." }) : null,
+        h("div", { class: "small muted", text: note }));
     },
 
     weburl() {

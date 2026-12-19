@@ -69,3 +69,67 @@ func TestWebSaveProfileKeepsThePage(t *testing.T) {
 		t.Fatalf("a copy of Plain got a web page: %+v", cfg)
 	}
 }
+
+// #109: the helper saves two-step sign-in's secret and recovery codes, and
+// nothing else, from a two-step sign-in request.
+func TestWebSaveMFA(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("DT_USER_MODE", "1")
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(base, "state"))
+	os.Unsetenv("DT_LOG_DIR")
+	os.Unsetenv("DT_CONFIG")
+
+	active := config.ProfileConfigPath(config.DefaultProfile)
+	if err := config.SaveConfigSet(active, map[string]string{"WEB_PORT": "8443", "WEB_USER": "tester", config.PlainPasswordKey: "a-long-password-1"}, true); err != nil {
+		t.Fatal(err)
+	}
+	do := func(changes map[string]string) system.WebSaveResult {
+		var res system.WebSaveResult
+		webSaveMFA(active, system.WebSaveRequest{Kind: system.WebSaveMFA, Profile: config.DefaultProfile, Changes: changes, By: "tester from 192.0.2.7"}, &res)
+		return res
+	}
+	secret, _ := config.NewTOTPSecret()
+	_, stored, _ := config.NewRecoveryCodes()
+	for _, bad := range []map[string]string{
+		{},
+		{"WEB_TOTP_SECRET": secret, "WEB_RECOVERY_CODES": stored, "WEB_PORT": "1"}, // anything else: refused whole
+		{"WEB_RECOVERY_CODES": stored},                                             // codes with no secret
+		{"WEB_TOTP_SECRET": "nope", "WEB_RECOVERY_CODES": stored},                  // a bad secret
+		{"WEB_TOTP_SECRET": secret, "WEB_RECOVERY_CODES": "x"},                     // bad codes
+		{"WEB_TOTP_SECRET": secret},                                                // a secret with no codes
+	} {
+		if res := do(bad); res.OK {
+			t.Errorf("%v was saved", bad)
+		}
+	}
+	if res := do(map[string]string{"WEB_TOTP_SECRET": secret, "WEB_RECOVERY_CODES": stored}); !res.OK || !res.Restart {
+		t.Fatalf("setup: %+v", res)
+	}
+	cfg, _, err := config.LoadConfig(active)
+	if err != nil || cfg.WebTOTP != secret || cfg.WebRecovery != stored || cfg.WebPort != 8443 {
+		t.Fatalf("after setup: %v %+v", err, cfg)
+	}
+	if b, _ := os.ReadFile(active); strings.Contains(string(b), secret) {
+		t.Fatal("the secret is in droptrace.conf, not secrets.conf")
+	}
+	_, stored2, _ := config.NewRecoveryCodes()
+	if res := do(map[string]string{"WEB_RECOVERY_CODES": stored2}); !res.OK {
+		t.Fatalf("new codes: %+v", res)
+	}
+	if cfg, _, _ := config.LoadConfig(active); cfg.WebTOTP != secret || cfg.WebRecovery != stored2 {
+		t.Fatal("new codes changed the secret, or weren't saved")
+	}
+	if res := do(map[string]string{"WEB_TOTP_SECRET": "", "WEB_RECOVERY_CODES": ""}); !res.OK {
+		t.Fatalf("off: %+v", res)
+	}
+	if cfg, _, _ := config.LoadConfig(active); cfg.WebTOTP != "" || cfg.WebRecovery != "" {
+		t.Fatal("still on after off")
+	}
+	// An ordinary settings save can't set them.
+	var res system.WebSaveResult
+	webSaveSettings(active, system.WebSaveRequest{Kind: system.WebSaveSettings, Profile: config.DefaultProfile, Changes: map[string]string{"WEB_TOTP_SECRET": secret}}, &res)
+	if res.OK || res.Errors["WEB_TOTP_SECRET"] == "" {
+		t.Errorf("a settings save set the secret: %+v", res)
+	}
+}

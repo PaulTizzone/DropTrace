@@ -114,6 +114,8 @@ func main() {
 		exitAfter(cmdCert(cfgPath, opts))
 	case "web-password":
 		exitAfter(cmdWebPassword(cfgPath, opts))
+	case "web-mfa":
+		exitAfter(cmdWebMFA(cfgPath, opts))
 	case "collect":
 		cmdCollect(cfgPath, opts)
 	case "cleanup":

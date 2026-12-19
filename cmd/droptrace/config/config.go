@@ -67,6 +67,10 @@ var SettingDefs = append(append(append(coreDefs, eventDefs...), reportDefs...), 
 var SecretDefs = withFile(FileSecrets, []settingDef{
 	{Key: "WEB_PASSWORD_HASH", Default: "", Section: "Web page",
 		Help: "The web page's password, as a salted hash (WEB_USER is in droptrace.conf). Set\nit with `droptrace web-password`, which asks for the password; or paste in a\nhash it made. Needs WEB_USER too to turn the login on."},
+	{Key: "WEB_TOTP_SECRET", Default: "", Section: "Web page",
+		Help: "Two-step sign-in for the web page: the authenticator app's secret (base32).\nSet it up from the web page's Settings (Web page, Two-step sign-in) or with\n`droptrace web-mfa setup`; `droptrace web-mfa off` turns it off. Empty: off."},
+	{Key: "WEB_RECOVERY_CODES", Default: "", Section: "Web page",
+		Help: "The one-time recovery codes for two-step sign-in, only as hashes. Made with\nWEB_TOTP_SECRET; new ones with `droptrace web-mfa recovery-codes` or from the\nweb page's Settings."},
 })
 
 // PlainPasswordKey is the web password in the clear. It's never stored:
@@ -448,6 +452,8 @@ type Config struct {
 	WebSettings   bool   // WEB_SETTINGS: saving from the web page (#80)
 	WebPassHash   string // WEB_PASSWORD_HASH
 	WebPassPlain  string // WEB_PASSWORD, from DT_WEB_PASSWORD (Docker)
+	WebTOTP       string // WEB_TOTP_SECRET: two-step sign-in (#109); "" off
+	WebRecovery   string // WEB_RECOVERY_CODES: their hashes
 	SecretsHidden bool   // secrets.conf couldn't be read (not an administrator)
 	LogDir        string
 	KeepDays      int
@@ -1150,6 +1156,19 @@ func (c *Config) parse() []string {
 			bad("WEB_PASSWORD_HASH", err.Error())
 		}
 	}
+	c.WebTOTP, c.WebRecovery = strings.TrimSpace(c.Raw["WEB_TOTP_SECRET"]), strings.TrimSpace(c.Raw["WEB_RECOVERY_CODES"])
+	if c.WebTOTP != "" && c.WebTOTP != hiddenValue {
+		if _, err := ParseTOTPSecret(c.WebTOTP); err != nil {
+			bad("WEB_TOTP_SECRET", err.Error())
+		}
+	}
+	if c.WebRecovery != "" && c.WebRecovery != hiddenValue {
+		if _, err := ParseRecoveryCodes(c.WebRecovery); err != nil {
+			bad("WEB_RECOVERY_CODES", err.Error())
+		} else if c.WebTOTP == "" {
+			bad("WEB_RECOVERY_CODES", "recovery codes without WEB_TOTP_SECRET: set up two-step sign-in with `droptrace web-mfa setup`, or empty WEB_RECOVERY_CODES")
+		}
+	}
 	if strings.Contains(c.WebUser, ":") {
 		bad("WEB_USER", "can't contain a colon (the browser's login can't carry one)")
 	}
@@ -1577,7 +1596,7 @@ func (c *Config) WebSaveOff() string {
 // from the web page with the standard settings keeps of the monitored
 // profile's, so the page can still reach it (#87).
 var WebPageKeys = []string{"WEB_PORT", "WEB_TLS", "WEB_CERT", "WEB_KEY", "WEB_REDIRECT_PORT", "WEB_FIREWALL", "WEB_BIND",
-	"WEB_USER", "WEB_PASSWORD_HASH", "WEB_NO_LOGIN", "WEB_SETTINGS", "WEB_LOGIN_ATTEMPTS", "WEB_LOGIN_LOCKOUT",
+	"WEB_USER", "WEB_PASSWORD_HASH", "WEB_TOTP_SECRET", "WEB_RECOVERY_CODES", "WEB_NO_LOGIN", "WEB_SETTINGS", "WEB_LOGIN_ATTEMPTS", "WEB_LOGIN_LOCKOUT",
 	"WEB_SESSION_IDLE", "WEB_SESSION_REMEMBER", "WEB_TRUSTED_PROXY"}
 
 // Describe lists every setting with its value and where it came from,
@@ -1610,7 +1629,7 @@ func (c *Config) Describe() string {
 				v = RedactURL(v)
 			case isAlertSecret(k) && v != "":
 				v = "(set, hidden)"
-			case (k == "WEB_PASSWORD_HASH" || k == PlainPasswordKey) && v != "":
+			case IsSecretKey(k) && v != "":
 				v = "(set, hidden)"
 			}
 			fmt.Fprintf(&b, "    %-*s  %-46s  [%s]\n", width, k, "\""+v+"\"", c.Sources[k])

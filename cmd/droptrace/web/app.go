@@ -70,6 +70,7 @@ type App struct {
 	webLogin    bool            // the web page asks for WEB_USER and a password
 	webSave     WebSaveState    // the web page may save settings and profiles (#80)
 	diagWhy     string          // why the web page can't change Diagnostics entries, or "" (#100)
+	mfa         *mfa            // the web page's two-step sign-in, nil when it's off (#109)
 
 	importFile string // the export picked for Import… (#32)
 

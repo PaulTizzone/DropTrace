@@ -42,6 +42,7 @@ const (
 const (
 	WebSaveSettings = "settings" // changes to the monitored profile's settings
 	WebSaveProfile  = "profile"  // new, rename, delete or use (Monitor) a profile
+	WebSaveMFA      = "mfa"      // two-step sign-in set up, off, or new recovery codes (#109)
 )
 
 // WebSaveRequest is one save from the web page.
@@ -51,7 +52,7 @@ type WebSaveRequest struct {
 	At      int64             `json:"at"` // Unix
 	Kind    string            `json:"kind"`
 	Profile string            `json:"profile,omitempty"`  // settings: the monitored profile (the one the page shows)
-	Changes map[string]string `json:"changes,omitempty"`  // settings
+	Changes map[string]string `json:"changes,omitempty"`  // settings; mfa: WEB_TOTP_SECRET and WEB_RECOVERY_CODES
 	Action  string            `json:"action,omitempty"`   // profile: new, rename, delete, use
 	Name    string            `json:"name,omitempty"`     // profile: the one acted on
 	NewName string            `json:"new_name,omitempty"` // profile: rename's new name
@@ -208,7 +209,7 @@ func takeWebSave(path, name string, now time.Time) (WebSaveRequest, error) {
 		return req, errors.New("its name and contents differ")
 	case now.Sub(at) > webSaveMaxAge || at.Sub(now) > time.Minute:
 		return req, errors.New("too old")
-	case req.Kind != WebSaveSettings && req.Kind != WebSaveProfile:
+	case req.Kind != WebSaveSettings && req.Kind != WebSaveProfile && req.Kind != WebSaveMFA:
 		return req, errors.New("asks for something unknown")
 	}
 	if len(req.By) > 120 {

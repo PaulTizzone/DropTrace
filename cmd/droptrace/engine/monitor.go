@@ -1004,11 +1004,16 @@ func (m *Monitor) WebLockedOut(t time.Time, ip string, n int, d time.Duration) {
 
 // WebSignIn logs a right login to the web page (once per address an hour:
 // see signInLog), in the system log and the operating system's log.
-func (m *Monitor) WebSignIn(t time.Time, ip, user string) {
+// how is "" or the second step taken (#109): "with the authenticator app",
+// "with a recovery code (9 left)".
+func (m *Monitor) WebSignIn(t time.Time, ip, user, how string) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
-	m.Systemf(t, "WEB LOGIN %s signed in as %q", ip, user)
-	platform.LogSignIn(platform.SignInOK, fmt.Sprintf("Web page: %s signed in as %q.", ip, user))
+	if how != "" {
+		how = " " + how
+	}
+	m.Systemf(t, "WEB LOGIN %s signed in as %q%s", ip, user, how)
+	platform.LogSignIn(platform.SignInOK, fmt.Sprintf("Web page: %s signed in as %q%s.", ip, user, how))
 }
 
 // WebProfileChanged logs a profile change made from the web page (#88): new,

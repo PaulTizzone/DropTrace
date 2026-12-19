@@ -57,8 +57,8 @@ Lines in the system log:
 | `CLEANUP` | A day's logs were deleted, and why |
 | `NETWORK` | The network a [profile](configuration.md#profiles) recognises, by its router (with the router's MAC address) |
 | `PROFILES` | A profile was made, renamed, deleted or monitored from the web page, by whom and from where (in the monitored profile's system log; for Monitor, before the service restarts on the other) |
-| `WEB LOGIN` | Someone signed in to the web page. Prometheus signing in to `/metrics`, which it does with every scrape, is logged once per address an hour, and again after a wrong login |
-| `WEB LOGIN FAILED` | A wrong login to the web page, and whether the user name or the password was wrong (neither is logged) |
+| `WEB LOGIN` | Someone signed in to the web page, and with two-step sign-in, how: the authenticator app, or a recovery code and how many are left. Prometheus signing in to `/metrics`, which it does with every scrape, is logged once per address an hour, and again after a wrong login |
+| `WEB LOGIN FAILED` | A wrong login to the web page, and whether the user name, the password or two-step sign-in's code was wrong, or a code was used twice (none of them is logged) |
 | `WEB LOGIN LOCKED OUT` | An address got the web page's login wrong too many times |
 
 For example, after a change in the desktop app's Settings page:

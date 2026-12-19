@@ -52,9 +52,9 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 		}
 	})
 	lock.log = &signInLog{
-		ok: func(ip, user string) {
+		ok: func(ip, user, how string) {
 			if m := mon; m != nil {
-				m.WebSignIn(time.Now(), ip, user)
+				m.WebSignIn(time.Now(), ip, user, how)
 			}
 		},
 		bad: func(ip, why string) {
@@ -69,13 +69,20 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 		a.cfgPath = cfg.Path
 		a.Native = &webSaver{a: a, user: cfg.WebUser, lock: lock}
 	}
+	creds, sess := NewWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), newSessions(cfg)
+	if cfg.WebHasLogin() {
+		a.mfa = newMFA(cfg, config.LogRoot())
+	}
+	if ws, ok := a.Native.(*webSaver); ok {
+		ws.creds, ws.sess, ws.mfa, ws.cfg = creds, sess, a.mfa, cfg
+	}
 	page := http.NewServeMux()
 	page.Handle("/", a.Routes())
 	if cfg.Metrics {
 		page.HandleFunc("/metrics", func(rw http.ResponseWriter, _ *http.Request) { writeMetrics(rw, mon) })
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/", withLogin(loginUser(cfg), NewWebCredentials(cfg.WebUser, cfg.WebPassHash, cfg.WebPassPlain), lock, newSessions(cfg), limitExports(page)))
+	mux.Handle("/", withLogin(loginUser(cfg), creds, lock, sess, a.mfa, limitExports(page)))
 	mux.HandleFunc("/healthz", func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("ok\n")) }) // no login: for health checks
 	srv := &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebPort)), Handler: webGuard(mux, a.webSave.On, append(a.diagPosts(), "/logout")...),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 10 * time.Minute,
@@ -357,7 +364,7 @@ func webGuard(next http.Handler, saves bool, posts ...string) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
-		case r.Method == http.MethodPost && r.URL.Path == "/login":
+		case r.Method == http.MethodPost && (r.URL.Path == "/login" || r.URL.Path == "/login/code"):
 			// The sign-in form (#111): it checks where it came from itself.
 		case r.Method == http.MethodPost && (saves && webPostAllowed(r.URL.Path) || extra[r.URL.Path]):
 			// Saving from the page (#80): only from the page itself, and
@@ -397,7 +404,7 @@ type lockout struct {
 // address that's been quiet that long, or got the login wrong since, is
 // logged again.
 type signInLog struct {
-	ok   func(ip, user string)
+	ok   func(ip, user, how string) // how: "" or which second step (#109)
 	bad  func(ip, why string)
 	mu   sync.Mutex
 	seen map[string]time.Time
@@ -434,13 +441,13 @@ func (s *signInLog) good(ip, user string, now time.Time) {
 	s.seen[ip] = now
 	s.mu.Unlock()
 	if !had || now.Sub(last) >= signInQuiet {
-		s.ok(ip, user)
+		s.ok(ip, user, "")
 	}
 }
 
 // signedIn logs a sign-in on the sign-in page: every one, since each is
-// someone typing the login.
-func (s *signInLog) signedIn(ip, user string) {
+// someone typing the login. how says which second step it took, if any.
+func (s *signInLog) signedIn(ip, user, how string) {
 	if s == nil || s.ok == nil {
 		return
 	}
@@ -449,7 +456,7 @@ func (s *signInLog) signedIn(ip, user string) {
 		delete(s.seen, ip)
 	}
 	s.mu.Unlock()
-	s.ok(ip, user)
+	s.ok(ip, user, how)
 }
 
 func (s *signInLog) wrong(ip, why string) {

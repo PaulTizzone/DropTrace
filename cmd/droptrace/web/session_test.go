@@ -32,11 +32,11 @@ func newSignInRig(t *testing.T) *signInRig {
 	g.sess.now = func() time.Time { return g.now }
 	lock := &lockout{max: 3, window: time.Hour, clients: map[string]*loginTries{}}
 	lock.log = &signInLog{
-		ok:  func(ip, user string) { g.lines = append(g.lines, "ok "+ip+" "+user) },
+		ok:  func(ip, user, how string) { g.lines = append(g.lines, "ok "+ip+" "+user) },
 		bad: func(ip, why string) { g.lines = append(g.lines, "bad "+ip+" "+why) },
 	}
 	page := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.Write([]byte("page")) })
-	g.h = webGuard(withLogin("paul", NewWebCredentials("paul", testPasswordHash(t, "s3cret"), ""), lock, g.sess, page), false, "/logout")
+	g.h = webGuard(withLogin("paul", NewWebCredentials("paul", testPasswordHash(t, "s3cret"), ""), lock, g.sess, nil, page), false, "/logout")
 	return g
 }
 

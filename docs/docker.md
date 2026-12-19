@@ -33,6 +33,7 @@ Download [docker-compose.yml](../docker-compose.yml) (or make one with the [Conf
 | Time zone | `TZ`, e.g. `Australia/Sydney`. Without it the container is UTC and warns ([Time zone](configuration.md#time-zone)). |
 | Logs and data | `/data/<profile>/`: mount a folder or volume at `/data` so history survives updates. |
 | Web password | `DT_WEB_PASSWORD` (hashed in memory, never saved) or `DT_WEB_PASSWORD_HASH`. |
+| Two-step sign-in | `docker exec -it droptrace droptrace web-mfa setup --print` shows the secret for your authenticator app, asks for a code, then prints the recovery codes and two lines for `.env`. Turn on the `DT_WEB_TOTP_SECRET` and `DT_WEB_RECOVERY_CODES` lines in `docker-compose.yml` and `docker compose up -d`. To turn it off (a lost phone), take them out again. |
 | Health | `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |
 | Security | Root inside the container by default, but every capability dropped except `NET_RAW` and `NET_BIND_SERVICE`, no-new-privileges, a read-only filesystem apart from `/data`, and memory, CPU and process limits ([why root](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside-by-default)). Or [as another user](#running-as-another-user), with no capabilities. |
 

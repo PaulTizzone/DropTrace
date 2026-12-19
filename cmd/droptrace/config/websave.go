@@ -21,14 +21,16 @@ import (
 // its restricted token can't). A password hash is only ever made from a
 // typed password (WEB_PASSWORD).
 var webFixed = map[string]string{ // #nosec G101 -- messages naming the settings, not credentials
-	"WEB_SETTINGS":      "saving from the web page is turned on or off only on the computer itself",
-	"WEB_CERT":          "the certificate's files can be changed only on the computer itself",
-	"WEB_KEY":           "the certificate's files can be changed only on the computer itself",
-	"WEB_PASSWORD_HASH": "type the new password instead: a hash can't be pasted in from the web page",
-	"WEB_TLS":           "HTTPS is turned on or off only on the computer itself",
-	"WEB_PORT":          "the web page's port (and the firewall rule for it) is changed only on the computer itself",
-	"WEB_REDIRECT_PORT": "the web page's ports (and the firewall rule for them) are changed only on the computer itself",
-	"WEB_FIREWALL":      "the firewall rule is changed only on the computer itself",
+	"WEB_SETTINGS":       "saving from the web page is turned on or off only on the computer itself",
+	"WEB_CERT":           "the certificate's files can be changed only on the computer itself",
+	"WEB_KEY":            "the certificate's files can be changed only on the computer itself",
+	"WEB_PASSWORD_HASH":  "type the new password instead: a hash can't be pasted in from the web page",
+	"WEB_TLS":            "HTTPS is turned on or off only on the computer itself",
+	"WEB_PORT":           "the web page's port (and the firewall rule for it) is changed only on the computer itself",
+	"WEB_REDIRECT_PORT":  "the web page's ports (and the firewall rule for them) are changed only on the computer itself",
+	"WEB_FIREWALL":       "the firewall rule is changed only on the computer itself",
+	"WEB_TOTP_SECRET":    "two-step sign-in is set up with its own steps (Two-step sign-in), never as a setting",
+	"WEB_RECOVERY_CODES": "recovery codes are made with Two-step sign-in's own steps, never as a setting",
 }
 
 // WebFixed are the settings the web page can't change, and why, for the
