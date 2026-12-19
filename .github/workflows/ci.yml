@@ -107,7 +107,9 @@ jobs:
         # some builds (the desktop app, Windows) isn't reported as unused. Each
         # run exits 1 when it finds something, so only the merge decides.
         run: |
-          go install honnef.co/go/tools/cmd/staticcheck@2026.1
+          # v0.7.0 is staticcheck 2026.1: the module version, so it's fixed by
+          # Go's checksum database (and Scorecard counts it as pinned).
+          go install honnef.co/go/tools/cmd/staticcheck@v0.7.0
           sc="$RUNNER_TEMP/sc"; mkdir -p "$sc"
           staticcheck -f binary ./... > "$sc/cli" || true
           CGO_ENABLED=1 staticcheck -f binary -tags gui ./... > "$sc/gui" || true

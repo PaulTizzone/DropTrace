@@ -24,8 +24,8 @@
 
 ## Build and supply chain
 
-- Go version pinned in release.yml, pages.yml, the Dockerfile (also by digest), ci.yml's and scheduled.yml's govulncheck, and install.sh's warning: bump all together. WebView2 SDK pinned. staticcheck (blocking) and gosec (blocking, every build; #101); PSScriptAnalyzer (any warning fails). Actions pinned to SHAs (Dependabot; Paul merges).
-- release.yml: contents read; only the publish job gets contents/id-token/attestations/actions write. pages.yml: the deploy job gets pages/id-token write. scheduled.yml: daily govulncheck on main and the latest release's binaries, weekly fuzzing. scorecard.yml (#97): OpenSSF Scorecard weekly, on pushes to main and branch protection changes; read-all at the top, the job gets security-events/id-token write; SARIF to code scanning, results published (the README badge). CodeQL default setup.
+- Go version pinned in release.yml, pages.yml, the Dockerfile (also by digest), ci.yml's and scheduled.yml's govulncheck, and install.sh's warning: bump all together. WebView2 SDK pinned. staticcheck (blocking; installed by module version, v0.7.0 = 2026.1) and gosec (blocking, every build; #101); PSScriptAnalyzer (any warning fails). Actions pinned to SHAs (Dependabot; Paul merges).
+- release.yml: contents read; only the publish job gets contents/id-token/attestations/actions write. docker.yml: contents read; its job gets packages/id-token/attestations write. pages.yml: the deploy job gets pages/id-token write. scheduled.yml: daily govulncheck on main and the latest release's binaries, weekly fuzzing. scorecard.yml (#97): OpenSSF Scorecard weekly, on pushes to main and branch protection changes; read-all at the top, the job gets security-events/id-token write; SARIF to code scanning, results published (the README badge). CodeQL default setup.
 - Still to do: code signing (#17), then `releasePublisher`. SLSA Build L3 is in #25.
 
 ## GitHub repository settings
