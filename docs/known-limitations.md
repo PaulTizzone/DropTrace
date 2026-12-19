@@ -14,7 +14,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 8 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
 | 9 | [Uninstalling leaves what's in each person's own folders](#uninstalling-leaves-whats-in-each-persons-own-folders) | By design |
 | 10 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
-| 11 | [Docker needs host networking, and runs as root inside](#docker-needs-host-networking-and-runs-as-root-inside) | By design |
+| 11 | [Docker needs host networking, and runs as root inside by default](#docker-needs-host-networking-and-runs-as-root-inside-by-default) | By design |
 | 12 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
 | 13 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
 | 14 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
@@ -81,11 +81,11 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **Why:** the page's times come from the browser, which only knows its own time zone; the same is true of the web page viewed from another time zone.
 **Meanwhile:** when the two time zones differ, go by the PDF or the logs, whose times carry their UTC offset.
 
-## Docker needs host networking, and runs as root inside
+## Docker needs host networking, and runs as root inside by default
 
-**What:** `docker-compose.yml` uses `network_mode: host`, and the container runs as its own root user. Scanners and the CIS Docker Benchmark flag an image without a `USER`.
-**Why:** in Docker's own network the container would find Docker's gateway instead of your router, and every traceroute would gain a hop, so the verdicts would be wrong. As root it can ping, trace and serve port 443 with just the two capabilities it needs. Running it as another user would mean either giving the program those capabilities itself, which Linux ignores while "no new privileges" is on (Compose sets it), or using unprivileged ping sockets, which can't trace routes, so the verdicts would be lost. Root, locked down, keeps the stronger setting: Compose drops every other capability, forbids gaining more and makes the filesystem read-only apart from `/data`, so root in the container can do very little.
-**Meanwhile:** run it on a host or VM set aside for monitoring, and keep those Compose settings if you write your own.
+**What:** `docker-compose.yml` uses `network_mode: host`, and by default the container runs as its own root user. Scanners and the CIS Docker Benchmark flag an image without a `USER`.
+**Why:** in Docker's own network the container would find Docker's gateway instead of your router, and every traceroute would gain a hop, so the verdicts would be wrong. As root it pings, traces and serves port 443 with just two capabilities, and works on any host. Docker gives a container run as another user no capabilities at all, so it pings through the kernel's ping sockets, which the host has to allow, and can't use ports below 1024. Root stays the default; Compose drops every other capability, forbids gaining more and makes the filesystem read-only apart from `/data`, so root in the container can do very little.
+**Meanwhile:** run it as a user of your own ([how](docker.md#running-as-another-user)), on a host or VM set aside for monitoring, and keep those Compose settings if you write your own.
 
 ## Your config files keep the help of the version that wrote them
 

@@ -129,7 +129,7 @@ Inside `cmd/droptrace/`, one Go package per folder. Each one uses only the packa
 | `about/` | The program's name, version and edition (which edition is running) |
 | `human/` | Numbers, durations and sizes for people, and small shared helpers |
 | `platform/` | The operating system's side, without the settings: the system log, secret files and permissions, user mode (the Flatpak), the service's state, terminals, Windows calls |
-| `netprobe/` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets as a fallback, without traceroute), the IP Helper API on Windows; the router and its MAC address |
+| `netprobe/` | Ping and traceroute: raw sockets on Linux (unprivileged ping sockets and their error queue as a fallback, traceroutes too), the IP Helper API on Windows; the router and its MAC address |
 | `config/` | The settings: defaults, the four files, `DT_` variables, the event rule parser, the careful config writer, profiles and their folders, format versions, and the [Configurator](configurator.md)'s side |
 | `logstore/` | The daily log files: writing, reading, compressing; the raw log's lines, made and read back in one place ([format](log-format.md)) |
 | `trigger/` | The dropout rule the engine and the analyser share: which ping rounds count (not while asleep, not while waiting for the network after a pause) and when rounds in a row with no answer make a dropout |

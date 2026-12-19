@@ -286,5 +286,5 @@ func DefaultGateway(iface string) net.IP {
 // IsNoRawSocket: Windows needs no special rights to ping.
 func IsNoRawSocket(error) bool { return false }
 
-// Unprivileged is false: Windows' ICMP API needs no special rights.
-func (p *Pinger) Unprivileged() bool { return false }
+// CanTrace is true: Windows' ICMP API needs no special rights to trace.
+func (p *Pinger) CanTrace() bool { return true }

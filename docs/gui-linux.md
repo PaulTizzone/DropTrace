@@ -45,7 +45,7 @@ Click the tray icon (or open **DropTrace** from the applications menu) to open t
 
 ## User mode (for the Flatpak)
 
-The Flatpak (planned after v1.0) runs the app in **user mode**, as you rather than as a system service; try it now with `DT_USER_MODE=1 droptrace-gui`. Settings live under `~/.config/droptrace/` and logs under `~/.local/state/droptrace/`, with no admin prompts. It pings through the kernel's ping sockets, which can't see traceroute replies, so there are no traceroutes or hop monitoring and verdicts are less precise. If a system service is running, the app shows that instead of monitoring twice. More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Desktop-App-Linux#user-mode-for-the-flatpak).
+The Flatpak (planned after v1.0) runs the app in **user mode**, as you rather than as a system service; try it now with `DT_USER_MODE=1 droptrace-gui`. Settings live under `~/.config/droptrace/` and logs under `~/.local/state/droptrace/`, with no admin prompts. It pings and traces through the kernel's ping sockets, which the system must allow your group to use (`sysctl net.ipv4.ping_group_range`; most distros allow every group). If a system service is running, the app shows that instead of monitoring twice. More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Desktop-App-Linux#user-mode-for-the-flatpak).
 
 ## Removing it
 

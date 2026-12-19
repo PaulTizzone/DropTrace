@@ -34,7 +34,18 @@ Download [docker-compose.yml](../docker-compose.yml) (or make one with the [Conf
 | Logs and data | `/data/<profile>/`: mount a folder or volume at `/data` so history survives updates. |
 | Web password | `DT_WEB_PASSWORD` (hashed in memory, never saved) or `DT_WEB_PASSWORD_HASH`. |
 | Health | `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |
-| Security | Root inside the container, but every capability dropped except `NET_RAW` and `NET_BIND_SERVICE`, no-new-privileges, a read-only filesystem apart from `/data`, and memory, CPU and process limits ([why root](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside)). |
+| Security | Root inside the container by default, but every capability dropped except `NET_RAW` and `NET_BIND_SERVICE`, no-new-privileges, a read-only filesystem apart from `/data`, and memory, CPU and process limits ([why root](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside-by-default)). Or [as another user](#running-as-another-user), with no capabilities. |
+
+## Running as another user
+
+The container can run as a user of your own instead of its root, with no capabilities at all. It pings and traces through the kernel's ping sockets, so nothing is lost (#110). In `docker-compose.yml`:
+
+1. Uncomment `user: "1000:1000"`, with the user and group IDs to run as (`id -u` and `id -g` for your own).
+2. Give it the data folder: `sudo chown -R 1000:1000 ./data`.
+3. Move the page off ports below 1024, which need root: `DT_WEB_PORT: "8443"` and `DT_WEB_REDIRECT_PORT: "8080"`. Open `https://<host's IP>:8443/`.
+4. Check that the host lets that group use ping sockets: `sysctl net.ipv4.ping_group_range` must include the group ID. Most systemd distros allow every group (`0 2147483647`). If not, `echo 'net.ipv4.ping_group_range = 1000 1000' | sudo tee /etc/sysctl.d/90-droptrace.conf && sudo sysctl --system`.
+
+Then `docker compose up -d`. Without step 4 the container stops with `can't open an ICMP socket` ([fix](troubleshooting.md#docker-cant-open-an-icmp-socket-as-another-user)).
 
 ## Profiles
 

@@ -38,7 +38,7 @@ func NormalMAC(s string) string {
 
 // What the ping engine needs from the operating system is in icmp_windows.go
 // (the IP Helper API) and icmp_other.go (raw sockets on Linux, or unprivileged
-// ping sockets in user mode).
+// ping sockets in user mode, with errqueue_linux.go for their traceroutes).
 // Everything here is shared.
 
 // ReplyKind is what answered a probe.
@@ -67,8 +67,8 @@ type Hop struct {
 // Traceroute probes every TTL at once (twice for silent hops), which takes a
 // couple of seconds instead of the minute a classic traceroute can take.
 func (p *Pinger) Traceroute(dst net.IP, maxHops int) []Hop {
-	if p.Unprivileged() {
-		return nil // ping sockets never see "time exceeded" replies
+	if !p.CanTrace() {
+		return nil // the "time exceeded" replies don't reach this pinger
 	}
 	hops := make([]Hop, maxHops)
 	for i := range hops {

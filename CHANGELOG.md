@@ -12,10 +12,12 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Settings DropTrace no longer has (such as `DROP_AFTER` or `TARGET`) can be taken out of the config files: **Remove …** on the note at the top of Settings, or `droptrace set --clear-removed` (#107).
 - A [Network lockdown](docs/network-lockdown.md) page: what DropTrace needs from the network, what's optional, and how to allow only that (#113).
 - The web page has its own sign-in page and a **Sign out** link, and signs a browser out after 15 minutes with nobody using it (`WEB_SESSION_IDLE`; the dashboard refreshing itself doesn't count). **Remember me** keeps a browser signed in for 30 days (`WEB_SESSION_REMEMBER`), for a wall display. Restarting the service signs everyone out. Prometheus still signs in to `/metrics` with HTTP basic authentication; nothing else takes it any more (#111).
+- The Docker container can run as a user of your own instead of its root, with no capabilities at all: a `user:` line in `docker-compose.yml` ([how](docs/docker.md#running-as-another-user)). Root stays the default (#110).
 
 ### Changed
 
 - DropTrace is now licensed under the GNU GPL, version 3 or later, instead of the MIT licence. It stays free to use, copy and change; anyone who passes on a copy, changed or not, must pass on its source under the GPL too. v0.7.2-beta and earlier stay under MIT (#115).
+- Without root or `CAP_NET_RAW` (user mode, or the container run as another user), DropTrace now traces routes and watches the hops through the kernel's ping sockets, so verdicts are as precise as with root (#110).
 
 ### Fixed
 

@@ -50,7 +50,7 @@ The server, plus a **tray icon** that shows the connection's state and sends not
 
 ### Flatpak
 
-Planned after v1.0: the Linux app in **user mode**, running the monitor as you with no service or admin prompts, but without traceroutes and hop pings (the sandbox can't see them). Try it now with `DT_USER_MODE=1` ([details](gui-linux.md#user-mode-for-the-flatpak)).
+Planned after v1.0: the Linux app in **user mode**, running the monitor as you with no service or admin prompts. Try it now with `DT_USER_MODE=1` ([details](gui-linux.md#user-mode-for-the-flatpak)).
 
 ## Scripts
 

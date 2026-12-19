@@ -85,5 +85,5 @@ Every control that isn't met, with its workaround. Details are in the notes unde
 | SD2, SC7 Second reviewer | All | 🟡 | Pin the release or commit you reviewed |
 | SD8 Tested on installed systems | All | 🟡 | Pilot on your own lab machines |
 | SC2b SLSA Build L3 | All | 🟡 | Build from the tagged source yourself |
-| DB1 Container runs as non-root | Docker | 🔴 | No workaround in Docker; the server edition on the host runs as its own user |
+| DB1 Container runs as non-root | Docker | 🟡 | `user:` in `docker-compose.yml` ([as another user](docker.md#running-as-another-user)); root is the default |
 | DB2 Host network namespace not shared | Docker | 🔴 | No workaround in Docker; the server edition on the host avoids it |

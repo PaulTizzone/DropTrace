@@ -423,6 +423,15 @@ services:
     tmpfs:
       - /tmp
 
+    # To run as a user of your own instead of the container's root
+    # (docs/docker.md#running-as-another-user), uncomment "user:" with its
+    # user and group IDs, give it ./data (sudo chown -R 1000:1000 data), and
+    # move the page's ports below to 1024 or above (8443, and 8080 for the
+    # redirect): lower ones need root. It then pings and traces without NET_RAW,
+    # through ping sockets, which the host must allow the group to use
+    # (sysctl net.ipv4.ping_group_range; most systemd distros allow every group).
+    # user: "1000:1000"
+
     # Limits, so a fault can't starve the host. They're generous; if a long
     # PDF or ZIP export ever fails, raise mem_limit.
     mem_limit: 256m

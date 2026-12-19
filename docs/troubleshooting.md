@@ -20,7 +20,21 @@ sudo chown -R root:root ./data
 docker compose up -d
 ```
 
-Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile folders and copy log files in with `sudo` (`sudo mkdir -p data/work`, `sudo cp ...`) so they're root's from the start. Why the container runs as root: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside).
+Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile folders and copy log files in with `sudo` (`sudo mkdir -p data/work`, `sudo cp ...`) so they're root's from the start. Why the container runs as root: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside-by-default). Running it [as another user](docker.md#running-as-another-user) instead, the folder belongs to that user: `sudo chown -R 1000:1000 ./data`.
+
+## Docker: "can't open an ICMP socket" as another user
+
+**You see** (in `docker logs droptrace`, with `user:` set in `docker-compose.yml`): `can't open an ICMP socket: ... let this user's group use ping sockets`.
+
+**Fix:** the host doesn't let that group use ping sockets. Allow it (1000 being the group in `user:`), then start again:
+
+```bash
+echo 'net.ipv4.ping_group_range = 1000 1000' | sudo tee /etc/sysctl.d/90-droptrace.conf
+sudo sysctl --system
+docker compose up -d
+```
+
+Or run it as root (comment `user:` out again). More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#docker-cant-open-an-icmp-socket-as-another-user).
 
 ## Linux desktop app: "This account can't read DropTrace's logs yet"
 

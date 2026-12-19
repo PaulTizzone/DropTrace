@@ -18,7 +18,7 @@ type Pinger struct{}
 
 func IsNoRawSocket(err error) bool                        { return false }
 func NewPinger(iface string, want6 bool) (*Pinger, error) { return nil, platform.ErrBrowser }
-func (p *Pinger) Unprivileged() bool                      { return false }
+func (p *Pinger) CanTrace() bool                          { return true }
 func (p *Pinger) Has6() bool                              { return false }
 func (p *Pinger) Close()                                  {}
 func (p *Pinger) Probe(ip net.IP, ttl int, timeout time.Duration) (icmpReply, bool, error) {

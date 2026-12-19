@@ -158,8 +158,9 @@ func (m *Monitor) signal(t time.Time, watch, cond string, on, once bool, detail 
 	}
 }
 
-// canTrace says whether traceroutes can run (they need raw ICMP sockets).
-func (m *Monitor) canTrace() bool { return m.Pinger != nil && !m.Pinger.Unprivileged() }
+// canTrace says whether traceroutes can run: the "time exceeded" replies
+// must reach the pinger (raw sockets, or ping sockets with an error queue).
+func (m *Monitor) canTrace() bool { return m.Pinger != nil && m.Pinger.CanTrace() }
 
 // burstTCP says whether a dropout starts TCP checks every 2 s.
 func (m *Monitor) burstTCP() bool { return m.Cfg.TCPEvery > 0 && len(m.Cfg.TCPChecks) > 0 }
@@ -762,9 +763,9 @@ func (m *Monitor) runTrace(reason string) {
 	}
 	dst := m.Cfg.Targets[0].IP
 	started := time.Now()
-	if m.Pinger.Unprivileged() {
+	if !m.Pinger.CanTrace() {
 		if reason == "startup" {
-			m.Systemf(started, "NOTE traceroutes and hop monitoring need raw ICMP sockets, which this app doesn't have (it pings without special rights); targets and your router are still pinged")
+			m.Systemf(started, "NOTE traceroutes and hop monitoring can't run: this system doesn't pass the routers' answers to a program pinging without special rights; targets and your router are still pinged")
 		}
 		return
 	}
@@ -794,7 +795,7 @@ func (m *Monitor) traceDone(reason string, dst net.IP, started, t time.Time, hop
 // changes, and hourly while the trace can't tell.
 func (m *Monitor) checkCGNAT(ip string) {
 	pub := net.ParseIP(ip)
-	if m.Pinger == nil || m.Pinger.Unprivileged() || pub == nil || pub.To4() == nil {
+	if m.Pinger == nil || !m.Pinger.CanTrace() || pub == nil || pub.To4() == nil {
 		return
 	}
 	m.Mu.RLock()

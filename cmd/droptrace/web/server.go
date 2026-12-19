@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
@@ -89,6 +90,9 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 	}
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
+		if errors.Is(err, syscall.EACCES) && cfg.WebPort < 1024 {
+			return nil, fmt.Errorf("can't start the web page on %s: %v (ports below 1024 need root or the NET_BIND_SERVICE capability: set WEB_PORT to 8443, and WEB_REDIRECT_PORT to 8080)", srv.Addr, err)
+		}
 		return nil, fmt.Errorf("can't start the web page on %s: %v (is something else using port %d? set WEB_PORT)", srv.Addr, err, cfg.WebPort)
 	}
 	if srv.TLSConfig != nil {
@@ -101,7 +105,11 @@ func StartWebServer(cfg *config.Config, mon *engine.Monitor) (func(), error) {
 		redirect = &http.Server{Addr: net.JoinHostPort(cfg.WebBind, strconv.Itoa(cfg.WebRedirect)), Handler: toHTTPS(cfg.WebPort),
 			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 		if rl, err := net.Listen("tcp", redirect.Addr); err != nil {
-			note = strings.TrimPrefix(note+"; ", "; ") + fmt.Sprintf("the plain HTTP redirect on port %d couldn't start (%v): set WEB_REDIRECT_PORT to another port, or 0", cfg.WebRedirect, err)
+			to := "another port"
+			if errors.Is(err, syscall.EACCES) && cfg.WebRedirect < 1024 {
+				to = "8080 (ports below 1024 need root or the NET_BIND_SERVICE capability)"
+			}
+			note = strings.TrimPrefix(note+"; ", "; ") + fmt.Sprintf("the plain HTTP redirect on port %d couldn't start (%v): set WEB_REDIRECT_PORT to %s, or 0", cfg.WebRedirect, err, to)
 			redirect = nil
 		} else {
 			go redirect.Serve(rl)

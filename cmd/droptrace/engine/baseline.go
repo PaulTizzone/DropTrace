@@ -233,7 +233,7 @@ var ErrCantPing = errors.New("this computer won't allow pings from a normal user
 // MeasureBaseline pings the targets, the router and the first hops for a
 // minute, like the monitor's own first minute, and works out a baseline. It's
 // what `setup` and Re-measure in the app run. progress gets 0-1 and a note.
-// Without a traceroute (ping sockets can't see the hops), the hop numbers
+// Without a traceroute (a pinger that can't trace), the hop numbers
 // are kept from old, so a re-measure from the app doesn't lose them.
 func MeasureBaseline(ctx context.Context, cfg *config.Config, old *analyser.Baseline, progress func(frac float64, note string)) (*analyser.Baseline, error) {
 	want6 := len(cfg.Targets6) > 0 && (cfg.IPv6 == "on" || (cfg.IPv6 == "auto" && netprobe.HasGlobalIPv6()))
