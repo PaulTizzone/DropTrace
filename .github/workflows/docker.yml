@@ -64,8 +64,12 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Only pull request builds use GitHub's build cache: an image that's
+          # published is built from scratch, so a poisoned cache can't reach
+          # it (as in release.yml).
+          cache-from: ${{ github.event_name == 'pull_request' && 'type=gha' || '' }}
+          cache-to: ${{ github.event_name == 'pull_request' && 'type=gha,mode=max' || '' }}
+          no-cache: ${{ github.event_name != 'pull_request' }}
           # An SBOM and BuildKit's provenance go with the image.
           sbom: true
           provenance: mode=max
