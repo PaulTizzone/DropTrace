@@ -479,7 +479,7 @@ function renderStatus() {
   for (const n of document.querySelectorAll(".tz-note:not(.bad)")) n.textContent = tzNote();
   $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
   const server = !!s.web_page;
-  $("#foot-note").textContent = s.viewer ? "DropTrace Viewer: shows " + s.viewer.file + " read-only. Nothing is installed, changed or uploaded."
+  $("#foot-note").textContent = s.viewer ? "DropTrace Viewer: shows " + s.viewer.file + " read-only. Nothing is changed or uploaded."
     : server && s.web_settings ? "Web page with a login" + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ". Settings can be changed here: treat its password like an administrator's, and keep the page on your own network."
     : server ? "Read-only page " + (s.web_login ? "with a login" : "with no login") + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ": keep it on your own network." +
       (s.web_settings_no ? " Settings can't be changed here: " + s.web_settings_no + "." : "")

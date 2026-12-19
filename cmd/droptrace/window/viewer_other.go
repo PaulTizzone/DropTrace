@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build !windows
+//go:build !windows && !(linux && cgo && (gui || viewergui))
 
 package window
 
 import (
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
+// The Viewer without a window of its own: the browser, with kdialog or
+// zenity for the Open box. The Viewer built with -tags viewergui (the
+// Flatpak) has its own window instead (viewer_gtk_linux.go).
+
 const ViewerInWindow = false
 
 func ViewerWindow(*web.App, *analyser.ViewerSource) bool { return false }
-
-func hasDisplay() bool { return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" }
 
 // dialogTool is kdialog or zenity, whichever is installed (KDE first).
 func dialogTool() string {
@@ -78,11 +79,4 @@ func ViewerMessage(msg string) {
 	case tool != "":
 		exec.Command(tool, "--error", "--title=DropTrace Viewer", "--no-markup", "--text="+msg).Run() // #nosec G204 -- fixed arguments
 	}
-}
-
-func OpenURL(u string) error {
-	if runtime.GOOS == "darwin" {
-		return exec.Command("open", u).Start() // #nosec G204 -- an argument vector, no shell
-	}
-	return exec.Command("xdg-open", u).Start() // #nosec G204 -- an argument vector, no shell
 }

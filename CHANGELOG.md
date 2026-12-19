@@ -8,7 +8,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Added
 
-- The **Viewer can be installed**: on Windows from its own MSI (`DropTrace-Viewer-…-setup.msi`), just for you with no administrator needed, or for everyone with `ALLUSERS=1`; on Linux from a `.deb`, `.rpm` or Arch package. It's in the Start menu or app menu and in **Open with** for ZIP and `.tar.gz` files. The portable `.exe` and AppImage stay ([Viewer](docs/viewer.md#get-it), #112).
+- The **Viewer can be installed**: on Windows from its own MSI (`DropTrace-Viewer-…-setup.msi`), just for you with no administrator needed, or for everyone with `ALLUSERS=1`; on Linux from a `.deb`, `.rpm` or Arch package, or a Flatpak, which shows the dashboard in its own window and reaches only the files you open with it. It's in the Start menu or app menu and in **Open with** for ZIP and `.tar.gz` files. The portable `.exe` and AppImage stay ([Viewer](docs/viewer.md#get-it), #112).
 - The OpenSSF Scorecard runs weekly and on every push to main, with its results in code scanning and published to OpenSSF and a badge in the README, so the security baselines' Scorecard rows are measured (#97).
 - Settings DropTrace no longer has (such as `DROP_AFTER` or `TARGET`) can be taken out of the config files: **Remove …** on the note at the top of Settings, or `droptrace set --clear-removed` (#107).
 - A [Network lockdown](docs/network-lockdown.md) page: what DropTrace needs from the network, what's optional, and how to allow only that (#113).
@@ -26,6 +26,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Changed
 
+- On Linux the desktop app's **Import…** uses GTK's own Open box (no kdialog or zenity needed), and `droptrace-gui viewer FILE` opens the Viewer in a window of its own, not the browser (#112).
 - On Windows a failed TCP check says why in a few words, as on Linux (`connection refused`, `connection reset`), not Windows' own sentence in the system's language (#105).
 - Alerts can go to up to five **alert channels**, each ntfy, Discord, Slack, Gotify, a JSON webhook or **email** (SMTP with STARTTLS or TLS), with its own minimum severity, sending each alert as it happens or a **digest** every so often, daily or weekly (critical alerts still go straight away). Each channel has its own queue, so one that's down holds up no other. Settings → Alerts lists them with Add, Edit, Test and Remove, and the Welcome Wizard adds the first; `droptrace test-alert N` tests one. **Formats:** `WEBHOOK_URL`, `WEBHOOK_SEVERITY` and `WEBHOOK_FORMAT` are gone, so an existing webhook stops: set it up again as channel 1 (`ALERT_1_TYPE` and `ALERT_1_SEVERITY` in `events.conf`, `ALERT_1_URL` in `secrets.conf`); `test-webhook` is now `test-alert`, and the MSI no longer takes the webhook's settings (#99).
 - DropTrace is now licensed under the GNU GPL, version 3 or later, instead of the MIT licence. It stays free to use, copy and change; anyone who passes on a copy, changed or not, must pass on its source under the GPL too. v0.7.2-beta and earlier stay under MIT (#115).

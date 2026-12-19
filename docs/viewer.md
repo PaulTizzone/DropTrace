@@ -18,8 +18,9 @@ Download it from the [latest release](https://github.com/PaulTizzone/droptrace/r
 | Debian, Ubuntu | `DropTrace-Viewer-<version>-amd64.deb` (or `-arm64`) | `sudo apt install ./DropTrace-Viewer-<version>-amd64.deb` |
 | Fedora, RHEL, openSUSE | `DropTrace-Viewer-<version>-amd64.rpm` (or `-arm64`) | `sudo dnf install ./DropTrace-Viewer-<version>-amd64.rpm` (openSUSE: `sudo zypper install`). The package isn't signed, so dnf says it skipped the OpenPGP check, and plain `rpm -i` refuses it on Fedora: check it against `SHA256SUMS` instead |
 | Arch, CachyOS, Manjaro | `DropTrace-Viewer-<version>-amd64.pkg.tar.zst` (or `-arm64`) | `sudo pacman -U DropTrace-Viewer-<version>-amd64.pkg.tar.zst` |
+| Any Linux with Flatpak | `DropTrace-Viewer-<version>-amd64.flatpak` (or `-arm64`) | `flatpak install --user DropTrace-Viewer-<version>-amd64.flatpak` (it fetches the GNOME runtime from Flathub, so add Flathub first if you haven't: [flathub.org/setup](https://flathub.org/setup)). It shows the dashboard in its own window, and it can only reach the files you open with it |
 
-Open it from the Start menu or your desktop's app menu (**DropTrace Viewer**), or right-click a ZIP, `.tar.gz` or `.tgz` → **Open with** → **DropTrace Viewer** (it's offered there, never made the default). It doesn't update itself: install a newer release's file over it. Remove it in Settings → Apps on Windows, or with your package manager (`sudo apt remove droptrace-viewer`, `sudo dnf remove droptrace-viewer`, `sudo pacman -R droptrace-viewer`). On Linux the packages hold the same program as the AppImage, so it shows the dashboard in your browser, and the Open box needs kdialog or zenity: apt and dnf install them with it, and on Arch install `zenity` or `kdialog` yourself.
+Open it from the Start menu or your desktop's app menu (**DropTrace Viewer**), or right-click a ZIP, `.tar.gz` or `.tgz` → **Open with** → **DropTrace Viewer** (it's offered there, never made the default). It doesn't update itself: install a newer release's file over it. Remove it in Settings → Apps on Windows, or with your package manager (`sudo apt remove droptrace-viewer`, `sudo dnf remove droptrace-viewer`, `sudo pacman -R droptrace-viewer`, `flatpak uninstall io.github.paultizzone.DropTrace.Viewer`). The .deb, .rpm and Arch packages hold the same program as the AppImage, so they show the dashboard in your browser, and the Open box needs kdialog or zenity: apt and dnf install them with it, and on Arch install `zenity` or `kdialog` yourself.
 
 **Portable** (one file, nothing installed, nothing left behind):
 
@@ -76,7 +77,7 @@ From the **Export** tab you can make every export again from what you're viewing
 
 ### Where it shows
 
-On **Windows** the dashboard opens in its own WebView2 window (or your browser, where WebView2 is missing). On **Linux** (and with `--browser`) it opens in your browser, served on `127.0.0.1` only, on a random port, behind a one-time key, and stops a few minutes after you close the page; `--no-open` just prints the address. Files are unpacked into a private temporary folder that's deleted when the Viewer closes ([how](https://github.com/PaulTizzone/droptrace/wiki/Viewer#where-it-shows)).
+On **Windows** the dashboard opens in its own WebView2 window (or your browser, where WebView2 is missing), and so does the **Flatpak** (a WebKitGTK window). Everywhere else on **Linux** (and with `--browser`) it opens in your browser, served on `127.0.0.1` only, on a random port, behind a one-time key, and stops a few minutes after you close the page; `--no-open` just prints the address. Files are unpacked into a private temporary folder that's deleted when the Viewer closes ([how](https://github.com/PaulTizzone/droptrace/wiki/Viewer#where-it-shows)).
 
 ## Limits
 

@@ -72,7 +72,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -trimpath \
 install -Dm644 "packaging/linux/viewer/$ID.desktop" "$root/usr/share/applications/$ID.desktop"
 install -d "$root/usr/share/icons/hicolor/scalable/apps" "$root/usr/share/metainfo"
 go run ./cmd/droptrace icon --svg app > "$root/usr/share/icons/hicolor/scalable/apps/$ID.svg"
-sed -e "s/@VERSION@/$pkg_ver/" -e "s/@DATE@/$date/" "packaging/linux/viewer/$ID.metainfo.xml.in" \
+sed -e "s/@VERSION@/${VERSION#v}/" -e "s/@DATE@/$date/" "packaging/linux/viewer/$ID.metainfo.xml.in" \
   | grep -v '^<!--\|^     ' > "$root/usr/share/metainfo/$ID.metainfo.xml"
 chmod -R u=rwX,go=rX "$root"
 

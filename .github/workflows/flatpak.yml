@@ -1,0 +1,42 @@
+name: Viewer Flatpak
+
+# Builds the Viewer's Flatpak (#112) when something it's made from changes,
+# so a broken one shows before a release does (release.yml builds it for
+# every release). Not on every push: the GNOME runtime it downloads from
+# Flathub is about a gigabyte. Also from the Actions tab (Run workflow).
+on:
+  push:
+    branches: [main]
+    paths:
+      - packaging/linux/**
+      - cmd/droptrace/window/**
+      - cmd/droptrace/gtk_linux.go
+      - .github/workflows/flatpak.yml
+  pull_request:
+    paths:
+      - packaging/linux/**
+      - cmd/droptrace/window/**
+      - cmd/droptrace/gtk_linux.go
+      - .github/workflows/flatpak.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    name: Viewer Flatpak (amd64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+      # Ubuntu 24.04 stops programs making user namespaces, which Flatpak's
+      # sandbox (bwrap) builds in: allowed for this throwaway runner only.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build
+        run: bash packaging/linux/build-flatpak.sh v0.0.0-ci amd64
+      - name: Install it and check it runs
+        run: |
+          flatpak install --user -y --noninteractive dist/DropTrace-Viewer-v0.0.0-ci-amd64.flatpak
+          dbus-run-session -- flatpak run --user --command=droptrace-viewer io.github.paultizzone.DropTrace.Viewer version
+          flatpak info --user --show-permissions io.github.paultizzone.DropTrace.Viewer

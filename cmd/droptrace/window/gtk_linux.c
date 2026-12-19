@@ -1,21 +1,19 @@
-//go:build linux && gui && cgo
+//go:build linux && cgo && (gui || viewergui)
 
-// The GTK side of the Linux desktop app: see gui_linux.go. Only built with
-// -tags gui (and cgo) on Linux.
+// The GTK side of the dashboard window and its dialogs, shared by the Linux
+// desktop app (-tags gui, with the tray in tray_linux.c) and the Viewer's own
+// window (-tags viewergui): see gtk_linux.go.
 
 #include <stdlib.h>
 #include <string.h>
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
-#include <libayatana-appindicator/app-indicator.h>
 #include "gui_linux.h"
 
 
 static GtkWidget *dt_win = NULL;
 static WebKitWebView *dt_view = NULL;
-static AppIndicator *dt_ind = NULL;
-static GtkWidget *dt_items[16];
-static GtkWidget *dt_prof_menu = NULL; // the Profiles submenu
+static int dt_ephemeral = 0; // keep nothing on disk (the Viewer)
 
 // ---- running Go code on the GTK thread ----
 
@@ -76,7 +74,16 @@ void dt_show_window(const char *html, int width, int height, const char *icon) {
 	WebKitUserContentManager *ucm = webkit_user_content_manager_new();
 	g_signal_connect(ucm, "script-message-received::dt", G_CALLBACK(dt_on_message), NULL);
 	webkit_user_content_manager_register_script_message_handler(ucm, "dt");
-	dt_view = WEBKIT_WEB_VIEW(webkit_web_view_new_with_user_content_manager(ucm));
+	if (dt_ephemeral) {
+		// The Viewer's web context is ephemeral: its storage, cache and
+		// the rest stay in memory, so it leaves nothing behind, as on Windows
+		// (the default context would make folders in ~/.cache and ~/.local/share).
+		WebKitWebContext *ctx = webkit_web_context_new_ephemeral();
+		dt_view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", ctx, "user-content-manager", ucm, NULL));
+		g_object_unref(ctx); // the view holds it
+	} else {
+		dt_view = WEBKIT_WEB_VIEW(webkit_web_view_new_with_user_content_manager(ucm));
+	}
 	g_signal_connect(dt_view, "decide-policy", G_CALLBACK(dt_on_policy), NULL);
 	WebKitSettings *st = webkit_web_view_get_settings(dt_view);
 	webkit_settings_set_enable_developer_extras(st, getenv("DT_DEVTOOLS") != NULL);
@@ -92,95 +99,10 @@ void dt_run_js(const char *js) {
 
 int dt_window_visible(void) { return dt_win != NULL && gtk_widget_get_visible(dt_win); }
 
-// ---- the tray icon ----
+void dt_set_ephemeral(int on) { dt_ephemeral = on; }
 
-static void dt_on_menu(GtkMenuItem *item, gpointer id) { goMenu(GPOINTER_TO_INT(id)); }
-
-// Menu items, by id (matching the constants in Go).
-static GtkWidget *dt_item(GtkWidget *menu, int id, const char *label) {
-	GtkWidget *it = (label == NULL) ? gtk_separator_menu_item_new() : gtk_menu_item_new_with_label(label);
-	if (label != NULL && id > 0) g_signal_connect(it, "activate", G_CALLBACK(dt_on_menu), GINT_TO_POINTER(id));
-	gtk_menu_shell_append(GTK_MENU_SHELL(menu), it);
-	if (id >= 0 && id < 16) dt_items[id] = it;
-	return it;
-}
-
-void dt_tray(const char *icon) {
-	dt_ind = app_indicator_new("droptrace", icon, APP_INDICATOR_CATEGORY_APPLICATION_STATUS);
-	app_indicator_set_title(dt_ind, "DropTrace");
-	GtkWidget *m = gtk_menu_new();
-	gtk_widget_set_sensitive(dt_item(m, 1, "DropTrace"), FALSE); // the status line
-	dt_item(m, -1, NULL);
-	dt_item(m, 2, "Open dashboard");
-	dt_item(m, 3, "Settings");
-	dt_item(m, -1, NULL);
-	dt_item(m, 4, "Save PDF report, last 24 hours...");
-	dt_item(m, 5, "Save evidence ZIP, last 7 days...");
-	dt_item(m, 6, "Open logs folder");
-	dt_prof_menu = gtk_menu_new();
-	gtk_menu_item_set_submenu(GTK_MENU_ITEM(dt_item(m, 14, "Profiles")), dt_prof_menu);
-	dt_item(m, -1, NULL);
-	gtk_widget_set_sensitive(dt_item(m, 7, "Service"), FALSE); // the service line
-	dt_item(m, 8, "Start service (admin)");
-	dt_item(m, 9, "Restart service (admin)");
-	dt_item(m, 10, "Stop service (admin)");
-	dt_item(m, -1, NULL);
-	dt_item(m, 13, "Check for updates now");
-	dt_item(m, 11, "Update available");
-	dt_item(m, 12, "Quit (the service keeps running)");
-	gtk_widget_show_all(m);
-	app_indicator_set_menu(dt_ind, GTK_MENU(m));
-	app_indicator_set_status(dt_ind, APP_INDICATOR_STATUS_ACTIVE);
-}
-
-void dt_set_tray(const char *icon, const char *tip) {
-	if (dt_ind == NULL) return;
-	app_indicator_set_icon_full(dt_ind, icon, tip);
-	gtk_menu_item_set_label(GTK_MENU_ITEM(dt_items[1]), tip);
-}
-
-void dt_set_label(int id, const char *label) {
-	if (id > 0 && id < 16 && dt_items[id] != NULL) gtk_menu_item_set_label(GTK_MENU_ITEM(dt_items[id]), label);
-}
-void dt_set_visible(int id, int on) {
-	if (id > 0 && id < 16 && dt_items[id] != NULL) gtk_widget_set_visible(dt_items[id], on);
-}
-
-// The Profiles submenu is made again whenever the profiles change: emptied,
-// then one radio item per profile (the monitored one ticked).
-void dt_profiles_clear(void) {
-	if (dt_prof_menu != NULL) gtk_container_foreach(GTK_CONTAINER(dt_prof_menu), (GtkCallback)gtk_widget_destroy, NULL);
-}
-void dt_profiles_add(int id, const char *label, int active) {
-	if (dt_prof_menu == NULL) return;
-	GtkWidget *it = gtk_check_menu_item_new_with_label(label);
-	gtk_check_menu_item_set_draw_as_radio(GTK_CHECK_MENU_ITEM(it), TRUE);
-	gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(it), active); // before the signal, so it doesn't fire
-	g_signal_connect(it, "activate", G_CALLBACK(dt_on_menu), GINT_TO_POINTER(id));
-	gtk_menu_shell_append(GTK_MENU_SHELL(dt_prof_menu), it);
-	gtk_widget_show(it);
-}
-
-// Is there a tray to put the icon in? (Plain GNOME has none unless the
-// AppIndicator extension is installed.)
-int dt_has_tray(void) {
-	GError *err = NULL;
-	GDBusConnection *c = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &err);
-	if (c == NULL) {
-		if (err) g_error_free(err);
-		return 0;
-	}
-	gboolean has = FALSE;
-	GVariant *r = g_dbus_connection_call_sync(c, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-		"NameHasOwner", g_variant_new("(s)", "org.kde.StatusNotifierWatcher"), G_VARIANT_TYPE("(b)"),
-		G_DBUS_CALL_FLAGS_NONE, 1000, NULL, &err);
-	if (r != NULL) {
-		g_variant_get(r, "(b)", &has);
-		g_variant_unref(r);
-	}
-	if (err) g_error_free(err);
-	g_object_unref(c);
-	return has ? 1 : 0;
+void dt_set_title(const char *title) {
+	if (dt_win != NULL) gtk_window_set_title(GTK_WINDOW(dt_win), title);
 }
 
 // ---- dialogs ----
@@ -209,6 +131,39 @@ char *dt_file_dialog(int mode, const char *title, const char *suggested) {
 	return out;
 }
 
+// The Open box for one file: kind names the patterns (space-separated, like
+// "*.zip *.tar.gz"), and "All files" follows. It starts in Downloads. In a
+// Flatpak it's the desktop's own, through the file chooser portal.
+char *dt_open_dialog(const char *title, const char *kind, const char *patterns) {
+	GtkFileChooserNative *d = gtk_file_chooser_native_new(title, dt_win ? GTK_WINDOW(dt_win) : NULL,
+		GTK_FILE_CHOOSER_ACTION_OPEN, "_Open", "_Cancel");
+	GtkFileChooser *fc = GTK_FILE_CHOOSER(d);
+	GtkFileFilter *f = gtk_file_filter_new();
+	gtk_file_filter_set_name(f, kind);
+	char **pats = g_strsplit(patterns, " ", -1);
+	for (char **p = pats; *p != NULL; p++) {
+		if (**p != '\0') gtk_file_filter_add_pattern(f, *p);
+	}
+	g_strfreev(pats);
+	gtk_file_chooser_add_filter(fc, f);
+	GtkFileFilter *all = gtk_file_filter_new();
+	gtk_file_filter_set_name(all, "All files");
+	gtk_file_filter_add_pattern(all, "*");
+	gtk_file_chooser_add_filter(fc, all);
+	const char *dl = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
+	if (dl != NULL && g_file_test(dl, G_FILE_TEST_IS_DIR)) gtk_file_chooser_set_current_folder(fc, dl);
+	char *out = NULL;
+	if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(d)) == GTK_RESPONSE_ACCEPT) {
+		char *file = gtk_file_chooser_get_filename(fc);
+		if (file != NULL) {
+			out = strdup(file);
+			g_free(file);
+		}
+	}
+	g_object_unref(d);
+	return out;
+}
+
 void dt_message(const char *text) {
 	GtkWidget *d = gtk_message_dialog_new(dt_win ? GTK_WINDOW(dt_win) : NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_INFO, GTK_BUTTONS_OK, "%s", text);
 	gtk_window_set_title(GTK_WINDOW(d), "DropTrace");
@@ -225,7 +180,8 @@ int dt_confirm(const char *text) {
 	return r == GTK_RESPONSE_YES;
 }
 
-// dt_set_app_id names the program after its app ID (io.github.paultizzone.DropTrace),
+// dt_set_app_id names the program after its app ID (io.github.paultizzone.DropTrace,
+// or the Viewer's io.github.paultizzone.DropTrace.Viewer),
 // so desktops match its windows to the .desktop file and icon. Call before gtk_init.
 void dt_set_app_id(const char *id) {
     g_set_prgname(id);

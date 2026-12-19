@@ -59,10 +59,10 @@ Planned after v1.0: the Linux app in **user mode**, running the monitor as you w
 
 ## Viewer
 
-The analyser and the dashboard's window without the monitor: a portable, read-only copy of the dashboard for logs that came from somewhere else: a Viewer export from any edition, an evidence ZIP, or a folder or archive of logs. Nothing is installed, no service runs, and it needs no admin rights.
+The analyser and the dashboard's window without the monitor: a read-only copy of the dashboard for logs that came from somewhere else: a Viewer export from any edition, an evidence ZIP, or a folder or archive of logs. Install it or run it portable; no service runs, and it needs no admin rights.
 
 - **Does:** the dashboard's Overview, Details, Logs and Export tabs for the file it opens, including the PDF report, and checks the export's files against its checksums. Settings, profiles and anything live are left out.
-- **Windows:** `droptrace-viewer-windows-amd64.exe` (or `-arm64.exe`), in its own window (in the browser where WebView2 is missing). **Linux:** `DropTrace-Viewer-vX.Y.Z-amd64.AppImage` (or `-arm64`), in your browser, served on this computer only while it's open. Every edition also has `droptrace viewer`.
+- **Windows:** its MSI (`DropTrace-Viewer-vX.Y.Z-x64-setup.msi`, for you alone or everyone) or the portable `droptrace-viewer-windows-amd64.exe` (or `-arm64`), in its own window (in the browser where WebView2 is missing). **Linux:** a `.deb`, `.rpm` or Arch package, or the portable `DropTrace-Viewer-vX.Y.Z-amd64.AppImage` (or `-arm64`), in your browser, served on this computer only while it's open; or the Flatpak, in its own window. Every edition also has `droptrace viewer`.
 - **More:** [DropTrace Viewer](viewer.md).
 
 ## Configurator

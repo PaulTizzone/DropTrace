@@ -167,8 +167,13 @@ jobs:
       - name: Vet and build
         run: |
           go vet -tags gui ./...
+          go vet -tags viewergui ./...
           sh build.sh gui
           ./dist/droptrace-gui version
+          sh build.sh viewer-gtk
+          ./dist/droptrace-viewer version
+          # The Viewer's window needs no tray (the Flatpak's runtime has no AppIndicator).
+          if ldd dist/droptrace-viewer | grep -q appindicator; then echo "::error::the Viewer links AppIndicator"; exit 1; fi
 
   # The install and build scripts. The name stays as main's ruleset requires
   # it (the standalone scripts were removed until their rewrite, #20).
