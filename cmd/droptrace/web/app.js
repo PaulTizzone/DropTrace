@@ -1103,7 +1103,7 @@ function renderDetails() {
     tile("TCP connect", fmtMs(t.tcp_avg_ms), "ms", t.tcp_outages + " outages"),
     tile("TLS outages", String(t.tls_outages || 0), "", "handshakes failing"),
     tile("Path MTU changes", String(t.mtu_changes || 0), "", "largest packet"),
-    tile("Public IP changes", String(t.ip_changes), "", t.ip_changes ? "the line re-connected" : "none"),
+    tile("Public IP changes", String(t.ip_changes), "", t.ip_changes ? "a new address seen" : "none"),
     tile("Router outages", String(t.gateway_downs), "", "times it stopped answering"),
     tile("No data", fmtDur(t.no_data_sec), "", t.no_data_sec ? "monitor wasn't running" : (r.unread || []).length ? "the rest is left out (below)" : "monitored the whole time"));
   $("#dt-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
