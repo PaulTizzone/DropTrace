@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -207,7 +208,7 @@ func TestMFARecoveryCodes(t *testing.T) {
 			t.Error("the state file holds a code")
 		}
 	}
-	if fi, err := os.Stat(filepath.Join(g.dir, mfaStateFile)); err != nil || fi.Mode().Perm()&0o077 != 0 {
+	if fi, err := os.Stat(filepath.Join(g.dir, mfaStateFile)); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 { // Windows has no mode bits: its folder's ACL decides
 		t.Errorf("the state file's mode: %v %v", fi, err)
 	}
 	// A record in another format: recovery codes are refused, codes still work.
