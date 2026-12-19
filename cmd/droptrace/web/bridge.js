@@ -27,8 +27,9 @@ const NT = (() => {
   if (wv) wv.addEventListener("message", e => receive(e.data));
   if (gtk) window.__dtReceive = receive;
   // The web page signs out after a time with nobody using it (#111): its own
-  // refreshes while nobody has touched it for a minute say so, and don't
-  // count as using it. Signed out, it goes back to the sign-in page.
+  // refreshes while nobody has touched it for 10 seconds say so, and don't
+  // count as using it (a longer wait would push the sign-out well past
+  // WEB_SESSION_IDLE). Signed out, it goes back to the sign-in page.
   let touched = Date.now();
   if (!app) for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) window.addEventListener(ev, () => { touched = Date.now(); }, { capture: true, passive: true });
   function call(msg) {
@@ -42,7 +43,7 @@ const NT = (() => {
     const text = body === undefined ? "" : JSON.stringify(body);
     if (!app) {
       const headers = { "Content-Type": "application/json", "X-DropTrace": "1" }; // the web page refuses a POST without both (#80)
-      if (Date.now() - touched > 60000) headers["X-DropTrace-Idle"] = "1";
+      if (Date.now() - touched > 10000) headers["X-DropTrace-Idle"] = "1";
       const r = await fetch(path, { method, cache: "no-store", body: method === "GET" ? undefined : text, headers });
       if (r.status === 401 && r.headers.get("WWW-Authenticate") === null && !path.startsWith("/login")) {
         window.location.href = "/login?why=expired";
