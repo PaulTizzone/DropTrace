@@ -782,12 +782,13 @@ func cmdSet(cfgPath string, opts []string) int {
 			return 0
 		}
 	}
+	names := config.ChangeNames(changes, config.RemovedSettings(cfgPath))
 	b, _ := json.Marshal(changes)
 	code := applyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)}, config.ChangeCommand)
 	switch code {
 	case web.ApplyOK:
 		// Linux prints this line from applyConfig; here that goes to the event log (#76).
-		fmt.Println("Settings changed:", strings.Join(human.SortedKeys(changes), ", "))
+		fmt.Println("Settings changed:", strings.Join(names, ", "))
 		fmt.Println("Saved. Service:", platform.ServiceStateText())
 		if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 			if n := web.WebLoginNotice(cfg); n != "" {
@@ -847,6 +848,7 @@ func saveSettings(cfgPath string, changes map[string]string, how, by string) int
 		platform.LogError("Settings weren't saved: " + err.Error())
 		return web.ApplyWriteFailed
 	}
+	names := config.ChangeNames(changes, config.RemovedSettings(cfgPath))
 	if err := config.ApplySettingsNotedBy(cfgPath, changes, how, by); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		if config.IsInvalidSettings(err) {
@@ -859,7 +861,7 @@ func saveSettings(cfgPath string, changes map[string]string, how, by string) int
 	if where == "" {
 		where = "in the tray app"
 	}
-	platform.LogInfo("Settings changed " + where + ": " + strings.Join(human.SortedKeys(changes), ", "))
+	platform.LogInfo("Settings changed " + where + ": " + strings.Join(names, ", "))
 	if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 		if e := system.PrepareFolders(cfg); e != nil {
 			platform.LogWarn(e.Error())

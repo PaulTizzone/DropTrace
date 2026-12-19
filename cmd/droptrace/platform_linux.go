@@ -162,6 +162,7 @@ func saveSettings(cfgPath string, changes map[string]string, how, by string) int
 		platform.LogError("Settings weren't saved: " + err.Error())
 		return web.ApplyWriteFailed
 	}
+	names := config.ChangeNames(changes, config.RemovedSettings(cfgPath))
 	if err := config.ApplySettingsNotedBy(cfgPath, changes, how, by); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		if config.IsInvalidSettings(err) {
@@ -169,7 +170,7 @@ func saveSettings(cfgPath string, changes map[string]string, how, by string) int
 		}
 		return web.ApplyWriteFailed
 	}
-	platform.LogInfo("Settings changed: " + strings.Join(human.SortedKeys(changes), ", "))
+	platform.LogInfo("Settings changed: " + strings.Join(names, ", "))
 	if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 		os.MkdirAll(cfg.LogDir, 0o750)
 		system.EnsureSelfSigned(cfg)

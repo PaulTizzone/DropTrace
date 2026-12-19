@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -132,19 +133,27 @@ func ApplySettingsNotedBy(path string, changes map[string]string, how, by string
 			logDirWas = "" // it didn't move
 		}
 	}
+	NoteChange(path, ChangeNote{At: time.Now().Unix(), How: how, By: by, Keys: ChangeNames(changes, removedWas), Version: about.Version, LogDirWas: logDirWas})
+	return nil
+}
+
+// ChangeNames are the names a save changes, sorted: the password as its
+// hash, and ClearRemovedKey as the removed settings whose lines it takes out
+// (removed: RemovedSettings before the save).
+func ChangeNames(changes map[string]string, removed []string) []string {
 	var keys []string
 	for k := range changes {
 		switch k {
 		case PlainPasswordKey:
 			k = "WEB_PASSWORD_HASH" // saved as its hash
 		case ClearRemovedKey:
-			keys = append(keys, removedWas...) // the lines taken out
+			keys = append(keys, removed...) // the lines taken out
 			continue
 		}
 		keys = append(keys, k)
 	}
-	NoteChange(path, ChangeNote{At: time.Now().Unix(), How: how, By: by, Keys: keys, Version: about.Version, LogDirWas: logDirWas})
-	return nil
+	sort.Strings(keys)
+	return keys
 }
 
 // SaveConfigSet writes changes into droptrace.conf and the files beside it.

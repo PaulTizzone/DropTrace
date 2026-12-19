@@ -263,6 +263,14 @@ func settingsDiff(prev, cur *settingsRecord, notes []config.ChangeNote) (diffs, 
 		}
 		keys = append(keys, k)
 	}
+	// A removed setting's line taken out (#107) changes nothing that runs, so
+	// only the save's note says so.
+	for _, k := range human.SortedKeys(noted) {
+		if _, still := cur.Settings[k]; config.IsRemovedKey(k) && !still {
+			diffs = append(diffs, k+": its line was taken out (no longer a setting)")
+			keys = append(keys, k)
+		}
+	}
 	if secretsUnnamed && !anyNoted(noted, cur.Secrets) {
 		diffs = append(diffs, config.FileSecrets+" changed (its values aren't shown)")
 		keys = append(keys, config.FileSecrets)

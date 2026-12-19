@@ -306,6 +306,12 @@ var removedKeys = map[string]string{
 // settings' lines go: an unknown name (perhaps a typo) stays, with its note.
 const ClearRemovedKey = "CLEAR_REMOVED_SETTINGS"
 
+// IsRemovedKey says k is a setting DropTrace no longer has (removedKeys).
+func IsRemovedKey(k string) bool {
+	_, gone := removedKeys[k]
+	return gone
+}
+
 // IsChangeKey says a key can be handed to a save: a setting, or
 // ClearRemovedKey.
 func IsChangeKey(k string) bool { return k == ClearRemovedKey || IsKnownKey(k) }

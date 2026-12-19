@@ -147,6 +147,14 @@ func TestChangeLines(t *testing.T) {
 		t.Errorf("an unnoted secrets.conf change:\n%s", got)
 	}
 
+	// Removed settings' lines taken out (#107): nothing that runs changed, so
+	// only the save's note names them.
+	same := &settingsRecord{Version: prev.Version, Settings: prev.Settings, Secrets: prev.Secrets, SecretsFile: prev.SecretsFile}
+	got = strings.Join(changeLines(prev, same, []config.ChangeNote{{At: at.Unix(), How: config.ChangeWeb, By: "tester", Keys: []string{"DROP_AFTER", "TARGET"}}}), "\n")
+	if !strings.Contains(got, "SETTINGS CHANGED since the last start (saved from the web page by tester at 2026-12-11 09:58):\n  DROP_AFTER: its line was taken out (no longer a setting)\n  TARGET: its line was taken out") {
+		t.Errorf("removed settings taken out:\n%s", got)
+	}
+
 	// An earlier version says so; the installer's note says how.
 	got = strings.Join(changeLines(cur, &settingsRecord{Version: "v0.4.0-beta", Settings: cur.Settings, Secrets: cur.Secrets, SecretsFile: cur.SecretsFile},
 		[]config.ChangeNote{{At: at.Unix(), How: config.ChangeInstall, By: "root"}}), "\n")
