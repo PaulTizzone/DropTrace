@@ -6,6 +6,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+## v0.8.0-beta - 2026-12-20
+
 ### Added
 
 - The **Viewer can be installed**: on Windows from its own MSI (`DropTrace-Viewer-…-setup.msi`), just for you with no administrator needed, or for everyone with `ALLUSERS=1`; on Linux from a `.deb`, `.rpm` or Arch package, or a Flatpak, which shows the dashboard in its own window and reaches only the files you open with it. It's in the Start menu or app menu and in **Open with** for ZIP and `.tar.gz` files. The portable `.exe` and AppImage stay ([Viewer](docs/viewer.md#get-it), #112).
