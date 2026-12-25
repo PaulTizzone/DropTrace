@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
@@ -24,8 +25,9 @@ import (
 // maxNetworks. When there are two or more profiles and the router isn't one
 // of the monitored profile's networks, EVENT_WRONG_NETWORK fires and the
 // dashboard says so, naming another profile that has seen it. Recording
-// carries on, and the profile is never switched by itself. The event fires
-// once when the network stops matching (the banner stays while it doesn't).
+// carries on, and the profile is switched by itself only while that's turned
+// on (autoswitch.go). The event fires once when the network stops matching
+// (the banner stays while it doesn't).
 //
 // Only the MAC address decides a match, on every system. On Wi-Fi the
 // network's name is kept and shown as extra detail (Windows, and Linux since
@@ -96,10 +98,14 @@ func saveNetworks(logDir string, nets []knownNetwork) error {
 		return err
 	}
 	if len(nets) > config.MaxNetworks {
-		nets = nets[len(nets)-config.MaxNetworks:]
+		return fmt.Errorf("a profile remembers at most %d networks", config.MaxNetworks)
 	}
 	b, _ := json.MarshalIndent(networksState{Format: config.StateFormat, Networks: nets}, "", "  ")
 	return platform.WriteNewThenReplace(filepath.Join(logDir, config.NetworksFile), append(b, '\n'), 0o640)
+}
+
+func errNetworksFull(profile string) error {
+	return fmt.Errorf("%s already remembers %d networks, the most a profile can: clear them first (%s profile network forget %s)", profile, config.MaxNetworks, about.Name, profile)
 }
 
 func hasNetwork(nets []knownNetwork, mac string) bool {
@@ -145,6 +151,7 @@ func (m *Monitor) checkNetwork(t time.Time) {
 		return
 	}
 	m.Mu.RLock()
+	settled := m.autoSettled()
 	gp := m.gatewayProbe()
 	var gw net.IP
 	if gp != nil && gp.LastOK {
@@ -156,6 +163,9 @@ func (m *Monitor) checkNetwork(t time.Time) {
 	}
 	paused := m.pause.Asleep() || m.pause.Waiting()
 	m.Mu.RUnlock()
+	if !settled {
+		return // switching automatically is still working out whose network this is
+	}
 	if gw == nil || paused {
 		return // the router isn't answering: its entry may be stale
 	}
@@ -233,6 +243,9 @@ func AddNetwork(profile string) (knownNetwork, error) {
 	nets := LoadNetworks(cfg.LogDir)
 	if hasNetwork(nets, n.MAC) {
 		return n, nil
+	}
+	if len(nets) >= config.MaxNetworks {
+		return knownNetwork{}, errNetworksFull(p)
 	}
 	if err := os.MkdirAll(cfg.LogDir, 0o750); err != nil {
 		return knownNetwork{}, err

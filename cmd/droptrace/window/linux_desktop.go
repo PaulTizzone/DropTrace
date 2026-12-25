@@ -185,6 +185,9 @@ func (d *linuxDesktop) monitorPath() string {
 func newLinuxDesktop(cfgPath string, ui desktopUI) *linuxDesktop {
 	d := &linuxDesktop{cfgPath: cfgPath, ui: ui}
 	d.app = web.NewApp(cfgPath)
+	if platform.UserMode() {
+		backend.RestartInApp = func() error { return d.inAppControl("restart") } // switching profiles by itself (#118)
+	}
 	update.Reporter = d.app.NoteUpdateCheck
 	update.StepReporter = d.app.NoteUpdateStep
 	d.app.Fixed = config.ProfileOf(cfgPath) == "" // --config: no profiles; otherwise the window follows them

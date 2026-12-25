@@ -54,6 +54,9 @@ type StatusSnapshot struct {
 	// Filled in by the desktop apps' page only:
 	ActiveProfile string                `json:"active_profile,omitempty"` // the one being monitored
 	Profiles      []string              `json:"profiles,omitempty"`       // every profile, to pick from
+	Automatic     []string              `json:"automatic,omitempty"`      // those made by switching automatically and never named
+	AutoSwitch    bool                  `json:"auto_switch,omitempty"`    // switching automatically is on
+	AutoSwitchNo  string                `json:"auto_switch_no,omitempty"` // why it can't be used here
 	Zones         [][2]int64            `json:"zones,omitempty"`          // the logs' time zone: its offsets from UTC, [from, seconds], oldest first
 	Now           int64                 `json:"now"`
 	Started       int64                 `json:"started"`
@@ -90,6 +93,7 @@ type StatusSnapshot struct {
 	Day           string                `json:"day,omitempty"` // today in the logs' time zone (the Viewer: the logs' last day), for the page's date pickers
 	Wifi          *WifiLive             `json:"wifi,omitempty"`
 	Network       *NetworkLive          `json:"network,omitempty"` // the router's network and whether it's this profile's
+	Auto          *AutoLive             `json:"auto,omitempty"`    // switching profiles automatically, while it's on (#118)
 	Asleep        bool                  `json:"asleep,omitempty"`
 	Waking        bool                  `json:"waking,omitempty"`          // waiting for the network after a sleep
 	Stopped       bool                  `json:"stopped,omitempty"`         // the monitor's last word before stopping
@@ -144,6 +148,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		n := *m.Network
 		s.Network = &n
 	}
+	s.Auto = m.autoLive()
 	s.Ongoing, s.Incidents, s.Notes, s.Recent = an.Open, an.Incidents, an.Notes, an.Recent
 	s.Baseline = m.Base
 	switch {

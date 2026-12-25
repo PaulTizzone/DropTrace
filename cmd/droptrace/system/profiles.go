@@ -138,6 +138,9 @@ func ProfileUseLater(name string) (string, string, error) {
 // the active one (its log files are open).
 func ProfileRename(oldName, newName string) error {
 	src := config.FindProfile(config.ConfigRoot(), oldName)
+	if src != "" && src == newName {
+		return config.RenameProfile(oldName, newName) // an automatic profile keeping its name: nothing to stop for
+	}
 	running := src != "" && src == config.ActiveProfile() && profileServiceRunning()
 	if running {
 		if err := profileServiceStop(); err != nil {

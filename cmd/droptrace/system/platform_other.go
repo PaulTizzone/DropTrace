@@ -20,6 +20,7 @@ func prepareProfile(cfg *config.Config) error { return os.MkdirAll(cfg.LogDir, 0
 func FixServiceOwnership()                {}
 func RestrictLogUmask(*config.Config)     {}
 func LogDirProblem(*config.Config) string { return "" }
+func prepareLogRoot() error               { return os.MkdirAll(config.LogRoot(), 0o750) }
 func profileServiceRunning() bool         { return false }
 func profileServiceStop() error           { return nil }
 func profileServiceStart() error          { return nil }

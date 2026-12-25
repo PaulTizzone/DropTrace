@@ -63,7 +63,7 @@ Usage: %s <command> [options]
 %s  status              Is it running, and what's the connection doing right now.
   check               Check the config and show every setting and where it came from.
   profile [list | new NAME | use NAME | rename OLD NEW | delete NAME |
-           network [list | add | forget] [NAME]]
+           merge NAME | auto [on | off] | network [list | add | forget] [NAME]]
                       Profiles: separate settings and logs for each network this
                       device is used on (a laptop at home, at work, ...). One is
                       active at a time; "default" always exists. Changing them
@@ -145,9 +145,9 @@ func pkexecAllowed(cfgPath string, rest []string) error {
 	if len(rest) == 0 || !pkexecCommands[rest[0]] {
 		return errors.New("through pkexec, only the desktop app's own admin commands can be run")
 	}
-	if rest[0] == "profile" && (len(rest) < 2 || !map[string]bool{"new": true, "use": true, "rename": true, "delete": true}[rest[1]]) &&
+	if rest[0] == "profile" && (len(rest) < 2 || !map[string]bool{"new": true, "use": true, "rename": true, "delete": true, "auto": true, "merge": true}[rest[1]]) &&
 		!(len(rest) >= 3 && rest[1] == "network" && rest[2] == "add") {
-		return errors.New("through pkexec, only profile new, use, rename, delete and network add can be run")
+		return errors.New("through pkexec, only profile new, use, rename, delete, auto, merge and network add can be run")
 	}
 	if rest[0] == "logs-access" && len(rest) != 1 {
 		return errors.New("through pkexec, logs-access takes nothing: it gives the account asking access")

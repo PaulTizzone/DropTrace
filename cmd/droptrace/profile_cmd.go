@@ -24,7 +24,9 @@ const profileUsage = `usage: droptrace profile [list]
        droptrace profile new NAME [--blank | --copy-from PROFILE]
        droptrace profile use NAME
        droptrace profile rename OLD NEW
-       droptrace profile delete NAME [--logs [--yes]]
+       droptrace profile delete NAME... [--logs [--yes]]
+       droptrace profile auto [on | off]
+       droptrace profile merge NAME
        droptrace profile network [list | add | forget] [NAME]
 
 Names use letters, numbers, - and _ only. "default" always exists.
@@ -33,6 +35,9 @@ Each profile remembers the networks it's used on (by the router's MAC
 address) and warns when it's on another one: "network add" remembers the
 network the service sees now, "network forget" clears them (the next one is
 learned). NAME is the active profile unless given.
+"auto on" switches to the profile that knows the network when it changes, and
+makes one for a network none knows. While that new one is being monitored,
+"merge" adds it to the profile NAME, and "rename" keeps it under a name.
 `
 
 func cmdProfile(cfgPath string, opts []string) int {
@@ -44,7 +49,7 @@ func cmdProfile(cfgPath string, opts []string) int {
 		fmt.Fprintf(os.Stderr, "%s: profiles aren't used with --config\n", about.Name)
 		return 1
 	}
-	readOnly := sub == "list" || sub == "help" || (sub == "network" && (len(opts) == 0 || opts[0] == "list"))
+	readOnly := sub == "list" || (sub == "auto" && len(opts) == 0) || sub == "help" || (sub == "network" && (len(opts) == 0 || opts[0] == "list"))
 	if !readOnly && platform.Docker() {
 		fmt.Fprintln(os.Stderr, about.Name+": "+config.ErrDockerProfiles.Error())
 		return 1
@@ -72,9 +77,30 @@ func cmdProfile(cfgPath string, opts []string) int {
 			if cfg, _, _ := config.LoadConfig(config.ProfileConfigPath(p)); cfg != nil {
 				logs = cfg.LogDir
 			}
+			if config.IsAutomatic(p) {
+				logs += "  (automatic)"
+			}
 			fmt.Printf("%s %-*s  %s\n", mark, config.MaxProfileName, p, logs)
 		}
 		fmt.Println("\n* = active (the one being monitored)")
+		printAuto(active)
+		return 0
+	case "auto":
+		return profileAuto(opts)
+	case "merge":
+		if len(opts) != 1 {
+			fmt.Fprint(os.Stderr, profileUsage)
+			return 1
+		}
+		from, to, restarted, err := engine.MergeInto(opts[0])
+		if err != nil {
+			return fail(err)
+		}
+		if restarted {
+			fmt.Printf("Now monitoring %s: the service restarted, and adds %s's logs to %s's as it starts (its system log says when it's done).\n", to, from, to)
+		} else {
+			fmt.Printf("%s's logs are added to %s's when the service next starts.\n", from, to)
+		}
 		return 0
 	case "new", "add", "create":
 		var name, from string
@@ -136,7 +162,7 @@ func cmdProfile(cfgPath string, opts []string) int {
 		fmt.Printf("Renamed %s to %s.\n", opts[0], opts[1])
 		return 0
 	case "delete", "remove", "rm":
-		var name string
+		var names []string
 		logs, yes := false, false
 		for _, o := range opts {
 			switch {
@@ -144,32 +170,40 @@ func cmdProfile(cfgPath string, opts []string) int {
 				logs = true
 			case o == "--yes" || o == "-y":
 				yes = true
-			case name == "" && !strings.HasPrefix(o, "--"):
-				name = o
+			case !strings.HasPrefix(o, "--"):
+				names = append(names, o)
 			default:
 				fmt.Fprint(os.Stderr, profileUsage)
 				return 1
 			}
 		}
-		p := config.FindProfile(config.ConfigRoot(), name)
-		if p == "" {
-			return fail(fmt.Errorf("there's no profile called %s", name))
+		if len(names) == 0 {
+			fmt.Fprint(os.Stderr, profileUsage)
+			return 1
 		}
-		if logs && !yes {
-			fmt.Printf("This deletes %s's settings AND its logs (%s), which can't be undone.\nType the profile's name to go ahead: ", p, config.ProfileLogDir(p))
-			line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-			if strings.TrimSpace(line) != p {
-				fmt.Println("Nothing was deleted.")
-				return 1
+		for i, name := range names { // all of them checked before any is deleted
+			if names[i] = config.FindProfile(config.ConfigRoot(), name); names[i] == "" {
+				return fail(fmt.Errorf("there's no profile called %s", name))
 			}
 		}
-		if err := system.DeleteProfile(p, logs); err != nil {
-			return fail(err)
-		}
-		if logs {
-			fmt.Printf("Deleted the profile %s and its logs.\n", p)
-		} else {
-			fmt.Printf("Deleted the profile %s. Its logs are still in %s.\n", p, config.ProfileLogDir(p))
+		in := bufio.NewReader(os.Stdin)
+		for _, p := range names {
+			if logs && !yes {
+				fmt.Printf("This deletes %s's settings AND its logs (%s), which can't be undone.\nType the profile's name to go ahead: ", p, config.ProfileLogDir(p))
+				line, _ := in.ReadString('\n')
+				if strings.TrimSpace(line) != p {
+					fmt.Printf("%s wasn't deleted.\n", p)
+					return 1
+				}
+			}
+			if err := system.DeleteProfile(p, logs); err != nil {
+				return fail(err)
+			}
+			if logs {
+				fmt.Printf("Deleted the profile %s and its logs.\n", p)
+			} else {
+				fmt.Printf("Deleted the profile %s. Its logs are still in %s.\n", p, config.ProfileLogDir(p))
+			}
 		}
 		return 0
 	case "network", "networks":
@@ -180,6 +214,72 @@ func cmdProfile(cfgPath string, opts []string) int {
 	}
 	fmt.Fprint(os.Stderr, profileUsage)
 	return 1
+}
+
+// profileAuto is `profile auto [on | off]`: switching automatically (#118).
+func profileAuto(opts []string) int {
+	on := false
+	switch {
+	case len(opts) == 0:
+		printAuto(config.ActiveProfile())
+		return 0
+	case len(opts) == 1 && opts[0] == "on":
+		on = true
+	case len(opts) == 1 && opts[0] == "off":
+	default:
+		fmt.Fprint(os.Stderr, profileUsage)
+		return 1
+	}
+	if err := system.TurnAutoSwitch(on); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: switching automatically can't be used: %v\n", about.Name, err)
+		return 1
+	}
+	printAuto(config.ActiveProfile())
+	return 0
+}
+
+// printAuto says whether switching automatically is on, and what the monitor
+// is doing about the network, or asking, if anything.
+func printAuto(active string) {
+	if !config.AutoSwitch() {
+		fmt.Println("Switching automatically: off")
+		return
+	}
+	if ok, why := system.AutoSwitchAvailable(); !ok {
+		fmt.Println("Switching automatically: on, but it can't be done here: " + why)
+		return
+	}
+	fmt.Println("Switching automatically: on")
+	cfg, _, _ := config.LoadConfig(config.ProfileConfigPath(active))
+	if cfg == nil {
+		return
+	}
+	st, fresh := engine.ReadStatus(cfg.LogDir)
+	if st == nil || !fresh || st.Auto == nil {
+		return
+	}
+	a := st.Auto
+	if a.Hold > 0 {
+		fmt.Printf("  Since %s (%s) results are held apart, until the router is identified.\n", time.Unix(a.Hold, 0).Format("15:04:05"), a.HoldWhy)
+	}
+	if a.Warn != "" {
+		fmt.Println("  WARNING: " + a.Warn)
+	}
+	if a.Prompt != "" {
+		why := "a network no profile knew"
+		if a.NoRouter {
+			why = "a network whose router couldn't be identified"
+		}
+		into := "PROFILE"
+		if a.Suggest != "" {
+			into = a.Suggest
+		}
+		fmt.Printf("  %s was made for %s. Name it:  %s profile rename %s NAME\n", a.Prompt, why, about.Name, a.Prompt)
+		fmt.Printf("  Or add it to another profile, while you're on this network:  %s profile merge %s\n", about.Name, into)
+		if a.Suggest != "" {
+			fmt.Printf("  (%s has been used on a network with the same Wi-Fi name.)\n", a.Suggest)
+		}
+	}
 }
 
 // profileNetwork is `profile network [list | add | forget] [NAME]`.
@@ -222,7 +322,7 @@ func profileNetwork(opts []string) int {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
 			return 1
 		}
-		fmt.Printf("%s remembers this network: router %s (at most %d networks; the oldest goes first).\n", name, engine.NetworkText(n.Router, n.MAC, n.Wifi), config.MaxNetworks)
+		fmt.Printf("%s remembers this network: router %s (at most %d networks).\n", name, engine.NetworkText(n.Router, n.MAC, n.Wifi), config.MaxNetworks)
 		return 0
 	case "forget", "clear":
 		if err := engine.ForgetNetworks(name); err != nil {

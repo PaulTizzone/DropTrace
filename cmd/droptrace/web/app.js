@@ -707,7 +707,7 @@ function renderBanner(s) {
     $("#banner-side").replaceChildren(...side);
     return;
   }
-  const wrongNet = !s.internet.down && window.networkBanner && window.networkBanner(s);
+  const wrongNet = !s.internet.down && ((window.networkBanner && window.networkBanner(s)) || (window.autoBanner && window.autoBanner(s)));
   if (wrongNet) {
     b.className = "banner warn";
     $("#banner-icon").innerHTML = ICONS.warn;

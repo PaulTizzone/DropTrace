@@ -44,6 +44,7 @@ type Live struct {
 	a      *Analyser // nil once it has given up
 
 	tails  []*tail // the day files being followed, oldest first
+	hold   string  // the folder results are being held in (#118), "" when they aren't
 	first  string  // the earliest day file read when it started
 	quiet  bool    // replaying: nothing written, nothing alerted
 	recent []logstore.Rec
@@ -133,6 +134,71 @@ func replay(cfg *config.Config, notify *Notifier, out LiveOut, now func() time.T
 	return l
 }
 
+// Hold follows the results being held in dir (#118) after the profile's own
+// logs, so the live status and the alerts carry on. What's already there (a
+// hold from before the monitor restarted) is read quietly.
+func (l *Live) Hold(dir string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.hold = dir
+	now := l.now()
+	l.quiet = true
+	for _, d := range logstore.ListDays(dir) {
+		if hasRaw(d) {
+			tl := &tail{day: d.Day, dir: dir, quietSince: now}
+			tl.read(l.dir, -1, l.feed)
+			l.tails = append(l.tails, tl)
+		}
+	}
+	l.quiet = false
+	if today := now.Format(human.DayFormat); l.tails[len(l.tails)-1].dir == "" || l.tails[len(l.tails)-1].day < today {
+		l.tails = append(l.tails, &tail{day: today, dir: dir, quietSince: now})
+	}
+}
+
+// EndHold brings the held results back into the profile's logs with merge,
+// which says where each day's raw lines start there, and carries on
+// following them from the same line.
+func (l *Live) EndHold(merge func() (map[string]int64, error)) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, tl := range l.tails {
+		tl.read(l.dir, -1, l.feed)
+	}
+	at, err := merge()
+	l.hold = ""
+	now := l.now()
+	keep := l.tails[:0]
+	for _, tl := range l.tails {
+		if tl.dir == "" {
+			if _, moved := at[tl.day]; !moved {
+				keep = append(keep, tl)
+				continue
+			}
+			tl.flush(l.feed) // the held lines follow it in the same file
+			continue
+		}
+		pos, moved := at[tl.day]
+		if !moved {
+			tl.flush(l.feed)
+			continue
+		}
+		tl.dir, tl.off, tl.heldAt, tl.quietSince = "", tl.off+pos, tl.heldAt+pos, now
+		keep = append(keep, tl)
+	}
+	l.tails = keep
+	if len(l.tails) == 0 { // nothing was held, and the merge took the rest: from here on
+		tl := &tail{day: now.Format(human.DayFormat), quietSince: now}
+		l.quiet = true
+		none := func(string, int64, logstore.RawEntry) {}
+		tl.read(l.dir, -1, none)
+		tl.flush(none)
+		l.quiet = false
+		l.tails = []*tail{tl}
+	}
+	return err
+}
+
 func hasRaw(d logstore.DayFile) bool {
 	for _, f := range d.Files {
 		if strings.HasSuffix(f, logstore.RawExt) || strings.HasSuffix(f, logstore.RawExt+".gz") {
@@ -213,7 +279,7 @@ func (l *Live) poll() {
 	defer l.mu.Unlock()
 	now := l.now()
 	if today := now.Format(human.DayFormat); today > l.tails[len(l.tails)-1].day {
-		l.tails = append(l.tails, &tail{day: today, quietSince: now})
+		l.tails = append(l.tails, &tail{day: today, dir: l.hold, quietSince: now})
 	}
 	for _, tl := range l.tails {
 		if tl.read(l.dir, -1, l.feed) {
@@ -222,7 +288,7 @@ func (l *Live) poll() {
 	}
 	keep := l.tails[:0]
 	for i, tl := range l.tails {
-		if i < len(l.tails)-1 && (tl.compressed || now.Sub(tl.quietSince) > 2*time.Minute) {
+		if i < len(l.tails)-1 && l.hold == "" && (tl.compressed || now.Sub(tl.quietSince) > 2*time.Minute) {
 			tl.flush(l.feed)
 			continue
 		}
@@ -302,7 +368,7 @@ func (l *Live) rebuild() {
 			}
 		}
 		for _, tl := range l.tails {
-			r := &tail{day: tl.day}
+			r := &tail{day: tl.day, dir: tl.dir}
 			r.read(l.dir, tl.pos(), l.feed)
 			r.flush(l.feed)
 		}
@@ -427,6 +493,7 @@ func (l *Live) OpenEvents(now time.Time) []logstore.Rec {
 // it on lines of their own.
 type tail struct {
 	day        string
+	dir        string // the hold's folder, for a file in it; "" for the profile's own
 	off        int64  // bytes read so far
 	part       []byte // a line not finished yet
 	held       *logstore.RawEntry
@@ -454,6 +521,9 @@ var readChunk = 256 << 10
 func (tl *tail) read(dir string, upTo int64, feed func(day string, at int64, e logstore.RawEntry)) bool {
 	if upTo >= 0 && upTo <= tl.off {
 		return false
+	}
+	if tl.dir != "" {
+		dir = tl.dir
 	}
 	base := filepath.Join(dir, logstore.FilePrefix+tl.day+logstore.RawExt)
 	rc, err := logstore.OpenMaybeGz(base)

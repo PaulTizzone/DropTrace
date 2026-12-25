@@ -251,6 +251,7 @@ func (s *webSaver) profile(ctx context.Context, in map[string]any, by string) ma
 	out := map[string]any{}
 	req := system.WebSaveRequest{Kind: system.WebSaveProfile, Action: str("action"), Name: str("name"), By: by}
 	var check error
+	merged := ""
 	switch req.Action {
 	case "new":
 		check = config.ValidProfileName(req.Name)
@@ -266,6 +267,16 @@ func (s *webSaver) profile(ctx context.Context, in map[string]any, by string) ma
 			check = errors.New("a profile's logs are evidence: they can be deleted only on the computer itself (droptrace profile delete NAME --logs)")
 		}
 	case "use":
+	case "auto":
+		req.Action = "auto-off"
+		if b, _ := in["on"].(bool); b {
+			req.Action = "auto-on"
+		}
+	case "merge": // the service adds the logs itself as it starts on the other profile
+		var from string
+		if from, req.Name, check = engine.AskMerge(req.Name); check == nil {
+			req.Action, merged = "use", from
+		}
 	default:
 		check = errors.New("the web page can't do that: use the desktop app, or droptrace profile on the computer itself")
 	}
@@ -274,6 +285,9 @@ func (s *webSaver) profile(ctx context.Context, in map[string]any, by string) ma
 		return out
 	}
 	res, err := s.submit(ctx, req)
+	if merged != "" && (err != nil || !res.OK) {
+		engine.CancelMerge()
+	}
 	switch {
 	case err != nil:
 		out["error"] = err.Error()
@@ -282,7 +296,11 @@ func (s *webSaver) profile(ctx context.Context, in map[string]any, by string) ma
 	default:
 		out["ok"], out["profile"], out["active"], out["restarting"] = true, config.ActiveProfile(), config.ActiveProfile(), res.Restart
 		if m := s.a.monitor(); m != nil {
-			if what := profileChange(req, res.Restart); what != "" {
+			what := profileChange(req, res.Restart)
+			if merged != "" {
+				what = "adding " + merged + " to " + req.Name + ": the service restarts on it"
+			}
+			if what != "" {
 				m.WebProfileChanged(time.Now(), what, by)
 			}
 		}
@@ -305,7 +323,12 @@ func profileChange(req system.WebSaveRequest, restart bool) string {
 			return "made " + name(req.Name) + " (the standard settings, with this web page's)"
 		}
 		return "made " + name(req.Name) + " (a copy of " + name(req.Profile) + ")"
+	case "auto-on", "auto-off":
+		return "switching automatically turned " + strings.TrimPrefix(req.Action, "auto-")
 	case "rename":
+		if req.Name == req.NewName {
+			return "kept the automatic profile " + req.Name
+		}
 		return "renamed " + req.Name + " to " + name(req.NewName)
 	case "delete":
 		return "deleted " + req.Name + " (its logs kept)"

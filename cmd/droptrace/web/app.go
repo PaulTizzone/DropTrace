@@ -24,6 +24,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 )
 
 // One dashboard, three ways to see it. This handler serves the page and its
@@ -257,6 +258,8 @@ func (a *App) Routes() http.Handler {
 		s.WebSettings, s.WebSettingsNo = a.webSave.On, a.webSave.Why
 		if !a.Fixed || (a.webSave.On && !config.CfgExplicit) {
 			s.Profile, s.ActiveProfile, s.Profiles = config.ProfileOf(a.Path()), config.ActiveProfile(), config.ListProfiles()
+			s.Automatic, s.AutoSwitch = config.AutomaticProfiles(), config.AutoSwitch()
+			_, s.AutoSwitchNo = system.AutoSwitchAvailable()
 			if s.Profile != s.ActiveProfile {
 				s.Stale = true // not being monitored: its status file is history
 				s.Service = "not monitored"

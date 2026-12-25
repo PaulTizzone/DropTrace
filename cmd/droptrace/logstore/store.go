@@ -161,10 +161,11 @@ type WifiStat struct {
 type Store struct {
 	Dir      string `json:"-"`
 	mu       sync.Mutex
-	day      string
-	files    map[string]*os.File // the day's open files, by extension
-	settings string              // the SETTINGS line while the monitor runs, for each new raw file
-	headed   bool                // the raw file just opened was new, so it has its DROPTRACE line
+	open     dayFiles // the day's open files in Dir
+	hold     dayFiles // and in the hold's folder, while there is one (hold.go)
+	holdFrom time.Time
+	settings string // the SETTINGS line while the monitor runs, for each new raw file
+	headed   bool   // the raw file just opened was new, so it has its DROPTRACE line
 
 	writeErr  error // the first write that failed since TakeWriteErr
 	writeErrN int   // how many failed
@@ -192,6 +193,21 @@ func (s *Store) TakeWriteErr() (int, error) {
 	return n, err
 }
 
+// dayFiles is a folder's files that are open for one day.
+type dayFiles struct {
+	dir   string // "" while there's no hold
+	day   string
+	files map[string]*os.File // by extension
+}
+
+func (d *dayFiles) close() {
+	for ext, f := range d.files {
+		f.Close()
+		delete(d.files, ext)
+	}
+	d.day = ""
+}
+
 func NewStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
@@ -206,33 +222,42 @@ func NewStore(dir string) (*Store, error) {
 // traceroute that started before midnight, or what the analyser concludes
 // about a run that ended without a STOP line) goes in today's file, with its
 // own time. Logs are never rewritten.
+//
+// While results are held (hold.go), a line from when the hold began or later
+// goes in the hold's folder instead. A file there has no header: the merge
+// writes one where it's needed.
 func (s *Store) file(t time.Time, ext string) (*os.File, error) {
+	o := &s.open
+	o.dir = s.Dir
+	if s.hold.dir != "" && !t.Before(s.holdFrom) {
+		o = &s.hold
+	}
 	day := t.Format(human.DayFormat)
-	if f := s.files[ext]; f != nil && day == s.day {
+	if f := o.files[ext]; f != nil && day == o.day {
 		return f, nil
 	}
 	if today := time.Now().Format(human.DayFormat); day < today {
-		if _, err := os.Stat(filepath.Join(s.Dir, FilePrefix+day+ext+".gz")); err == nil {
+		if _, err := os.Stat(filepath.Join(o.dir, FilePrefix+day+ext+".gz")); err == nil {
 			day = today
 		}
 	}
-	if day != s.day {
-		s.closeFiles()
-		s.day = day
+	if day != o.day {
+		o.close()
+		o.day = day
 	}
-	if f := s.files[ext]; f != nil {
+	if f := o.files[ext]; f != nil {
 		return f, nil
 	}
 	// Never through a link: an administrator's save writes here too (#30).
-	f, err := platform.OpenNoFollow(filepath.Join(s.Dir, FilePrefix+day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	f, err := platform.OpenNoFollow(filepath.Join(o.dir, FilePrefix+day+ext), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
 	if err != nil {
 		return nil, err
 	}
-	if s.files == nil {
-		s.files = map[string]*os.File{}
+	if o.files == nil {
+		o.files = map[string]*os.File{}
 	}
-	s.files[ext] = f
-	if ext == RawExt {
+	o.files[ext] = f
+	if ext == RawExt && o == &s.open {
 		s.headed = false
 		if fi, err := f.Stat(); err == nil && fi.Size() == 0 {
 			s.headed = true
@@ -248,10 +273,8 @@ func (s *Store) file(t time.Time, ext string) (*os.File, error) {
 }
 
 func (s *Store) closeFiles() {
-	for ext, f := range s.files {
-		f.Close()
-		delete(s.files, ext)
-	}
+	s.open.close()
+	s.hold.close()
 }
 
 func (s *Store) Close() {
@@ -530,9 +553,8 @@ func (s *Store) CompressOld(today string) {
 				continue
 			}
 			s.mu.Lock()
-			if s.day == d.Day {
-				s.closeFiles()
-				s.day = ""
+			if s.open.day == d.Day {
+				s.open.close()
 			}
 			if _, err := os.Stat(f + ".gz"); err == nil {
 				os.Remove(f) // a previous run was interrupted after compressing

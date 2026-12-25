@@ -43,6 +43,7 @@ const (
 	WebSaveSettings = "settings" // changes to the monitored profile's settings
 	WebSaveProfile  = "profile"  // new, rename, delete or use (Monitor) a profile
 	WebSaveMFA      = "mfa"      // two-step sign-in set up, off, or new recovery codes (#109)
+	WebSaveAuto     = "auto"     // the service switching profiles by itself (#118): use, new or drop
 )
 
 // WebSaveRequest is one save from the web page.
@@ -67,6 +68,7 @@ type WebSaveResult struct {
 	Error   string            `json:"error,omitempty"`
 	Errors  map[string]string `json:"errors,omitempty"`  // a setting -> why it wasn't saved
 	Restart bool              `json:"restart,omitempty"` // the service restarts in a moment
+	Warn    string            `json:"warn,omitempty"`    // done, but something was left (auto: the firewall)
 }
 
 var webSaveID = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -209,7 +211,7 @@ func takeWebSave(path, name string, now time.Time) (WebSaveRequest, error) {
 		return req, errors.New("its name and contents differ")
 	case now.Sub(at) > webSaveMaxAge || at.Sub(now) > time.Minute:
 		return req, errors.New("too old")
-	case req.Kind != WebSaveSettings && req.Kind != WebSaveProfile && req.Kind != WebSaveMFA:
+	case req.Kind != WebSaveSettings && req.Kind != WebSaveProfile && req.Kind != WebSaveMFA && req.Kind != WebSaveAuto:
 		return req, errors.New("asks for something unknown")
 	}
 	if len(req.By) > 120 {

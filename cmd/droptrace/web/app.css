@@ -191,6 +191,8 @@ pre.update-cmd { margin: 0; padding: 10px 12px; border-radius: 8px; background: 
 .banner-title { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
 .banner-sub { color: var(--text-2); margin-top: 2px; }
 .banner-side { margin-left: auto; text-align: right; font-size: 12.5px; color: var(--text-2); }
+/* Two or three things to choose from (profiles). */
+.banner-side .row { justify-content: flex-end; max-width: 340px; }
 .banner-side b { color: var(--text); font-size: 15px; }
 
 /* ---- tiles ---- */
@@ -637,6 +639,9 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 .profile-sub { font-weight: 500; color: var(--text-2); }
 .profile-list { display: flex; flex-direction: column; gap: 6px; }
 .profile-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+.profile-row.pick { justify-content: flex-start; cursor: pointer; }
+.profile-group { margin-top: 6px; justify-content: space-between; }
+.profile-auto { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; }
 .profile-row.shown { background: var(--surface-2); }
 .profile-name { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .badge.live-ok { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }

@@ -8,10 +8,13 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Added
 
+- **Profiles can switch by themselves when the network changes**, for laptops: off by default, turned on in the Profiles dialog or with `droptrace profile auto on`. DropTrace monitors the profile that has been used on the network's router. While the router is being identified, results are held apart and recording carries on, so a Wi-Fi drop at home stays in home's logs and nothing lands in the wrong ones. A network no profile knows gets a profile of its own, and the dashboard, a notification and `droptrace profile` ask whether to name it or add it to another profile (`profile merge`). Needs systemd or Windows, or the desktop app in user mode; not in Docker ([Profiles](docs/configuration.md#profiles), #118).
+- `droptrace profile delete` takes several names, and the Profiles dialog deletes several automatic profiles at once (#118).
 - **Graphs open full screen**: click one in Details, or the Overview's latency and packet loss, and zoom in by dragging, the mouse wheel, a pinch or the buttons, with finer points as you go, down to one minute. Dropouts and incidents of medium severity or worse are marked: click one to see it in Details. Lines can be hidden, the period shown in Details, and the graph saved as an image (PNG) with its title, period and time zone ([Graphs](docs/dashboard.md#graphs), #116).
 
 ### Changed
 
+- A profile remembers up to 32 networks (it was 4), and never forgets one to make room: a full one refuses another and says how to clear them (#118).
 - The Viewer shows a period it has already worked out straight away, instead of reading its logs again each time for its first 10 minutes (#116).
 
 ### Fixed
