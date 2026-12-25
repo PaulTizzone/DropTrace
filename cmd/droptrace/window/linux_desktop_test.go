@@ -5,7 +5,10 @@
 package window
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,5 +79,31 @@ func TestLinuxDesktopBridge(t *testing.T) {
 	status, _, body := web.ServeInProcess(d.app.Routes(), "POST", "/app/native/save-settings", []byte(`{"values":{"HOP_COUNT":"99"}}`))
 	if status != 200 || !strings.Contains(string(body), "HOP_COUNT") {
 		t.Errorf("invalid settings: %d %s", status, body)
+	}
+}
+
+// A graph's picture (#116) goes through the same Save As, named by the
+// program, and only a PNG does.
+func TestLinuxDesktopSaveImage(t *testing.T) {
+	dir := t.TempDir()
+	d := &linuxDesktop{ui: &fakeUI{saveTo: dir}}
+	var b bytes.Buffer
+	png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 4)))
+	ask := func(pic []byte) (r struct {
+		OK    bool   `json:"ok"`
+		File  string `json:"file"`
+		Error string `json:"error"`
+	}) {
+		body, _ := json.Marshal(map[string]any{"graph": "latency", "from": 1798000000, "to": 1798003600, "png": pic})
+		msg, _ := json.Marshal(map[string]any{"id": 1, "op": "save-image", "body": string(body)})
+		json.Unmarshal([]byte(d.bridge(string(msg))), &r)
+		return r
+	}
+	r := ask(b.Bytes())
+	if fi, err := os.Stat(r.File); !r.OK || err != nil || fi.Size() == 0 || !strings.HasPrefix(filepath.Base(r.File), "droptrace-graph-latency-") {
+		t.Errorf("picture not saved: %+v %v", r, err)
+	}
+	if r := ask([]byte("<script>")); r.OK || r.Error == "" {
+		t.Errorf("not a PNG, but saved: %+v", r)
 	}
 }

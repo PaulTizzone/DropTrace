@@ -17,6 +17,10 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 
 **Update banner:** with update checks on (`UPDATE_CHECK=on`), the Overview shows a banner while a newer release is out, until DropTrace is updated. **More info** says how to update this install (the package, the MSI, Docker or the Flatpak) and links to the release notes; in the desktop app it has **Install update** too. The web page's banner comes from the service's own check ([Updating](updating.md)).
 
+## Graphs
+
+Click any graph in Details, or the Overview's latency and packet loss, to open it full screen. Drag across it, scroll, pinch or use the buttons to zoom in: finer points are fetched as you go, down to one a minute, and **Reset** goes back. The dots along the top are dropouts, and incidents of medium severity or worse: click one to see it in Details. Click a name to hide its line. **Show this period in Details** sets everything in Details, and its PDF, to the period you've zoomed to, and **Save as image** saves a PNG to attach to an email or an ISP ticket. Keys and limits: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Dashboard-and-Exports#graphs).
+
 ## Diagnostics
 
 The **Diagnostics** tab keeps your own account alongside the measurements: when (a moment or a period), the steps you tried (restarting the modem and router, another cable, a computer plugged straight into the router, checking the lights on the NTD, NTU or modem, turning off other devices, or your own), the conditions (rain, a storm, wind, heat, a power cut, work nearby, a technician's visit, or your own), what was affected, your contact with the ISP (a reference number, a line test's result), what the lights showed, notes, and up to four photos (of the lights, a cable, the pit outside), each with an optional caption. Fill in only what applies; the history below the form lists every entry, newest first, with **Edit** and **Delete**.

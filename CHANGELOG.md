@@ -6,6 +6,14 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- **Graphs open full screen**: click one in Details, or the Overview's latency and packet loss, and zoom in by dragging, the mouse wheel, a pinch or the buttons, with finer points as you go, down to one minute. Dropouts and incidents of medium severity or worse are marked: click one to see it in Details. Lines can be hidden, the period shown in Details, and the graph saved as an image (PNG) with its title, period and time zone ([Graphs](docs/dashboard.md#graphs), #116).
+
+### Changed
+
+- The Viewer shows a period it has already worked out straight away, instead of reading its logs again each time for its first 10 minutes (#116).
+
 ### Fixed
 
 - The Viewer and the web page show every time in the logs' time zone, like the PDF and the exports, not in the time zone of the computer they're opened on (#119).

@@ -63,8 +63,16 @@ func handleBridgeMessage(msg string) {
 		}
 		status, _, body := web.ServeInProcess(tray.app.Routes(), method, req.Path, []byte(req.Body))
 		reply["status"], reply["body"] = status, string(body)
-	case "save":
-		file, err := saveExport(req.Path, dash.hwnd)
+	case "save", "save-image":
+		var file string
+		var err error
+		if req.Op == "save" {
+			file, err = saveExport(req.Path, dash.hwnd)
+		} else if name, png, e := web.GraphImage([]byte(req.Body)); e != nil {
+			err = e
+		} else {
+			file, err = saveAs(name, png, dash.hwnd)
+		}
 		switch {
 		case errors.Is(err, web.ErrCancelled):
 			reply["cancelled"] = true
@@ -91,6 +99,11 @@ func saveExport(path string, owner uintptr) (string, error) {
 	if _, params, err := mime.ParseMediaType(hdr.Get("Content-Disposition")); err == nil && params["filename"] != "" {
 		name = params["filename"]
 	}
+	return saveAs(name, body, owner)
+}
+
+// saveAs asks where to save a file and writes it there.
+func saveAs(name string, body []byte, owner uintptr) (string, error) {
 	var file string
 	var ok bool
 	onUI(func() { file, ok = saveFileDialog(owner, name) })
@@ -134,7 +147,7 @@ type openFileName struct {
 // saveFileDialog shows the standard Save As box. It runs on the window thread.
 func saveFileDialog(owner uintptr, suggested string) (string, bool) {
 	ext := strings.TrimPrefix(filepath.Ext(suggested), ".")
-	desc := map[string]string{"pdf": "PDF report", "zip": "ZIP archive", "txt": "Text file", "log": "Log file"}[ext]
+	desc := map[string]string{"pdf": "PDF report", "zip": "ZIP archive", "txt": "Text file", "log": "Log file", "png": "PNG image"}[ext]
 	if desc == "" {
 		desc = "File"
 	}

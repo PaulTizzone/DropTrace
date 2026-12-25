@@ -72,6 +72,8 @@ const NT = (() => {
     signOut: () => json("POST", "/logout").then(() => { window.location.href = "/login?why=out"; }),
     // A save restarted the service: its sign-out says so ("restart" or "mfa").
     restarting: why => { signedOutWhy = why; },
+    // Save a graph's picture (graphs.js), as {graph, from, to, png}: only in the app.
+    saveImage: img => call({ op: "save-image", body: JSON.stringify(img) }),
     save: path => (app ? call({ op: "save", path }) : (window.location.href = path, Promise.resolve({ ok: true, file: "" }))),
   };
 })();

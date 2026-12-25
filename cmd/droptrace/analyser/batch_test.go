@@ -427,3 +427,32 @@ func TestOtherLogFormatIsLeftOutAndSaid(t *testing.T) {
 		t.Errorf("the text report doesn't say what was left out:\n%s", txt)
 	}
 }
+
+// A file open in the Viewer never grows, so its days are kept however new
+// the copies are, in memory only (#116).
+func TestBatchKeepsViewerDays(t *testing.T) {
+	freshCache(t)
+	lg, _, _, days := fourDays(t)
+	now := time.Now()
+	for _, d := range days {
+		os.Chtimes(rawPath(lg.cfg.LogDir, d), now, now)
+	}
+	cfg := *lg.cfg
+	AnalyseDays(&cfg, days)
+	if len(cache.mem) != 0 {
+		t.Fatalf("%d days kept while their logs may still grow", len(cache.mem))
+	}
+	cfg.Origin = &config.ExportOrigin{}
+	want := AnalyseDays(&cfg, days)
+	if len(cache.mem) != len(days) {
+		t.Fatalf("%d of the Viewer's %d days kept", len(cache.mem), len(days))
+	}
+	if got := AnalyseDays(&cfg, days); !reflect.DeepEqual(got[0].Mins, want[0].Mins) || len(got[0].Mins) == 0 {
+		t.Error("a kept day isn't the same")
+	}
+	if dir := diskCache(); dir != "" {
+		if left, _ := filepath.Glob(filepath.Join(dir, "*.json.gz")); len(left) != 0 {
+			t.Errorf("%d days on disk", len(left))
+		}
+	}
+}

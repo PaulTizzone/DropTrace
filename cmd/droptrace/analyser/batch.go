@@ -473,7 +473,9 @@ func (c *dayCache) day(cfg *config.Config, base *Baseline, day string) *DayResul
 	if !ok {
 		return &DayResult{Day: day}
 	}
-	if !finished(dir, day) {
+	// The Viewer's copies never grow, however new they are (#116).
+	done := finished(dir, day)
+	if !done && cfg.Origin == nil {
 		return c.growing(cfg, base, day, warm)
 	}
 	if res := c.get(key); res != nil {
@@ -482,7 +484,7 @@ func (c *dayCache) day(cfg *config.Config, base *Baseline, day string) *DayResul
 	r := newDayRun(cfg, base, day, warm)
 	r.read(dir, true)
 	res := r.result(key)
-	c.put(key, res)
+	c.put(key, res, done)
 	return res
 }
 
@@ -540,14 +542,15 @@ func (c *dayCache) get(key string) *DayResult {
 	return res
 }
 
-func (c *dayCache) put(key string, res *DayResult) {
+// put keeps a day's result in memory, and on disk if it's to outlast this run.
+func (c *dayCache) put(key string, res *DayResult, disk bool) {
 	b := encodeDay(res)
 	if b == nil {
 		return
 	}
 	c.remember(key, b)
 	dir := diskCache()
-	if dir == "" || os.MkdirAll(dir, 0o700) != nil {
+	if !disk || dir == "" || os.MkdirAll(dir, 0o700) != nil {
 		return
 	}
 	c.prune(dir)

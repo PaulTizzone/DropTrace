@@ -219,8 +219,16 @@ func (d *linuxDesktop) bridge(msg string) string {
 		}
 		status, _, body := web.ServeInProcess(d.app.Routes(), method, req.Path, []byte(req.Body))
 		reply["status"], reply["body"] = status, string(body)
-	case "save":
-		file, err := d.saveExport(req.Path)
+	case "save", "save-image":
+		var file string
+		var err error
+		if req.Op == "save" {
+			file, err = d.saveExport(req.Path)
+		} else if name, png, e := web.GraphImage([]byte(req.Body)); e != nil {
+			err = e
+		} else {
+			file, err = d.saveAs(name, png)
+		}
 		switch {
 		case errors.Is(err, web.ErrCancelled):
 			reply["cancelled"] = true
@@ -247,6 +255,11 @@ func (d *linuxDesktop) saveExport(path string) (string, error) {
 	if _, params, err := mime.ParseMediaType(hdr.Get("Content-Disposition")); err == nil && params["filename"] != "" {
 		name = params["filename"]
 	}
+	return d.saveAs(name, body)
+}
+
+// saveAs asks where to save a file and writes it there.
+func (d *linuxDesktop) saveAs(name string, body []byte) (string, error) {
 	file, ok := d.ui.SaveFile(name)
 	if !ok {
 		return "", web.ErrCancelled

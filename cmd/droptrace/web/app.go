@@ -543,7 +543,7 @@ func BundledPage() string {
 	css, _ := webFiles.ReadFile("app.css")
 	page := string(html)
 	page = strings.Replace(page, `<link rel="stylesheet" href="/static/app.css">`, "<style>\n"+string(css)+"\n</style>", 1)
-	for _, js := range []string{"bridge.js", "app.js", "setup.js", "settings.js", "profiles.js", "diagnostics.js"} {
+	for _, js := range []string{"bridge.js", "app.js", "graphs.js", "setup.js", "settings.js", "profiles.js", "diagnostics.js"} {
 		b, _ := webFiles.ReadFile(js)
 		tag := `<script src="/static/` + js + `"></script>`
 		// A literal </script> inside a script would end it early.

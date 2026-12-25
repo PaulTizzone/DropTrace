@@ -4,6 +4,13 @@
 - GET/HEAD only, unless web Settings is on (below); at most two downloads at once, server timeouts; nosniff, frame DENY, no-referrer and a CSP. Shows the monitored profile only.
 - **Times** on the page (web page, desktop apps and Viewer) are in the logs' time zone, never the browser's (#119, Paul 2026-12-25): the status carries that zone's offsets (`zones`), and `app.js` works its clock times out from them, as a browser may not know the zone.
 
+## Graphs (#116, Paul 2026-12-22 and 2026-12-25)
+
+- `web/graphs.js` describes each graph once (`GRAPHS`); the small and full-screen versions are both drawn from that, by `drawLine` and `drawBars` in `app.js`.
+- Full screen, zooming asks `/api/report` for the shorter period, one request at a time (down to 1-minute points, 10 minutes at the shortest), and stays within the period it opened with. Measured on 90 days (700 MB) in the Viewer: 50–280 ms a step once the days are cached, so there's no numbers-only route.
+- Marks: dropouts, and incidents of medium severity or worse. Nothing new is measured or logged, and the PDF's graphs are its own.
+- Save as image: the page draws an SVG with its styles written in, always in the light colours, then a PNG. A browser downloads it; the desktop windows send it as `save-image`, where `web.GraphImage` takes only a PNG of a sane size, encodes it again and names the file itself.
+
 ## Settings from the web page (#80, Paul 2026-12-12)
 
 The web page has what the desktop app has (Settings, Profiles, the speed test, Re-measure), apart from what's fenced off below. The web login counts like a sudo password (Paul): the design keeps it from becoming more than that, and keeps a flaw in the network-facing service from reaching the rest of the system.

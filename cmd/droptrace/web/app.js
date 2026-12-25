@@ -9,7 +9,7 @@ const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
 const SVGNS = "http://www.w3.org/2000/svg";
 
 function el(tag, attrs, ...kids) {
-  const svgTags = ["svg", "path", "line", "rect", "g", "text", "circle", "polyline"];
+  const svgTags = ["svg", "path", "line", "rect", "g", "text", "circle", "polyline", "defs", "clipPath"];
   const n = svgTags.includes(tag) ? document.createElementNS(SVGNS, tag) : document.createElement(tag);
   if (attrs) {
     for (const [k, v] of Object.entries(attrs)) {
@@ -206,6 +206,7 @@ function registerChart(box, fn) {
   charts.set(box, fn);
   fn();
 }
+function dropChart(box) { charts.delete(box); ro.unobserve(box); }
 function rerenderCharts() { for (const fn of charts.values()) fn(); }
 
 function niceMax(v) {
@@ -227,14 +228,43 @@ function timeLabel(t, span) {
   return span > 36 * 3600 ? fmtDay(t) : fmtClock(t);
 }
 
-/* lineChart: opts = {times, step, series:[{name,color,values}], down, threshold, unit, fmt, empty} */
+// timeTicks are round clock times in the logs' time zone from one time to
+// another, about count of them.
+const TICK_STEPS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 1209600];
+function timeTicks(from, to, count) {
+  const every = TICK_STEPS.find(s => (to - from) / s <= count) || 2592000;
+  const out = [];
+  for (let w = Math.ceil((from + zoneOffset(from)) / every) * every; w <= to + zoneOffset(to); w += every) {
+    const t = unwall(w);
+    if (t >= from && t <= to && t !== out[out.length - 1]) out.push(t);
+  }
+  return { times: out, text: t => every >= 86400 ? fmtDay(t) : to - from > 86400 && fmtClock(t) === "00:00" ? fmtDay(t) : fmtClock(t) };
+}
+// timeAxis draws them under a graph that has a domain.
+function timeAxis(axis, o, xt, pw, H, W) {
+  const tk = timeTicks(o.domain[0], o.domain[1], Math.max(2, Math.floor(pw / 80)));
+  for (const t of tk.times) axis.append(el("text", { x: Math.min(W - 16, xt(t)), y: H - 6, "text-anchor": "middle", text: tk.text(t) }));
+}
+let clipSeq = 0;
+// clipped is a group whose contents stay inside the plot.
+function clipped(svg, m, pw, H) {
+  const id = "plot-clip-" + (++clipSeq);
+  svg.append(el("defs", null, el("clipPath", { id }, el("rect", { x: m.l, y: 0, width: pw, height: H }))));
+  const g = el("g", { "clip-path": "url(#" + id + ")" });
+  svg.append(g);
+  return g;
+}
+
+/* lineChart: opts = {times, step, series:[{name,color,values}], down, threshold, unit, fmt, empty}.
+   The full-screen graph (graphs.js) adds: domain [from, to], the times the
+   plot spans, whichever points there are; marks, drawn above it; noLegend. */
 function lineChart(box, opts) {
   registerChart(box, () => drawLine(box, opts));
 }
 
 function drawLine(box, o) {
   box.replaceChildren();
-  const multi = o.series.length > 1;
+  const multi = o.series.length > 1 && !o.noLegend;
   let host = box;
   if (multi) {
     const wrap = el("div", { class: "chart-wrap" });
@@ -244,24 +274,35 @@ function drawLine(box, o) {
     box.append(wrap);
   }
   const W = Math.max(200, host.clientWidth), H = Math.max(80, host.clientHeight);
-  const m = { l: 40, r: 8, t: 8, b: 22 };
+  const m = { l: 40, r: 8, t: o.marks ? 30 : 8, b: 22 };
   const pw = W - m.l - m.r, ph = H - m.t - m.b;
-  const n = o.times.length;
+  const n = o.times.length, dom = o.domain, step = o.step || 60;
+  box._plot = { l: m.l, w: pw };
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label || "chart" });
   host.append(svg);
-  const anyData = o.series.some(s => s.values.some(v => v !== null && v !== undefined));
+  const xt = t => m.l + ((t - dom[0]) / (dom[1] - dom[0])) * pw;
+  const inView = i => !dom || (o.times[i] + step > dom[0] && o.times[i] < dom[1]);
+  const anyData = o.series.some(s => s.values.some((v, i) => v !== null && v !== undefined && inView(i)));
   if (!n || !anyData) {
+    if (dom) { // still a graph of that time, with its dropouts
+      const axis = el("g", { class: "axis" });
+      timeAxis(axis, o, xt, pw, H, W);
+      svg.append(axis);
+      if (o.marks) o.marks(svg, xt, m, pw, ph);
+    }
     svg.append(el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "empty", text: o.empty || "No data for this period yet" }));
     return;
   }
   let max = 0;
-  for (const s of o.series) for (const v of s.values) if (v > max) max = v;
+  for (const s of o.series) s.values.forEach((v, i) => { if (v > max && inView(i)) max = v; });
   if (o.threshold > max) max = o.threshold * 1.1;
   if (o.minMax && max < o.minMax) max = o.minMax;
   max = niceMax(max);
-  const x = i => m.l + (n === 1 ? pw / 2 : (i * pw) / (n - 1));
+  // With a domain a point sits in the middle of the time it covers.
+  const x = i => dom ? xt(o.times[i] + step / 2) : m.l + (n === 1 ? pw / 2 : (i * pw) / (n - 1));
   const y = v => m.t + ph - (Math.min(v, max) / max) * ph;
-  const bw = pw / Math.max(1, n - 1);
+  const bw = dom ? (step / (dom[1] - dom[0])) * pw : pw / Math.max(1, n - 1);
+  const plot = dom ? clipped(svg, m, pw, H) : svg;
 
   // downtime bands
   if (o.down) {
@@ -269,7 +310,7 @@ function drawLine(box, o) {
     o.down.forEach((d, i) => {
       if (d > 0) g.append(el("rect", { class: "down", x: x(i) - bw / 2, y: m.t, width: Math.max(bw, 2), height: ph }));
     });
-    svg.append(g);
+    plot.append(g);
   }
   // grid + y axis
   const grid = el("g", { class: "grid" }), axis = el("g", { class: "axis" });
@@ -278,9 +319,10 @@ function drawLine(box, o) {
     grid.append(el("line", { x1: m.l, x2: W - m.r, y1: gy, y2: gy }));
     axis.append(el("text", { x: m.l - 6, y: gy + 3.5, "text-anchor": "end", text: axisFmt(v) + (i === 4 && o.unit ? " " + o.unit : "") }));
   }
-  const span = o.times[n - 1] - o.times[0];
+  const span = dom ? dom[1] - dom[0] : o.times[n - 1] - o.times[0];
   const ticks = Math.max(2, Math.min(6, Math.floor(pw / 110)));
-  for (let k = 0; k <= ticks; k++) {
+  if (dom) timeAxis(axis, o, xt, pw, H, W);
+  else for (let k = 0; k <= ticks; k++) {
     const i = Math.round((k * (n - 1)) / ticks);
     const anchor = k === 0 ? "start" : k === ticks ? "end" : "middle";
     axis.append(el("text", { x: x(i), y: H - 6, "text-anchor": anchor, text: timeLabel(o.times[i], span) }));
@@ -299,9 +341,9 @@ function drawLine(box, o) {
     s.values.forEach((v, i) => {
       const prev = s.values[i - 1], next = s.values[i + 1];
       if (v !== null && v !== undefined && (prev === null || prev === undefined) && (next === null || next === undefined))
-        svg.append(el("circle", { cx: x(i), cy: y(v), r: 2, fill: s.color }));
+        plot.append(el("circle", { cx: x(i), cy: y(v), r: 2, fill: s.color }));
     });
-    svg.append(el("path", { class: "series", d, stroke: s.color }));
+    plot.append(el("path", { class: "series", d, stroke: s.color }));
   }
   // hover layer
   const cross = el("line", { class: "cross", y1: m.t, y2: m.t + ph, visibility: "hidden" });
@@ -309,14 +351,19 @@ function drawLine(box, o) {
   svg.append(cross, ...dots);
   const hit = el("rect", { x: m.l, y: 0, width: pw, height: H, fill: "transparent" });
   svg.append(hit);
+  if (o.marks) o.marks(svg, xt, m, pw, ph);
+  const leave = () => { cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); hideTip(); };
   const move = ev => {
+    if (ev.buttons) { leave(); return; } // choosing a period
     const r = svg.getBoundingClientRect();
     const px = ((ev.clientX - r.left) / r.width) * W;
-    const i = Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / pw) * (n - 1))));
+    const i = dom ? Math.floor((dom[0] + ((px - m.l) / pw) * (dom[1] - dom[0]) - o.times[0]) / step)
+      : Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / pw) * (n - 1))));
+    if (i < 0 || i >= n) { leave(); return; }
     cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
     const body = el("div");
     const t0 = o.times[i], t1 = t0 + (o.step || 60);
-    body.append(el("div", { class: "tt-time", text: (span > 36 * 3600 ? fmtDay(t0) + " " : "") + fmtClock(t0) + "–" + fmtClock(t1) }));
+    body.append(el("div", { class: "tt-time", text: (dom || span > 36 * 3600 ? fmtDay(t0) + " " : "") + fmtClock(t0) + "–" + fmtClock(t1) }));
     o.series.forEach((s, k) => {
       const v = s.values[i];
       if (v === null || v === undefined) { dots[k].setAttribute("visibility", "hidden"); return; }
@@ -328,54 +375,66 @@ function drawLine(box, o) {
     showTip(ev.clientX, ev.clientY, body);
   };
   hit.addEventListener("mousemove", move);
-  hit.addEventListener("mouseleave", () => { cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); hideTip(); });
+  hit.addEventListener("mouseleave", leave);
 }
 
-/* barChart: opts = {labels, values, color, unit, fmt, tipLabel} */
-function barChart(box, o) {
-  registerChart(box, () => {
-    box.replaceChildren();
-    const W = Math.max(200, box.clientWidth), H = Math.max(80, box.clientHeight);
-    const m = { l: 40, r: 8, t: 8, b: 22 };
-    const pw = W - m.l - m.r, ph = H - m.t - m.b;
-    const n = o.values.length;
-    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label || "bar chart" });
-    box.append(svg);
-    const max = niceMax(Math.max(...o.values, o.minMax || 0));
-    if (!n || o.values.every(v => !v)) {
-      svg.append(el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "empty", text: o.empty || "Nothing in this period" }));
-    }
-    const grid = el("g", { class: "grid" }), axis = el("g", { class: "axis" });
-    for (let i = 0; i <= 4; i++) {
-      const v = (max * i) / 4, gy = m.t + ph - (v / max) * ph;
-      grid.append(el("line", { x1: m.l, x2: W - m.r, y1: gy, y2: gy }));
-      axis.append(el("text", { x: m.l - 6, y: gy + 3.5, "text-anchor": "end", text: (o.axisFmt || axisFmt)(v) }));
-    }
-    svg.append(grid, axis);
-    const slot = pw / Math.max(1, n);
-    const bw = Math.max(1, Math.min(28, slot - 2));
-    const every = Math.ceil(n / Math.max(2, Math.floor(pw / 70)));
-    o.values.forEach((v, i) => {
-      const cx = m.l + slot * i + slot / 2;
-      if (i % every === 0) axis.append(el("text", { x: cx, y: H - 6, "text-anchor": "middle", text: o.labels[i] }));
-      if (!v) return;
-      const h = Math.max(2, (v / max) * ph);
-      const r = Math.min(4, bw / 2);
-      const x0 = cx - bw / 2, y0 = m.t + ph - h;
-      const d = `M${x0} ${m.t + ph}V${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}H${x0 + bw - r}Q${x0 + bw} ${y0} ${x0 + bw} ${y0 + r}V${m.t + ph}Z`;
-      svg.append(el("path", { d, fill: o.color }));
-    });
-    const hit = el("rect", { x: m.l, y: 0, width: pw, height: H, fill: "transparent" });
-    svg.append(hit);
-    hit.addEventListener("mousemove", ev => {
-      const r = svg.getBoundingClientRect();
-      const px = ((ev.clientX - r.left) / r.width) * W;
-      const i = Math.max(0, Math.min(n - 1, Math.floor((px - m.l) / slot)));
-      showTip(ev.clientX, ev.clientY, el("div", null, el("div", { class: "tt-time", text: o.tipLabels ? o.tipLabels[i] : o.labels[i] }),
-        el("div", { class: "tt-row" }, el("span", { text: o.name }), el("b", { text: (o.fmt || String)(o.values[i]) }))));
-    });
-    hit.addEventListener("mouseleave", hideTip);
+/* barChart: opts = {labels, values, color, unit, fmt, tipLabels}, and for the
+   full-screen graph domain with times and step, as in lineChart. */
+function barChart(box, opts) {
+  registerChart(box, () => drawBars(box, opts));
+}
+
+function drawBars(box, o) {
+  box.replaceChildren();
+  const W = Math.max(200, box.clientWidth), H = Math.max(80, box.clientHeight);
+  const m = { l: 40, r: 8, t: 8, b: 22 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const n = o.values.length, dom = o.domain;
+  box._plot = { l: m.l, w: pw };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label || "bar chart" });
+  box.append(svg);
+  const xt = t => m.l + ((t - dom[0]) / (dom[1] - dom[0])) * pw;
+  const inView = i => !dom || (o.times[i] + o.step > dom[0] && o.times[i] < dom[1]);
+  const seen = o.values.filter((v, i) => inView(i));
+  const max = niceMax(Math.max(...seen, o.minMax || 0));
+  if (seen.every(v => !v)) {
+    svg.append(el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "empty", text: o.empty || "Nothing in this period" }));
+  }
+  const grid = el("g", { class: "grid" }), axis = el("g", { class: "axis" });
+  for (let i = 0; i <= 4; i++) {
+    const v = (max * i) / 4, gy = m.t + ph - (v / max) * ph;
+    grid.append(el("line", { x1: m.l, x2: W - m.r, y1: gy, y2: gy }));
+    axis.append(el("text", { x: m.l - 6, y: gy + 3.5, "text-anchor": "end", text: (o.axisFmt || axisFmt)(v) }));
+  }
+  svg.append(grid, axis);
+  const plot = dom ? clipped(svg, m, pw, H) : svg;
+  const slot = dom ? (o.step / (dom[1] - dom[0])) * pw : pw / Math.max(1, n);
+  const bw = Math.max(1, Math.min(28, slot - 2));
+  const every = Math.ceil(n / Math.max(2, Math.floor(pw / 70)));
+  if (dom) timeAxis(axis, o, xt, pw, H, W);
+  o.values.forEach((v, i) => {
+    const cx = dom ? xt(o.times[i] + o.step / 2) : m.l + slot * i + slot / 2;
+    if (!dom && i % every === 0) axis.append(el("text", { x: cx, y: H - 6, "text-anchor": "middle", text: o.labels[i] }));
+    if (!v || !inView(i)) return;
+    const h = Math.max(2, (Math.min(v, max) / max) * ph);
+    const r = Math.min(4, bw / 2);
+    const x0 = cx - bw / 2, y0 = m.t + ph - h;
+    const d = `M${x0} ${m.t + ph}V${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}H${x0 + bw - r}Q${x0 + bw} ${y0} ${x0 + bw} ${y0 + r}V${m.t + ph}Z`;
+    plot.append(el("path", { d, fill: o.color }));
   });
+  const hit = el("rect", { x: m.l, y: 0, width: pw, height: H, fill: "transparent" });
+  svg.append(hit);
+  hit.addEventListener("mousemove", ev => {
+    if (ev.buttons) { hideTip(); return; } // choosing a period
+    const r = svg.getBoundingClientRect();
+    const px = ((ev.clientX - r.left) / r.width) * W;
+    const i = dom ? Math.floor((dom[0] + ((px - m.l) / pw) * (dom[1] - dom[0]) - o.times[0]) / o.step)
+      : Math.max(0, Math.min(n - 1, Math.floor((px - m.l) / slot)));
+    if (i < 0 || i >= n) { hideTip(); return; }
+    showTip(ev.clientX, ev.clientY, el("div", null, el("div", { class: "tt-time", text: o.tipLabels ? o.tipLabels[i] : o.labels[i] }),
+      el("div", { class: "tt-row" }, el("span", { text: o.name }), el("b", { text: (o.fmt || String)(o.values[i]) }))));
+  });
+  hit.addEventListener("mouseleave", hideTip);
 }
 
 function sparkline(values) {
@@ -449,6 +508,9 @@ function disclosure(key, attrs, summary, ...kids) {
   return d;
 }
 
+// evKey names an event's row, for a graph's mark to find it.
+function evKey(e) { return e.type + " " + (e.id || e.start || e.u); }
+
 function eventRow(e, nowSec) {
   const live = !e.end && e.type !== "monitor" && e.start;
   const start = e.start || e.u;
@@ -467,7 +529,7 @@ function eventRow(e, nowSec) {
   }
   const side = el("div", { class: "ev-side" });
   if (e.start) side.append(el("b", { text: fmtDur(dur) }), live ? "so far" : "long");
-  return el("div", { class: "ev" }, el("div", { class: "ev-bar", style: "background:" + eventColor(e) }), body, side);
+  return el("div", { class: "ev", "data-ev": evKey(e) }, el("div", { class: "ev-bar", style: "background:" + eventColor(e) }), body, side);
 }
 
 /* ---------- overview ---------- */
@@ -759,7 +821,7 @@ function incidentRow(inc, drops, nowSec) {
   const key = inc.id || inc.start;
   body.append(disclosure("incident-steps " + key, null, el("summary", { text: steps.length + (steps.length === 1 ? " event" : " events") }), list));
   if (drop && drop.hops && drop.hops.length) body.append(disclosure("incident-trace " + key, null, el("summary", { text: "Traceroute taken during the dropout" }), hopsTable(drop.hops)));
-  return el("div", { class: "ev" }, el("div", { class: "ev-bar", style: "background:" + SEV_COLOR[inc.sev] }), body,
+  return el("div", { class: "ev", "data-ev": evKey(inc) }, el("div", { class: "ev-bar", style: "background:" + SEV_COLOR[inc.sev] }), body,
     el("div", { class: "ev-side" }, el("b", { text: fmtDur(open ? nowSec - inc.start : (inc.dur || end - inc.start)) }), open ? "so far" : "long"));
 }
 
@@ -1011,12 +1073,7 @@ function renderOverview() {
       tile("Packet loss", fmtPct(t.avg_loss), "", "while connected"),
       tile("Jitter", fmtMs(t.avg_jitter), "ms", t.degraded_min ? t.degraded_min + " min degraded" : "no degraded minutes"));
     $("#ov-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
-    const times = r.series.map(p => p.t);
-    const down = r.series.map(p => p.down);
-    lineChart($("#ov-lat"), { times, step: r.step, unit: "ms", down, threshold: r.thresholds.latency,
-      series: [{ name: "Latency", color: "var(--series-1)", values: r.series.map(p => (p.has && p.lat > 0 ? p.lat : null)) }] });
-    lineChart($("#ov-loss"), { times, step: r.step, unit: "%", down, threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2),
-      series: [{ name: "Loss", color: "var(--series-2)", values: r.series.map(p => (p.has ? p.loss : null)) }] });
+    drawGraphs("ov", r);
     $("#ov-lat-note").textContent = "red = dropout";
   }
 }
@@ -1097,15 +1154,19 @@ async function diagEntries() {
   try { const d = await NT.get("/api/diagnostics"); return d.entries || []; } catch (e) { return []; }
 }
 
+let detailsSeq = 0;
 async function loadDetails() {
-  const qs = rangeQS(state.dt);
+  const qs = rangeQS(state.dt), seq = ++detailsSeq;
   $("#dl-pdf-top").href = "/export/report.pdf?" + qs;
   try {
     const [r, diag] = await Promise.all([api("/api/report?" + qs), diagEntries()]);
+    if (seq !== detailsSeq) return; // another period was picked meanwhile
     state.dtReport = r;
     state.diag = diag;
     renderDetails();
+    showWanted();
   } catch (e) {
+    if (seq !== detailsSeq) return;
     $("#range-label").textContent = "Couldn't load: " + e.message;
   }
 }
@@ -1151,31 +1212,7 @@ function renderDetails() {
     $("#verdicts").replaceChildren(bar, leg, explain, el("p", { class: "muted small vnote", text: PING_NOTE }));
   }
 
-  const times = r.series.map(p => p.t);
-  const down = r.series.map(p => p.down);
-  const nz = v => (v > 0 ? v : null);
-  const lat = [{ name: "IPv4", color: "var(--series-1)", values: r.series.map(p => (p.has ? nz(p.lat) : null)) }];
-  if (r.series.some(p => p.lat6 > 0)) lat.push({ name: "IPv6", color: "var(--series-7)", values: r.series.map(p => nz(p.lat6)) });
-  lineChart($("#dt-lat"), { times, step: r.step, unit: "ms", down, threshold: r.thresholds.latency, series: lat,
-    extra: i => { const p = r.series[i]; return p.has && p.lmax ? el("div", { class: "tt-row" }, el("span", { text: "min / max" }), el("span", { text: fmtMs(p.lmin) + " / " + fmtMs(p.lmax) + " ms" })) : null; } });
-  const loss = [{ name: "IPv4", color: "var(--series-2)", values: r.series.map(p => (p.has ? p.loss : null)) }];
-  if (r.series.some(p => p.lat6 > 0)) loss.push({ name: "IPv6", color: "var(--series-7)", values: r.series.map(p => (p.lat6 > 0 || p.loss6 > 0 ? p.loss6 : null)) });
-  lineChart($("#dt-loss"), { times, step: r.step, unit: "%", down, threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2), series: loss });
-  lineChart($("#dt-jit"), { times, step: r.step, unit: "ms", down, threshold: r.thresholds.jitter,
-    series: [{ name: "Jitter", color: "var(--series-7)", values: r.series.map(p => (p.has && p.lat > 0 ? p.jit : null)) }] });
-  barChart($("#dt-down"), { labels: times.map(x => timeLabel(x, r.to - r.from)), tipLabels: times.map(x => fmtWhen(x)), values: down,
-    color: "var(--bad)", name: "Down", fmt: v => fmtDur(v), axisFmt: durAxis, minMax: 10, empty: "No downtime in this period" });
-  lineChart($("#dt-dns"), { times, step: r.step, unit: "ms", series: [
-    { name: "DNS lookup", color: "var(--series-3)", values: r.series.map(p => nz(p.dns)) },
-    { name: "TCP connect", color: "var(--series-2)", values: r.series.map(p => nz(p.tcp)) }],
-    extra: i => { const p = r.series[i]; return p.dnsf || p.tcpf ? el("div", { class: "tt-bad", text: `Failed: DNS ${fmtPct(p.dnsf || 0, 0)} · TCP ${fmtPct(p.tcpf || 0, 0)}` }) : null; } });
-
-  // per probe (fixed colour order follows the probe order, never re-cycled)
-  const probes = r.probes.filter(p => r.probe_series[p.key]).slice(0, 8);
-  lineChart($("#dt-probes"), { times, step: r.step, unit: "ms", down,
-    series: probes.map((p, i) => ({ name: p.name, color: PROBE_COLORS[i], values: r.probe_series[p.key].map(x => (x.h && x.a > 0 ? x.a : null)) })) });
-  lineChart($("#dt-probes-loss"), { times, step: r.step, unit: "%", minMax: 1, fmt: v => v.toFixed(1),
-    series: probes.map((p, i) => ({ name: p.name, color: PROBE_COLORS[i], values: r.probe_series[p.key].map(x => (x.h ? x.l : null)) })) });
+  drawGraphs("dt", r);
   const kindName = { gateway: "Your router", lan: "LAN address", hop: "Route hop", target: "Internet target", target6: "IPv6 target" };
   $("#dt-probe-table").replaceChildren(table(["Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"], r.probes.map(p => [
     p.name, kindName[p.kind] || p.kind, num(fmtMs(p.avg) + " ms"), num(fmtPct(p.loss)), num(fmtMs(p.jit) + " ms"),
@@ -1185,8 +1222,6 @@ function renderDetails() {
   const dc = $("#days-card");
   dc.hidden = r.days.length < 2;
   if (r.days.length > 1) {
-    barChart($("#dt-days-chart"), { labels: r.days.map(d => dayLabel(d.day)), values: r.days.map(d => d.down_sec),
-      color: "var(--bad)", name: "Time down", fmt: v => fmtDur(v), axisFmt: durAxis, minMax: 60, empty: "No downtime on any day" });
     $("#dt-days").replaceChildren(table(["Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"], r.days.slice().reverse().map(d =>
       d.monitored_sec ? [d.day, num(d.dropouts), num(fmtDur(d.down_sec)), num(d.uptime_pct.toFixed(3) + "%"), num(fmtMs(d.avg_latency) + " ms"), num(fmtPct(d.loss)), num(fmtMs(d.jitter) + " ms"), num(d.degraded_min + " min")]
         : [d.day, num("no data"), "", "", "", "", "", ""])));
