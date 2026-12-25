@@ -222,16 +222,33 @@ func LogDirProblem(cfg *config.Config) string {
 
 // checkOwnLogDir refuses a custom LOG_DIR that holds anything but DropTrace's
 // own files (or holds links), since its permissions are about to be replaced.
+// The one folder it may hold is the Diagnostics photos', with nothing else in it.
 func checkOwnLogDir(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
+	refuse := func(name string) error {
+		return fmt.Errorf("LOG_DIR %s holds %s, which isn't DropTrace's: use an empty folder (or one for DropTrace alone), as its permissions are set so only administrators and the service can change it", dir, name)
+	}
+	plain := func(name string) string { return strings.TrimSuffix(strings.TrimSuffix(name, ".tmp"), ".new") }
 	for _, e := range entries {
-		name := strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".tmp"), ".new")
+		if e.Name() == config.DiagPhotosDir && e.Type() == os.ModeDir { // a real folder: a junction has other bits
+			photos, err := os.ReadDir(filepath.Join(dir, e.Name()))
+			if err != nil {
+				return err
+			}
+			for _, p := range photos {
+				if !p.Type().IsRegular() || !logstore.OwnPhotoFile(plain(p.Name())) {
+					return refuse(filepath.Join(e.Name(), p.Name()))
+				}
+			}
+			continue
+		}
+		name := plain(e.Name())
 		own := logstore.OwnLogFile(name) || name == ".droptrace.pid" || name == ".droptrace.stop" // the scripts' own
 		if !e.Type().IsRegular() || !own {
-			return fmt.Errorf("LOG_DIR %s holds %s, which isn't DropTrace's: use an empty folder (or one for DropTrace alone), as its permissions are set so only administrators and the service can change it", dir, e.Name())
+			return refuse(e.Name())
 		}
 	}
 	return nil

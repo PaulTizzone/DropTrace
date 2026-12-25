@@ -25,7 +25,10 @@ const (
 	// SHA-256 (analyser/diagphotos.go).
 	DiagPhotosDir = "diagnostics"
 	// DiagStatus is the service's answers to Diagnostics requests (engine/diagnostics.go).
-	DiagStatus     = ".diagnostics-requests.json"
+	DiagStatus = ".diagnostics-requests.json"
+	// ImportedFile is a Viewer export's manifest, kept beside an imported
+	// profile's logs (analyser/import.go).
+	ImportedFile   = "imported.json"
 	NetworksFile   = "networks.json"   // the networks this profile is used on (engine/network.go)
 	StatusFileName = ".status.json"    // the running monitor's live status (engine/status.go)
 	SpeedStatus    = ".speedtest.json" // the service's speed test, as it runs (engine/speedservice.go)

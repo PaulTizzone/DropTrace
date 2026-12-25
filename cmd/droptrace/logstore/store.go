@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -53,25 +54,50 @@ func PurgeLogs(dirs []string) {
 	os.RemoveAll(config.LogRoot())
 }
 
-// removeOwnLogFiles deletes only the files DropTrace writes in a log folder
-// (the daily files and its own state files), then the folder if it's empty.
-// ownLogFile is a file DropTrace keeps in a log folder.
-func OwnLogFile(name string) bool {
-	switch name {
-	case config.StatusFileName, config.SpeedStatus, config.SettingsRecordFile, ".state.json", config.BaselineFile, config.SpeedFile, config.NetworksFile, config.CertFileName, config.KeyFileName:
-		return true
-	}
-	return strings.HasPrefix(name, FilePrefix)
+// ownFiles are the files DropTrace keeps in a log folder beside the daily
+// logs. One it isn't told about here would make Windows refuse a custom
+// LOG_DIR as someone else's folder, stay root's on Linux, and be left behind
+// by a purge (#121).
+var ownFiles = []string{
+	config.StatusFileName, config.SpeedStatus, config.DiagStatus, config.SettingsRecordFile, ".state.json",
+	config.BaselineFile, config.SpeedFile, config.NetworksFile, config.DiagnosticsFile, config.ImportedFile,
+	config.CertFileName, config.KeyFileName,
 }
 
+// OwnLogFile says whether a file in a log folder, by its name, is one
+// DropTrace keeps there.
+func OwnLogFile(name string) bool {
+	return slices.Contains(ownFiles, name) || strings.HasPrefix(name, FilePrefix)
+}
+
+// OwnPhotoFile is the same for a file in its photos folder
+// (config.DiagPhotosDir): a SHA-256 in hex, and .jpg.
+func OwnPhotoFile(name string) bool {
+	hash, ok := strings.CutSuffix(name, ".jpg")
+	return ok && len(hash) == 64 && strings.Trim(hash, "0123456789abcdef") == ""
+}
+
+// RemoveOwnLogFiles deletes only the files DropTrace writes in a log folder
+// (the daily files, its own state files and the Diagnostics photos), then
+// the folder if it's empty.
 func RemoveOwnLogFiles(dir string) {
 	for _, d := range ListDays(dir) {
 		for _, f := range d.Files {
 			os.Remove(f)
 		}
 	}
-	for _, f := range []string{config.StatusFileName, config.SpeedStatus, config.SettingsRecordFile, ".state.json", config.BaselineFile, config.SpeedFile, config.NetworksFile, config.CertFileName, config.KeyFileName} {
+	for _, f := range ownFiles {
 		os.Remove(filepath.Join(dir, f))
+	}
+	photos := filepath.Join(dir, config.DiagPhotosDir)
+	if fi, err := os.Lstat(photos); err == nil && fi.IsDir() { // never through a link
+		entries, _ := os.ReadDir(photos)
+		for _, e := range entries {
+			if OwnPhotoFile(e.Name()) {
+				os.Remove(filepath.Join(photos, e.Name()))
+			}
+		}
+		os.Remove(photos)
 	}
 	os.Remove(dir) // only if it's now empty
 }

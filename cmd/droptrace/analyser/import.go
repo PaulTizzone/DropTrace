@@ -19,7 +19,7 @@ import (
 // ImportedFile is the Viewer export's manifest, kept beside an imported
 // profile's logs: where they came from, and each file's SHA-256 as it was
 // exported.
-const ImportedFile = "imported.json"
+const ImportedFile = config.ImportedFile
 
 // Import is a Viewer export unpacked and checked, ready to become a profile
 // (`droptrace import`; dev-docs/design/architecture.md, "Swapping").

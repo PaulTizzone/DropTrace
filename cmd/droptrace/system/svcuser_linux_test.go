@@ -7,8 +7,11 @@ package system
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 )
 
 // The log folders are setgid, so a file the service makes later takes the
@@ -105,5 +108,63 @@ func TestLogWalkFollowsNoLinks(t *testing.T) {
 	}
 	if fi, _ := os.Stat(secret); fi.Mode().Perm() != 0o600 {
 		t.Errorf("a file behind a link was changed to %v", fi.Mode().Perm())
+	}
+}
+
+// In a custom LOG_DIR the Diagnostics entries and photos are put right too
+// (#121), other people's files aren't, and a link in place of the photos
+// folder isn't followed.
+func TestLogFolderDiagnostics(t *testing.T) {
+	photo := strings.Repeat("0a", 32) + ".jpg"
+	fix := func(dir string) {
+		t.Helper()
+		fd, err := syscall.Open(dir, syscall.O_RDONLY|syscall.O_DIRECTORY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer syscall.Close(fd)
+		fixLogFolder(fd, dir, false, os.Getuid(), os.Getgid(), os.Getgid(), 0o750, 0o640, func(err error) {
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	mode := func(p string) os.FileMode {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.Mode().Perm()
+	}
+	dir := t.TempDir()
+	photos := filepath.Join(dir, config.DiagPhotosDir)
+	os.Mkdir(photos, 0o700)
+	files := map[string]os.FileMode{
+		filepath.Join(dir, config.DiagnosticsFile): 0o640,
+		filepath.Join(dir, config.DiagStatus):      0o640,
+		filepath.Join(photos, photo):               0o640,
+		filepath.Join(dir, "notes.txt"):            0o600, // someone else's
+		filepath.Join(photos, "holiday.jpg"):       0o600,
+	}
+	for f := range files {
+		os.WriteFile(f, nil, 0o600)
+	}
+	fix(dir)
+	for f, want := range files {
+		if got := mode(f); got != want {
+			t.Errorf("%s is %v, want %v", f, got, want)
+		}
+	}
+	if got := mode(photos); got != 0o750 {
+		t.Errorf("the photos folder is %v", got)
+	}
+
+	away, dir := t.TempDir(), t.TempDir()
+	os.Chmod(away, 0o700)
+	os.WriteFile(filepath.Join(away, photo), nil, 0o600)
+	os.Symlink(away, filepath.Join(dir, config.DiagPhotosDir))
+	fix(dir)
+	if mode(away) != 0o700 || mode(filepath.Join(away, photo)) != 0o600 {
+		t.Error("something behind a link was changed")
 	}
 }

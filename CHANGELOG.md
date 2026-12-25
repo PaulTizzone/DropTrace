@@ -21,6 +21,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - The Viewer and the web page show every time in the logs' time zone, like the PDF and the exports, not in the time zone of the computer they're opened on (#119).
 - Windows desktop app: photos can be added to Diagnostics entries. The window dropped any message from its page over 32,768 characters, which almost every photo is (#120).
+- Windows: a `LOG_DIR` of your own is no longer refused as "not DropTrace's" once it holds Diagnostics entries or photos, or an imported profile's logs. Deleting such a profile with its logs, or uninstalling with purge, takes those files too, and on Linux they get the same owner and permissions as the logs (#121).
 
 ## v0.8.0-beta - 2026-12-20
 

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 )
 
@@ -92,5 +93,63 @@ func TestEachRunNamesItsComputer(t *testing.T) {
 	}
 	if got, want := strings.Join(kinds, " "), "DROPTRACE START DROPTRACE START STOP DROPTRACE START"; got != want {
 		t.Errorf("got %s, want %s:\n%s", got, want, b)
+	}
+}
+
+// Deleting a custom log folder takes everything DropTrace keeps there, the
+// Diagnostics entries and photos too, and nothing else (#121).
+func TestRemoveOwnLogFiles(t *testing.T) {
+	photo := strings.Repeat("0a", 32) + ".jpg"
+	fill := func(dir string) {
+		os.MkdirAll(filepath.Join(dir, config.DiagPhotosDir), 0o750)
+		for _, f := range append([]string{"droptrace-2026-12-25.log.gz", "droptrace-2026-12-26.system.log", filepath.Join(config.DiagPhotosDir, photo)}, ownFiles...) {
+			if err := os.WriteFile(filepath.Join(dir, f), nil, 0o640); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	dir := filepath.Join(t.TempDir(), "logs")
+	fill(dir)
+	RemoveOwnLogFiles(dir)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		left, _ := filepath.Glob(filepath.Join(dir, "*"))
+		t.Errorf("left behind: %q", left)
+	}
+
+	// Other people's files stay, and so do the folders they're in.
+	fill(dir)
+	theirs := []string{filepath.Join(dir, "notes.txt"), filepath.Join(dir, config.DiagPhotosDir, "holiday.jpg")}
+	for _, f := range theirs {
+		os.WriteFile(f, nil, 0o640)
+	}
+	RemoveOwnLogFiles(dir)
+	for _, f := range theirs {
+		if _, err := os.Stat(f); err != nil {
+			t.Errorf("deleted %s", f)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, config.DiagPhotosDir, photo)); err == nil {
+		t.Error("the photo is still there")
+	}
+
+	// A link in place of the photos folder isn't followed.
+	away, dir := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(away, photo), nil, 0o640)
+	if err := os.Symlink(away, filepath.Join(dir, config.DiagPhotosDir)); err != nil {
+		t.Skip("no symlinks here")
+	}
+	RemoveOwnLogFiles(dir)
+	if _, err := os.Stat(filepath.Join(away, photo)); err != nil {
+		t.Error("deleted a photo through a link")
+	}
+}
+
+func TestOwnPhotoFile(t *testing.T) {
+	hash := strings.Repeat("0a", 32)
+	for name, want := range map[string]bool{hash + ".jpg": true, hash: false, hash + ".png": false, hash[1:] + ".jpg": false, strings.ToUpper(hash) + ".jpg": false,
+		"../" + hash[3:] + ".jpg": false, "holiday.jpg": false, ".jpg": false} {
+		if OwnPhotoFile(name) != want {
+			t.Errorf("%q: %v", name, !want)
+		}
 	}
 }

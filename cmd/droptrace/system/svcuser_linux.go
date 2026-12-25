@@ -256,10 +256,23 @@ func openBelow(root, rel string) (int, error) {
 }
 
 // fixLogFolder gives the open folder dirFD, and DropTrace's files in it, to
-// the service (every file, inRoot: the logs folder's own). Files are opened
-// from the folder's handle without following links; sub-folders are left
-// for their own turn.
+// the service (every file, inRoot: the logs folder's own), and its folder of
+// Diagnostics photos with them. Files are opened from the folder's handle
+// without following links; other sub-folders are left for their own turn.
 func fixLogFolder(dirFD int, name string, inRoot bool, uid, gid, logGID int, dirMode, fileMode os.FileMode, fail func(error)) {
+	own := func(n string) bool { return inRoot || logstore.OwnLogFile(n) }
+	fixFolderFiles(dirFD, name, own, uid, gid, logGID, dirMode, fileMode, fail)
+	photos, err := syscall.Openat(dirFD, config.DiagPhotosDir, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return // none, or a link: never followed as root
+	}
+	defer syscall.Close(photos)
+	fixFolderFiles(photos, filepath.Join(name, config.DiagPhotosDir), logstore.OwnPhotoFile, uid, gid, logGID, dirMode, fileMode, fail)
+}
+
+// fixFolderFiles gives the open folder dirFD to the service, and the files
+// straight in it that are DropTrace's own.
+func fixFolderFiles(dirFD int, name string, own func(string) bool, uid, gid, logGID int, dirMode, fileMode os.FileMode, fail func(error)) {
 	fail(fdOwnerMode(dirFD, name, uid, logGID, dirMode))
 	dup, err := syscall.Dup(dirFD)
 	if err != nil {
@@ -271,7 +284,7 @@ func fixLogFolder(dirFD int, name string, inRoot bool, uid, gid, logGID int, dir
 	d.Close()
 	for _, e := range entries {
 		n := e.Name()
-		if !e.Type().IsRegular() || (!inRoot && !logstore.OwnLogFile(n)) {
+		if !e.Type().IsRegular() || !own(n) {
 			continue // links, folders and other people's files
 		}
 		mode, g := fileMode, logGID
