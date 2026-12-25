@@ -145,7 +145,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 
 ## Time zone
 
-Every time in the logs and reports carries its UTC offset, in the zone the service uses: `TIMEZONE`, or the system's when empty (`TZ` in Docker). Reports go to your ISP, so use the zone where the service is. Containers and cloud servers are often UTC, and `droptrace check` warns when the zone is UTC only because nothing chose one.
+Every time in the logs and reports carries its UTC offset, in the zone the service uses: `TIMEZONE`, or the system's when empty (`TZ` in Docker). The web page and the Viewer show times in that zone too, wherever they're opened. Reports go to your ISP, so use the zone where the service is. Containers and cloud servers are often UTC, and `droptrace check` warns when the zone is UTC only because nothing chose one.
 
 - Linux: `sudo droptrace set TIMEZONE=Australia/Sydney`. Windows: the same as administrator, or the Settings page. Docker: `TZ: "Australia/Sydney"` in `docker-compose.yml`.
 

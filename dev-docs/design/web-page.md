@@ -2,6 +2,7 @@
 
 - In every build, **off by default** (`WEB_PORT="0"`). "Server" is an install option: `install.sh --server` / MSI `WEB_PORT=443` write the port into the config; `--http` gives plain HTTP on 80.
 - GET/HEAD only, unless web Settings is on (below); at most two downloads at once, server timeouts; nosniff, frame DENY, no-referrer and a CSP. Shows the monitored profile only.
+- **Times** on the page (web page, desktop apps and Viewer) are in the logs' time zone, never the browser's (#119, Paul 2026-12-25): the status carries that zone's offsets (`zones`), and `app.js` works its clock times out from them, as a browser may not know the zone.
 
 ## Settings from the web page (#80, Paul 2026-12-12)
 

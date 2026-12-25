@@ -71,7 +71,7 @@ The Viewer opens:
 
 Without a file, it asks for one. **Open another file…** in the Overview's banner opens one in a new Viewer.
 
-**Periods** (Today, 24h, 7 days...) count back from the end of the logs, not from now. Days, the PDF and the other exports use the time zone the logs were written in.
+**Periods** (Today, 24h, 7 days...) count back from the end of the logs, not from now. Every time shown, on the page and in the exports, is in the time zone the logs were written in, named at the top of the page.
 
 From the **Export** tab you can make every export again from what you're viewing: the PDF fault report, the evidence ZIP, the CSV tables, the summary, the logs, and another Viewer export (which keeps the original computer's name).
 
@@ -82,5 +82,4 @@ On **Windows** the dashboard opens in its own WebView2 window (or your browser, 
 ## Limits
 
 - The Overview's path and checks show the connection as the logs end, not now. There's no Settings, speed test or Re-measure.
-- The page's clock times use the time zone of the computer you're viewing on; the PDF and other exports use the logs' time zone.
 - An export made by a newer DropTrace may not open in an older Viewer: it says so and asks for the newer one.

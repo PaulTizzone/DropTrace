@@ -269,6 +269,7 @@ func (a *App) Routes() http.Handler {
 		}
 		now := human.ClockNow()
 		s.Day = now.In(time.Local).Format(human.DayFormat)
+		s.Zones = zoneOffsets(time.Local, now)
 		if rep := a.report(human.StartOfDay(now), now, 20*time.Second, live); rep != nil {
 			s.Today = engine.DaySoFar{Dropouts: rep.Totals.Dropouts, DownSec: rep.Totals.DownSec, UptimePct: rep.Totals.UptimePct}
 		}
@@ -454,6 +455,26 @@ func (a *App) Routes() http.Handler {
 		mux.Handle("/app/native/", a.Native)
 	}
 	return mux
+}
+
+// zonesFrom is the first day the page needs the time zone's offsets for:
+// before any DropTrace log.
+var zonesFrom = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// zoneOffsets lists loc's offsets from UTC in seconds, each with the unix time
+// it started, from zonesFrom to a year after now. The page shows its times
+// with them (#119).
+func zoneOffsets(loc *time.Location, now time.Time) [][2]int64 {
+	var out [][2]int64
+	for t := zonesFrom.In(loc); ; {
+		_, off := t.Zone()
+		out = append(out, [2]int64{t.Unix(), int64(off)})
+		_, end := t.ZoneBounds()
+		if end.IsZero() || end.After(now.AddDate(1, 0, 0)) {
+			return out
+		}
+		t = end
+	}
 }
 
 func WriteJSON(rw http.ResponseWriter, v any) {

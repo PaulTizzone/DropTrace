@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Fixed
+
+- The Viewer and the web page show every time in the logs' time zone, like the PDF and the exports, not in the time zone of the computer they're opened on (#119).
+
 ## v0.8.0-beta - 2026-12-20
 
 ### Added

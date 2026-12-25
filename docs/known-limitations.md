@@ -16,8 +16,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 10 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
 | 11 | [Docker needs host networking, and runs as root inside by default](#docker-needs-host-networking-and-runs-as-root-inside-by-default) | By design |
 | 12 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
-| 13 | [The Viewer's page shows clock times in this computer's time zone](#the-viewers-page-shows-clock-times-in-this-computers-time-zone) | By design |
-| 14 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
+| 13 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
 
 ## The scripts and RMM scripts aren't available yet
 
@@ -74,12 +73,6 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 **What:** the speed test always uses the default route, even when `INTERFACE` is set for the pings and checks.
 **Why:** agreed for v1: a speed test is an occasional extra, run by hand, and the default route is normally the interface being monitored.
-
-## The Viewer's page shows clock times in this computer's time zone
-
-**What:** in the [Viewer](viewer.md), the dashboard's clock times (charts, event times) are in the time zone of the computer you're viewing on. Days, periods (the Custom range's times too, with the zone named beside them, and the period shown above the tiles), the PDF and the other exports use the time zone the logs were written in.
-**Why:** the page's times come from the browser, which only knows its own time zone; the same is true of the web page viewed from another time zone.
-**Meanwhile:** when the two time zones differ, go by the PDF or the logs, whose times carry their UTC offset.
 
 ## Docker needs host networking, and runs as root inside by default
 

@@ -86,3 +86,31 @@ func TestViewerCustomTimes(t *testing.T) {
 		}
 	}
 }
+
+// The page shows times with these offsets (#119).
+func TestZoneOffsets(t *testing.T) {
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	fixed := zoneOffsets(time.FixedZone("AEDT", 11*3600), now)
+	if len(fixed) != 1 || fixed[0][1] != 11*3600 {
+		t.Fatalf("a zone with only an offset: %v", fixed)
+	}
+	loc, err := time.LoadLocation("Australia/Melbourne")
+	if err != nil {
+		t.Skip(err)
+	}
+	zs := zoneOffsets(loc, now)
+	at := func(u int64) int64 {
+		off := zs[0][1]
+		for _, z := range zs {
+			if u >= z[0] {
+				off = z[1]
+			}
+		}
+		return off
+	}
+	for u := zonesFrom.Unix(); u < now.AddDate(1, 0, 0).Unix(); u += 1800 {
+		if _, off := time.Unix(u, 0).In(loc).Zone(); at(u) != int64(off) {
+			t.Fatalf("offset at %d: %d, want %d", u, at(u), off)
+		}
+	}
+}

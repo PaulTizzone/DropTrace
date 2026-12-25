@@ -54,6 +54,7 @@ type StatusSnapshot struct {
 	// Filled in by the desktop apps' page only:
 	ActiveProfile string                `json:"active_profile,omitempty"` // the one being monitored
 	Profiles      []string              `json:"profiles,omitempty"`       // every profile, to pick from
+	Zones         [][2]int64            `json:"zones,omitempty"`          // the logs' time zone: its offsets from UTC, [from, seconds], oldest first
 	Now           int64                 `json:"now"`
 	Started       int64                 `json:"started"`
 	UptimeSec     int64                 `json:"uptime_sec"`

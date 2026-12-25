@@ -62,19 +62,40 @@ function fmtMs(v) {
 }
 function fmtPct(v, d = 2) { return (v || 0).toFixed(d) + "%"; }
 const pad = n => String(n).padStart(2, "0");
-function fmtClock(t) { const d = new Date(t * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
-function fmtClockS(t) { const d = new Date(t * 1000); return fmtClock(t) + ":" + pad(d.getSeconds()); }
+
+// Every time on the page is in the logs' time zone, not the browser's (#119).
+// zones, from the status, lists that zone's offsets from UTC: [from, seconds],
+// oldest first. A browser can't work them out itself for a zone it doesn't
+// know, or one with only an offset (some Viewer files).
+let zones = [];
+function zoneOffset(t) {
+  if (!zones.length) return -new Date(t * 1000).getTimezoneOffset() * 60;
+  let i = zones.length - 1;
+  while (i > 0 && t < zones[i][0]) i--;
+  return zones[i][1];
+}
+// wall gives t's clock time there, in a Date's UTC fields; unwall turns such
+// a clock time (in seconds) back. One the clocks skip becomes the time after.
+function wall(t) { return new Date((t + zoneOffset(t)) * 1000); }
+function unwall(w) {
+  const t = w - zoneOffset(w - zoneOffset(w));
+  return t + zoneOffset(t) === w ? t : w - Math.min(zoneOffset(w - 86400), zoneOffset(w + 86400));
+}
+function fmtClock(t) { const d = wall(t); return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()); }
+function fmtClockS(t) { return fmtClock(t) + ":" + pad(wall(t).getUTCSeconds()); }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function fmtDay(t) { const d = new Date(t * 1000); return d.getDate() + " " + MONTHS[d.getMonth()]; }
+function fmtDay(t) { return dayLabel(isoDay(t)); }
+function fmtDate(t) { return fmtDay(t) + " " + wall(t).getUTCFullYear(); }
 function fmtWhen(t) {
-  const d = new Date(t * 1000), now = new Date();
-  const same = d.toDateString() === now.toDateString();
-  const y = new Date(now); y.setDate(now.getDate() - 1);
-  if (same) return "Today " + fmtClockS(t);
-  if (d.toDateString() === y.toDateString()) return "Yesterday " + fmtClockS(t);
+  const day = isoDay(t), today = isoDay(Date.now() / 1000);
+  if (day === today) return "Today " + fmtClockS(t);
+  if (day === addDays(today, -1)) return "Yesterday " + fmtClockS(t);
   return fmtDay(t) + " " + fmtClockS(t);
 }
-function isoDay(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function isoDay(t) { return wall(t).toISOString().slice(0, 10); }
+// These work on the day itself (YYYY-MM-DD), which has no time zone.
+function dayLabel(iso) { return Number(iso.slice(8)) + " " + MONTHS[Number(iso.slice(5, 7)) - 1]; }
+function addDays(iso, n) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
 const LAYERS = {
   lan: { name: "Local network", color: "var(--layer-lan)", text: "Your router (or a device on your side before the ISP) stopped answering too, or this computer's Wi-Fi or adapter went down." },
@@ -92,7 +113,11 @@ const PING_NOTE = "Each hop is pinged separately, and routers answer pings to th
 
 // Go sends an empty list as null; the page always gets an array for these.
 const LIST_FIELDS = ["days", "dns", "events", "gaps", "incidents", "notes", "ongoing", "probes", "profiles", "recent", "series", "speed_tests", "targets", "tcp", "tls", "traces"];
+// The first status brings the logs' time zone: nothing is drawn before it.
+let gotStatus;
+const firstStatus = new Promise(resolve => { gotStatus = resolve; });
 async function api(path) {
+  if (path !== "/api/status") await firstStatus;
   const r = await NT.get(path);
   if (r && typeof r === "object" && !Array.isArray(r)) for (const k of LIST_FIELDS) if (r[k] === null) r[k] = [];
   return r;
@@ -452,6 +477,7 @@ async function refreshStatus() {
     const s = await api("/api/status");
     state.status = s;
     state.statusAt = Date.now();
+    zones = s.zones || [];
     renderStatus();
     document.dispatchEvent(new CustomEvent("nt-status")); // the speed test card and others follow it
   } catch (e) {
@@ -459,6 +485,7 @@ async function refreshStatus() {
     pill.className = "pill stale";
     $("#live-text").textContent = "Can't reach the monitor";
   }
+  gotStatus();
 }
 
 // notRecording says why there's no live data, or "" when the service is recording.
@@ -530,7 +557,7 @@ function serviceButton(action, label) {
 // where, the period, and whether its files matched their checksums.
 function viewerBanner(s) {
   const v = s.viewer, b = $("#banner");
-  const from = fmtDay(v.from) + " " + new Date(v.from * 1000).getFullYear(), to = fmtDay(v.to - 1) + " " + new Date((v.to - 1) * 1000).getFullYear();
+  const from = fmtDate(v.from), to = fmtDate(v.to - 1);
   const bits = [(v.kind === "logs" ? "Logs" : v.kind.charAt(0).toUpperCase() + v.kind.slice(1)) + " from " + s.host, from === to ? from : from + " to " + to];
   if (v.made) bits.push("exported " + fmtDay(v.made) + " " + fmtClock(v.made));
   if (v.version) bits.push("recorded by DropTrace " + v.version + (v.edition === "scripts" ? " (scripts)" : ""));
@@ -776,18 +803,18 @@ function renderInsights() {
   const days = Math.round((Math.min(r.to, r.generated) - r.from) / 86400);
   const byDate = days <= 31;
   const rows = new Map();
-  const rowKey = t => { const d = new Date(t * 1000); return byDate ? isoDay(d) : String((d.getDay() + 6) % 7); };
-  const rowLabel = k => byDate ? fmtDay(new Date(k + "T00:00").getTime() / 1000) : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Number(k)];
+  const rowKey = t => byDate ? isoDay(t) : String((wall(t).getUTCDay() + 6) % 7);
+  const rowLabel = k => byDate ? dayLabel(k) : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Number(k)];
   // Step by calendar day, not 24 hours, so daylight saving changes don't skip or repeat one.
   if (byDate) {
-    const end = Math.min(r.to, r.generated) * 1000;
-    for (const d = new Date(r.from * 1000); d.getTime() < end; d.setDate(d.getDate() + 1)) rows.set(rowKey(d.getTime() / 1000), []);
+    const last = isoDay(Math.min(r.to, r.generated) - 1);
+    for (let d = isoDay(r.from); d <= last; d = addDays(d, 1)) rows.set(d, []);
   }
   else for (let i = 0; i < 7; i++) rows.set(String(i), []);
   const cell = (t) => {
     const k = rowKey(t);
     if (!rows.has(k)) rows.set(k, []);
-    const row = rows.get(k), h = new Date(t * 1000).getHours();
+    const row = rows.get(k), h = wall(t).getUTCHours();
     return row[h] || (row[h] = { down: 0, inc: 0, has: false, t: t - (t % 3600) });
   };
   for (const p of r.series || []) { if (!p.has) continue; const c = cell(p.t); c.has = true; c.down += p.down || 0; }
@@ -912,7 +939,7 @@ function renderMonitor(s) {
     add("File", v.file);
     add("Computer", s.host);
     if (v.version) add("Recorded by", "DropTrace " + v.version + (v.edition === "scripts" ? " (scripts)" : ""));
-    if (v.made) add("Exported", fmtDay(v.made) + " " + new Date(v.made * 1000).getFullYear() + " " + fmtClock(v.made));
+    if (v.made) add("Exported", fmtDate(v.made) + " " + fmtClock(v.made));
     add("Days", String(v.days));
     add("Checksums", v.checked ? (v.problems && v.problems.length ? v.problems.length + " problem(s)" : "all " + v.checked + " match") : "none in this file");
     $("#ov-notes").replaceChildren(...(v.problems || []).map(p => el("div", { class: "note warn", text: p })));
@@ -1023,9 +1050,8 @@ function initRangeSeg(seg, holder, onChange, customBox) {
 // defaultDates fills a custom range's empty days with the last 7, ending today
 // in the logs' time zone (the Viewer's: the logs' last day), not the browser's.
 function defaultDates(p) {
-  const day = (state.status && state.status.day) || isoDay(new Date());
-  const week = new Date(day + "T00:00:00Z"); week.setUTCDate(week.getUTCDate() - 6);
-  if (!$("#" + p + "-from").value) $("#" + p + "-from").value = week.toISOString().slice(0, 10);
+  const day = (state.status && state.status.day) || isoDay(Date.now() / 1000);
+  if (!$("#" + p + "-from").value) $("#" + p + "-from").value = addDays(day, -6);
   if (!$("#" + p + "-to").value) $("#" + p + "-to").value = day;
 }
 
@@ -1159,7 +1185,7 @@ function renderDetails() {
   const dc = $("#days-card");
   dc.hidden = r.days.length < 2;
   if (r.days.length > 1) {
-    barChart($("#dt-days-chart"), { labels: r.days.map(d => fmtDay(new Date(d.day + "T12:00:00").getTime() / 1000)), values: r.days.map(d => d.down_sec),
+    barChart($("#dt-days-chart"), { labels: r.days.map(d => dayLabel(d.day)), values: r.days.map(d => d.down_sec),
       color: "var(--bad)", name: "Time down", fmt: v => fmtDur(v), axisFmt: durAxis, minMax: 60, empty: "No downtime on any day" });
     $("#dt-days").replaceChildren(table(["Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"], r.days.slice().reverse().map(d =>
       d.monitored_sec ? [d.day, num(d.dropouts), num(fmtDur(d.down_sec)), num(d.uptime_pct.toFixed(3) + "%"), num(fmtMs(d.avg_latency) + " ms"), num(fmtPct(d.loss)), num(fmtMs(d.jitter) + " ms"), num(d.degraded_min + " min")]
