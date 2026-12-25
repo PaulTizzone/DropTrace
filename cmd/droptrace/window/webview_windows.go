@@ -359,7 +359,7 @@ func onWebMessage(this, sender, args uintptr) uintptr {
 	if comCall(args, argsTryGetString, uintptr(unsafe.Pointer(&p))) != 0 || p == 0 {
 		return 0
 	}
-	msg := platform.FromU16ptr(p)
+	msg := platform.MessageFromU16ptr(p)
 	platform.ProcCoTaskMemFree.Call(p)
 	go handleBridgeMessage(msg)
 	return 0

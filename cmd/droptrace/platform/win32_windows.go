@@ -126,25 +126,25 @@ func U16(s string) *uint16 {
 }
 
 // FromU16 reads a NUL-terminated UTF-16 string the system handed back.
-func FromU16(p *uint16) string {
+func FromU16(p *uint16) string { return fromU16(p, 32768) }
+
+// fromU16 stops after max characters, in case the string never ends.
+func fromU16(p *uint16, max int) string {
 	if p == nil {
 		return ""
 	}
-	var s []uint16
-	for ptr := unsafe.Pointer(p); ; ptr = unsafe.Add(ptr, 2) {
-		c := *(*uint16)(ptr)
-		if c == 0 {
-			break
-		}
-		s = append(s, c)
-		if len(s) > 32768 {
-			break
-		}
+	n := 0
+	for ptr := unsafe.Pointer(p); n < max && *(*uint16)(ptr) != 0; ptr = unsafe.Add(ptr, 2) {
+		n++
 	}
-	return syscall.UTF16ToString(s)
+	return syscall.UTF16ToString(unsafe.Slice(p, n))
 }
 
 func FromU16ptr(p uintptr) string { return FromU16((*uint16)(WinPtr(p))) }
+
+// MessageFromU16ptr reads a message from the page, which can carry a photo
+// (10 MB, as base64) or a picture of a graph: FromU16's limit would cut it.
+func MessageFromU16ptr(p uintptr) string { return fromU16((*uint16)(WinPtr(p)), 64<<20) }
 
 // WinPtr turns an address that Windows handed over as a number (a window
 // message's lparam, a COM object, a string Windows allocated) into a pointer.
