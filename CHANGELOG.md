@@ -20,7 +20,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - **Time down comes only from logged dropouts**, in every chart and figure. A round every target missed, but too few in a row to be a dropout, was drawn as time down in the charts, Insights, the busy hours and the fault report's time of day; it's now counted as packet loss, by the loss rules too, so the minutes add up to the dropouts. Reports on days already logged are corrected too, as they're worked out from the raw log. "Packet loss while connected" is now "Packet loss outside dropouts" (#127).
 - Settings' **Remove …** button and `droptrace set --clear-removed` also take out v0.7.0-beta's old "Steps already taken" settings (`STEP_RESTARTED` and the rest), which stayed as "unknown setting" notes. Any that hold your own dates or notes are shown first, and it asks before removing them. The help DropTrace wrote above removed settings goes too; your own comments stay (#134).
 - Settings no longer scrolls sideways on a phone when a file's path is long (#134).
-- The fault report's Time of day and worst hours, over periods longer than about a month, put time down in the wrong hours: they now come from each dropout's own times (#130).
+- Insights' map and worst times, and the fault report's Time of day and worst hours, put time down in the wrong hours over periods longer than about a month (and most hours looked unmonitored in the map): they now come from each dropout's own times (#130).
 - Details no longer scrolls sideways on a phone when the period has time with no data, and What was measured fits a phone's width (#132).
 
 ## v0.9.0-beta - 2026-12-29

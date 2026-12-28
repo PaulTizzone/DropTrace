@@ -944,7 +944,15 @@ function renderInsights() {
     const row = rows.get(k), h = wall(t).getUTCHours();
     return row[h] || (row[h] = { down: 0, inc: 0, has: false, t: t - (t % 3600) });
   };
-  for (const p of r.series || []) { if (!p.has) continue; const c = cell(p.t); c.has = true; c.down += p.down || 0; }
+  // Hour by hour, as a long period's points are hours apart: the time down is
+  // each dropout's own.
+  const nextHour = t => t + 3600 - (wall(t).getUTCMinutes() * 60 + wall(t).getUTCSeconds());
+  for (const p of r.series || []) if (p.has) for (let t = p.t; t < p.t + r.step; t = nextHour(t)) cell(t).has = true;
+  for (const e of r.events || []) {
+    if (e.type !== "dropout") continue;
+    const end = Math.min(e.end || r.generated, r.to);
+    for (let t = Math.max(e.start, r.from); t < end; t = nextHour(t)) cell(t).down += Math.min(nextHour(t), end) - t;
+  }
   for (const i of incs) if (SEV_RANK[i.sev] >= 2) cell(i.start).inc++;
   const grid = el("div", { class: "heat" }, el("div"), [...Array(24).keys()].map(h => el("div", { class: "heat-h small muted", text: h % 3 ? "" : String(h) })));
   const cells = [];
