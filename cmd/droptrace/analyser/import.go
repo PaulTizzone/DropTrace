@@ -68,6 +68,7 @@ func OpenImport(file string) (*Import, error) {
 	}
 	v := &ViewerSource{}
 	v.checkManifest(man, u)
+	v.checkPhotos(u)
 	if len(v.Info.Problems) > 0 {
 		return nil, fmt.Errorf("its files don't match its manifest, so it can't be imported as evidence (open it with `droptrace viewer` to see it):\n  %s", strings.Join(v.Info.Problems, "\n  "))
 	}
@@ -171,8 +172,8 @@ func (im *Import) WriteConfig(cfgPath string) error {
 }
 
 // WriteLogs copies the export's logs into a new log folder, byte for byte
-// (they're evidence), with its manifest as ImportedFile. It never replaces a
-// file: logDir must be new or empty.
+// (they're evidence), with the Diagnostics photos (#122) and its manifest as
+// ImportedFile. It never replaces a file: logDir must be new or empty.
 func (im *Import) WriteLogs(logDir string) error {
 	if entries, err := os.ReadDir(logDir); err == nil && len(entries) > 0 {
 		return fmt.Errorf("%s already has files in it: import into a profile with a new name (--name)", logDir)
@@ -206,6 +207,21 @@ func (im *Import) WriteLogs(logDir string) error {
 			continue
 		}
 		if err := cp(filepath.Join(src, e.Name()), filepath.Join(logDir, e.Name())); err != nil {
+			return err
+		}
+	}
+	photos, err := os.ReadDir(filepath.Join(src, config.DiagPhotosDir))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, e := range photos {
+		if !e.Type().IsRegular() || !logstore.OwnPhotoFile(e.Name()) {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Join(logDir, config.DiagPhotosDir), 0o750); err != nil {
+			return err
+		}
+		if err := cp(filepath.Join(src, config.DiagPhotosDir, e.Name()), filepath.Join(logDir, config.DiagPhotosDir, e.Name())); err != nil {
 			return err
 		}
 	}

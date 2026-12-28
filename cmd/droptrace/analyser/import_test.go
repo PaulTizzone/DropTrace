@@ -135,3 +135,61 @@ func TestImportZone(t *testing.T) {
 		}
 	}
 }
+
+// The Diagnostics entries come with their photos (#122), and a photo that
+// isn't the one its name says is refused, even when the manifest agrees.
+func TestImportDiagPhotos(t *testing.T) {
+	keepZone(t)
+	cfg, store, now := viewerTestData(t)
+	hash, err := SaveDiagPhoto(cfg.LogDir, mustPrep(t, testJPEG(t, 60, 40, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	SaveDiagnostics(cfg.LogDir, &DiagFile{Next: 2, Entries: []DiagEntry{{ID: 1, When: now.Add(-time.Minute).Unix(), Photos: []DiagPhoto{{SHA256: hash, Caption: "The lights"}}}}})
+	export := func() string {
+		t.Helper()
+		out := filepath.Join(t.TempDir(), "viewer.zip")
+		if err := human.WriteOutput(out, func(w io.Writer) error {
+			return WriteViewerExport(w, cfg, store, human.StartOfDay(now), now.Add(time.Minute), false)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	file := export()
+	im, err := OpenImport(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer im.Close()
+	logDir := filepath.Join(t.TempDir(), "imported")
+	if err := im.WriteLogs(logDir); err != nil {
+		t.Fatal(err)
+	}
+	es := LoadDiagnostics(logDir)
+	if len(es) != 1 || len(es[0].Photos) != 1 || es[0].Photos[0].Caption != "The lights" {
+		t.Fatalf("the entries: %+v", es)
+	}
+	want, _ := ReadDiagPhoto(cfg.LogDir, hash)
+	if got, err := ReadDiagPhoto(logDir, hash); err != nil || !bytes.Equal(got, want) {
+		t.Errorf("the photo didn't come with its entry: %v", err)
+	}
+
+	zr, err := zip.OpenReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	other := strings.Repeat("0a", 32)
+	files := map[string]string{}
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		body, _ := io.ReadAll(rc)
+		rc.Close()
+		files[strings.ReplaceAll(f.Name, hash, other)] = string(body)
+	}
+	files[viewerManifest] = strings.ReplaceAll(files[viewerManifest], "/"+hash+".jpg", "/"+other+".jpg")
+	if _, err := OpenImport(writeTestZip(t, files)); err == nil || !strings.Contains(err.Error(), "isn't the photo its name says") {
+		t.Errorf("a photo under another's name: %v", err)
+	}
+}

@@ -249,7 +249,7 @@ droptrace --profile office-pc check
 sudo droptrace profile use office-pc
 ```
 
-In the desktop app, **Profiles → Import…** does the same. Logs are copied byte for byte and every file must match the export's manifest, or nothing is imported. Settings come too, except the web page's settings and login, the alert channels and `LOG_DIR`: set those again. In Docker, unzip on the host ([Docker profiles](docker.md#profiles)). Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#moving-to-another-computer).
+In the desktop app, **Profiles → Import…** does the same. Logs are copied byte for byte, with the Diagnostics entries and their photos, and every file must match the export's manifest, or nothing is imported. Settings come too, except the web page's settings and login, the alert channels and `LOG_DIR`: set those again. In Docker, unzip on the host ([Docker profiles](docker.md#profiles)). Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#moving-to-another-computer).
 
 ## Where files go
 
