@@ -80,9 +80,10 @@ Snapshots, on the test machines and the Windows development VM, are Claude's to 
 1. Take a snapshot named `claude-<what>` just before testing, once its earlier `claude-` snapshots are gone.
 2. Test, and copy off any logs or screenshots worth keeping: the rollback loses them.
 3. Roll back, start the machine if it's off (a rollback leaves containers stopped), and check over SSH that it's up and the changes are gone.
-4. Delete the snapshot, and check it's gone.
+4. Check its clock against this container's (and NTP), and resync it if it's out: Windows `~/lab-tools/win-clock.ps1` (copy it to `C:\Windows\Temp`, run it with `-ExecutionPolicy Bypass -File`, delete it; `w32tm /resync` alone leaves a gap of under a second); Linux VMs `sudo systemctl restart systemd-timesyncd`, or `sudo chronyc makestep` on RHEL; the containers use the host's clock.
+5. Delete the snapshot, and check it's gone.
 
-Claude's snapshots never outlast the session: do steps 3 and 4 before ending it, even when a test fails or is cut short, and take a new snapshot for the next run rather than reusing one. If one can't be rolled back or deleted, tell Paul which machine and why. Paul's own snapshots (`base`, `vlan`, `<release>` and the like) are never deleted or rolled back to without asking him. Never snapshot or roll back the development container: the session runs in it.
+Claude's snapshots never outlast the session: do steps 3 to 5 before ending it, even when a test fails or is cut short, and take a new snapshot for the next run rather than reusing one. If one can't be rolled back or deleted, tell Paul which machine and why. Paul's own snapshots (`base`, `vlan`, `<release>` and the like) are never deleted or rolled back to without asking him. Never snapshot or roll back the development container: the session runs in it.
 
 ## Finishing a task
 
