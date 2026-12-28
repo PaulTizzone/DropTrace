@@ -241,5 +241,15 @@ if [ "$edition" = gui ]; then
 	say "Installing the desktop app"
 	cp "$tmp/droptrace-gui" "$BIN/droptrace-gui.new" && mv "$BIN/droptrace-gui.new" "$BIN/droptrace-gui"
 	"$BIN/droptrace" desktop-install
-	echo "Open DropTrace from your applications menu. (GNOME: the tray icon needs the AppIndicator extension; see docs/gui-linux.md.)"
+	# A copy that was open still runs the program just replaced, which /proc
+	# shows as deleted.
+	old=
+	for exe in /proc/[0-9]*/exe; do
+		if [ "$(readlink "$exe" 2>/dev/null)" = "$BIN/droptrace-gui (deleted)" ]; then old=1; fi
+	done
+	if [ -n "$old" ]; then
+		echo "DropTrace is still open on the old version: quit it from the tray menu and open it again."
+	else
+		echo "Open DropTrace from your applications menu. (GNOME: the tray icon needs the AppIndicator extension; see docs/gui-linux.md.)"
+	fi
 fi
