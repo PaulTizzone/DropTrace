@@ -10,6 +10,11 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - Settings → Event rules: the Dropout rule shows **Always on** with the reason, instead of a greyed-out switch that looked like a fault. Its severity, count, alerts and cooldown can still be edited (#128).
 
+### Fixed
+
+- Settings' **Remove …** button and `droptrace set --clear-removed` also take out v0.7.0-beta's old "Steps already taken" settings (`STEP_RESTARTED` and the rest), which stayed as "unknown setting" notes. Any that hold your own dates or notes are shown first, and it asks before removing them. The help DropTrace wrote above removed settings goes too; your own comments stay (#134).
+- Settings no longer scrolls sideways on a phone when a file's path is long (#134).
+
 ## v0.9.0-beta - 2026-12-29
 
 ### Added

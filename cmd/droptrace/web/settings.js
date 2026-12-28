@@ -383,8 +383,10 @@
 
   // clearRemoved takes the lines of settings DropTrace no longer has out of
   // the files, nothing else: only that key is sent, so other edits on the
-  // page stay unsaved (#107).
+  // page stay unsaved (#107). Lines with the person's own dates and notes are
+  // shown first (#134).
   async function clearRemoved() {
+    if ((S.data.removed_notes || []).length && !await okToClear(S.data.removed_notes)) return;
     S.saving = true;
     render();
     try {
@@ -403,6 +405,24 @@
     }
     S.saving = false;
     await load(true);
+  }
+
+  function okToClear(notes) {
+    return new Promise(done => {
+      const cancel = h("button", { class: "btn", onclick: () => close(false) }, "Cancel");
+      const back = h("div", { class: "dlg-back", onclick: e => { if (e.target === back) close(false); } },
+        h("div", { class: "card dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "clear-dlg-title" },
+          h("h2", { id: "clear-dlg-title", text: "Remove your old dates and notes?" }),
+          h("div", { class: "dlg-body" },
+            h("p", { text: "These old settings hold your own dates and notes. The Diagnostics tab replaces them: add there anything you want to keep, as removing them can't be undone." }),
+            h("ul", { class: "clear-notes" }, notes.map(n => h("li", null, h("b", { text: n.label + ": " }), n.value)))),
+          h("div", { class: "dlg-btns" }, cancel, h("button", { class: "btn primary", onclick: () => close(true) }, "Remove them"))));
+      const onKey = e => { if (e.key === "Escape") close(false); };
+      function close(yes) { document.removeEventListener("keydown", onKey); back.remove(); done(yes); }
+      document.addEventListener("keydown", onKey);
+      document.body.append(back);
+      cancel.focus();
+    });
   }
 
   /* ---------- the page ---------- */
@@ -615,6 +635,7 @@
       h("div", { class: "rule-main" },
         h("div", { class: "rule-title" }, h("span", { text: info.title }), isCustom(k) ? h("span", { class: "badge", text: "yours" }) : null),
         h("div", { class: "small muted", text: info.error ? S.values[k] : info.sentence }),
+        locked ? h("div", { class: "small muted", text: "It decides when the internet counts as down, so it can't be turned off. Edit changes its severity, count, alerts and cooldown." }) : null,
         h("div", { class: "set-error small", "data-err": k })),
       h("div", { class: "rule-btns" },
         h("button", { class: "btn small-btn", onclick: () => openRuleDialog(k) }, "Edit"),
@@ -635,7 +656,6 @@
       jlimit: info.cond === "jitter" ? (info.limit || "") : "JITTER_HIGH",
       alert: info.alert || "", cooldown: info.cooldown || "",
     };
-        locked ? h("div", { class: "small muted", text: "It decides when the internet counts as down, so it can't be turned off. Edit changes its severity, count, alerts and cooldown." }) : null,
     let result = null, timer = null;
     const keyFor = () => isNew ? "EVENT_" + d.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") : key;
 

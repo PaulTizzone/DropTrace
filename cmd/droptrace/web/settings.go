@@ -24,33 +24,36 @@ import (
 // an elevated helper. The page itself never writes anything.
 
 type SettingsPayload struct {
-	File       string                     `json:"file"`
-	Exists     bool                       `json:"exists"`
-	Modified   int64                      `json:"modified"`
-	Values     map[string]string          `json:"values"`   // what the file says, or the default
-	InFile     map[string]bool            `json:"in_file"`  // keys set in the file
-	Defaults   map[string]string          `json:"defaults"` //
-	Help       map[string]string          `json:"help"`
-	Env        map[string]string          `json:"env,omitempty"` // DT_ variables that override the file
-	Errors     map[string]string          `json:"errors"`
-	Warnings   []string                   `json:"warnings"`
-	Removed    []string                   `json:"removed,omitempty"` // removed settings with lines in the files (#107)
-	Adapters   []engine.AdapterInfo       `json:"adapters"`
-	Gateway    string                     `json:"gateway,omitempty"` // detected now
-	Files      map[string]string          `json:"files"`             // file name -> path
-	FileOf     map[string]string          `json:"file_of"`           // key -> file it's written to
-	Severities []string                   `json:"severities"`
-	Rules      map[string]config.RuleInfo `json:"rules"`      // every EVENT_ setting, as the page shows it
-	Watches    []string                   `json:"watches"`    // for the rule dialog
-	Conditions map[string][]string        `json:"conditions"` // condition kind -> watches it works with
-	CanSave    bool                       `json:"can_save"`
-	LogBytes   int64                      `json:"log_bytes"`
-	DiskFree   int64                      `json:"disk_free"`
-	DiskTotal  int64                      `json:"disk_total"`
-	Version    string                     `json:"version"`
-	OS         string                     `json:"os"`
-	LogDirAuto string                     `json:"log_dir_auto"`      // where logs go when LOG_DIR is empty
-	Profile    string                     `json:"profile,omitempty"` // the profile shown (see config/profile.go)
+	File     string            `json:"file"`
+	Exists   bool              `json:"exists"`
+	Modified int64             `json:"modified"`
+	Values   map[string]string `json:"values"`   // what the file says, or the default
+	InFile   map[string]bool   `json:"in_file"`  // keys set in the file
+	Defaults map[string]string `json:"defaults"` //
+	Help     map[string]string `json:"help"`
+	Env      map[string]string `json:"env,omitempty"` // DT_ variables that override the file
+	Errors   map[string]string `json:"errors"`
+	Warnings []string          `json:"warnings"`
+	Removed  []string          `json:"removed,omitempty"` // removed settings with lines in the files (#107)
+	// The removed settings that hold the person's own dates and words, shown
+	// before they're taken out (#134).
+	RemovedNotes []config.RemovedNote       `json:"removed_notes,omitempty"`
+	Adapters     []engine.AdapterInfo       `json:"adapters"`
+	Gateway      string                     `json:"gateway,omitempty"` // detected now
+	Files        map[string]string          `json:"files"`             // file name -> path
+	FileOf       map[string]string          `json:"file_of"`           // key -> file it's written to
+	Severities   []string                   `json:"severities"`
+	Rules        map[string]config.RuleInfo `json:"rules"`      // every EVENT_ setting, as the page shows it
+	Watches      []string                   `json:"watches"`    // for the rule dialog
+	Conditions   map[string][]string        `json:"conditions"` // condition kind -> watches it works with
+	CanSave      bool                       `json:"can_save"`
+	LogBytes     int64                      `json:"log_bytes"`
+	DiskFree     int64                      `json:"disk_free"`
+	DiskTotal    int64                      `json:"disk_total"`
+	Version      string                     `json:"version"`
+	OS           string                     `json:"os"`
+	LogDirAuto   string                     `json:"log_dir_auto"`      // where logs go when LOG_DIR is empty
+	Profile      string                     `json:"profile,omitempty"` // the profile shown (see config/profile.go)
 	// Secrets.conf's settings, never their values: "set", "not set", or
 	// "unknown" when this user can't read the file and the service hasn't said.
 	Secrets map[string]string `json:"secrets"`
@@ -101,7 +104,7 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		warns = []string{err.Error()}
 	} else {
 		vals, exists, warns = set.All, set.Exists(config.FileCore), set.Warnings
-		p.Removed = set.Removed()
+		p.Removed, p.RemovedNotes = set.Removed(), set.RemovedNotes()
 	}
 	p.Exists, p.Warnings = exists, warns
 	p.Secrets = map[string]string{}

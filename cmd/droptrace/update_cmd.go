@@ -101,7 +101,7 @@ func cmdUpdate(cfgPath string, opts []string) int {
 	if !newer {
 		verb = "Reinstall"
 	}
-	if !o.yes && !askYes(fmt.Sprintf("%s DropTrace %s? The monitor pauses for a few seconds while it's replaced. [y/N] ", verb, info.Version)) {
+	if !o.yes && !askYes(fmt.Sprintf("%s DropTrace %s? The monitor pauses for a few seconds while it's replaced. [y/N] ", verb, info.Version), "update") {
 		fmt.Println("Nothing was changed.")
 		return 1
 	}
@@ -115,10 +115,10 @@ func cmdUpdate(cfgPath string, opts []string) int {
 
 // askYes asks at the terminal; with none (a script, a service), the answer
 // is no and it says to add --yes.
-func askYes(question string) bool {
+func askYes(question, todo string) bool {
 	in, out, closeIt, ok := platform.OpenTerminal()
 	if !ok {
-		fmt.Println("There's no terminal to ask on: add --yes to update without asking.")
+		fmt.Println("There's no terminal to ask on: add --yes to " + todo + " without asking.")
 		return false
 	}
 	defer closeIt()

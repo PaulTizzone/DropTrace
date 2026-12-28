@@ -770,6 +770,7 @@ func cmdSet(cfgPath string, opts []string) int {
 	if !platform.NeedAdmin("changing settings") {
 		return 1
 	}
+	opts, yes := takeYes(opts)
 	changes, err := config.SetArgs(opts, os.Stdin, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
@@ -781,6 +782,9 @@ func cmdSet(cfgPath string, opts []string) int {
 			fmt.Println("No removed settings in the config files: nothing to clear.")
 			return 0
 		}
+	} else if ok && !yes && !okToClear(config.RemovedNotes(cfgPath)) {
+		fmt.Println("Nothing was changed.")
+		return 1
 	}
 	names := config.ChangeNames(changes, config.RemovedSettings(cfgPath))
 	b, _ := json.Marshal(changes)
