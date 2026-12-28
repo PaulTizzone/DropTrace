@@ -47,6 +47,7 @@ func newLaptop(t *testing.T) *laptop {
 	t.Cleanup(func() {
 		defaultGateway, freshRouterMAC, readRouterMAC, autoAvailable = gw, fresh, read, av
 		if l.m != nil {
+			l.m.Live.Stop() // left running, its timer races with tests that set time.Local
 			l.m.Store.Close()
 		}
 	})
@@ -581,7 +582,6 @@ func TestAutoSwitchRestartInHold(t *testing.T) {
 		l.run(30 * time.Second)
 		l.active("default")
 		l.allThere(from, 1, "default")
-		l.m.Store.Close()
 	}
 }
 
