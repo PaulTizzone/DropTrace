@@ -460,8 +460,9 @@ function showWanted() {
   const inc = w.e.type === "incident", now = state.dtReport.generated;
   const f = $(inc ? "#inc-filter" : "#ev-filter");
   if (inc ? SEV_RANK[w.e.sev] < Number(f.value) : f.value && f.value !== w.e.type) { f.value = inc ? "0" : ""; if (inc) renderIncidents(); else renderDetailEvents(); }
+  openListAt(inc ? "dt-incidents" : "dt-events", e => evKey(e) === evKey(w.e));
   const row = $$("[data-ev]", $(inc ? "#dt-incidents" : "#dt-events")).find(n => n.dataset.ev === evKey(w.e));
-  if (!row && !w.tried) { // past the newest few hundred listed: a period of its own
+  if (!row && !w.tried) { // not in the period Details shows: one of its own
     w.tried = true;
     detailsPeriod(Math.floor(w.e.start / 60) * 60 - 1800, Math.ceil((w.e.end || now) / 60) * 60 + 1800);
     return;

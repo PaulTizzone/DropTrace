@@ -4,6 +4,10 @@
 - GET/HEAD only, unless web Settings is on (below); at most two downloads at once, server timeouts; nosniff, frame DENY, no-referrer and a CSP. Shows the monitored profile only.
 - **Times** on the page (web page, desktop apps and Viewer) are in the logs' time zone, never the browser's (#119, Paul 2026-12-25): the status carries that zone's offsets (`zones`), and `app.js` works its clock times out from them, as a browser may not know the zone.
 
+## Details' lists (#132, Paul 2026-12-29)
+
+Incidents, Event log, What was measured, Traceroutes, then No data. The first three show their newest 5, Traceroutes none, until **Show all N** (`shortList` in `app.js`; the button is `aria-expanded` and stays in reach while the list is open). Filters apply first. What's open stays open across refreshes; an open list draws 200 rows at a time as it's scrolled. A graph's mark opens its list as far as it needs. In What was measured, two or more facts in a row with the same "What happened" are one group, counted as one of the 5: when the first started and the last stopped, or "First …, last …" for events with no length, or "still going". The page only: the PDF's list isn't grouped. The report carries the newest 200 traceroutes and says how many there were (`traces_total`).
+
 ## Graphs (#116, Paul 2026-12-22 and 2026-12-25)
 
 - `web/graphs.js` describes each graph once (`GRAPHS`); the small and full-screen versions are both drawn from that, by `drawLine` and `drawBars` in `app.js`.

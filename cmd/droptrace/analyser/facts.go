@@ -13,6 +13,7 @@ import (
 // same name and the text report list them.
 type Fact struct {
 	Start    int64  `json:"start"`
+	End      int64  `json:"end,omitempty"`    // 0 for a moment, or one still going
 	Lasted   string `json:"lasted,omitempty"` // empty for a moment (a change, a test)
 	What     string `json:"what"`
 	Measured string `json:"measured"`
@@ -30,7 +31,7 @@ func facts(events []logstore.Rec) []Fact {
 	for _, e := range events {
 		f := Fact{Start: logstore.EvStart(e), What: e.Title}
 		if e.Start != 0 {
-			f.Lasted = evDur(e)
+			f.End, f.Lasted = e.End, evDur(e)
 		}
 		switch e.Type {
 		case "dropout", "ipv6":

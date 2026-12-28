@@ -13,6 +13,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - **Details' By day is now by hour, day, week or month**, whichever suits the period: hours up to 3 days, days up to 31, weeks up to six months, then months. Its chart has a dashed line with the date where each new day, week, month or year starts, and hours, days or weeks with no data are grey. The fault report's table, the text summary and the AI export's `report.json` (`bars` and `unit`, instead of `days`) use the same ones (#129).
 - The fault report has **Every incident** (now section 5) before **What was measured** (now 6). Links to `#incidents` and `#what-was-measured` still work (#133).
 - **The fault report's charts suit the period.** A new chart shows the time down in each hour, day, week or month, with how many incidents of medium severity or worse started in it; up to 3 days it replaces Time of day, which stays for longer periods. Every chart along time has a grey dashed line with the date at each midnight, Monday, new month or new year, and labels to match, with none running into each other (#130).
+- **Details' long lists start short**: Incidents, Event log and What was measured show their newest 5, and Traceroutes none, until **Show all**, which now shows every one instead of stopping at the newest few hundred. What was measured comes after the Event log, and events of the same kind in a row are one group, which opens to show each (#132).
 
 ### Fixed
 
@@ -20,6 +21,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Settings' **Remove …** button and `droptrace set --clear-removed` also take out v0.7.0-beta's old "Steps already taken" settings (`STEP_RESTARTED` and the rest), which stayed as "unknown setting" notes. Any that hold your own dates or notes are shown first, and it asks before removing them. The help DropTrace wrote above removed settings goes too; your own comments stay (#134).
 - Settings no longer scrolls sideways on a phone when a file's path is long (#134).
 - The fault report's Time of day and worst hours, over periods longer than about a month, put time down in the wrong hours: they now come from each dropout's own times (#130).
+- Details no longer scrolls sideways on a phone when the period has time with no data, and What was measured fits a phone's width (#132).
 
 ## v0.9.0-beta - 2026-12-29
 

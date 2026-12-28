@@ -174,11 +174,6 @@
     <div id="insights"></div>
   </div>
   <div class="card">
-    <div class="card-head"><h2>What was measured</h2><span class="muted small">newest first</span></div>
-    <p class="muted small facts-note" id="dt-facts-note"></p>
-    <div class="table-wrap" id="dt-facts"></div>
-  </div>
-  <div class="card">
     <div class="card-head">
       <h2>Incidents</h2>
       <select id="inc-filter" aria-label="Filter incidents">
@@ -215,12 +210,17 @@
     <div id="dt-events" class="events"></div>
   </div>
   <div class="card">
+    <div class="card-head"><h2>What was measured</h2><span class="muted small">newest first</span></div>
+    <p class="muted small facts-note" id="dt-facts-note"></p>
+    <div class="table-wrap" id="dt-facts"></div>
+  </div>
+  <div class="card">
     <div class="card-head"><h2>Traceroutes</h2><span class="muted small">newest first</span></div>
     <div id="dt-traces"></div>
   </div>
   <div class="card" id="gaps-card" hidden>
     <div class="card-head"><h2>No data</h2><span class="muted small">the monitor wasn't running, the computer was asleep, or the log is left out</span></div>
-    <div id="dt-gaps"></div>
+    <div class="table-wrap" id="dt-gaps"></div>
   </div>
 </section>
 

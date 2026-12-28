@@ -177,8 +177,9 @@ type Report struct {
 	FactsNote     string                  `json:"facts_note"`
 	Patterns      []string                `json:"patterns,omitempty"` // when the dropouts happened, in numbers (#93)
 	PatternsNote  string                  `json:"patterns_note"`
-	Traces        []logstore.Rec          `json:"traces"`
-	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"` // oldest first
+	Traces        []logstore.Rec          `json:"traces"`       // the newest 200
+	TracesTotal   int                     `json:"traces_total"` // how many the period has
+	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"`  // oldest first
 	Service       config.ServiceDetails   `json:"service"`
 	ServiceHidden bool                    `json:"service_hidden,omitempty"` // left out: a web page with no login
 	Diagnostics   []DiagEntry             `json:"diagnostics"`              // the person's own entries from before the report's end, newest first (#100)
@@ -585,6 +586,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	}
 	rep.Facts, rep.FactsNote = facts(rep.Events), FactsNote
 	rep.Patterns, rep.PatternsNote = patterns(busy, rest, rep.Events, now.Unix()), PatternsNote
+	rep.TracesTotal = len(rep.Traces)
 	if len(rep.Traces) > 200 {
 		rep.Traces = rep.Traces[len(rep.Traces)-200:]
 	}

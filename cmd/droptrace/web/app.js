@@ -528,6 +528,62 @@ function disclosure(key, attrs, summary, ...kids) {
   return d;
 }
 
+// Details' long lists (#132) show their newest few until "Show all". One
+// that's open stays open when it's drawn again, and draws LIST_STEP rows at a
+// time as it's scrolled, so a period with thousands doesn't hold the page up.
+const LIST_STEP = 200;
+const lists = {}; // by the box's id: {items, o, open, drawn, more, watch}
+
+/* shortList: o = {few, draw(box, items), empty, end}. draw puts these items in
+   the box; end is a note for the bottom of the full list. */
+function shortList(id, items, o) {
+  const box = $("#" + id), l = lists[id] || (lists[id] = { open: false, drawn: 0 });
+  Object.assign(l, { items, o });
+  if (!l.more) {
+    l.more = el("button", { class: "btn small-btn", type: "button", "aria-controls": id, onclick: () => toggleList(id) });
+    box.after(el("div", { class: "list-more" }, l.more));
+  }
+  drawList(id);
+}
+
+function drawList(id) {
+  const box = $("#" + id), l = lists[id], n = l.items.length;
+  const shown = l.open ? Math.min(n, Math.max(l.drawn, LIST_STEP)) : Math.min(n, l.o.few);
+  l.drawn = shown;
+  box.replaceChildren();
+  if (l.watch) { l.watch.disconnect(); l.watch = null; }
+  box.hidden = n > 0 && !shown;
+  if (!n) box.append(el("div", { class: "empty-note", text: l.o.empty }));
+  else if (shown) l.o.draw(box, l.items.slice(0, shown));
+  if (l.open && shown < n) { // the next ones, as the end comes near
+    const end = el("div", { class: "empty-note", text: "Showing " + shown.toLocaleString() + " of " + n.toLocaleString() + "…" });
+    box.append(end);
+    l.watch = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { l.drawn = shown + LIST_STEP; drawList(id); } }, { rootMargin: "800px" });
+    l.watch.observe(end);
+  } else if (l.open && l.o.end) box.append(el("div", { class: "empty-note", text: l.o.end }));
+  l.more.parentNode.hidden = n <= l.o.few;
+  l.more.parentNode.classList.toggle("open", l.open);
+  l.more.setAttribute("aria-expanded", String(l.open));
+  l.more.textContent = l.open ? "Show less" : "Show all " + n.toLocaleString();
+}
+
+function toggleList(id) {
+  const l = lists[id], card = $("#" + id).closest(".card");
+  l.open = !l.open;
+  l.drawn = 0;
+  drawList(id);
+  if (!l.open && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start" });
+}
+
+// openListAt opens a list far enough to show the item that matches.
+function openListAt(id, match) {
+  const l = lists[id], i = l ? l.items.findIndex(match) : -1;
+  if (i < 0 || i < l.drawn) return;
+  l.open = true;
+  l.drawn = Math.ceil((i + 1) / LIST_STEP) * LIST_STEP;
+  drawList(id);
+}
+
 // evKey names an event's row, for a graph's mark to find it.
 function evKey(e) { return e.type + " " + (e.id || e.start || e.u); }
 
@@ -851,10 +907,8 @@ function renderIncidents() {
   const now = r.generated;
   const incs = detailIncidents(r).filter(i => SEV_RANK[i.sev] >= min);
   const drops = (r.events || []).filter(e => e.type === "dropout");
-  const shown = incs.slice(0, 200);
-  $("#dt-incidents").replaceChildren(...(shown.length ? shown.map(i => incidentRow(i, drops, now))
-    : [el("div", { class: "empty-note", text: "No incidents of this severity in this period." })]));
-  if (incs.length > shown.length) $("#dt-incidents").append(el("div", { class: "empty-note", text: `Showing the newest 200 of ${incs.length}.` }));
+  shortList("dt-incidents", incs, { few: 5, empty: "No incidents of this severity in this period.",
+    draw: (box, shown) => box.append(...shown.map(i => incidentRow(i, drops, now))) });
 }
 
 // renderInsights: incidents by severity, when downtime happens (day × hour),
@@ -1248,15 +1302,11 @@ function renderDetails() {
   renderIncidents();
 
   // traces
-  const tr = $("#dt-traces");
-  tr.replaceChildren();
-  const traces = (r.traces || []).slice().reverse().slice(0, 60);
-  if (!traces.length) tr.append(el("div", { class: "empty-note", text: "No traceroutes in this period." }));
-  for (const x of traces) {
-    tr.append(disclosure("trace " + x.u + " " + x.target, { class: "trace" },
+  shortList("dt-traces", r.traces.slice().reverse(), { few: 0, empty: "No traceroutes in this period.",
+    end: r.traces_total > r.traces.length ? "The newest " + r.traces.length + " of " + r.traces_total.toLocaleString() + ". The logs have them all." : "",
+    draw: (box, shown) => box.append(...shown.map(x => disclosure("trace " + x.u + " " + x.target, { class: "trace" },
       el("summary", null, el("b", { text: fmtWhen(x.u) }), el("span", { class: "badge", text: x.reason }), el("span", { class: "muted small", text: "to " + x.target + " · " + x.detail })),
-      hopsTable(x.hops || [])));
-  }
+      hopsTable(x.hops || [])))) });
   const gc = $("#gaps-card");
   gc.hidden = !(r.gaps && r.gaps.length);
   if (r.gaps && r.gaps.length) $("#dt-gaps").replaceChildren(table(["From", "To", "Length", "Why"], r.gaps.map(g => [fmtWhen(g.start), fmtWhen(g.end), num(fmtDur(g.end - g.start)), g.why === "asleep" ? "computer asleep" : g.why === "unread" ? "log in another format (left out)" : "monitor not running"])));
@@ -1274,15 +1324,46 @@ function table(head, rows) {
 
 function wrapCell(v) { return { wrap: true, v: String(v) }; }
 
-// What was measured (#44): the facts the backend lists, with no verdicts.
+// What was measured (#44): the facts the backend lists, with no verdicts,
+// newest first. Two or more of the same kind in a row are one group (#132),
+// which opens to show each.
 function renderFacts() {
   const r = state.dtReport;
-  const fs = (r.facts || []).slice().reverse();
   $("#dt-facts-note").textContent = r.facts_note || "";
-  const shown = fs.slice(0, 300);
-  if (!shown.length) { $("#dt-facts").replaceChildren(el("div", { class: "empty-note", text: "Nothing in this period." })); return; }
-  $("#dt-facts").replaceChildren(table(["When", "Lasted", "What happened", "Measured"], shown.map(f => [fmtWhen(f.start), f.lasted || "", wrapCell(f.what), wrapCell(f.measured)])));
-  if (fs.length > shown.length) $("#dt-facts").append(el("div", { class: "empty-note", text: `Showing the newest 300 of ${fs.length}. events.csv in the evidence ZIP has them all.` }));
+  const groups = [];
+  for (const f of (r.facts || []).slice().reverse()) {
+    const g = groups[groups.length - 1];
+    if (g && g[0].what === f.what) g.push(f);
+    else groups.push([f]);
+  }
+  shortList("dt-facts", groups, { few: 5, empty: "Nothing in this period.", draw: (box, shown) => {
+    const t = table(["When", "Lasted", "What happened", "Measured"], []);
+    t.classList.add("facts");
+    for (const g of shown) {
+      if (g.length === 1) { t.append(el("tbody", null, factRow(g[0]))); continue; }
+      const key = "facts " + g[g.length - 1].start + " " + g[0].what, rows = g.map(factRow);
+      const body = el("tbody", { class: "fact-group" });
+      const btn = el("button", { class: "link-btn", type: "button", onclick: () => { if (openDetails.has(key)) openDetails.delete(key); else openDetails.add(key); show(); } }, g[0].what);
+      const show = () => { const on = openDetails.has(key); btn.setAttribute("aria-expanded", String(on)); rows.forEach(x => { x.hidden = !on; }); };
+      show();
+      body.append(el("tr", null, el("td", { text: groupWhen(g) }), el("td"), el("td", { class: "wrap" }, btn), el("td", { class: "wrap", text: g.length + " in a row" })), ...rows);
+      t.append(body);
+    }
+    box.append(t);
+  } });
+}
+
+function factRow(f) {
+  return el("tr", null, el("td", { text: fmtWhen(f.start) }), el("td", { text: f.lasted || "" }), el("td", { class: "wrap", text: f.what }), el("td", { class: "wrap", text: f.measured }));
+}
+
+// groupWhen: when a group's first event started and its last stopped. Events
+// with no length (a change, a test) have only a first and a last.
+function groupWhen(g) {
+  const first = g[g.length - 1].start, last = Math.max(...g.map(f => f.end || f.start));
+  if (g.some(f => f.lasted && !f.end)) return fmtWhen(first) + " → still going";
+  if (g.every(f => !f.lasted)) return "First " + fmtWhen(first) + ", last " + fmtWhen(last);
+  return fmtWhen(first) + " → " + fmtWhen(last);
 }
 
 function renderDetailEvents() {
@@ -1295,10 +1376,8 @@ function renderDetailEvents() {
   else if (f === "adapter") evs = evs.filter(e => ["adapter", "wifi", "adapter_health", "address"].includes(e.type));
   else if (f === "other") evs = evs.filter(e => !known.includes(e.type));
   else if (f) evs = evs.filter(e => e.type === f);
-  const box = $("#dt-events");
-  const shown = evs.slice(0, 300);
-  box.replaceChildren(...(shown.length ? shown.map(e => eventRow(e, r.generated)) : [el("div", { class: "empty-note", text: "No events of this kind in this period." })]));
-  if (evs.length > shown.length) box.append(el("div", { class: "empty-note", text: `Showing the newest 300 of ${evs.length}. The PDF and logs have them all.` }));
+  shortList("dt-events", evs, { few: 5, empty: "No events of this kind in this period.",
+    draw: (box, shown) => box.append(...shown.map(e => eventRow(e, r.generated))) });
 }
 
 /* ---------- logs ---------- */
