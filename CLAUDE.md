@@ -34,7 +34,7 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 
 Agreed with Paul on 2026-12-29. main only ever holds finished work, so it can be released at any time.
 
-- Every feature, fix or other change to the program, its docs, packaging or workflows gets its own branch, made from the latest main before the first edit: `git fetch origin && git switch -c <issue>-<short-name> origin/main` (say `130-event-rule-switch`). One issue, one branch: don't mix issues. Never commit unfinished work to main.
+- Every feature, fix or other change to the program, its docs, packaging or workflows gets its own branch, made from the latest main before the first edit: `git fetch origin && git switch -c <issue>-<short-name> origin/main` (say `128-event-rule-switch`). One issue, one branch: don't mix issues. Never commit unfinished work to main.
 - Paul runs a separate session for each issue. If the checkout is on another issue's branch or has changes that aren't yours, leave it alone and work in a git worktree of your own.
 - Push the branch as you go. CI doesn't run on a branch alone, only on pull requests and main.
 - When it's complete (code, tests, docs, CHANGELOG line) and tested on the branch, open a pull request to main: what changed, how it was tested, and `Refs #N` (never `Fixes` or `Closes`: merging would close the issue). Claude looks after it: fix what CI finds, and merge it with a merge commit once CI passes. Don't merge with a check failing or still running, or anything unfinished; Paul doesn't need to be asked again for work he's agreed.
