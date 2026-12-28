@@ -29,7 +29,7 @@ const (
 	// ImportedFile is a Viewer export's manifest, kept beside an imported
 	// profile's logs (analyser/import.go).
 	ImportedFile   = "imported.json"
-	NetworksFile   = "networks.json"   // the networks this profile is used on (engine/network.go)
+	NetworksFile   = "networks.json"   // no longer written (up to v0.8.0-beta): an old one is still DropTrace's own (logstore.OwnLogFile)
 	StatusFileName = ".status.json"    // the running monitor's live status (engine/status.go)
 	SpeedStatus    = ".speedtest.json" // the service's speed test, as it runs (engine/speedservice.go)
 	// SettingsRecordFile is the last run's settings and version, to tell
@@ -37,14 +37,11 @@ const (
 	SettingsRecordFile = ".settings.json"
 )
 
-// MaxNetworks is how many networks a profile remembers.
-const MaxNetworks = 4
-
-// Profiles: separate settings and logs for each network a device is used on
-// (a laptop at home, at work, on a hotspot). Exactly one profile is active at a
-// time, and the service monitors that one. Each profile is a config folder and
-// a log folder, so its baseline, report details, speed tests and exports are
-// its own:
+// Profiles: separate settings and logs for different tests on one computer (a
+// new modem, another set of targets). Exactly one profile is active at a time,
+// chosen by hand, and the service monitors that one. Each profile is a config
+// folder and a log folder, so its baseline, report details, speed tests and
+// exports are its own:
 //
 //	          config                                        logs
 //	Linux     /etc/droptrace/profiles/<name>/               /var/log/droptrace/<name>/

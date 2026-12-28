@@ -4,7 +4,6 @@ package netprobe
 
 import (
 	"net"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,24 +15,6 @@ import (
 // double-NAT setup has one. CGNAT (100.64.0.0/10) belongs to the ISP.
 func HomeAddr(ip net.IP) bool {
 	return ip != nil && (ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLoopback())
-}
-
-// NormalMAC is a MAC address as aa:bb:cc:dd:ee:ff, or "" for one that can't
-// be a router's (all zeros, broadcast, or not a MAC address).
-func NormalMAC(s string) string {
-	hw, err := net.ParseMAC(strings.TrimSpace(s))
-	if err != nil || len(hw) != 6 {
-		return ""
-	}
-	zero, bcast := true, true
-	for _, b := range hw {
-		zero = zero && b == 0
-		bcast = bcast && b == 0xff
-	}
-	if zero || bcast {
-		return ""
-	}
-	return strings.ToLower(hw.String())
 }
 
 // What the ping engine needs from the operating system is in icmp_windows.go

@@ -38,7 +38,6 @@ Once it's published, before the release counts as done:
 - [ ] Desktop app on KDE: tray icon and notifications, the window, welcome wizard, Re-measure, speed test card (Quick and Full, against Cloudflare, with no password prompt: the service runs it; Stop; a second test within 5 minutes asks first; a user not in `droptrace-logs` is told they can't ask)
 - [ ] Saving settings through pkexec (a password every time; only the app's own commands); `secrets.conf` shown as set / not set; **Test the saved one**
 - [ ] Profiles: new, switch with the service running (also from the tray's **Profiles** menu), rename, delete
-- [ ] Wrong-network warning with two profiles: on a second network (a phone hotspot) the banner and `EVENT_WRONG_NETWORK` appear within a minute or two; **Remember for** clears it; **Switch to** a profile that knows the network; `profile network list/add/forget`
 - [ ] Settings → **Web page**: turn it on with a user name and password (one pkexec prompt), the address and **Open** work from another machine, ufw/firewalld ports opened; turning it off closes them
 - [ ] The baseline measured on a real connection
 - [ ] A real dropout for each verdict (Wi-Fi off, router unplugged, the modem's WAN cable pulled), with `HOP_COUNT=auto`, the TCP checks every 2 s in the raw log, and the verdict with its evidence in the events log and the report
@@ -77,7 +76,6 @@ Once it's published, before the release counts as done:
 - [ ] The window (WebView2) opens and works (test this early: its handlers answer only their own interfaces); tray icon, notifications, the welcome wizard, the speed test with no UAC prompt (the service runs it, through `ProgramData\DropTrace\requests\`), as a standard user too
 - [ ] Saving settings through UAC, with the settings passed through `ProgramData\DropTrace\pending\`, as a standard user and as an administrator
 - [ ] Profiles, including the firewall rule following the profile switched to, and switching from the tray's **Profiles** menu
-- [ ] Wrong-network warning with two profiles (the Wi-Fi name shown), **Remember for** and **Switch to** through UAC
 - [ ] Settings → **Web page**: on with a login through UAC (the password through `pending\`, never on a command line), the firewall rule, the page from another machine; turning it off
 - [ ] Web page over HTTPS with its firewall rule; sign-ins in the Application log (event IDs 10–12)
 - [ ] `LOGS_READABLE_BY=admins`: the ACLs, and the tray and window as a standard user

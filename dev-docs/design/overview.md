@@ -8,6 +8,7 @@ The design as agreed with Paul. Ask before deviating. When a decision changes, e
 - **Programs first:** the CLI, server and desktop app share one backbone and are the focus. The scripts and RMM scripts are on hold for a rewrite built to match the programs (#20).
 - **Facts, not guesses:** everything said about the connection states what was measured ("hop 2 answered 0 of 8 pings"), never "most likely", "would have" or likely causes.
 - **Fit for managed fleets** (RMM, EDR, application control; managed-deployment.md): nothing listens unless asked, secrets never on a command line, least privilege for the service, every locked-down option documented (docs/hardening.md). Deliberate limitations and not-yet-fixed items, with why and a workaround, are in docs/known-limitations.md: keep it current.
+- **A computer that stays put:** DropTrace is made for a system that stays on one network. Following a laptop between networks is out of scope (config.md, Profiles).
 - **Built at zero cost:** paid controls (certificates, audits, professional review) are out of scope; docs/security-baselines.md says where that leaves it.
 
 ## Code and platforms

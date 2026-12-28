@@ -15,7 +15,7 @@
 | This computer's link | {{.Link}} |
 | Internet targets | {{.Targets}} |
 
-Left out on purpose: the account holder's name and service number, passwords and the webhook address, and DropTrace's system log (its own operations: sign-ins, updates, the router's MAC address and Wi-Fi names). Kept as measured: public IP addresses, the router's and the route's addresses, and the computer's name.
+Left out on purpose: the account holder's name and service number, passwords and the webhook address, and DropTrace's system log (its own operations, such as sign-ins and updates). Kept as measured: public IP addresses, the router's and the route's addresses, and the computer's name.
 {{range .Unread}}
 Not in this data: {{.}}
 {{end}}

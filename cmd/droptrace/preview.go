@@ -143,9 +143,6 @@ func cmdPreview(_ string, opts []string) int {
 	m.PublicIP = "203.0.113.77"
 	m.Wifi = engine.WifiLive{Adapter: "Wi-Fi", SSID: "HomeNet", Quality: 78, Connected: true}
 	for _, o := range opts {
-		if o == "wrong-network" { // `preview wrong-network`: the wrong-network banner (#15)
-			m.Network = &engine.NetworkLive{Router: "192.168.1.1", MAC: "aa:bb:cc:00:11:22", Wifi: "HomeNet", Wrong: true, Match: "Work", Count: 1}
-		}
 		if o == "update-available" { // `preview update-available`: the update banner (#81)
 			about.Version = "v0.5.1-beta"
 			update.Remember(&update.ReleaseInfo{Version: "v0.6.0-beta", URL: "https://github.com/PaulTizzone/droptrace/releases/tag/v0.6.0-beta"})
@@ -307,7 +304,7 @@ func cmdPreview(_ string, opts []string) int {
 	a.Native = previewNative(a)
 	addr := "127.0.0.1:8765"
 	for _, o := range opts {
-		if o != "wrong-network" && o != "update-available" && o != "lan" {
+		if o != "update-available" && o != "lan" {
 			addr = o
 		}
 	}

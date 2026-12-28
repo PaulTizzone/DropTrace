@@ -119,7 +119,7 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 		keep = func(_, body string) bool { return contains(body, "TLS") && !prefix(body, "SETTINGS ") }
 	case "network":
 		// The public IP, the router and the route: the raw log's checks and
-		// what the analyser and the wrong-network check made of them.
+		// what the analyser made of them (NETWORK: logs up to v0.8.0-beta).
 		keep = func(_, body string) bool {
 			return prefix(body, "PUBLIC IP", "ROUTER ", "ROUTE CHANGED", "CGNAT", "NO CGNAT", "NETWORK ", "MTU ", "PATH MTU") || contains(body, "Public IP", "Route changed", "Path MTU")
 		}

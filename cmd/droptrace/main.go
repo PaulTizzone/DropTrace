@@ -62,12 +62,10 @@ Usage: %s <command> [options]
                       service does the same thing in the background.
 %s  status              Is it running, and what's the connection doing right now.
   check               Check the config and show every setting and where it came from.
-  profile [list | new NAME | use NAME | rename OLD NEW | delete NAME |
-           network [list | add | forget] [NAME]]
-                      Profiles: separate settings and logs for each network this
-                      device is used on (a laptop at home, at work, ...). One is
-                      active at a time; "default" always exists. Changing them
-                      needs root/administrator. See: %s profile help
+  profile [list | new NAME | use NAME | rename OLD NEW | delete NAME]
+                      Profiles: separate settings and logs for different tests.
+                      One is active at a time; "default" always exists. Changing
+                      them needs root/administrator. See: %s profile help
   setup [--yes]       Measure the connection (5 minutes) and save it as the baseline
                       the "auto" latency limits use (as root/administrator). Shows
                       the old and new numbers and asks first, unless --yes.

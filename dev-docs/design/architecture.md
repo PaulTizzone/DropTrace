@@ -15,7 +15,7 @@ One binary and one process: separate Go packages under `cmd/droptrace`, standard
 
 ## Packages
 
-Built in step 1. Each package is a folder of `cmd/droptrace` and uses only the ones before it: `about`, `human`, `platform`, `netprobe`, `config`, `logstore`, `trigger` (the dropout rule the engine and the analyser share), `system`, `update`, `analyser`, `engine`, `web`, `backend`, `window`, then `main` (the commands, services and installs). docs/building.md says what each holds. The engine concludes nothing: the status's connection, `/metrics` and the CLI's `status` come from the live analyser, and the engine adds only what isn't in the raw log (uptime, sleep, the baseline's measuring, cleanup, the Wi-Fi network's name, the wrong-network check, the settings).
+Built in step 1. Each package is a folder of `cmd/droptrace` and uses only the ones before it: `about`, `human`, `platform`, `netprobe`, `config`, `logstore`, `trigger` (the dropout rule the engine and the analyser share), `system`, `update`, `analyser`, `engine`, `web`, `backend`, `window`, then `main` (the commands, services and installs). docs/building.md says what each holds. The engine concludes nothing: the status's connection, `/metrics` and the CLI's `status` come from the live analyser, and the engine adds only what isn't in the raw log (uptime, sleep, the baseline's measuring, cleanup, the Wi-Fi network's name, the settings).
 
 ## Editions
 
@@ -48,7 +48,7 @@ The raw log is line-based, readable by people, and simple for bash and PowerShel
 - traceroutes, DNS, TCP, TLS, path MTU, public IP, routes, adapter and Wi-Fi changes, sleep and resume, clock state, and speed tests;
 - the engine's triggers, as facts.
 
-The raw log never holds the router's MAC address, sign-ins or anything else about the program; those go in the system log. `.hits.log` becomes an export, and `.details.log` and `.jsonl` go. The exact line formats are specified in docs/log-format.md (#31, step 2).
+The raw log never holds sign-ins or anything else about the program; those go in the system log. `.hits.log` becomes an export, and `.details.log` and `.jsonl` go. The exact line formats are specified in docs/log-format.md (#31, step 2).
 
 ## Swapping between editions and machines
 
@@ -71,5 +71,5 @@ Decided with Paul (2026-12-09, step 6):
 
 - **The image's build says it's Docker** (`-X main.packaging=docker` in the Dockerfile, `platform.Docker()`), not a container check: it works under Podman and Kubernetes, and the ordinary Linux binary in some other container isn't mistaken for it.
 - **DT_PROFILE is Docker's alone.** It fixes the container's profile; the `profile` file isn't used, so containers sharing /config don't switch together. A Docker profile is any with a config folder, a log folder or the container's DT_PROFILE: settings files are optional. A DT_PROFILE that isn't a valid name stops the program.
-- **/config is read-only.** `profile new/use/rename/delete/network` are refused in a container (`ErrDockerProfiles`); profiles are made on the host. The self-signed certificate stays in /data (one for every profile, where it was before). No wrong-network check in Docker.
+- **/config is read-only.** `profile new/use/rename/delete` are refused in a container (`ErrDockerProfiles`); profiles are made on the host. The self-signed certificate stays in /data (one for every profile, where it was before).
 - **DT_CONFIG is removed**; `--config` stays for the CLI. Files left at the top of /config and /data by an install from before profiles are named in a start-up warning (`OldDockerFiles`) and docs/docker.md says how to move them.

@@ -14,6 +14,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - The Viewer shows a period it has already worked out straight away, instead of reading its logs again each time for its first 10 minutes (#116).
 
+### Removed
+
+- **The wrong-network warning**, with `EVENT_WRONG_NETWORK`, `droptrace profile network` and the dashboard's **Remember for**. DropTrace is made for a computer that stays on one network, and no longer checks which one it's on or reads the router's MAC address. Profiles stay, for separate tests, and are switched by hand. An `EVENT_WRONG_NETWORK` line is ignored with a note, which Settings can remove; a rule of your own with the condition `not this profile's network` has to be deleted ([Profiles](docs/configuration.md#profiles), #15).
+
 ### Fixed
 
 - The Viewer and the web page show every time in the logs' time zone, like the PDF and the exports, not in the time zone of the computer they're opened on (#119).

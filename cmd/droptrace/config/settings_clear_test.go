@@ -42,3 +42,22 @@ func TestClearRemoved(t *testing.T) {
 		t.Fatalf("nothing left to clear, but PendingSettings = %v", ch)
 	}
 }
+
+// The wrong-network rule is gone (#15, #118): a line or a DT_ variable left
+// from v0.8.0-beta is ignored, not taken for a rule of the user's own with a
+// condition that doesn't exist, which would stop the service.
+func TestRemovedEventRule(t *testing.T) {
+	const key, val = "EVENT_WRONG_NETWORK", "medium | router | not this profile's network"
+	vals, warnings := ParseConfigText(key + "=\"" + val + "\"\n")
+	if len(vals) != 0 || len(warnings) != 1 || !strings.Contains(warnings[0], "no longer a setting") {
+		t.Errorf("in a file: %v, %q", vals, warnings)
+	}
+	t.Setenv("DT_"+key, val)
+	c, err := BuildConfig(nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, there := c.Raw[key]; there || IsKnownKey(key) {
+		t.Error("the DT_ variable was taken for a setting")
+	}
+}

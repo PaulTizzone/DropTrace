@@ -19,7 +19,6 @@ func TestUnusedSettings(t *testing.T) {
 	vals := map[string]string{
 		"UPDATE_CHECK": "on", "NOTIFY_SEVERITY": "medium", // changed / left at its default
 		"TRACE_EVERY": "600", "HOP_COUNT": "AUTO", "WEB_FIREWALL": "on",
-		"EVENT_WRONG_NETWORK": "low | router | not this profile's network",
 	}
 	unused := func() []string {
 		t.Helper()
@@ -48,7 +47,7 @@ func TestUnusedSettings(t *testing.T) {
 	}
 
 	dockerEnv(t)
-	if got, want := unused(), []string{"WEB_FIREWALL", "UPDATE_CHECK", "EVENT_WRONG_NETWORK"}; !reflect.DeepEqual(got, want) {
+	if got, want := unused(), []string{"WEB_FIREWALL", "UPDATE_CHECK"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Docker: %v, want %v", got, want)
 	}
 	for k, why := range UnusedKeys() {

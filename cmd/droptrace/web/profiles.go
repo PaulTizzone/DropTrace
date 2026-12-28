@@ -12,7 +12,6 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 )
 
@@ -45,7 +44,7 @@ func (a *App) profileView(rw http.ResponseWriter, r *http.Request) {
 }
 
 // ProfileNative answers the page's native "profile" request: new, use,
-// rename, delete, remember or import (the export ImportPick took). On a system install it runs `droptrace profile ...`
+// rename, delete or import (the export ImportPick took). On a system install it runs `droptrace profile ...`
 // through the admin prompt; in user mode it changes the files directly and
 // restart restarts the monitor in the app.
 func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...string) (int, error), restart func() error) map[string]any {
@@ -77,8 +76,6 @@ func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...
 		if b, _ := in["logs"].(bool); b {
 			args = append(args, "--logs", "--yes")
 		}
-	case "remember": // the wrong-network banner: remember this network for name
-		args = []string{"profile", "network", "add", name}
 	case "import":
 		a.Mu.Lock()
 		file = a.importFile
@@ -116,8 +113,6 @@ func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...
 		case "delete":
 			b, _ := in["logs"].(bool)
 			err = system.DeleteProfile(name, b)
-		case "remember":
-			_, err = engine.AddNetwork(name)
 		case "import":
 			_, err = ImportExport(file, name)
 		}
@@ -152,7 +147,7 @@ func ProfileNative(a *App, in map[string]any, direct bool, asAdmin func(args ...
 		if cfg, _, _ := config.LoadConfig(config.ProfileConfigPath(made)); cfg != nil {
 			out["timezone"] = cfg.Timezone // set by the import when the export's zone isn't this computer's
 		}
-	case "use", "delete", "remember":
+	case "use", "delete":
 		a.viewProfile("")
 	case "rename":
 		a.viewProfile(str("to"))

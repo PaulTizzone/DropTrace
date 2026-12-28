@@ -260,7 +260,6 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_LOW_DISK_SPACE", Default: "medium | system | disk below DISK_MIN_FREE", Help: "Old logs are being deleted for space."},
 	{Key: "EVENT_MONITOR", Default: "info | system | monitor starts or stops", Help: "The monitor started or stopped."},
 	{Key: "EVENT_WEB_LOCKOUT", Default: "medium | system | web login locked out", Help: "Someone (an address) got the web page's password wrong WEB_LOGIN_ATTEMPTS times and is locked out."},
-	{Key: "EVENT_WRONG_NETWORK", Default: "medium | router | not this profile's network", Help: "With two or more profiles: the router (by its MAC address) isn't one this profile has been used on."},
 }
 
 func inSection(section string, defs []settingDef) []settingDef {
@@ -288,16 +287,17 @@ func withFile(file string, defs []settingDef) []settingDef {
 // removedKeys are settings DropTrace no longer has, with what replaced them. `check`
 // and the Settings page point them out; they're otherwise ignored.
 var removedKeys = map[string]string{
-	"DROP_AFTER":       "EVENT_DROPOUT in events.conf decides when the internet counts as down",
-	"DEGRADED_LOSS":    "the EVENT_HEAVY_PACKET_LOSS rule in events.conf replaces it",
-	"DEGRADED_LATENCY": "LATENCY_HIGH and the latency rules in events.conf replace it",
-	"DEGRADED_JITTER":  "the EVENT_HIGH_JITTER rule in events.conf replaces it",
-	"WEBHOOK_EVENTS":   "the alert channels (ALERT_1_SEVERITY and on, in events.conf) pick what to alert on",
-	"WEBHOOK_URL":      "the alert channels replace it: ALERT_1_TYPE (ntfy, discord, slack, gotify or json) in events.conf, ALERT_1_URL in secrets.conf",
-	"WEBHOOK_SEVERITY": "the alert channels replace it: ALERT_1_SEVERITY in events.conf",
-	"WEBHOOK_FORMAT":   "the alert channels replace it: ALERT_1_TYPE in events.conf",
-	"TARGET":           "use TARGETS (a list); TARGET was the old scripts' setting",
-	"TRACE_PROTOCOL":   "DropTrace always traces with ICMP; TRACE_PROTOCOL was the old scripts' setting",
+	"DROP_AFTER":          "EVENT_DROPOUT in events.conf decides when the internet counts as down",
+	"DEGRADED_LOSS":       "the EVENT_HEAVY_PACKET_LOSS rule in events.conf replaces it",
+	"DEGRADED_LATENCY":    "LATENCY_HIGH and the latency rules in events.conf replace it",
+	"DEGRADED_JITTER":     "the EVENT_HIGH_JITTER rule in events.conf replaces it",
+	"WEBHOOK_EVENTS":      "the alert channels (ALERT_1_SEVERITY and on, in events.conf) pick what to alert on",
+	"WEBHOOK_URL":         "the alert channels replace it: ALERT_1_TYPE (ntfy, discord, slack, gotify or json) in events.conf, ALERT_1_URL in secrets.conf",
+	"WEBHOOK_SEVERITY":    "the alert channels replace it: ALERT_1_SEVERITY in events.conf",
+	"WEBHOOK_FORMAT":      "the alert channels replace it: ALERT_1_TYPE in events.conf",
+	"TARGET":              "use TARGETS (a list); TARGET was the old scripts' setting",
+	"TRACE_PROTOCOL":      "DropTrace always traces with ICMP; TRACE_PROTOCOL was the old scripts' setting",
+	"EVENT_WRONG_NETWORK": "DropTrace no longer checks which network it's on: switch profiles by hand",
 }
 
 // ClearRemovedKey, as a change set to "1", takes the lines of removedKeys out
@@ -367,14 +367,10 @@ func UnusedKeys() map[string]string {
 	if platform.Docker() {
 		out["WEB_SETTINGS"] = "in Docker the web page can't save: the settings come from docker-compose.yml"
 		out["WEB_FIREWALL"] = "in Docker the host's firewall is left to you"
-		out["EVENT_WRONG_NETWORK"] = "Docker has no wrong-network check: each container keeps to its own profile"
 	}
 	if platform.UserMode() {
 		out["WEB_FIREWALL"] = "in user mode no firewall ports are opened"
 		out["WEB_SETTINGS"] = "in user mode there's no web page"
-	}
-	if CfgExplicit {
-		out["EVENT_WRONG_NETWORK"] = "the wrong-network check needs profiles, which --config doesn't use"
 	}
 	return out
 }
@@ -778,6 +774,9 @@ func KeyFile(k string) string {
 }
 
 func IsKnownKey(k string) bool {
+	if IsRemovedKey(k) {
+		return false // EVENT_WRONG_NETWORK would pass for a rule of the user's own
+	}
 	if IsEventKey(k) || IsAlertKey(k) || k == PlainPasswordKey {
 		return true
 	}

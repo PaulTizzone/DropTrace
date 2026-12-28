@@ -6,7 +6,7 @@ DropTrace writes three logs a day in `LOG_DIR`. Past days are compressed (`.gz`)
 |---|---|---|
 | `droptrace-YYYY-MM-DD.log` | **The raw log**: everything DropTrace measured, line by line. This is the evidence. | Yes |
 | `droptrace-YYYY-MM-DD.events.log` | What was concluded from the measurements: events, incidents and verdicts | If you like |
-| `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, settings changes, updates and update checks, cleanup, warnings, web page sign-ins and profile changes, and the networks a profile recognises (with the router's MAC address) | No |
+| `droptrace-YYYY-MM-DD.system.log` | DropTrace's own operations: starts and stops, settings changes, updates and update checks, cleanup, warnings, web page sign-ins and profile changes | No |
 
 Beside them, `diagnostics.json` holds the Diagnostics tab's entries: your own account of what you tried and what was going on, in format 1 (another format is refused and never written over), and the `diagnostics` folder their photos, each a JPEG named by its SHA-256 (`<sha256>.jpg`). The exports carry the file whole, and the evidence ZIP and the Viewer export the photos (`logs/diagnostics/`).
 
@@ -72,7 +72,7 @@ A short dropout, with the default settings:
 | `*** DROPOUT DETECTED ***` | No internet target answered for `EVENT_DROPOUT` rounds in a row. After the computer wakes, or after no rounds ran for 30 seconds or more, rounds aren't counted until a target answers, for up to a minute | When the first of those rounds was, and what DropTrace started measuring because of it |
 | `*** CONNECTION RESTORED ***` | A target answered again after a dropout | Which targets answered, and what DropTrace started and stopped measuring |
 
-The raw log never holds the router's MAC address, the Wi-Fi network's name, web page sign-ins, or anything else about DropTrace itself: those go in the system log.
+The raw log never holds the Wi-Fi network's name (no log does), web page sign-ins, or anything else about DropTrace itself: those go in the system log.
 
 ## Log format versions
 

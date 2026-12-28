@@ -33,8 +33,6 @@ type Probe struct {
 	IP    net.IP `json:"-"`
 	Label string `json:"-"`
 	TTL   int    `json:"-"` // hops only
-
-	LastOK bool `json:"-"` // it answered its last ping (the wrong-network check)
 }
 
 func (p *Probe) name() string {
@@ -67,7 +65,7 @@ type Monitor struct {
 	// conclusions from (nil in tests).
 	Live *analyser.Live `json:"-"`
 	// Signal hands the analyser's rules a condition that isn't in the raw
-	// log: low disk space, a web login lockout, the wrong network.
+	// log: low disk space, a web login lockout.
 	Signal func(t time.Time, watch, cond string, on, once bool, detail string) `json:"-"`
 
 	Mu      sync.RWMutex `json:"-"`
@@ -86,9 +84,8 @@ type Monitor struct {
 	cgnat       string         // what the trace to the public IP last found: "yes", "no", "" (can't tell)
 	cgnatFor    string         // the public IP it last ran for
 	cgnatAt     time.Time
-	ClockOK     int          `json:"-"` // 1 synced, 0 not, -1 unknown
-	clockWhy    string       // the system's reason, for an unknown state (status only: never logged)
-	Network     *NetworkLive `json:"-"` // the router's network, once checked (network.go)
+	ClockOK     int    `json:"-"` // 1 synced, 0 not, -1 unknown
+	clockWhy    string // the system's reason, for an unknown state (status only: never logged)
 	day         string
 	compressed  string        // the day the files before it were compressed
 	Cleanup     CleanupResult `json:"-"`
@@ -561,9 +558,6 @@ func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
 	if !o.Counts {
 		return // asleep, or still reconnecting after waking up: these misses don't count
 	}
-	for _, r := range res {
-		r.P.LastOK = r.OK // a probe may have been replaced while this round ran
-	}
 	m.inetRound(t, res)
 	if m.Coll != nil {
 		m.Coll.Round(res)
@@ -733,7 +727,6 @@ func (m *Monitor) maintenance(t time.Time) {
 		}
 		m.Mu.Unlock()
 	}
-	m.checkNetwork(t)
 	m.Mu.Lock()
 	m.loadBaselineFile(t)
 	if m.Coll == nil && m.Base == nil && m.Cfg.DynamicSetup && !m.collRetry.IsZero() && !t.Before(m.collRetry) {

@@ -124,7 +124,6 @@ const (
 	CondDisk         = "disk below DISK_MIN_FREE"
 	CondMonitorStart = "monitor starts or stops"
 	CondWebLockout   = "web login locked out"
-	CondWrongNetwork = "not this profile's network"
 )
 
 // phraseWatches says which watches each fixed phrase makes sense for.
@@ -139,7 +138,6 @@ var phraseWatches = map[string][]string{
 	CondDisk:         {WatchSystem},
 	CondMonitorStart: {WatchSystem},
 	CondWebLockout:   {WatchSystem},
-	CondWrongNetwork: {WatchRouter},
 }
 
 // Latency and jitter limits can name LATENCY_HIGH, LATENCY_SEVERE or
@@ -666,8 +664,6 @@ func (r Rule) sentence() string {
 		what = "starts or stops"
 	case CondWebLockout:
 		what = "locks someone out of the web page after too many wrong passwords"
-	case CondWrongNetwork:
-		what = "isn't one of this profile's networks (with two or more profiles)"
 	default:
 		what = c.Kind
 	}

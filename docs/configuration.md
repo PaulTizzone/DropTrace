@@ -202,7 +202,7 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 | condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [...]`, `loss over X% for T`, `latency over ... for T`, `jitter over ... for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `not this profile's network` |
 | options | `alert=always` or `alert=never`, `cooldown=T` |
 
-Times look like `30s`, `5m`, `1h`. 26 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP and TLS failures, public IP, path MTU and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts and the wrong-network warning. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
+Times look like `30s`, `5m`, `1h`. 25 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP and TLS failures, public IP, path MTU and route changes, adapter down, clock not synced, low disk space, monitor start/stop and web lockouts. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row`.
 
@@ -214,26 +214,26 @@ The steps you've tried (restarting the modem, another cable and so on), the cond
 
 ## Removed in v1.0
 
-`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules, `LATENCY_HIGH` and `JITTER_HIGH`), `WEBHOOK_URL`, `WEBHOOK_SEVERITY`, `WEBHOOK_FORMAT` and `WEBHOOK_EVENTS` (now the [alert channels](#alert-channels): set channel 1 up in Settings → Alerts), `TARGET` (use `TARGETS`), and `TRACE_PROTOCOL`. They're ignored, and `check` says so. To take their lines out of the files: **Remove …** on the note at the top of Settings, or `sudo droptrace set --clear-removed` (Windows, as administrator: `droptrace.exe set --clear-removed`). Names DropTrace doesn't know at all (perhaps a typo) stay, with their note.
+`DROP_AFTER` (now `EVENT_DROPOUT`), `DEGRADED_LOSS`, `DEGRADED_LATENCY`, `DEGRADED_JITTER` (now the quality rules, `LATENCY_HIGH` and `JITTER_HIGH`), `WEBHOOK_URL`, `WEBHOOK_SEVERITY`, `WEBHOOK_FORMAT` and `WEBHOOK_EVENTS` (now the [alert channels](#alert-channels): set channel 1 up in Settings → Alerts), `TARGET` (use `TARGETS`), `TRACE_PROTOCOL`, and `EVENT_WRONG_NETWORK` (the wrong-network warning is gone: [profiles](#profiles) are chosen by hand). They're ignored, and `check` says so. To take their lines out of the files: **Remove …** on the note at the top of Settings, or `sudo droptrace set --clear-removed` (Windows, as administrator: `droptrace.exe set --clear-removed`). Names DropTrace doesn't know at all (perhaps a typo) stay, with their note.
 
 ## Profiles
 
-For a device used on more than one network, such as a laptop at home, at work and on a hotspot. Each profile has its own settings and logs, so one network's dropouts never land in another's evidence.
+For separate tests on one computer, such as before and after a new modem, or another set of targets. Each profile has its own settings and logs, so one test's results never land in another's evidence.
+
+DropTrace is made for a computer that stays in one place on one network. It doesn't check which network it's on: if the computer moves, results go on into the active profile's logs, so switch profiles first.
 
 - One profile is **active** at a time, and the service monitors that one. `default` always exists and can't be renamed or deleted. Names use letters, numbers, `-` and `_` (at most 32).
-- A new profile copies the active one's settings, except `LOG_DIR`. Switching restarts the service and never happens by itself.
-- **Wrong-network warning:** each profile remembers up to 4 networks by the router's MAC address. With two or more profiles, when the router isn't one of the monitored profile's networks, it records `EVENT_WRONG_NETWORK` and the dashboard offers **Switch to** or **Remember for**. Recording carries on either way.
+- A new profile copies the active one's settings, except `LOG_DIR`. You choose the active one; switching restarts the service.
 - Cleanup covers every profile's logs; deleting a profile keeps its logs unless you ask. More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#profiles).
 
 ```bash
 droptrace profile list                        # * marks the active one
-sudo droptrace profile new Work               # copies the active profile's settings (--blank: the standard ones)
-sudo droptrace --profile Work set "ISP_NAME=Office ISP"
-sudo droptrace profile use Work               # monitor Work from now on (restarts the service)
+sudo droptrace profile new NewModem           # copies the active profile's settings (--blank: the standard ones)
+sudo droptrace --profile NewModem set "TARGETS=1.1.1.1, 9.9.9.9"
+sudo droptrace profile use NewModem           # monitor NewModem from now on (restarts the service)
 droptrace --profile default export pdf --days 30
-sudo droptrace profile rename Work Office
-sudo droptrace profile delete Office          # --logs also deletes its logs
-droptrace profile network list|add|forget     # the networks a profile remembers
+sudo droptrace profile rename NewModem Modem2
+sudo droptrace profile delete Modem2          # --logs also deletes its logs
 ```
 
 ### Moving to another computer

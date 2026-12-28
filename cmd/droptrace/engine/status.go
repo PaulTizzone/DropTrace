@@ -89,7 +89,6 @@ type StatusSnapshot struct {
 	TZ            string                `json:"tz"`
 	Day           string                `json:"day,omitempty"` // today in the logs' time zone (the Viewer: the logs' last day), for the page's date pickers
 	Wifi          *WifiLive             `json:"wifi,omitempty"`
-	Network       *NetworkLive          `json:"network,omitempty"` // the router's network and whether it's this profile's
 	Asleep        bool                  `json:"asleep,omitempty"`
 	Waking        bool                  `json:"waking,omitempty"`          // waiting for the network after a sleep
 	Stopped       bool                  `json:"stopped,omitempty"`         // the monitor's last word before stopping
@@ -139,10 +138,6 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	if m.Wifi.Adapter != "" {
 		w := m.Wifi
 		s.Wifi = &w
-	}
-	if m.Network != nil {
-		n := *m.Network
-		s.Network = &n
 	}
 	s.Ongoing, s.Incidents, s.Notes, s.Recent = an.Open, an.Incidents, an.Notes, an.Recent
 	s.Baseline = m.Base

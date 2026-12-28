@@ -1,10 +1,9 @@
-/* DropTrace: profiles. Separate settings and logs for each network this
-   computer is used on (a laptop at home, at work, on a hotspot). One profile
-   is monitored at a time; the window can show any of them. The server's web
-   page shows the profile it's monitoring; while it may save (WEB_SETTINGS,
-   #80) it can also make, monitor, rename and delete them, but not show
-   another, import, remember a network, rename the one being monitored or
-   delete logs. */
+/* DropTrace: profiles. Separate settings and logs for different tests on this
+   computer. One profile is monitored at a time, chosen by hand; the window can
+   show any of them. The server's web page shows the profile it's monitoring;
+   while it may save (WEB_SETTINGS, #80) it can also make, monitor, rename and
+   delete them, but not show another, import, rename the one being monitored
+   or delete logs. */
 "use strict";
 
 (function () {
@@ -95,7 +94,7 @@
     const list = s.profiles || [];
     if (!list.length || !canChange(s)) { if (b) b.hidden = true; return; }
     if (!b) {
-      b = el("button", { class: "profile-btn", id: "profile-btn", title: "Profiles: settings and logs for each network", onclick: openProfiles });
+      b = el("button", { class: "profile-btn", id: "profile-btn", title: "Profiles: separate settings and logs", onclick: openProfiles });
       $(".top-right").prepend(b);
     }
     b.hidden = false;
@@ -112,49 +111,19 @@
     if (!s.profile || !s.active_profile || s.profile === s.active_profile) return null;
     return {
       title: "Showing " + s.profile + ", which isn't being monitored",
-      sub: "DropTrace is monitoring " + s.active_profile + ". This is " + s.profile + "'s history, settings and exports. Switch when this computer is on " + s.profile + "'s network.",
+      sub: "DropTrace is monitoring " + s.active_profile + ". This is " + s.profile + "'s history, settings and exports.",
       side: [
         el("button", { class: "btn", onclick: () => view("") }, "Show " + s.active_profile),
         el("button", { class: "btn primary", onclick: () => confirmUse(s.profile) }, "Monitor " + s.profile)],
     };
   };
 
-  // networkBanner: the router isn't one of the monitored profile's networks
-  // (#15). The desktop apps offer to switch or to remember it; the web page
-  // only says so.
-  window.networkBanner = function (s) {
-    const n = s.network;
-    if (!n || !n.wrong || !s.profile || s.viewer) return null;
-    const p = s.profile;
-    let router = n.router + " (MAC " + n.mac + (n.wifi ? ", Wi-Fi " + n.wifi : "") + ")";
-    let sub = "The router here, " + router + ", isn't one " + p + " has been used on. Recording carries on, into " + p + "'s logs.";
-    if (n.match) sub += " " + n.match + " has been used on it.";
-    const side = [];
-    if ((s.profiles || []).length && canChange(s)) { // as for the profile button
-      if (n.match) side.push(el("button", { class: "btn primary", onclick: () => confirmUse(n.match) }, "Switch to " + n.match));
-      if (!s.web_page) side.push(el("button", { class: "btn" + (n.match ? "" : " primary"), onclick: () => confirmRemember(p, router, n.count) }, "Remember for " + p));
-    }
-    return { title: "Not " + p + "'s network", sub, side };
-  };
-
-  function confirmRemember(name, router, count) {
-    const d = dialog("Remember this network for " + name + "?", el("div", { class: "dlg-body" },
-      el("p", { text: name + " then treats the router " + router + " as one of its own networks, as for a new router or a second one at the same place. Recording carries on as now." }),
-      el("p", { class: "muted small", text: "A profile remembers up to 4 networks" + (count >= 4 ? " (it has 4: the oldest is forgotten)" : "") + ". It asks for an administrator on a system install." })), [
-      el("button", { class: "btn", onclick: () => d.close() }, "Cancel"),
-      el("button", { class: "btn primary", onclick: async ev => {
-        ev.target.disabled = true;
-        if (await run({ action: "remember", name }, name + " remembers this network.")) d.close();
-        else ev.target.disabled = false;
-      } }, "Remember")]);
-  }
-
   /* ---------- the profiles dialog ---------- */
 
   function openProfiles() {
     const list = el("div", { class: "profile-list" });
     const d = dialog("Profiles", el("div", { class: "dlg-body" },
-      el("div", { class: "muted small", text: "Each profile has its own settings and logs, so a laptop used on several networks keeps each network's evidence apart. One is monitored at a time." }),
+      el("div", { class: "muted small", text: "Each profile has its own settings and logs, so different tests keep their evidence apart. One is monitored at a time." }),
       list), [
       el("button", { class: "btn", onclick: () => { d.close(); openNew(); } }, "New profile"),
       web() ? null : el("button", { class: "btn", title: "A new profile from a Viewer export: another computer's settings and logs", onclick: () => { d.close(); openImport(); } }, "Import…"),

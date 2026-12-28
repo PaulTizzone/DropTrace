@@ -245,7 +245,7 @@ func (s *webSaver) saveSettings(r *http.Request, in map[string]any, by string) m
 }
 
 // profile makes, renames, deletes or monitors a profile through the helper.
-// Not Import… (an upload) nor the wrong-network banner's "remember".
+// Not Import… (an upload).
 func (s *webSaver) profile(ctx context.Context, in map[string]any, by string) map[string]any {
 	str := func(k string) string { v, _ := in[k].(string); return strings.TrimSpace(v) }
 	out := map[string]any{}

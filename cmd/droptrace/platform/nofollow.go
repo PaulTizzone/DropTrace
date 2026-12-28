@@ -7,8 +7,8 @@ import "os"
 // Writes into a logs folder must never follow a link (#30). The service's own
 // user can change the logs folders (it writes them), so if that user were
 // compromised it could plant a link there; an administrator's save (a
-// baseline, a speed test, `profile network add`) running as root or SYSTEM
-// would then write wherever the link points. So:
+// baseline, a speed test) running as root or SYSTEM would then write wherever
+// the link points. So:
 //
 //   - a file that's replaced is written to a new temporary file that must not
 //     exist yet (O_EXCL, which also refuses a link) and renamed over the old

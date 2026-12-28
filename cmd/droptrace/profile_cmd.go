@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 )
@@ -25,14 +23,9 @@ const profileUsage = `usage: droptrace profile [list]
        droptrace profile use NAME
        droptrace profile rename OLD NEW
        droptrace profile delete NAME [--logs [--yes]]
-       droptrace profile network [list | add | forget] [NAME]
 
 Names use letters, numbers, - and _ only. "default" always exists.
 A new profile copies the active one's settings unless --blank or --copy-from.
-Each profile remembers the networks it's used on (by the router's MAC
-address) and warns when it's on another one: "network add" remembers the
-network the service sees now, "network forget" clears them (the next one is
-learned). NAME is the active profile unless given.
 `
 
 func cmdProfile(cfgPath string, opts []string) int {
@@ -44,7 +37,7 @@ func cmdProfile(cfgPath string, opts []string) int {
 		fmt.Fprintf(os.Stderr, "%s: profiles aren't used with --config\n", about.Name)
 		return 1
 	}
-	readOnly := sub == "list" || sub == "help" || (sub == "network" && (len(opts) == 0 || opts[0] == "list"))
+	readOnly := sub == "list" || sub == "help"
 	if !readOnly && platform.Docker() {
 		fmt.Fprintln(os.Stderr, about.Name+": "+config.ErrDockerProfiles.Error())
 		return 1
@@ -172,64 +165,8 @@ func cmdProfile(cfgPath string, opts []string) int {
 			fmt.Printf("Deleted the profile %s. Its logs are still in %s.\n", p, config.ProfileLogDir(p))
 		}
 		return 0
-	case "network", "networks":
-		return profileNetwork(opts)
 	case "help", "--help", "-h":
 		fmt.Print(profileUsage)
-		return 0
-	}
-	fmt.Fprint(os.Stderr, profileUsage)
-	return 1
-}
-
-// profileNetwork is `profile network [list | add | forget] [NAME]`.
-func profileNetwork(opts []string) int {
-	action := "list"
-	if len(opts) > 0 {
-		action, opts = opts[0], opts[1:]
-	}
-	if len(opts) > 1 {
-		fmt.Fprint(os.Stderr, profileUsage)
-		return 1
-	}
-	name := config.ActiveProfile()
-	if len(opts) == 1 {
-		if name = config.FindProfile(config.ConfigRoot(), opts[0]); name == "" {
-			fmt.Fprintf(os.Stderr, "%s: there's no profile called %s\n", about.Name, opts[0])
-			return 1
-		}
-	}
-	switch action {
-	case "list", "ls":
-		cfg, _, err := config.LoadConfig(config.ProfileConfigPath(name))
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
-			return 1
-		}
-		nets := engine.LoadNetworks(cfg.LogDir)
-		if len(nets) == 0 {
-			fmt.Printf("%s doesn't remember a network yet: it learns the first one it's used on.\n", name)
-			return 0
-		}
-		fmt.Printf("%s's networks (by the router's MAC address):\n", name)
-		for _, n := range nets {
-			fmt.Printf("  %s  since %s\n", engine.NetworkText(n.Router, n.MAC, n.Wifi), time.Unix(n.Learned, 0).Format("2006-01-02 15:04"))
-		}
-		return 0
-	case "add":
-		n, err := engine.AddNetwork(name)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
-			return 1
-		}
-		fmt.Printf("%s remembers this network: router %s (at most %d networks; the oldest goes first).\n", name, engine.NetworkText(n.Router, n.MAC, n.Wifi), config.MaxNetworks)
-		return 0
-	case "forget", "clear":
-		if err := engine.ForgetNetworks(name); err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
-			return 1
-		}
-		fmt.Printf("%s's networks are forgotten: it learns the next one it's used on.\n", name)
 		return 0
 	}
 	fmt.Fprint(os.Stderr, profileUsage)
