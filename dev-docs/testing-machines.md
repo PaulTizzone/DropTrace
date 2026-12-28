@@ -5,7 +5,7 @@ The machines behind docs/testing.md's checklists. Every system gets a quick smok
 ## Where they run
 
 - Proxmox host `tiz-pve01`. The test machines, the development container and the development VM share their own VLAN ("AI Lab"), which exits only through the NBN, with no failover (networks that fail over to 5G would hide or change real dropouts). Each guest gets its address from DHCP, with a fixed IP set in the router, so web page addresses stay put.
-- The router's firewall lets the VLAN reach the internet and ping the gateway, and nothing else: not the router's own pages, the home network or the Proxmox host. The home network and the VPN can reach in (SSH, RDP, the web pages), so the Arch laptop opens the web pages and copies files to the machines.
+- The router's firewall lets the VLAN reach the internet and ping the gateway, and nothing else: not the router's own pages or the home network. The development container alone reaches the Proxmox API, with a token that sees every guest but may snapshot, roll back and power only the test machines and the development VM. The home network and the VPN can reach in (SSH, RDP, the web pages), so the Arch laptop opens the web pages and copies files to the machines.
 - Claude reaches every machine over SSH from the development container, with a key accepted only from the container's address: root on the Linux machines, an administrator on Windows (OpenSSH Server, key only, ports 22 and ping opened in the Windows firewall). The key is `~/.ssh/dttest_ed25519`, and the hosts are in `~/.ssh/config`.
 - Snapshot-capable storage. VMs: q35, VirtIO disk and network, the QEMU guest agent. Each machine's `base` snapshot is taken shut down.
 
@@ -36,6 +36,7 @@ Notes:
 | `base` | every machine | Clean, updated OS; smoke tests of a new release start here |
 | `<release>` | every machine | Taken after that release's tests pass; the next upgrade test starts here |
 | `hardened` | Windows 11 Pro | WDAC (audit, then enforced with hash rules), ASR in block mode, Credential Guard / LSA protection / memory integrity |
+| `claude-<what>` | the machine being tested | Claude's own, for one test run: taken before it, rolled back and deleted after it. One left over is a mistake |
 
 ## A smoke test (about 15 minutes)
 
@@ -77,6 +78,6 @@ Not a test machine: a Windows 11 VM Claude reaches from the development containe
 - SSH (`setup-ssh.ps1`): key only, from the development container's address only, PowerShell 7 as the shell. In the container: `ssh windev` (`~/.ssh/config`, key `~/.ssh/windev_ed25519`).
 - The repository is cloned read-only at `C:\dev\droptrace`, with no GitHub credentials on the VM. `packaging/windows/devvm/sync.sh` puts the container's working tree there, pushed or not; nothing is pushed from the VM.
 - Programs with a window (`setup-desktop.ps1`): `C:\dev\desktop\desktop.ps1 'command'` runs PowerShell in the signed-in desktop through the scheduled task `DropTraceDesktop`; `-Screenshot PATH` saves a PNG to copy back with `scp`.
-- Snapshots, taken and rolled back by Paul when Claude asks: `base` (Windows installed and updated), `tools` (the tools and SSH), `desktop` (auto sign-in and the desktop task), `vlan` (after the move to the VLAN, 2026-12-12). The SSH rule in the first three still names the container's earlier address, so rolling back to one of them needs `setup-ssh.ps1` run again at the console.
+- Paul's snapshots, rolled back to only when he says so (Claude takes its own for each test run and removes them after: CLAUDE.md, Build and test): `base` (Windows installed and updated), `tools` (the tools and SSH), `desktop` (auto sign-in and the desktop task), `vlan` (after the move to the VLAN, 2026-12-12). The SSH rule in the first three still names the container's earlier address, so rolling back to one of them needs `setup-ssh.ps1` run again at the console.
 - Checked 2026-12-11: `go test ./...` and `-tags web` pass, `build.ps1` builds the MSI, the window opens in the desktop and is screenshotted. Not tried yet: Playwright on WebView2 through an SSH tunnel.
 - Checked 2026-12-12: the MSI installs and uninstalls there silently, with `PURGE=1` from the session and as SYSTEM (#68).

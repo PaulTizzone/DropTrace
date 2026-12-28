@@ -73,7 +73,16 @@ Run the tests that cover the change, not every check every time. Builds and the 
 
 In the development container (dev-docs/testing-machines.md) there's also: GTK, WebKitGTK and AppIndicator for the desktop app; Xvfb (`xvfb-run -a dbus-run-session -- …`, screenshots with ImageMagick's `import -window root`); Chromium with Playwright (`NODE_PATH=/usr/local/lib/node_modules`, `chromium.launch({ executablePath: '/usr/bin/chromium' })`) to click through the dashboard; gosec and govulncheck at CI's versions; shellcheck; PowerShell 7 with PSScriptAnalyzer (`pwsh`); Docker with Compose (build the image and run it under `docker-compose.yml` with a test override); passwordless sudo. Use them to check page and window changes before asking Paul to.
 
-For Windows code, the MSI, the tray and window, and updates, use the Windows development VM (`ssh windev`, dev-docs/testing-machines.md) before pushing: `packaging/windows/devvm/sync.sh`, then `ssh windev 'cd C:\dev\droptrace; go test ./...'`; programs with a window through `C:\dev\desktop\desktop.ps1 'command'` (`-Screenshot PATH` for a PNG, copied back with `scp`). Ask Paul for a snapshot before installs, ACL or service changes there, and to roll it back when it's broken. Keep its address and Windows edition out of GitHub. Release testing stays on the test machines.
+For Windows code, the MSI, the tray and window, and updates, use the Windows development VM (`ssh windev`, dev-docs/testing-machines.md) before pushing: `packaging/windows/devvm/sync.sh`, then `ssh windev 'cd C:\dev\droptrace; go test ./...'`; programs with a window through `C:\dev\desktop\desktop.ps1 'command'` (`-Screenshot PATH` for a PNG, copied back with `scp`). Snapshot it first for installs, ACL or service changes (below). Keep its address and Windows edition out of GitHub. Release testing stays on the test machines.
+
+Snapshots, on the test machines and the Windows development VM, are Claude's to take (the `proxmox-control` tools; `vm_type` is `lxc` for the containers). Every test run that changes a machine goes:
+
+1. Take a snapshot named `claude-<what>` just before testing, once its earlier `claude-` snapshots are gone.
+2. Test, and copy off any logs or screenshots worth keeping: the rollback loses them.
+3. Roll back, start the machine if it's off (a rollback leaves containers stopped), and check over SSH that it's up and the changes are gone.
+4. Delete the snapshot, and check it's gone.
+
+Claude's snapshots never outlast the session: do steps 3 and 4 before ending it, even when a test fails or is cut short, and take a new snapshot for the next run rather than reusing one. If one can't be rolled back or deleted, tell Paul which machine and why. Paul's own snapshots (`base`, `vlan`, `<release>` and the like) are never deleted or rolled back to without asking him. Never snapshot or roll back the development container: the session runs in it.
 
 ## Finishing a task
 
