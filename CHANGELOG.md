@@ -12,12 +12,14 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Settings → Event rules: the Dropout rule shows **Always on** with the reason, instead of a greyed-out switch that looked like a fault. Its severity, count, alerts and cooldown can still be edited (#128).
 - **Details' By day is now by hour, day, week or month**, whichever suits the period: hours up to 3 days, days up to 31, weeks up to six months, then months. Its chart has a dashed line with the date where each new day, week, month or year starts, and hours, days or weeks with no data are grey. The fault report's table, the text summary and the AI export's `report.json` (`bars` and `unit`, instead of `days`) use the same ones (#129).
 - The fault report has **Every incident** (now section 5) before **What was measured** (now 6). Links to `#incidents` and `#what-was-measured` still work (#133).
+- **The fault report's charts suit the period.** A new chart shows the time down in each hour, day, week or month, with how many incidents of medium severity or worse started in it; up to 3 days it replaces Time of day, which stays for longer periods. Every chart along time has a grey dashed line with the date at each midnight, Monday, new month or new year, and labels to match, with none running into each other (#130).
 
 ### Fixed
 
 - **Time down comes only from logged dropouts**, in every chart and figure. A round every target missed, but too few in a row to be a dropout, was drawn as time down in the charts, Insights, the busy hours and the fault report's time of day; it's now counted as packet loss, by the loss rules too, so the minutes add up to the dropouts. Reports on days already logged are corrected too, as they're worked out from the raw log. "Packet loss while connected" is now "Packet loss outside dropouts" (#127).
 - Settings' **Remove …** button and `droptrace set --clear-removed` also take out v0.7.0-beta's old "Steps already taken" settings (`STEP_RESTARTED` and the rest), which stayed as "unknown setting" notes. Any that hold your own dates or notes are shown first, and it asks before removing them. The help DropTrace wrote above removed settings goes too; your own comments stay (#134).
 - Settings no longer scrolls sideways on a phone when a file's path is long (#134).
+- The fault report's Time of day and worst hours, over periods longer than about a month, put time down in the wrong hours: they now come from each dropout's own times (#130).
 
 ## v0.9.0-beta - 2026-12-29
 

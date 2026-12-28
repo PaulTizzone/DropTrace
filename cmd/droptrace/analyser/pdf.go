@@ -301,7 +301,7 @@ type chartSeries struct {
 // chart draws a line chart over the report's time buckets, shading downtime
 // red: one figure, described in words from the same numbers.
 func (p *pdf) chart(rep *Report, title, unit string, series []chartSeries, down []float64, threshold float64, h float64) {
-	p.ensure(h + 34)
+	p.ensure(h + 34 + markRow)
 	p.figure(chartAlt(rep, title, unit, series, down, threshold), func() { p.drawChart(rep, title, unit, series, down, threshold, h) })
 }
 
@@ -316,7 +316,7 @@ func (p *pdf) drawChart(rep *Report, title, unit string, series []chartSeries, d
 			lx += 22 + textWidth(s.name, 8, "F1")
 		}
 	}
-	p.y += 16
+	p.y += 16 + markRow
 	top := p.y
 	plotX, plotW := x0+34, w-34
 	maxV := 0.0
@@ -383,40 +383,8 @@ func (p *pdf) drawChart(rep *Report, title, unit string, series []chartSeries, d
 			fmt.Fprintf(p.cur, "S\n")
 		}
 	}
-	// time axis labels
-	// The ends are the report's own (its buckets can run a few minutes past
-	// either end, and the next day's 00:00 would name a day it doesn't cover).
-	labelT := func(i int) int64 {
-		t := rep.Series[0].T + int64(float64(n)*float64(rep.Step)*float64(i)/4)
-		return min(max(t, rep.From), rep.To)
-	}
-	format := chartTimeFormat(rep.To-rep.From, labelT(0), labelT(4))
-	for i := 0; i <= 4; i++ {
-		t := labelT(i)
-		lx := plotX + plotW*float64(i)/4
-		s := time.Unix(t, 0).Format(format)
-		tw := textWidth(s, 7, "F1")
-		if i == 4 {
-			lx -= tw
-		} else if i > 0 {
-			lx -= tw / 2
-		}
-		p.text(lx, top+h+9, 7, "F1", cMuted, s)
-	}
+	p.chartAxis(rep, plotX, top, plotW, h)
 	p.y = top + h + 20
-}
-
-// chartTimeFormat is the time axis's label format: the time alone within a
-// day, the date with it when the chart runs into another day (so the labels
-// don't seem to go backwards at midnight, #114), the date alone past 2 days.
-func chartTimeFormat(span, first, last int64) string {
-	if span > 2*86400 {
-		return "Jan 2"
-	}
-	if time.Unix(first, 0).Format("2006-01-02") != time.Unix(last, 0).Format("2006-01-02") {
-		return "Jan 2 15:04"
-	}
-	return "15:04"
 }
 
 func niceMax(v float64) float64 {
@@ -848,8 +816,12 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		p.para(margin, full, 7.5, "F1", cMuted, PingNote)
 	}
 	if tt.DownSec > 0 || fs.Incidents > 0 {
-		p.subhead("Time of day")
-		p.hourBars(fs.HourDown, fs.HourInc)
+		p.subhead("Time down by " + rep.Unit)
+		p.barChart(rep, fs.BarInc)
+		if rep.Unit != UnitHour { // up to 3 days, the chart above has each hour
+			p.subhead("Time of day")
+			p.hourBars(fs.HourDown, fs.HourInc)
+		}
 		if len(fs.Worst) > 0 {
 			p.para(margin, pageW-2*margin, 8, "F1", cInk, "Worst hours: "+strings.Join(fs.Worst, "; ")+".")
 		}
@@ -892,7 +864,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	if any6 {
 		latS = append(latS, lat6)
 	}
-	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Red shading marks time when no internet target answered. The dashed amber line is the slow-connection threshold.")
+	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Red shading marks time when no internet target answered. The dashed amber line is the slow-connection threshold. "+markNote[rep.Unit])
 	p.y += 4
 	p.chart(rep, "Latency (average across targets)", "ms", latS, down, rep.Thresholds["latency"], 92)
 	p.chart(rep, "Packet loss outside dropouts", "%", []chartSeries{loss}, down, rep.Thresholds["loss"], 70)
@@ -1409,7 +1381,8 @@ func (p *pdf) hourBars(down [24]float64, inc [24]int) {
 			}
 			if inc[i] > 0 {
 				s := fmt.Sprint(inc[i])
-				p.rect(x+bw/2-5, top-2, 10, 9, cAmber)
+				box := math.Max(10, textWidth(s, 6, "F2")+3)
+				p.rect(x+bw/2-box/2, top-2, box, 9, cAmber)
 				p.text(x+bw/2-textWidth(s, 6, "F2")/2, top+5, 6, "F2", rgb{1, 1, 1}, s)
 			}
 			if i%3 == 0 {

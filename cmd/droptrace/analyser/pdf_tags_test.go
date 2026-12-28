@@ -387,7 +387,7 @@ func TestPDFAltText(t *testing.T) {
 	s := chartSeries{vals: []float64{20, 0, 300}, has: []bool{true, false, true}, name: "IPv4"}
 	got := chartAlt(rep, "Latency", "ms", []chartSeries{s}, []float64{0, 30, 0}, 150)
 	for _, want := range []string{"Chart: Latency, Mon 2 Mar 10:00 to Mon 2 Mar 10:03, a point every 1 minute",
-		"average 160 ms, lowest 20.0 ms, highest 300 ms (Mon 2 Mar 10:02)", "above the dashed line at 150 ms in 1 of 2 points", "during part of 1 point"} {
+		"average 160 ms, lowest 20.0 ms, highest 300 ms (Mon 2 Mar 10:02)", "above the threshold line at 150 ms in 1 of 2 points", "during part of 1 point"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("chartAlt = %q\nwant %q in it", got, want)
 		}
