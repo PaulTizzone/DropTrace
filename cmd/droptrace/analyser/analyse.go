@@ -68,8 +68,8 @@ type Analyser struct {
 	ids         map[string]int // event IDs given out this run, to keep them unique
 
 	minute            int64 // the minute being added up (its start, Unix)
-	minDown, minDown6 float64
 	inetAcc, inet6Acc acc
+	held              []*heldMinute      // finished minutes waiting for a streak of misses to settle (#127)
 	accs              map[string]*keyAcc // each probe key's pings this minute
 	dnsAcc, tcpAcc    logstore.CheckStat
 	dnsMs, tcpMs      float64
@@ -145,7 +145,7 @@ func (a *Analyser) resetRun(t time.Time) {
 	if !t.IsZero() {
 		a.minute = t.Unix() / 60 * 60
 	}
-	a.minDown, a.minDown6, a.inetAcc, a.inet6Acc = 0, 0, acc{}, acc{}
+	a.inetAcc, a.inet6Acc, a.held = acc{}, acc{}, nil
 	a.accs = map[string]*keyAcc{}
 	a.dnsAcc, a.tcpAcc, a.dnsMs, a.tcpMs = logstore.CheckStat{}, logstore.CheckStat{}, 0, 0
 	a.wifi = wifiState{}
@@ -490,7 +490,9 @@ func (a *Analyser) closeRun(t time.Time, ran string) {
 	}
 	a.endRest(t, "", ended)
 	a.Eng.Tick(t, true)
+	a.shortMisses()
 	a.flushMinute(t)
+	a.releaseMinutes()
 	detail := "the log ends at " + t.Format("15:04:05") + " with no STOP line"
 	if !killed {
 		detail = "ran for " + ran
@@ -556,8 +558,11 @@ func (a *Analyser) ping(t time.Time, rs []logstore.Reply) {
 		ps[i].record(sec, ok)
 		a.accFor(ps[i]).Add(ok, r.RTT)
 	}
-	a.group(t, &a.inet, "target", ps, rs, &a.inetAcc, &a.minDown)
-	a.group(t, &a.inet6, "target6", ps, rs, &a.inet6Acc, &a.minDown6)
+	a.group(t, &a.inet, "target", ps, rs, &a.inetAcc)
+	a.group(t, &a.inet6, "target6", ps, rs, &a.inet6Acc)
+	if len(a.inet.short) == 0 && len(a.inet6.short) == 0 {
+		a.releaseMinutes()
+	}
 	for i, p := range ps {
 		if p.kind == "gateway" {
 			a.single(t, p, rs[i].Fail == "")
@@ -684,7 +689,7 @@ func (a *Analyser) accFor(p *probe) *acc {
 // paused is a pause in the pings: the computer going to sleep at now, or the
 // first entry (at now) after no pings ran for a while. Nothing was measured
 // in it, so whatever was going on ends at the last ping before it (#125), and
-// half-counted misses are forgotten. After it a.pause waits up to a minute for
+// misses too few to be a dropout are packet loss (#127). After it a.pause waits up to a minute for
 // the network; anything still down then is new.
 func (a *Analyser) paused(now time.Time) {
 	t := a.pause.Last()
@@ -709,10 +714,12 @@ func (a *Analyser) paused(now time.Time) {
 			a.dropoutEnded(t, pd)
 		}
 	}
+	a.shortMisses()
 	if now.Unix()/60*60 != a.minute || a.pause.Asleep() {
 		a.flushMinute(t)
 		a.minute = 0
 	}
+	a.releaseMinutes()
 	a.endRest(t, note, "Ended because monitoring paused (the last ping was at "+t.Format("15:04:05")+").")
 	a.Eng.Pause(t)
 	a.resumed = now
@@ -765,8 +772,10 @@ func (a *Analyser) feedRules(t time.Time, ps []*probe, rs []logstore.Reply) {
 }
 
 // group works out dropouts for a set of targets: a dropout is only declared
-// when every target in the set misses DropAfter rounds in a row.
-func (a *Analyser) group(t time.Time, g *dgroup, kind string, ps []*probe, rs []logstore.Reply, ga *acc, minDown *float64) {
+// when every target in the set misses DropAfter rounds in a row. Fewer than
+// that are packet loss, once an answer (or the end of the pings) settles it
+// (#127): only a dropout is time down.
+func (a *Analyser) group(t time.Time, g *dgroup, kind string, ps []*probe, rs []logstore.Reply, ga *acc) {
 	var members []int
 	allFail := true
 	for i, p := range ps {
@@ -781,13 +790,17 @@ func (a *Analyser) group(t time.Time, g *dgroup, kind string, ps []*probe, rs []
 	g.After = a.cfg.DropAfter
 	started, ended := g.Round(t, !allFail)
 	if allFail {
-		*minDown += a.cfg.PingEvery.Seconds()
-		if started {
+		switch {
+		case started:
+			g.short = nil
 			a.startDropout(t, g)
+		case !g.Down():
+			g.short = append(g.short, shortMiss{t.Unix(), len(members)})
 		}
 		return
 	}
 	// At least one target answered: the connection is up.
+	a.lose(g, ga)
 	var back []string
 	for _, i := range members {
 		ga.Add(rs[i].Fail == "", rs[i].RTT)
@@ -843,6 +856,7 @@ func (a *Analyser) singleEnded(t time.Time, p *probe, since time.Time, note stri
 // ---- dropouts ----
 
 func (a *Analyser) startDropout(t time.Time, g *dgroup) {
+	g.spans = append(g.spans, downSpan{from: g.Since().Unix()})
 	g.id = a.newID(g.evType, g.Since())
 	title, group := "Internet dropout", "internet"
 	pd := &pendingDrop{id: g.id, start: g.Since(), evType: g.evType, traceDone: true}
@@ -872,6 +886,9 @@ func (a *Analyser) endDropout(t time.Time, g *dgroup, note string, back []string
 	pd := g.pend
 	start := g.Since()
 	g.Clear()
+	if n := len(g.spans); n > 0 {
+		g.spans[n-1].to = t.Unix()
+	}
 	d := t.Sub(start)
 	if pd == nil {
 		return
@@ -1029,15 +1046,14 @@ func (a *Analyser) dropoutEnded(t time.Time, pd *pendingDrop) {
 
 // ---- every minute ----
 
-// flushMinute gives out the minute being added up, and starts the next.
+// flushMinute finishes the minute being added up, and starts the next. The
+// minute is given out by releaseMinutes.
 func (a *Analyser) flushMinute(next time.Time) {
 	if a.minute == 0 {
 		return
 	}
 	mt := time.Unix(a.minute, 0)
-	rec := logstore.Rec{K: "m", U: a.minute, P: map[string]logstore.Stat{}, Down: min(60, int(math.Round(a.minDown))), Down6: min(60, int(math.Round(a.minDown6)))}
-	// The internet: all IPv4 targets together, leaving out rounds inside a
-	// dropout (those count as downtime instead).
+	rec := logstore.Rec{K: "m", U: a.minute, P: map[string]logstore.Stat{}}
 	jitOf := func(kind string) float64 {
 		var jits []float64
 		for _, k := range human.SortedKeys(a.accs) {
@@ -1046,16 +1062,6 @@ func (a *Analyser) flushMinute(next time.Time) {
 			}
 		}
 		return human.Round1(human.Mean(jits))
-	}
-	is := a.inetAcc.Stat("")
-	is.Jit = jitOf("target")
-	if a.inetAcc.sent > 0 || a.minDown > 0 {
-		rec.I = &is
-	}
-	if a.inet6Acc.sent > 0 || a.minDown6 > 0 {
-		s6 := a.inet6Acc.Stat("")
-		s6.Jit = jitOf("target6")
-		rec.I6 = &s6
 	}
 	for k, x := range a.accs {
 		if x.sent > 0 {
@@ -1080,7 +1086,7 @@ func (a *Analyser) flushMinute(next time.Time) {
 	why := a.Eng.QualityTitles()
 	rec.Deg = why
 	rec.Wifi = a.wifi.minute(mt)
-	a.rec(rec)
+	a.held = append(a.held, &heldMinute{rec: rec, inet: a.inetAcc, inet6: a.inet6Acc, jit: jitOf("target"), jit6: jitOf("target6")})
 	switch {
 	case why != "" && !a.Degraded:
 		a.Degraded, a.degStart, a.degWhy = true, mt, why
@@ -1096,7 +1102,6 @@ func (a *Analyser) flushMinute(next time.Time) {
 		a.event(next, logstore.Rec{Type: "degraded", ID: a.degID, Start: a.degStart.Unix(), End: mt.Unix(), Dur: d.Seconds(), Title: "Degraded connection", Detail: a.degWhy})
 	}
 	a.inetAcc, a.inet6Acc = acc{}, acc{}
-	a.minDown, a.minDown6 = 0, 0
 	a.accs = map[string]*keyAcc{}
 	a.dnsAcc, a.tcpAcc = logstore.CheckStat{}, logstore.CheckStat{}
 	a.dnsMs, a.tcpMs = 0, 0
@@ -1107,6 +1112,91 @@ func (a *Analyser) flushMinute(next time.Time) {
 		i++
 	}
 	a.tcpHist = a.tcpHist[i:]
+}
+
+// heldMinute is a finished minute whose time down and loss can still change:
+// a streak of misses going on at its end may turn out to be a dropout.
+type heldMinute struct {
+	rec         logstore.Rec
+	inet, inet6 acc
+	jit, jit6   float64
+}
+
+// shortMiss is a round every target of a group missed, not (yet) part of a
+// dropout: when, and how many targets.
+type shortMiss struct {
+	at int64
+	n  int
+}
+
+// downSpan is one dropout's time (Unix); to is 0 while it's going on.
+type downSpan struct{ from, to int64 }
+
+// downIn is how many seconds of a group's dropouts are in the minute from m.
+func (g *dgroup) downIn(m int64) int {
+	var n int64
+	for _, s := range g.spans {
+		to := s.to
+		if to == 0 {
+			to = m + 60
+		}
+		n += max(0, min(to, m+60)-max(s.from, m))
+	}
+	return int(min(60, n))
+}
+
+// lose counts a group's settled misses as packet loss, each in its own
+// minute: they were too few to be a dropout.
+func (a *Analyser) lose(g *dgroup, now *acc) {
+	for _, s := range g.short {
+		to := now
+		for _, h := range a.held {
+			if h.rec.U != s.at/60*60 {
+				continue
+			}
+			if to = &h.inet; g == &a.inet6 {
+				to = &h.inet6
+			}
+		}
+		for range s.n {
+			to.Add(false, 0)
+		}
+	}
+	g.short = nil
+}
+
+// shortMisses settles the misses still in a streak when the pings stop or
+// pause: no dropout was logged for them, so they're packet loss.
+func (a *Analyser) shortMisses() {
+	a.lose(&a.inet, &a.inetAcc)
+	a.lose(&a.inet6, &a.inet6Acc)
+}
+
+// releaseMinutes gives out the finished minutes, once no streak of misses is
+// undecided. Time down is the dropouts' own time, so the minutes add up to
+// them. The loss, latency and jitter are all the group's targets together,
+// leaving out rounds inside a dropout.
+func (a *Analyser) releaseMinutes() {
+	for _, h := range a.held {
+		h.rec.Down, h.rec.Down6 = a.inet.downIn(h.rec.U), a.inet6.downIn(h.rec.U)
+		if h.inet.sent > 0 || h.rec.Down > 0 {
+			s := h.inet.Stat("")
+			s.Jit = h.jit
+			h.rec.I = &s
+		}
+		if h.inet6.sent > 0 || h.rec.Down6 > 0 {
+			s := h.inet6.Stat("")
+			s.Jit = h.jit6
+			h.rec.I6 = &s
+		}
+		a.rec(h.rec)
+		for _, g := range []*dgroup{&a.inet, &a.inet6} {
+			for len(g.spans) > 0 && g.spans[0].to != 0 && g.spans[0].to <= h.rec.U+60 {
+				g.spans = g.spans[1:]
+			}
+		}
+	}
+	a.held = nil
 }
 
 // ---- sleep ----
@@ -1309,6 +1399,8 @@ type dgroup struct {
 	evType string // "dropout" or "ipv6"
 	id     string
 	pend   *pendingDrop // the dropout going on
+	short  []shortMiss  // misses in a row that aren't a dropout yet
+	spans  []downSpan   // the dropouts in the minutes not given out yet
 }
 
 // pendingDrop is a dropout whose record waits for it to end and for its

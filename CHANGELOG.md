@@ -8,10 +8,12 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Changed
 
+- **A dropout is now 3 lost in a row by default**, not 2: `EVENT_DROPOUT="high | all targets | 3 lost in a row"`. It also decides when a single target or the router counts as down. An installed `events.conf` keeps the count it has: to change it, Settings → Event rules → Dropout → Edit, or `sudo droptrace set "EVENT_DROPOUT=high | all targets | 3 lost in a row"`. Days already logged keep the count they were logged with (#127).
 - Settings → Event rules: the Dropout rule shows **Always on** with the reason, instead of a greyed-out switch that looked like a fault. Its severity, count, alerts and cooldown can still be edited (#128).
 
 ### Fixed
 
+- **Time down comes only from logged dropouts**, in every chart and figure. A round every target missed, but too few in a row to be a dropout, was drawn as time down in the charts, Insights, the busy hours and the fault report's time of day; it's now counted as packet loss, by the loss rules too, so the minutes add up to the dropouts. Reports on days already logged are corrected too, as they're worked out from the raw log. "Packet loss while connected" is now "Packet loss outside dropouts" (#127).
 - Settings' **Remove …** button and `droptrace set --clear-removed` also take out v0.7.0-beta's old "Steps already taken" settings (`STEP_RESTARTED` and the rest), which stayed as "unknown setting" notes. Any that hold your own dates or notes are shown first, and it asks before removing them. The help DropTrace wrote above removed settings goes too; your own comments stay (#134).
 - Settings no longer scrolls sideways on a phone when a file's path is long (#134).
 

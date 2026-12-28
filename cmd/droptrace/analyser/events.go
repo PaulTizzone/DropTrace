@@ -88,10 +88,17 @@ type ruleState struct {
 	since   time.Time   // first loss of the current streak
 	hits    []time.Time // the last N matching pings ("within")
 	win     *window
+	short   []shortSample // rounds every target missed, waiting to see if they're a dropout (#127)
 	shownAt time.Time
 	shown   bool // this state's start was shown (not inside a cooldown)
 	rule    config.Rule
 	subj    Subject
+}
+
+// shortSample is one of a rule's samples, with its time.
+type shortSample struct {
+	t time.Time
+	x Sample
 }
 
 // EngineOut is where the engine's results go.
@@ -263,8 +270,9 @@ func GroupSample(ss []Sample) Sample {
 // Ping feeds one subject's sample for a round. inetDown is the internet in a
 // dropout; allFail is every internet target missing this round. Targets'
 // losses during a dropout are part of the dropout, not events of their own,
-// and quality (loss, latency, jitter) is only judged while the connection is
-// up: dropouts are counted as downtime instead.
+// and quality (loss, latency, jitter) is only judged outside dropouts, which
+// are counted as downtime instead. Rounds every target missed count towards
+// it once a reply shows they were too few to be a dropout (#127).
 func (e *RulesEngine) Ping(t time.Time, s Subject, x Sample, inetDown, allFail bool) {
 	if e == nil {
 		return
@@ -307,12 +315,18 @@ func (e *RulesEngine) Ping(t time.Time, s Subject, x Sample, inetDown, allFail b
 			}
 		case config.CondLoss, config.CondLatency, config.CondJitter:
 			if skipQuality {
+				if st.short = append(st.short, shortSample{t, x}); inetDown {
+					st.short = nil
+				}
 				continue
 			}
-			if st.win == nil {
-				st.win = newWindow(t, c.For)
+			for _, s := range append(st.short, shortSample{t, x}) {
+				if st.win == nil {
+					st.win = newWindow(s.t, c.For)
+				}
+				st.win.add(s.t, s.x)
 			}
-			st.win.add(t, x)
+			st.short = nil
 			v, full := st.win.value(t, c.Kind)
 			lim := e.Limit(c, s)
 			over := full && v > lim
@@ -735,7 +749,7 @@ func (e *RulesEngine) Reset() {
 		return
 	}
 	for _, st := range e.st {
-		st.streak, st.since, st.hits, st.win = 0, time.Time{}, nil, nil
+		st.streak, st.since, st.hits, st.win, st.short = 0, time.Time{}, nil, nil, nil
 	}
 	e.prevRTT = map[string]float64{}
 }

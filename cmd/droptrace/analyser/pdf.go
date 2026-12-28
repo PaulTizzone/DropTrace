@@ -804,7 +804,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		pdfLink{dest: "incidents", alt: "Each incident, in 6 Every incident"})
 	p.y += 60
 	p.statBox(margin, p.y, bw, "Latency", human.Ms(tt.AvgLatency)+" ms", "95% under "+human.Ms(tt.P95Latency)+" ms", cBlue, pdfLink{})
-	p.statBox(margin+(bw+8), p.y, bw, "Packet loss", fmt.Sprintf("%.2f%%", tt.AvgLoss), "while connected", cBlue, pdfLink{})
+	p.statBox(margin+(bw+8), p.y, bw, "Packet loss", fmt.Sprintf("%.2f%%", tt.AvgLoss), "outside dropouts", cBlue, pdfLink{})
 	p.statBox(margin+2*(bw+8), p.y, bw, "Jitter", human.Ms(tt.AvgJitter)+" ms", "average", cBlue, pdfLink{})
 	p.statBox(margin+3*(bw+8), p.y, bw, "Degraded", fmt.Sprintf("%d min", tt.DegradedMin), human.Plural("period", tt.Degraded), cAmber, pdfLink{})
 	p.y += 64
@@ -895,7 +895,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Red shading marks time when no internet target answered. The dashed amber line is the slow-connection threshold.")
 	p.y += 4
 	p.chart(rep, "Latency (average across targets)", "ms", latS, down, rep.Thresholds["latency"], 92)
-	p.chart(rep, "Packet loss while connected", "%", []chartSeries{loss}, down, rep.Thresholds["loss"], 70)
+	p.chart(rep, "Packet loss outside dropouts", "%", []chartSeries{loss}, down, rep.Thresholds["loss"], 70)
 	p.chart(rep, "Jitter", "ms", []chartSeries{jit}, down, rep.Thresholds["jitter"], 70)
 	if anyDNS {
 		p.chart(rep, "DNS lookup and TCP connect time", "ms", []chartSeries{dns, tcp}, down, 0, 70)

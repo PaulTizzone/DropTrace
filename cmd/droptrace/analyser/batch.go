@@ -340,7 +340,7 @@ func settingsKey(cfg *config.Config, base *Baseline) string {
 
 // dayResultFormat changes when DayResult does, or what's concluded for it, so
 // a cache made by a build with the same version number isn't read wrongly.
-const dayResultFormat = 3
+const dayResultFormat = 4
 
 // dayKey stamps a day's result: the analyser's version, the settings, and
 // the files read for it. ok is false when the day has no raw log.

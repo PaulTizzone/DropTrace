@@ -1061,7 +1061,7 @@ function renderOverview() {
       tile("Dropouts · 24h", String(t.dropouts), "", t.dropouts ? "longest " + fmtDur(t.longest_sec) : "none", t.dropouts ? "bad" : "ok"),
       tile("Time down · 24h", fmtDur(t.down_sec), "", t.ipv6_dropouts ? t.ipv6_dropouts + " IPv6 dropouts" : "all targets unreachable"),
       tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
-      tile("Packet loss", fmtPct(t.avg_loss), "", "while connected"),
+      tile("Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
       tile("Jitter", fmtMs(t.avg_jitter), "ms", t.degraded_min ? t.degraded_min + " min degraded" : "no degraded minutes"));
     $("#ov-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
     drawGraphs("ov", r);
@@ -1174,7 +1174,7 @@ function renderDetails() {
     tile("Dropouts", String(t.dropouts), "", t.ipv6_dropouts ? "+ " + t.ipv6_dropouts + " IPv6" : "all targets unreachable", t.dropouts ? "bad" : "ok"),
     tile("Time down", fmtDur(t.down_sec), "", "longest " + fmtDur(t.longest_sec)),
     tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
-    tile("Packet loss", fmtPct(t.avg_loss), "", "while connected"),
+    tile("Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
     tile("Jitter", fmtMs(t.avg_jitter), "ms", "average"),
     tile("Degraded", String(t.degraded_min), "min", t.degraded + (t.degraded === 1 ? " period" : " periods")),
     tile("DNS", fmtMs(t.dns_avg_ms), "ms", t.dns_outages + " outages · " + fmtPct(t.dns_fail_pct, 1) + " failed"),

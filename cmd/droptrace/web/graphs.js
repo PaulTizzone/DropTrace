@@ -32,7 +32,7 @@ const DASHED = "Dashed: the degraded threshold.";
 const GRAPHS = {
   "ov-lat": { tab: "ov", title: "Latency", file: "latency", note: RED + " " + DASHED, marks: true, line: r => timed(r, { unit: "ms", down: col(r, p => p.down), threshold: r.thresholds.latency,
     series: [{ name: "Latency", color: "var(--series-1)", values: col(r, p => (p.has ? positive(p.lat) : null)) }] }) },
-  "ov-loss": { tab: "ov", title: "Packet loss while connected", file: "packet-loss", note: RED + " " + DASHED, marks: true, line: r => timed(r, { unit: "%", down: col(r, p => p.down), threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2),
+  "ov-loss": { tab: "ov", title: "Packet loss outside dropouts", file: "packet-loss", note: RED + " " + DASHED, marks: true, line: r => timed(r, { unit: "%", down: col(r, p => p.down), threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2),
     series: [{ name: "Loss", color: "var(--series-2)", values: col(r, p => (p.has ? p.loss : null)) }] }) },
   "dt-lat": { tab: "dt", title: "Latency", file: "latency", note: "Average across the internet targets. " + RED + " " + DASHED, marks: true, line: (r, lines) => {
     const series = [{ name: "IPv4", color: "var(--series-1)", values: col(r, p => (p.has ? positive(p.lat) : null)) }];
@@ -40,7 +40,7 @@ const GRAPHS = {
     return timed(r, { unit: "ms", down: col(r, p => p.down), threshold: r.thresholds.latency, series,
       extra: i => { const p = r.series[i]; return p.has && p.lmax ? el("div", { class: "tt-row" }, el("span", { text: "min / max" }), el("span", { text: fmtMs(p.lmin) + " / " + fmtMs(p.lmax) + " ms" })) : null; } });
   } },
-  "dt-loss": { tab: "dt", title: "Packet loss while connected", file: "packet-loss", note: RED + " " + DASHED, marks: true, line: (r, lines) => {
+  "dt-loss": { tab: "dt", title: "Packet loss outside dropouts", file: "packet-loss", note: RED + " " + DASHED, marks: true, line: (r, lines) => {
     const series = [{ name: "IPv4", color: "var(--series-2)", values: col(r, p => (p.has ? p.loss : null)) }];
     if (lines.six) series.push({ name: "IPv6", color: "var(--series-7)", values: col(r, p => (p.lat6 > 0 || p.loss6 > 0 ? p.loss6 : null)) });
     return timed(r, { unit: "%", down: col(r, p => p.down), threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2), series });

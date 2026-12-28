@@ -48,7 +48,7 @@ Arithmetic on the measurements, no judgement: `report.json`'s `totals`, `days`, 
 
 - Uptime is the time monitored, less the time in dropouts, as a share of the time monitored (minutes with data).
 - Latency is the average reply time across the internet targets. Jitter is the average difference between one reply time and the next, for each target, averaged across them.
-- `totals.avg_loss` is packet loss while connected: dropouts are counted as downtime, not loss. Each probe's own loss (`probes`) includes dropouts.
+- `totals.avg_loss` is packet loss outside dropouts: a dropout is counted as downtime, not loss, and a round every target missed that didn't become a dropout is loss. Each probe's own loss (`probes`) includes dropouts.
 
 ### 3. DropTrace's conclusions
 
