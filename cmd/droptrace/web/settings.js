@@ -383,8 +383,10 @@
 
   // clearRemoved takes the lines of settings DropTrace no longer has out of
   // the files, nothing else: only that key is sent, so other edits on the
-  // page stay unsaved (#107).
+  // page stay unsaved (#107). Lines with the person's own dates and notes are
+  // shown first (#134).
   async function clearRemoved() {
+    if ((S.data.removed_notes || []).length && !await okToClear(S.data.removed_notes)) return;
     S.saving = true;
     render();
     try {
@@ -403,6 +405,24 @@
     }
     S.saving = false;
     await load(true);
+  }
+
+  function okToClear(notes) {
+    return new Promise(done => {
+      const cancel = h("button", { class: "btn", onclick: () => close(false) }, "Cancel");
+      const back = h("div", { class: "dlg-back", onclick: e => { if (e.target === back) close(false); } },
+        h("div", { class: "card dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "clear-dlg-title" },
+          h("h2", { id: "clear-dlg-title", text: "Remove your old dates and notes?" }),
+          h("div", { class: "dlg-body" },
+            h("p", { text: "These old settings hold your own dates and notes. The Diagnostics tab replaces them: add there anything you want to keep, as removing them can't be undone." }),
+            h("ul", { class: "clear-notes" }, notes.map(n => h("li", null, h("b", { text: n.label + ": " }), n.value)))),
+          h("div", { class: "dlg-btns" }, cancel, h("button", { class: "btn primary", onclick: () => close(true) }, "Remove them"))));
+      const onKey = e => { if (e.key === "Escape") close(false); };
+      function close(yes) { document.removeEventListener("keydown", onKey); back.remove(); done(yes); }
+      document.addEventListener("keydown", onKey);
+      document.body.append(back);
+      cancel.focus();
+    });
   }
 
   /* ---------- the page ---------- */
@@ -609,12 +629,13 @@
       S.ruleInfo[k] = await ruleInfo(k, value);
       set(k, S.ruleInfo[k].canonical || value, true);
     });
-    if (locked || info.error) { sw.disabled = true; sw.title = locked ? "The dropout rule decides when the internet counts as down, so it's always on." : "Fix this rule first."; }
+    if (info.error) { sw.disabled = true; sw.title = "Fix this rule first."; }
     return h("div", { class: "rule-row set-field", "data-key": k },
-      sw,
+      locked && !info.error ? h("span", { class: "badge always-on", text: "Always on" }) : sw,
       h("div", { class: "rule-main" },
         h("div", { class: "rule-title" }, h("span", { text: info.title }), isCustom(k) ? h("span", { class: "badge", text: "yours" }) : null),
         h("div", { class: "small muted", text: info.error ? S.values[k] : info.sentence }),
+        locked ? h("div", { class: "small muted", text: "It decides when the internet counts as down, so it can't be turned off. Edit changes its severity, count, alerts and cooldown." }) : null,
         h("div", { class: "set-error small", "data-err": k })),
       h("div", { class: "rule-btns" },
         h("button", { class: "btn small-btn", onclick: () => openRuleDialog(k) }, "Edit"),
@@ -702,18 +723,19 @@
       const latencyLimit = d.cond === "slow" || d.cond === "latency";
       const limitSel = select([["LATENCY_HIGH", "High latency limit"], ["LATENCY_SEVERE", "Severe latency limit"], ["", "A set number…"]], d.limit, v => { d.limit = v; if (!v && !d.value) d.value = "200"; draw(); });
       const sevs = (locked ? SEVERITIES.filter(s => s !== "off") : SEVERITIES).map(s => [s, capFirst(s)]);
-      const watches = locked ? [["all targets", WATCH_NAMES["all targets"]]] : S.data.watches.map(w => [w, WATCH_NAMES[w] || w]);
+      const watches = S.data.watches.map(w => [w, WATCH_NAMES[w] || w]);
+      const fixed = t => h("span", { text: t }); // the Dropout rule's own parts: nothing to choose
       body.replaceChildren(...[
         isNew ? field("Name", text(d.name, { class: "wide", placeholder: "e.g. Google flaky", autofocus: true }, upd("name"))) : null,
         field("Severity", select(sevs, d.severity, upd("severity"))),
-        field("Watch", select(watches, d.watch, upd("watch", true)),
+        field("Watch", locked ? fixed(WATCH_NAMES["all targets"]) : select(watches, d.watch, upd("watch", true)),
           d.watch === "target" ? text(d.ip, { class: "ip", placeholder: "8.8.8.8" }, upd("ip")) : null,
           d.watch === "lan" ? text(d.ip, { class: "ip", placeholder: "192.168.1.2" }, upd("ip")) : null,
           d.watch === "hop" ? numberInput(d.hop, { min: 1, max: 64, class: "num" }, upd("hop")) : null),
-        field("Condition", select((locked ? ["lost"] : conds).map(c => [c, COND_NAMES[c] || c]), d.cond, upd("cond", true))),
+        field("Condition", locked ? fixed(COND_NAMES.lost) : select(conds.map(c => [c, COND_NAMES[c] || c]), d.cond, upd("cond", true))),
         counted || d.cond === "dropouts" ? field(d.cond === "dropouts" ? "How many" : "How many",
           numberInput(d.count, { min: 1, max: 10000, class: "num" }, v => { d.count = v; draw(); }),
-          counted ? select((Number(d.count) === 1 && !locked ? [["each", "each one"]] : []).concat([["row", "in a row"]], locked ? [] : [["within", "within…"]]), d.mode, upd("mode", true)) : null,
+          locked ? fixed("in a row") : counted ? select((Number(d.count) === 1 ? [["each", "each one"]] : []).concat([["row", "in a row"], ["within", "within…"]]), d.mode, upd("mode", true)) : null,
           (counted && d.mode === "within") || d.cond === "dropouts" ? text(d.window, { class: "num", placeholder: "60s" }, upd("window")) : null) : null,
         latencyLimit ? field("Slower than", limitSel, !d.limit ? numberInput(d.value, { min: 1, class: "num" }, upd("value")) : null, !d.limit ? h("span", { class: "muted", text: "ms" }) : null) : null,
         d.cond === "loss" ? field("More than", numberInput(d.value || "10", { min: 0.1, max: 99, step: 0.5, class: "num" }, upd("value")), h("span", { class: "muted", text: "% of pings" })) : null,

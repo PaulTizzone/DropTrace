@@ -63,9 +63,10 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
   set KEY=value [KEY=value ...]
                       Change settings (as root) and restart the service. Only
                       those lines of the config change.
-  set --clear-removed
+  set --clear-removed [--yes]
                       Take the lines of settings DropTrace no longer has out of
-                      the config files (as root).
+                      the config files (as root). Any with your own
+                      dates or notes are shown first; --yes doesn't ask.
   logs-access         Let your account read the logs (sudo droptrace logs-access):
                       adds it to the droptrace-logs group. Log out and back in
                       once for it to take effect.
@@ -81,6 +82,7 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
 // Same checks and same careful file edit as the Settings page, then a restart.
 func cmdSet(cfgPath string, opts []string) int {
 	platform.NeedRoot("changing settings")
+	opts, yes := takeYes(opts)
 	changes, err := config.SetArgs(opts, os.Stdin, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", about.Name, err)
@@ -92,6 +94,9 @@ func cmdSet(cfgPath string, opts []string) int {
 			fmt.Println("No removed settings in the config files: nothing to clear.")
 			return 0
 		}
+	} else if ok && !yes && !okToClear(config.RemovedNotes(cfgPath)) {
+		fmt.Println("Nothing was changed.")
+		return 1
 	}
 	b, _ := json.Marshal(changes)
 	code := applyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)}, config.ChangeCommand)

@@ -19,9 +19,10 @@ const platformUsage = `  install [KEY=value ...] [--server | --http] [--no-dynam
   set KEY=value [KEY=value ...]
                       Change settings (as administrator) and restart the service.
                       Only those lines of the config change.
-  set --clear-removed
+  set --clear-removed [--yes]
                       Take the lines of settings DropTrace no longer has out of
-                      the config files (as administrator).
+                      the config files (as administrator). Any with your own
+                      dates or notes are shown first; --yes doesn't ask.
   tray                Open the desktop app (droptrace-gui.exe does this by itself).
 ` + updateUsage
 

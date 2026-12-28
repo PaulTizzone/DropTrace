@@ -272,7 +272,11 @@ func SaveConfigSet(main string, changes map[string]string, create bool) error {
 		if !exists {
 			text = DefaultConfigText(f, nil)
 		}
-		writes = append(writes, write{set.Paths[f], updateConfigText(text, ch)})
+		text = updateConfigText(text, ch)
+		if clearRemoved {
+			text = dropRemovedHelp(text)
+		}
+		writes = append(writes, write{set.Paths[f], text})
 	}
 	for _, w := range writes {
 		if err := writeConfigFile(w.path, w.text); err != nil {

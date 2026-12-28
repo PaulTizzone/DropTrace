@@ -285,7 +285,8 @@ func withFile(file string, defs []settingDef) []settingDef {
 }
 
 // removedKeys are settings DropTrace no longer has, with what replaced them. `check`
-// and the Settings page point them out; they're otherwise ignored.
+// and the Settings page point them out; they're otherwise ignored. Every name a
+// release had is a setting or in here (testdata/released-settings.txt).
 var removedKeys = map[string]string{
 	"DROP_AFTER":          "EVENT_DROPOUT in events.conf decides when the internet counts as down",
 	"DEGRADED_LOSS":       "the EVENT_HEAVY_PACKET_LOSS rule in events.conf replaces it",
@@ -298,7 +299,16 @@ var removedKeys = map[string]string{
 	"TARGET":              "use TARGETS (a list); TARGET was the old scripts' setting",
 	"TRACE_PROTOCOL":      "DropTrace always traces with ICMP; TRACE_PROTOCOL was the old scripts' setting",
 	"EVENT_WRONG_NETWORK": "DropTrace no longer checks which network it's on: switch profiles by hand",
+	"STEP_RESTARTED":      stepsMoved,
+	"STEP_OTHER_CABLE":    stepsMoved,
+	"STEP_WIRED":          stepsMoved,
+	"STEP_NBN_LIGHTS":     stepsMoved,
+	"STEP_DEVICES_OFF":    stepsMoved,
+	"STEPS_OTHER":         stepsMoved,
 }
+
+// stepsMoved is what replaced v0.7.0-beta's steps already taken (#100, #134).
+const stepsMoved = "the Diagnostics tab replaces it"
 
 // ClearRemovedKey, as a change set to "1", takes the lines of removedKeys out
 // of the config files (#107): the Settings page's "Remove them" and
@@ -1451,7 +1461,7 @@ func DefaultConfigText(file string, overrides map[string]string) string {
 		}
 		if d.Section != section {
 			section = d.Section
-			b.WriteString("\n# ---- " + section + " " + strings.Repeat("-", 60-len(section)) + "\n")
+			b.WriteString("\n" + sectionLine(section) + "\n")
 		}
 		b.WriteString("\n")
 		for _, l := range strings.Split(d.Help, "\n") {
