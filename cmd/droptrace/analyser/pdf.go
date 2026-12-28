@@ -795,13 +795,13 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		dropColor = cRed
 	}
 	p.ensure(124)
-	// The counts jump to their lists: each dropout in 5, each incident in 6.
-	measured := pdfLink{dest: "what-was-measured", alt: "Each dropout, in 5 What was measured"}
+	// The counts jump to their lists: each dropout in 6, each incident in 5.
+	measured := pdfLink{dest: "what-was-measured", alt: "Each dropout, in 6 What was measured"}
 	p.statBox(margin, p.y, bw, "Uptime", fmt.Sprintf("%.3f%%", tt.UptimePct), "of the time monitored", upColor, pdfLink{})
 	p.statBox(margin+(bw+8), p.y, bw, "Dropouts", fmt.Sprint(tt.Dropouts), "all targets unreachable", dropColor, measured)
 	p.statBox(margin+2*(bw+8), p.y, bw, "Time down", human.Dur(time.Duration(tt.DownSec)*time.Second), "longest "+human.Dur(time.Duration(tt.LongestSec)*time.Second), dropColor, measured)
 	p.statBox(margin+3*(bw+8), p.y, bw, "Incidents", fmt.Sprint(fs.Incidents), fmt.Sprintf("%d critical · %d high", fs.BySeverity["critical"], fs.BySeverity["high"]), sevColor["high"],
-		pdfLink{dest: "incidents", alt: "Each incident, in 6 Every incident"})
+		pdfLink{dest: "incidents", alt: "Each incident, in 5 Every incident"})
 	p.y += 60
 	p.statBox(margin, p.y, bw, "Latency", human.Ms(tt.AvgLatency)+" ms", "95% under "+human.Ms(tt.P95Latency)+" ms", cBlue, pdfLink{})
 	p.statBox(margin+(bw+8), p.y, bw, "Packet loss", fmt.Sprintf("%.2f%%", tt.AvgLoss), "outside dropouts", cBlue, pdfLink{})
@@ -901,26 +901,8 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		p.chart(rep, "DNS lookup and TCP connect time", "ms", []chartSeries{dns, tcp}, down, 0, 70)
 	}
 
-	// 5 What was measured
-	p.heading("what-was-measured", "5  What was measured")
-	p.para(margin, pageW-2*margin, 8, "F1", cMuted, FactsNote)
-	p.y += 4
-	if len(rep.Facts) == 0 {
-		p.para(margin, pageW-2*margin, 9, "F1", cInk, "Nothing in this period.")
-	} else {
-		var frows [][]string
-		for i := len(rep.Facts) - 1; i >= 0 && len(frows) < 400; i-- { // newest first
-			f := rep.Facts[i]
-			frows = append(frows, []string{time.Unix(f.Start, 0).Format("2006-01-02 15:04:05"), f.Lasted, f.What, f.Measured})
-		}
-		p.table([]string{"When", "Lasted", "What happened", "Measured"}, []float64{.17, .11, .24, .48}, frows, nil, false)
-		if len(rep.Facts) > 400 {
-			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d are listed; the rest are in events.csv in the evidence pack.", len(rep.Facts)))
-		}
-	}
-
-	// 6 Every incident
-	p.heading("incidents", fmt.Sprintf("6  Every incident (%d)", len(incs)))
+	// 5 Every incident
+	p.heading("incidents", fmt.Sprintf("5  Every incident (%d)", len(incs)))
 	var rows [][]string
 	// Each row's bar is the severity's colour, which the Severity column says.
 	var marks []rowMark
@@ -977,6 +959,24 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		p.table([]string{"When", "Lasted", "Severity", "What happened", "Where, and the verdict"}, []float64{.15, .09, .09, .33, .34}, rows, marks, false)
 		if len(incs) > 400 {
 			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d incidents are listed; the rest are in incidents.csv in the evidence pack.", len(incs)))
+		}
+	}
+
+	// 6 What was measured
+	p.heading("what-was-measured", "6  What was measured")
+	p.para(margin, pageW-2*margin, 8, "F1", cMuted, FactsNote)
+	p.y += 4
+	if len(rep.Facts) == 0 {
+		p.para(margin, pageW-2*margin, 9, "F1", cInk, "Nothing in this period.")
+	} else {
+		var frows [][]string
+		for i := len(rep.Facts) - 1; i >= 0 && len(frows) < 400; i-- { // newest first
+			f := rep.Facts[i]
+			frows = append(frows, []string{time.Unix(f.Start, 0).Format("2006-01-02 15:04:05"), f.Lasted, f.What, f.Measured})
+		}
+		p.table([]string{"When", "Lasted", "What happened", "Measured"}, []float64{.17, .11, .24, .48}, frows, nil, false)
+		if len(rep.Facts) > 400 {
+			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d are listed; the rest are in events.csv in the evidence pack.", len(rep.Facts)))
 		}
 	}
 

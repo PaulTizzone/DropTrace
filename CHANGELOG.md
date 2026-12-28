@@ -11,6 +11,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - **A dropout is now 3 lost in a row by default**, not 2: `EVENT_DROPOUT="high | all targets | 3 lost in a row"`. It also decides when a single target or the router counts as down. An installed `events.conf` keeps the count it has: to change it, Settings → Event rules → Dropout → Edit, or `sudo droptrace set "EVENT_DROPOUT=high | all targets | 3 lost in a row"`. Days already logged keep the count they were logged with (#127).
 - Settings → Event rules: the Dropout rule shows **Always on** with the reason, instead of a greyed-out switch that looked like a fault. Its severity, count, alerts and cooldown can still be edited (#128).
 - **Details' By day is now by hour, day, week or month**, whichever suits the period: hours up to 3 days, days up to 31, weeks up to six months, then months. Its chart has a dashed line with the date where each new day, week, month or year starts, and hours, days or weeks with no data are grey. The fault report's table, the text summary and the AI export's `report.json` (`bars` and `unit`, instead of `days`) use the same ones (#129).
+- The fault report has **Every incident** (now section 5) before **What was measured** (now 6). Links to `#incidents` and `#what-was-measured` still work (#133).
 
 ### Fixed
 

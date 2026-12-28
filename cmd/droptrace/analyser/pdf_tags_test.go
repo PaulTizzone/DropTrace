@@ -363,7 +363,7 @@ func TestPDFTagged(t *testing.T) {
 
 	// Reading order: the title, then the sections in order.
 	want := []string{"H1 Internet Fault Report", "H2 1 Service details", "H2 2 How it was tested", "H2 3 Normal for this connection vs what was seen", "H2 4 Fault summary",
-		"H2 5 What was measured", fmt.Sprintf("H2 6 Every incident (%d)", len(reportIncidents(rep))), "H2 7 Supporting evidence", "H2 8 Appendix"}
+		fmt.Sprintf("H2 5 Every incident (%d)", len(reportIncidents(rep))), "H2 6 What was measured", "H2 7 Supporting evidence", "H2 8 Appendix"}
 	if strings.Join(headings, "|") != strings.Join(want, "|") {
 		t.Errorf("headings in reading order:\n%q\nwant\n%q", headings, want)
 	}
