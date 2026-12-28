@@ -6,6 +6,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+## v0.9.0-beta - 2026-12-29
+
 ### Added
 
 - **Graphs open full screen**: click one in Details, or the Overview's latency and packet loss, and zoom in by dragging, the mouse wheel, a pinch or the buttons, with finer points as you go, down to one minute. Dropouts and incidents of medium severity or worse are marked: click one to see it in Details. Lines can be hidden, the period shown in Details, and the graph saved as an image (PNG) with its title, period and time zone ([Graphs](docs/dashboard.md#graphs), #116).
