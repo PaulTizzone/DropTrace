@@ -21,24 +21,6 @@ import (
 type trayWatch struct {
 	lastSeq int64
 	started bool
-	asked   string // the automatic profile already asked about (#118)
-}
-
-// toAsk is the notification for a network no profile knew, once for each
-// automatic profile, and not for one made a while before the app started.
-func (w *trayWatch) toAsk(s *engine.StatusSnapshot) (title, body string, ok bool) {
-	if s == nil || s.Stale || s.Auto == nil || s.Auto.Prompt == "" || s.Auto.Prompt == w.asked {
-		return "", "", false
-	}
-	w.asked = s.Auto.Prompt
-	if time.Since(time.Unix(s.Auto.PromptAt, 0)) > time.Hour {
-		return "", "", false
-	}
-	body = "Results here go in a profile of their own. Open DropTrace to name it, or to add it to one of your profiles."
-	if s.Auto.Suggest != "" {
-		body = "Results here go in a profile of their own. The Wi-Fi has the same name as one " + s.Auto.Suggest + " has been used on: open DropTrace to add it there, or to name it."
-	}
-	return "New network: " + s.Auto.Prompt, body, true
 }
 
 // toNotify picks the alert notes to show as desktop notifications: new since

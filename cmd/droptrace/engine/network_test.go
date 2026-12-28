@@ -4,7 +4,6 @@ package engine
 
 import (
 	"encoding/json"
-	"fmt"
 	"net"
 	"os"
 	"testing"
@@ -93,13 +92,11 @@ func TestWrongNetwork(t *testing.T) {
 	// No more than maxNetworks, the oldest going first.
 	nets := LoadNetworks(cfg.LogDir)
 	for i := 0; i < config.MaxNetworks+2; i++ {
-		nets = append(nets, knownNetwork{MAC: netprobe.NormalMAC(fmt.Sprintf("cc:cc:cc:cc:cc:%02x", i))})
+		nets = append(nets, knownNetwork{MAC: netprobe.NormalMAC("cc:cc:cc:cc:cc:0" + string(rune('0'+i)))})
 	}
-	if saveNetworks(cfg.LogDir, nets) == nil {
-		t.Fatal("more than MaxNetworks were kept")
-	}
-	if n := LoadNetworks(cfg.LogDir); len(n) != 2 {
-		t.Fatalf("a refused save changed the file: %+v", n)
+	saveNetworks(cfg.LogDir, nets)
+	if n := LoadNetworks(cfg.LogDir); len(n) != config.MaxNetworks || n[len(n)-1].MAC != "cc:cc:cc:cc:cc:05" {
+		t.Fatalf("kept %d: %+v", len(n), n)
 	}
 
 	// Forgotten: the next one is learned.

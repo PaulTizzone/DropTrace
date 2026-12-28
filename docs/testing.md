@@ -39,7 +39,6 @@ Once it's published, before the release counts as done:
 - [ ] Saving settings through pkexec (a password every time; only the app's own commands); `secrets.conf` shown as set / not set; **Test the saved one**
 - [ ] Profiles: new, switch with the service running (also from the tray's **Profiles** menu), rename, delete
 - [ ] Wrong-network warning with two profiles: on a second network (a phone hotspot) the banner and `EVENT_WRONG_NETWORK` appear within a minute or two; **Remember for** clears it; **Switch to** a profile that knows the network; `profile network list/add/forget`
-- [ ] Switching automatically (`profile auto on`, or the Profiles dialog): Wi-Fi off and on at home leaves one unbroken run; a phone hotspot makes an automatic profile and a notification; **Name it**; on another new network **Add to a profile**; back home switches by itself; sleep and wake at home and somewhere else; a VPN connected; `profile use` by hand stays until the network changes
 - [ ] Settings → **Web page**: turn it on with a user name and password (one pkexec prompt), the address and **Open** work from another machine, ufw/firewalld ports opened; turning it off closes them
 - [ ] The baseline measured on a real connection
 - [ ] A real dropout for each verdict (Wi-Fi off, router unplugged, the modem's WAN cable pulled), with `HOP_COUNT=auto`, the TCP checks every 2 s in the raw log, and the verdict with its evidence in the events log and the report

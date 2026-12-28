@@ -55,7 +55,7 @@ Lines in the system log:
 | `UPDATE FAILED` | An update didn't install, and why: the download failed, it didn't pass its check against the release's signed `SHA256SUMS`, the downloaded program wouldn't run, or the installer didn't start or stopped. An update whose installer ran but didn't install is noted when the monitor next starts ("DropTrace started again on" the old version) |
 | `BASELINE`, `WARNING`, `NOTE` | Measuring the baseline, and anything that needs your attention |
 | `CLEANUP` | A day's logs were deleted, and why |
-| `NETWORK` | The network a [profile](configuration.md#profiles) recognises, by its router (with the router's MAC address); and while profiles switch automatically, when results were held apart, whose logs they went in, and each switch or merge |
+| `NETWORK` | The network a [profile](configuration.md#profiles) recognises, by its router (with the router's MAC address) |
 | `PROFILES` | A profile was made, renamed, deleted or monitored from the web page, by whom and from where (in the monitored profile's system log; for Monitor, before the service restarts on the other) |
 | `WEB LOGIN` | Someone signed in to the web page, and with two-step sign-in, how: the authenticator app, or a recovery code and how many are left. Prometheus signing in to `/metrics`, which it does with every scrape, is logged once per address an hour, and again after a wrong login |
 | `WEB LOGIN FAILED` | A wrong login to the web page, and whether the user name, the password or two-step sign-in's code was wrong, or a code was used twice (none of them is logged) |

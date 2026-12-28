@@ -4,7 +4,6 @@ package backend
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -34,56 +33,8 @@ type Runner struct {
 	stopWeb func()
 }
 
-// RestartInApp restarts the monitor on the active profile, in user mode: the
-// desktop app running it sets it.
-var RestartInApp func() error
-
-// switcher is how the monitor switches profiles by itself (#118): through
-// the settings helper, which restarts the service, or in user mode directly.
-func switcher(action, name string) (string, error) {
-	if !platform.UserMode() {
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		defer cancel()
-		res, err := system.SubmitWebSave(ctx, system.WebSaveRequest{Kind: system.WebSaveAuto, Action: action, Name: name})
-		switch {
-		case err != nil:
-			return "", err
-		case !res.OK:
-			return "", errors.New(res.Error)
-		}
-		return res.Warn, nil
-	}
-	var warn string
-	var err error
-	switch action {
-	case engine.AutoUse:
-		warn, err = system.AutoProfileUse(name)
-	case engine.AutoNew:
-		err = system.AutoProfileNew(name)
-	case engine.AutoDrop:
-		return "", system.AutoProfileDrop(name)
-	}
-	if err != nil {
-		return "", err
-	}
-	go func() { // it stops this monitor first, which is still waiting for the answer
-		if err := RestartInApp(); err != nil {
-			platform.LogError("The monitor didn't start again after switching profiles: " + err.Error())
-		}
-	}()
-	return warn, nil
-}
-
 func StartMonitor(cfg *config.Config) (*Runner, error) {
 	system.RestrictLogUmask(cfg)
-	// Before anything reads or writes the logs: what the last run held, or was
-	// asked to merge, goes in them.
-	var auto *engine.AutoSwitch
-	if !platform.UserMode() || RestartInApp != nil {
-		if auto = engine.PrepareAuto(cfg); auto != nil {
-			auto.Do = switcher
-		}
-	}
 	store, err := logstore.NewStore(cfg.LogDir)
 	if err != nil {
 		return nil, fmt.Errorf("can't use LOG_DIR %s: %v", cfg.LogDir, err)
@@ -103,7 +54,7 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 	// follows it as the engine writes (dev-docs/design/architecture.md).
 	live := analyser.StartLive(cfg, notify, analyser.LiveOut{Events: store.Events, System: store.System})
 	mon := engine.NewMonitor(cfg, store, pinger)
-	mon.Live, mon.Signal, mon.Auto = live, live.Signal, auto
+	mon.Live, mon.Signal = live, live.Signal
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &Runner{cfg: cfg, Store: store, pinger: pinger, Mon: mon, live: live, notify: notify, cancel: cancel, done: make(chan struct{})}
 	go func() { mon.Run(ctx); close(r.done) }()

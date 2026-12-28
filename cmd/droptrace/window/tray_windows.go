@@ -310,8 +310,6 @@ func refreshTray() {
 	if cfg != nil {
 		if title, body, ok := tray.watch.toNotify(s, cfg.NotifySeverity); ok {
 			notify(title, body)
-		} else if title, body, ok := tray.watch.toAsk(s); ok {
-			notify(title, body)
 		}
 	}
 	changed := state != tray.state || tip != tray.tip

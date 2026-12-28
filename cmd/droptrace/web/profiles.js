@@ -3,23 +3,18 @@
    is monitored at a time; the window can show any of them. The server's web
    page shows the profile it's monitoring; while it may save (WEB_SETTINGS,
    #80) it can also make, monitor, rename and delete them, but not show
-   another, import, remember a network, rename the one being monitored
-   (unless it's an automatic one being named) or delete logs. */
+   another, import, remember a network, rename the one being monitored or
+   delete logs. */
 "use strict";
 
 (function () {
   const NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$/;
   const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
-  const MAX_NETWORKS = 32; // config.MaxNetworks
   const ICON = '<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M3 9.5a13 13 0 0 1 18 0M6.5 13a8 8 0 0 1 11 0M10 16.5a3 3 0 0 1 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19.5" r="1.3" fill="currentColor"/></svg>';
 
   const profiles = () => (state.status && state.status.profiles) || [];
   const shown = () => (state.status && state.status.profile) || "";
   const active = () => (state.status && state.status.active_profile) || "";
-  const automatic = p => ((state.status && state.status.automatic) || []).includes(p);
-  // asking is the automatic profile being monitored while it can still be
-  // added to another one (#118), or "".
-  const asking = () => (state.status && state.status.auto && state.status.auto.prompt) || "";
   const web = () => !!(state.status && state.status.web_page);
 
   // nameProblem says what's wrong with a name, or "" when it's fine.
@@ -138,15 +133,14 @@
     if ((s.profiles || []).length && canChange(s)) { // as for the profile button
       if (n.match) side.push(el("button", { class: "btn primary", onclick: () => confirmUse(n.match) }, "Switch to " + n.match));
       if (!s.web_page) side.push(el("button", { class: "btn" + (n.match ? "" : " primary"), onclick: () => confirmRemember(p, router, n.count) }, "Remember for " + p));
-      if (!s.auto_switch && !s.auto_switch_no) side.push(el("button", { class: "btn", onclick: offerAuto }, "Switch automatically…"));
     }
-    return { title: "Not " + p + "'s network", sub, side: side.length ? [el("div", { class: "row" }, side)] : [] };
+    return { title: "Not " + p + "'s network", sub, side };
   };
 
   function confirmRemember(name, router, count) {
     const d = dialog("Remember this network for " + name + "?", el("div", { class: "dlg-body" },
       el("p", { text: name + " then treats the router " + router + " as one of its own networks, as for a new router or a second one at the same place. Recording carries on as now." }),
-      el("p", { class: "muted small", text: "A profile remembers up to " + MAX_NETWORKS + " networks" + (count >= MAX_NETWORKS ? " (it has them all: clear them first with droptrace profile network forget " + name + ")" : "") + ". It asks for an administrator on a system install." })), [
+      el("p", { class: "muted small", text: "A profile remembers up to 4 networks" + (count >= 4 ? " (it has 4: the oldest is forgotten)" : "") + ". It asks for an administrator on a system install." })), [
       el("button", { class: "btn", onclick: () => d.close() }, "Cancel"),
       el("button", { class: "btn primary", onclick: async ev => {
         ev.target.disabled = true;
@@ -155,114 +149,23 @@
       } }, "Remember")]);
   }
 
-  /* ---------- switching automatically (#118) ---------- */
-
-  // autoRow is the switch for it, with what it does.
-  function autoRow() {
-    const s = state.status || {};
-    if (s.viewer) return null;
-    let on = !!s.auto_switch;
-    const no = s.auto_switch_no || "";
-    const b = el("button", { class: "switch" + (on ? " on" : ""), role: "switch", "aria-checked": String(on), "aria-label": "Switch profiles automatically",
-      disabled: (no && !on) || null, onclick: async () => {
-        b.disabled = true;
-        if (await run({ action: "auto", on: !on }, on ? "Profiles are switched only by you." : "Profiles switch when the network changes.")) on = !on;
-        b.disabled = false;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-checked", String(on));
-      } }, el("span", { class: "knob" }));
-    return el("div", { class: "profile-auto" }, b, el("div", null, el("b", { text: "Switch automatically when the network changes" }),
-      el("div", { class: "muted small", text: no ? "Not available here: " + no + "." :
-        "Monitors the profile that has been used on the network's router. A network no profile knows gets a new profile, which you can name or add to another one. For the whole computer." })));
-  }
-
-  function offerAuto() {
-    const d = dialog("Switch profiles automatically?", el("div", { class: "dlg-body" }, autoRow()), [
-      el("button", { class: "btn primary", onclick: () => d.close() }, "Close")]);
-  }
-
-  // autoBanner: a network no profile knew, with what to do about its new
-  // profile; or results held apart while the router is identified.
-  let later = ""; // the automatic profile put off with Later (the desktop windows have no sessionStorage)
-  window.autoBanner = function (s) {
-    const a = s.auto;
-    if (!a || s.viewer) return null;
-    const can = (s.profiles || []).length && canChange(s);
-    if (a.prompt && a.prompt === s.profile && later !== a.prompt) {
-      const side = can ? [el("div", { class: "row" },
-        el("button", { class: "btn", onclick: () => { later = a.prompt; refreshStatus(); } }, "Later"),
-        el("button", { class: "btn", onclick: () => openAddTo(a) }, "Add to a profile…"),
-        el("button", { class: "btn primary", onclick: () => openRename(a.prompt) }, "Name it…"))] : [];
-      return { title: "New network: recording to " + a.prompt, side,
-        sub: (a.no_router ? "This network's router couldn't be identified" : "No profile had been used on this network") + ", so its results have a profile of their own. " +
-          (a.suggest ? a.suggest + " has been used on Wi-Fi with the same name. " : "") + "It can be added to another profile only until the computer leaves this network." };
-    }
-    if (a.hold && s.now - a.hold > 15) {
-      return { title: "Working out which network this is", side: [],
-        sub: "Since " + fmtClockS(a.hold) + " (" + a.hold_why + ") results are kept apart, and go in the right profile's logs once the router is identified. Recording and alerts carry on; the history below stops there until then." };
-    }
-    if (a.warn) return { title: "The firewall still has another profile's web page settings", sub: a.warn, side: [] };
-    return null;
-  };
-
-  function openAddTo(a) {
-    const others = profiles().filter(p => p !== a.prompt);
-    const to = el("select", { "aria-label": "Add to" }, others.map(p => el("option", { value: p, text: p, selected: p === (a.suggest || others[0]) || null })));
-    const d = dialog("Add " + a.prompt + " to another profile", el("div", { class: "dlg-body" },
-      el("div", { class: "dlg-field" }, el("label", { text: "Add to" }), to),
-      el("p", { text: "Everything recorded in " + a.prompt + " goes on the end of that profile's logs, with its speed tests and Diagnostics entries. That profile is monitored from now on, and remembers this network. " + a.prompt + " is then removed." }),
-      el("p", { class: "muted small", text: "This can't be undone. " + (web() ? "The service restarts: the page comes back once it has." : "The service restarts, so it asks for an administrator on a system install.") })), [
-      el("button", { class: "btn", onclick: () => d.close() }, "Cancel"),
-      el("button", { class: "btn primary", onclick: async ev => {
-        ev.target.disabled = true;
-        if (await run({ action: "merge", name: to.value }, a.prompt + " was added to " + to.value + ".")) d.close();
-        else ev.target.disabled = false;
-      } }, "Add")]);
-  }
-
-  // The automatic profiles nobody named, to delete the ones picked.
-  function openTidy() {
-    const picks = profiles().filter(p => automatic(p) && p !== active()).map(p => ({ p, box: el("input", { type: "checkbox" }) }));
-    const logs = el("input", { type: "checkbox" });
-    const go = el("button", { class: "btn primary", disabled: true, onclick: async () => {
-      go.disabled = true;
-      const names = picks.filter(x => x.box.checked).map(x => x.p);
-      let ok = true;
-      if (web()) for (const name of names) ok = ok && await run({ action: "delete", name }, "Deleted " + name + ".");
-      else ok = await run({ action: "delete", names, logs: logs.checked }, "Deleted " + (names.length === 1 ? names[0] : names.length + " profiles") + ".");
-      if (ok) d.close(); else go.disabled = false;
-    } }, "Delete");
-    for (const x of picks) x.box.addEventListener("change", () => { go.disabled = !picks.some(y => y.box.checked); });
-    const d = dialog("Delete automatic profiles", el("div", { class: "dlg-body" },
-      el("div", { class: "profile-list" }, picks.map(x => el("label", { class: "profile-row pick" }, x.box, el("b", { text: x.p })))),
-      web() ? el("p", { class: "muted small", text: "Their settings are deleted. Their logs are kept (they're evidence: only the computer itself can delete them)." })
-        : el("label", { class: "row" }, logs, el("span", { text: "Also delete their logs (the evidence). This can't be undone." }))), [
-      el("button", { class: "btn", onclick: () => d.close() }, "Cancel"), go]);
-  }
-
   /* ---------- the profiles dialog ---------- */
 
   function openProfiles() {
     const list = el("div", { class: "profile-list" });
     const d = dialog("Profiles", el("div", { class: "dlg-body" },
       el("div", { class: "muted small", text: "Each profile has its own settings and logs, so a laptop used on several networks keeps each network's evidence apart. One is monitored at a time." }),
-      autoRow(), list), [
+      list), [
       el("button", { class: "btn", onclick: () => { d.close(); openNew(); } }, "New profile"),
       web() ? null : el("button", { class: "btn", title: "A new profile from a Viewer export: another computer's settings and logs", onclick: () => { d.close(); openImport(); } }, "Import…"),
       el("button", { class: "btn primary", onclick: () => d.close() }, "Close")]);
-    const all = profiles(), auto = all.filter(automatic);
-    for (const p of [...all.filter(p => !automatic(p)), ...auto]) {
-      if (p === auto[0]) {
-        list.append(el("div", { class: "row profile-group" }, el("span", { class: "muted small", text: "Automatic: for new networks, not named yet" }),
-          auto.some(p => p !== active()) ? el("button", { class: "btn small-btn", onclick: () => { d.close(); openTidy(); } }, "Delete…") : null));
-      }
+    for (const p of profiles()) {
       const isActive = p === active(), isShown = p === shown();
       const btns = [];
       if (!isShown && !web()) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); view(isActive ? "" : p); } }, "Show"));
       if (!isActive) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); confirmUse(p); } }, "Monitor"));
       if (p !== "default") {
-        if (p === asking()) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); openAddTo(state.status.auto); } }, "Add to…"));
-        if (!isActive || !web() || automatic(p)) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); openRename(p); } }, automatic(p) ? "Name" : "Rename"));
+        if (!isActive || !web()) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); openRename(p); } }, "Rename"));
         if (!isActive) btns.push(el("button", { class: "btn small-btn", onclick: () => { d.close(); openDelete(p); } }, "Delete"));
       }
       list.append(el("div", { class: "profile-row" + (isShown ? " shown" : "") },
@@ -297,7 +200,6 @@
       if (!ok) { create.disabled = false; return; }
       d.close();
       if (!web()) afterNew(name); // the web page shows only the profile being monitored
-      else if (canOffer()) offerAuto();
     } }, "Make it");
     const input = nameInput("", v => { name = v; const p = nameProblem(v); err.textContent = v ? p : ""; create.disabled = !!p; });
     input.addEventListener("keydown", e => { if (e.key === "Enter" && !create.disabled) create.click(); });
@@ -309,14 +211,10 @@
       el("button", { class: "btn", onclick: () => d.close() }, "Cancel"), create]);
   }
 
-  // canOffer: a second profile is when switching automatically starts to be useful.
-  const canOffer = () => state.status && !state.status.auto_switch && !state.status.auto_switch_no;
-
   // A new profile is shown straight away: offer to set it up for its network.
   function afterNew(name) {
     const d = dialog("Set up " + name + "?", el("div", { class: "dlg-body" },
-      el("p", { text: "The window now shows " + name + ". The Welcome wizard can fill in its service details (for the ISP report) and how to set its limits. Its baseline is measured once it's being monitored." }),
-      canOffer() ? autoRow() : null), [
+      el("p", { text: "The window now shows " + name + ". The Welcome wizard can fill in its service details (for the ISP report) and how to set its limits. Its baseline is measured once it's being monitored." })), [
       el("button", { class: "btn", onclick: () => d.close() }, "Later"),
       el("button", { class: "btn", onclick: () => { d.close(); confirmUse(name); } }, "Monitor it now"),
       window.openWizard ? el("button", { class: "btn primary", onclick: () => { d.close(); window.openWizard(); } }, "Welcome wizard") : null]);
@@ -368,16 +266,15 @@
 
   function openRename(old) {
     let name = old;
-    const naming = automatic(old); // it may keep the name it has
     const err = el("div", { class: "field-err small" });
-    const go = el("button", { class: "btn primary", disabled: !naming, onclick: async () => {
+    const go = el("button", { class: "btn primary", disabled: true, onclick: async () => {
       go.disabled = true;
-      if (await run({ action: "rename", name: old, to: name }, name === old ? old + " keeps its name." : "Renamed " + old + " to " + name + ".")) d.close();
+      if (await run({ action: "rename", name: old, to: name }, "Renamed " + old + " to " + name + ".")) d.close();
       else go.disabled = false;
-    } }, naming ? "Save" : "Rename");
-    const input = nameInput(old, v => { name = v; const p = v === old ? "" : nameProblem(v, old); err.textContent = p; go.disabled = !!p || (v === old && !naming); });
+    } }, "Rename");
+    const input = nameInput(old, v => { name = v; const p = v === old ? "" : nameProblem(v, old); err.textContent = p; go.disabled = !!p || v === old; });
     input.addEventListener("keydown", e => { if (e.key === "Enter" && !go.disabled) go.click(); });
-    const d = dialog((naming ? "Name " : "Rename ") + old, el("div", { class: "dlg-body" },
+    const d = dialog("Rename " + old, el("div", { class: "dlg-body" },
       el("div", { class: "dlg-field" }, el("label", { text: "New name" }), el("div", null, input, err)),
       el("div", { class: "muted small", text: "Its config and log folders are renamed too." + (old === active() ? " The service restarts to pick up the new name." : "") })), [
       el("button", { class: "btn", onclick: () => d.close() }, "Cancel"), go]);

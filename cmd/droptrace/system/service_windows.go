@@ -281,19 +281,6 @@ func prepareProfile(cfg *config.Config) error {
 	return SyncFirewall(cfg)
 }
 
-// prepareLogRoot makes the standard logs folder, for the service to write to.
-func prepareLogRoot() error {
-	root := config.LogRoot()
-	if platform.DirExists(root) {
-		return nil
-	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		return err
-	}
-	_, logs := folderSDDLs(readersFromFile())
-	return setLogFolder(root, logs)
-}
-
 func profileServiceRunning() bool {
 	st, _ := platform.QueryServiceState()
 	return st == platform.SvcRunning || st == platform.SvcStartPending

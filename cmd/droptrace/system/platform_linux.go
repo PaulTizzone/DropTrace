@@ -78,18 +78,6 @@ func prepareProfile(cfg *config.Config) error {
 	return nil
 }
 
-// prepareLogRoot makes the standard logs folder, the service's own.
-func prepareLogRoot() error {
-	if platform.DirExists(config.LogRoot()) {
-		return nil
-	}
-	if err := os.MkdirAll(config.LogRoot(), 0o750); err != nil {
-		return err
-	}
-	FixServiceOwnership()
-	return nil
-}
-
 func profileServiceRunning() bool {
 	return !platform.UserMode() && platform.ServiceStateText() == "running"
 }

@@ -70,9 +70,6 @@ func refreshTray() {
 	var notifyNow bool
 	if cfg != nil {
 		title, body, notifyNow = gui.d.watch.toNotify(s, cfg.NotifySeverity)
-		if !notifyNow {
-			title, body, notifyNow = gui.d.watch.toAsk(s)
-		}
 	}
 	postMain(func() {
 		if notifyNow {

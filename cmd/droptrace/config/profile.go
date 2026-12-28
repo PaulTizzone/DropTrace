@@ -37,9 +37,8 @@ const (
 	SettingsRecordFile = ".settings.json"
 )
 
-// MaxNetworks is how many networks a profile remembers. None is forgotten to
-// make room: a full profile refuses another.
-const MaxNetworks = 32
+// MaxNetworks is how many networks a profile remembers.
+const MaxNetworks = 4
 
 // Profiles: separate settings and logs for each network a device is used on
 // (a laptop at home, at work, on a hotspot). Exactly one profile is active at a
@@ -291,11 +290,7 @@ func SetActiveProfile(name string) error {
 // CreateProfile makes a new profile's config folder: a copy of another
 // profile's three files, or the defaults when from is "". A copied LOG_DIR is
 // dropped, so the new profile gets its own logs.
-func CreateProfile(name, from string) (string, error) { return createProfile(name, from, "") }
-
-// createProfile is CreateProfile, leaving the file skip (if any) at its
-// defaults.
-func createProfile(name, from, skip string) (string, error) {
+func CreateProfile(name, from string) (string, error) {
 	if platform.Docker() {
 		return "", ErrDockerProfiles
 	}
@@ -322,9 +317,6 @@ func createProfile(name, from, skip string) (string, error) {
 			return fail(fmt.Errorf("there's no profile called %s", from))
 		}
 		for file, p := range ConfigPaths(ProfileConfigPath(src)) {
-			if file == skip {
-				continue
-			}
 			b, err := os.ReadFile(p)
 			if os.IsNotExist(err) {
 				continue
@@ -357,8 +349,7 @@ func createProfile(name, from, skip string) (string, error) {
 }
 
 // RenameProfile renames a profile's config and log folders. "default" can't
-// be renamed. The caller restarts the service if it was the active one. An
-// automatic profile becomes an ordinary one, and may keep its name.
+// be renamed. The caller restarts the service if it was the active one.
 func RenameProfile(oldName, newName string) error {
 	if platform.Docker() {
 		return ErrDockerProfiles
@@ -379,9 +370,6 @@ func RenameProfile(oldName, newName string) error {
 	if p := FindProfile(ConfigRoot(), newName); p != "" && p != src {
 		return fmt.Errorf("there's already a profile called %s", p)
 	}
-	if newName == src {
-		return KeepProfile(src)
-	}
 	wasActive := ActiveProfile() == src
 	root := ProfilesRoot(ConfigRoot())
 	if err := renameFolder(filepath.Join(root, src), filepath.Join(root, newName)); err != nil {
@@ -394,11 +382,9 @@ func RenameProfile(oldName, newName string) error {
 		}
 	}
 	if wasActive {
-		if err := SetActiveProfile(newName); err != nil {
-			return err
-		}
+		return SetActiveProfile(newName)
 	}
-	return KeepProfile(newName)
+	return nil
 }
 
 // ErrDockerProfiles is why a container doesn't change profiles itself.
@@ -472,12 +458,10 @@ func RemoveConfigs(cfgPath string) {
 			os.Remove(f)
 		}
 		os.Remove(filepath.Join(filepath.Dir(path), ChangesFile))
-		os.Remove(filepath.Join(filepath.Dir(path), AutomaticFile))
 		os.Remove(filepath.Dir(path)) // only if it's now empty
 	}
 	if !CfgExplicit {
 		os.Remove(filepath.Join(ConfigRoot(), ActiveProfileFile))
-		os.Remove(filepath.Join(ConfigRoot(), AutoSwitchFile))
 		os.Remove(filepath.Join(ConfigRoot(), LayoutFileName)) // the service account it describes is gone too
 		os.Remove(filepath.Join(ConfigRoot(), CertFileName))   // the web page's self-signed certificate
 		os.Remove(filepath.Join(ConfigRoot(), KeyFileName))

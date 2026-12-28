@@ -221,9 +221,8 @@ The steps you've tried (restarting the modem, another cable and so on), the cond
 For a device used on more than one network, such as a laptop at home, at work and on a hotspot. Each profile has its own settings and logs, so one network's dropouts never land in another's evidence.
 
 - One profile is **active** at a time, and the service monitors that one. `default` always exists and can't be renamed or deleted. Names use letters, numbers, `-` and `_` (at most 32).
-- A new profile copies the active one's settings, except `LOG_DIR`. Switching restarts the service, and happens by itself only while you turn that on (below).
-- **Wrong-network warning:** each profile remembers up to 32 networks by the router's MAC address. With two or more profiles, when the router isn't one of the monitored profile's networks, it records `EVENT_WRONG_NETWORK` and the dashboard offers **Switch to** or **Remember for**. Recording carries on either way.
-- **Switching automatically** (off by default, one switch for the whole computer, in the Profiles dialog or `profile auto on`): when the network changes, DropTrace monitors the profile that knows the new router. Results are held apart until the router is identified, then go in the right profile's logs. A network no profile knows gets an **automatic** profile (named after the Wi-Fi, or `Network-` and the date), and you're asked to name it or add it to another profile; adding is possible only until the computer leaves that network. A profile you pick by hand stays while you're on that network. Needs systemd or Windows, or the desktop app in user mode.
+- A new profile copies the active one's settings, except `LOG_DIR`. Switching restarts the service and never happens by itself.
+- **Wrong-network warning:** each profile remembers up to 4 networks by the router's MAC address. With two or more profiles, when the router isn't one of the monitored profile's networks, it records `EVENT_WRONG_NETWORK` and the dashboard offers **Switch to** or **Remember for**. Recording carries on either way.
 - Cleanup covers every profile's logs; deleting a profile keeps its logs unless you ask. More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#profiles).
 
 ```bash
@@ -235,8 +234,6 @@ droptrace --profile default export pdf --days 30
 sudo droptrace profile rename Work Office
 sudo droptrace profile delete Office          # --logs also deletes its logs
 droptrace profile network list|add|forget     # the networks a profile remembers
-sudo droptrace profile auto on                # switch when the network changes (off: only by you)
-sudo droptrace profile merge Work             # add the new network's automatic profile to Work
 ```
 
 ### Moving to another computer

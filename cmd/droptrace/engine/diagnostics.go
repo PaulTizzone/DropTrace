@@ -104,9 +104,6 @@ func (m *Monitor) Diagnose(t time.Time, c analyser.DiagChange, from string) (int
 	if len(recent) >= diagPerMinute {
 		return 0, fmt.Errorf("too many changes in the last minute (%d at most): try again in a minute", diagPerMinute)
 	}
-	if m.Store.Holding() { // the entry has to go with the logs it's about (#118)
-		return 0, errors.New("the network may have changed, and DropTrace is working out which profile this is: try again in a few minutes. An entry can be dated earlier")
-	}
 	dir := m.Cfg.LogDir
 	f, err := analyser.ReadDiagnostics(dir)
 	if err != nil {

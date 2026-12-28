@@ -3,9 +3,7 @@
 package window
 
 import (
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/analyser"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
@@ -33,26 +31,5 @@ func TestTrayNotes(t *testing.T) {
 	}
 	if title, _, _ := w.toNotify(s, config.SevMedium); title != "DropTrace: 5 new events" {
 		t.Errorf("burst title %q", title)
-	}
-}
-
-// A network no profile knew is asked about once, and not when it was a while
-// before the app started.
-func TestTrayAsks(t *testing.T) {
-	s := &engine.StatusSnapshot{}
-	var w trayWatch
-	if _, _, ok := w.toAsk(s); ok {
-		t.Error("nothing to ask about")
-	}
-	s.Auto = &engine.AutoLive{Prompt: "Cafe", PromptAt: time.Now().Unix()}
-	if title, body, ok := w.toAsk(s); !ok || !strings.Contains(title, "Cafe") || body == "" {
-		t.Errorf("not asked: %q %q", title, body)
-	}
-	if _, _, ok := w.toAsk(s); ok {
-		t.Error("asked twice")
-	}
-	s.Auto = &engine.AutoLive{Prompt: "Old", PromptAt: time.Now().Add(-2 * time.Hour).Unix()}
-	if _, _, ok := w.toAsk(s); ok {
-		t.Error("asked about an old one")
 	}
 }

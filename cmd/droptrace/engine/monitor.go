@@ -107,7 +107,6 @@ type Monitor struct {
 	collRetry       time.Time          // when to try measuring again
 
 	Speed *SpeedTests `json:"-"` // speed tests people ask for (speedservice.go)
-	Auto  *AutoSwitch `json:"-"` // switching profiles automatically (autoswitch.go), nil where they aren't switched
 }
 
 // WifiLive is what the dashboard shows about Wi-Fi.
@@ -126,7 +125,7 @@ func NewMonitor(cfg *config.Config, store *logstore.Store, pinger *netprobe.Ping
 		if m.Store == nil {
 			return errors.New("the monitor has no logs")
 		}
-		return RecordSpeedTest(m.Store, m.Store.WriteDir(), r)
+		return RecordSpeedTest(m.Store, cfg.LogDir, r)
 	})
 	for _, t := range cfg.Targets {
 		m.Probes = append(m.Probes, &Probe{Key: "t:" + t.IP.String(), Kind: "target", IP: t.IP, Label: t.Label})
@@ -201,7 +200,6 @@ func (m *Monitor) refreshGateway(t time.Time) {
 		return
 	}
 	if gp != nil {
-		m.networkMayHaveChanged(t, "the router changed", "")
 		m.Store.Raw(t, logstore.RouterLine(ip.String(), gp.IP.String()))
 		gp.IP = ip
 		gp.Key = "g:" + ip.String()
@@ -404,14 +402,12 @@ func (m *Monitor) Run(ctx context.Context) {
 	m.Mu.Lock()
 	m.Started = now
 	m.day = now.Format(human.DayFormat)
-	m.startAuto(now)
 	m.Store.StartRaw(now, logstore.SettingsLine(m.Cfg, m.IPv6))
 	profile := ""
 	if m.Cfg.Profile != "" {
 		profile = "; profile " + m.Cfg.Profile
 	}
 	m.Systemf(now, "MONITOR STARTED (DropTrace %s, %s%s)", about.Version, about.Edition(), profile)
-	m.logAuto(now)
 	m.logChanges(now)
 	m.refreshGateway(now)
 	m.Minute = now.Unix() / 60 * 60
@@ -442,9 +438,6 @@ func (m *Monitor) Run(ctx context.Context) {
 	}
 	if m.Cfg.PublicIP {
 		go m.publicIPLoop(ctx)
-	}
-	if m.Auto != nil {
-		go m.autoLoop(ctx)
 	}
 
 	type round struct {
@@ -546,13 +539,17 @@ func (m *Monitor) stop(t time.Time) {
 // ProcessRound writes a round of pings and runs the engine's dropout
 // trigger on it.
 func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
+	if len(res) > 0 {
+		m.Store.Raw(t, pingLine(res))
+	}
+	if minute := t.Unix() / 60 * 60; minute != m.Minute {
+		m.Minute = minute
+		m.checkClock(time.Unix(minute, 0))
+	}
 	anyOK := false
 	for _, r := range res {
 		if r.OK && (r.P.Kind == "target" || r.P.Kind == "target6") {
 			anyOK = true
-		}
-		if r.OK && m.Auto != nil && t.After(m.Auto.heard) {
-			m.Auto.heard = t
 		}
 	}
 	o := m.pause.Round(t, anyOK)
@@ -561,16 +558,6 @@ func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
 		// was frozen) without telling us. Treat it like waking up.
 		m.afterPause(t, fmt.Sprintf("no pings ran for %s (the computer was asleep or the monitor was held up)", human.Dur(o.Gap)))
 	}
-	if a := m.Auto; a != nil && a.pending != "" && o.Counts {
-		m.openHold(t, a.pending, "", m.Started, "") // the network is back after a pause: from this round on
-	}
-	if len(res) > 0 {
-		m.Store.Raw(t, pingLine(res))
-	}
-	if minute := t.Unix() / 60 * 60; minute != m.Minute {
-		m.Minute = minute
-		m.checkClock(time.Unix(minute, 0))
-	}
 	if !o.Counts {
 		return // asleep, or still reconnecting after waking up: these misses don't count
 	}
@@ -578,7 +565,7 @@ func (m *Monitor) ProcessRound(t time.Time, res []PingResult) {
 		r.P.LastOK = r.OK // a probe may have been replaced while this round ran
 	}
 	m.inetRound(t, res)
-	if m.Coll != nil && (m.Auto == nil || m.Auto.hold == nil) { // not while it may be another network
+	if m.Coll != nil {
 		m.Coll.Round(res)
 		if m.Coll.Done(t) {
 			m.finishBaseline(t)
@@ -725,8 +712,7 @@ func (m *Monitor) maintenance(t time.Time) {
 	// The days before are compressed a few minutes into the day: a traceroute
 	// or speed test that started before midnight writes to yesterday's raw log
 	// when it finishes, and the analyser follows that file for a while.
-	// Not during a hold either: its lines go on the end of these files.
-	compress := m.compressed != day && (t.Hour() > 0 || t.Minute() >= 5) && !m.Store.Holding()
+	compress := m.compressed != day && (t.Hour() > 0 || t.Minute() >= 5)
 	if compress {
 		m.compressed = day
 	}
@@ -872,7 +858,6 @@ func (m *Monitor) afterPause(t time.Time, why string) {
 		m.Coll = NewCollector(t.Add(60*time.Second), analyser.BaselineFor(m.Cfg)) // start again once the network is back
 	}
 	m.Inet.Forget()
-	m.networkMayHaveChanged(t, "the computer woke up", "")
 }
 
 // LinkEvent is a change seen by the adapter watcher.
@@ -889,17 +874,10 @@ func (m *Monitor) Link(t time.Time, ev LinkEvent) {
 	defer m.Mu.Unlock()
 	key := ev.Kind + ":" + ev.Adapter
 	if ev.Up || !m.linkDown[key] {
-		line := logstore.AdapterLine(ev.Adapter, ev.Up, ev.Detail)
 		if ev.Kind == "wifi" {
-			line = logstore.WifiLine(ev.Adapter, ev.Up)
-		}
-		m.Store.Raw(t, line)
-		if !ev.Up {
-			what := "the network adapter " + ev.Adapter + " went down"
-			if ev.Kind == "wifi" {
-				what = "the Wi-Fi " + ev.Adapter + " disconnected"
-			}
-			m.networkMayHaveChanged(t, what, line)
+			m.Store.Raw(t, logstore.WifiLine(ev.Adapter, ev.Up))
+		} else {
+			m.Store.Raw(t, logstore.AdapterLine(ev.Adapter, ev.Up, ev.Detail))
 		}
 	}
 	if ev.Up {
@@ -929,9 +907,6 @@ func (m *Monitor) WifiSignal(w WifiLive) {
 	defer m.Mu.Unlock()
 	if w.Connected && w.Quality > 0 && (w.Quality != m.Wifi.Quality || !m.Wifi.Connected) {
 		m.Store.Raw(time.Now(), logstore.WifiSignalLine(w.Adapter, w.Quality))
-	}
-	if w.Connected && m.Wifi.SSID != "" && w.SSID != "" && w.SSID != m.Wifi.SSID {
-		m.networkMayHaveChanged(time.Now(), "the Wi-Fi's name changed", "")
 	}
 	m.Wifi = w
 }

@@ -11,7 +11,6 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
@@ -39,41 +38,27 @@ func processWebSaves(cfgPath string) bool {
 	active := webSaveActivePath(cfgPath)
 	why := webSaveRefusal(active)
 	restart := false
-	var after []func() // done once the answers have been passed on, instead of a restart
 	for _, req := range reqs {
-		res, renames := system.WebSaveResult{ID: req.ID}, 0
+		res := system.WebSaveResult{ID: req.ID}
 		switch {
-		case req.Kind == system.WebSaveAuto: // its own permission, whatever the web page may do
-			webSaveAuto(req, &res)
 		case why != "":
 			res.Error = why
 		case req.Kind == system.WebSaveSettings:
 			webSaveSettings(active, req, &res)
 		case req.Kind == system.WebSaveProfile:
-			if f := webSaveProfile(active, req, &res); f != nil {
-				after = append(after, f)
-				renames++
-			}
+			webSaveProfile(active, req, &res)
 		case req.Kind == system.WebSaveMFA:
 			webSaveMFA(active, req, &res)
 		}
 		if res.OK && res.Restart {
 			restart = true
 		}
-		if renames > 0 {
-			res.Restart = true // the rename stops the service and starts it again
-		}
 		if err := system.AnswerWebSave(res); err != nil {
 			platform.LogWarn("The web page's save was done, but its answer couldn't be written: " + err.Error())
 		}
 	}
-	if restart || len(after) > 0 {
-		time.Sleep(2 * time.Second) // the service passes the answer on first
-	}
-	for _, f := range after {
-		f()
-	}
 	if restart {
+		time.Sleep(2 * time.Second) // the service passes the answer on first
 		restartAfterSave(webSaveActivePath(cfgPath))
 	}
 	return true
@@ -179,50 +164,16 @@ func webSaveMFA(active string, req system.WebSaveRequest, res *system.WebSaveRes
 	}
 }
 
-// webSaveAuto is what the service may ask for by itself while switching
-// automatically is on (#118): monitor an existing profile, or a copy of the
-// monitored one it names; and delete the settings of an automatic profile
-// whose logs are gone. No setting can be sent. Only an administrator, or
-// someone signed in to the web page, can turn it on.
-func webSaveAuto(req system.WebSaveRequest, res *system.WebSaveResult) {
-	if config.CfgExplicit || !config.AutoSwitch() {
-		res.Error = "switching automatically is off"
-		return
-	}
-	var err error
-	what := ""
-	switch req.Action {
-	case engine.AutoUse:
-		res.Warn, err = system.AutoProfileUse(req.Name)
-		res.Restart, what = err == nil, "now monitoring "+req.Name
-	case engine.AutoNew:
-		err = system.AutoProfileNew(req.Name)
-		res.Restart, what = err == nil, "made the automatic profile "+req.Name+", now monitoring it"
-	case engine.AutoDrop:
-		err = system.AutoProfileDrop(req.Name)
-		what = "deleted the automatic profile " + req.Name + ": its logs were added to another"
-	default:
-		err = fmt.Errorf("can't %q a profile", req.Action)
-	}
-	if err != nil {
-		res.Error, res.Warn = err.Error(), ""
-		return
-	}
-	res.OK = true
-	platform.LogInfo("Profiles: " + what + " (switching automatically)")
-}
-
-// webSaveProfile makes, renames, deletes or monitors a profile, or turns
-// automatic switching on or off. What it returns is done once the page has
-// its answer. From the web page: never the monitored profile's rename, but
-// for naming an automatic one (the service stops for it, #118), a delete never takes the logs (evidence), and never
+// webSaveProfile makes, renames, deletes or monitors a profile. From the web
+// page: never the monitored profile's rename (the service would stop while
+// the page waits), a delete never takes the logs (evidence), and never
 // monitoring a profile whose page couldn't save, which would leave the page
 // no way back (#87). So a profile made with the standard settings keeps the
 // monitored profile's web page settings and login (active).
-func webSaveProfile(active string, req system.WebSaveRequest, res *system.WebSaveResult) (after func()) {
+func webSaveProfile(active string, req system.WebSaveRequest, res *system.WebSaveResult) {
 	if config.CfgExplicit {
 		res.Error = "profiles aren't used with --config"
-		return nil
+		return
 	}
 	var err error
 	what := ""
@@ -241,24 +192,7 @@ func webSaveProfile(active string, req system.WebSaveRequest, res *system.WebSav
 		}
 		what = "made " + req.Name
 	case "rename":
-		p := config.FindProfile(config.ConfigRoot(), req.Name)
-		if p != "" && config.IsAutomatic(p) && req.NewName == p {
-			err = config.KeepProfile(p)
-			what = "kept the automatic profile " + p
-			break
-		}
-		if p != "" && p == config.ActiveProfile() {
-			if config.IsAutomatic(p) {
-				if err = nameFree(req.NewName); err == nil {
-					after = func() {
-						if err := system.ProfileRename(p, req.NewName); err != nil {
-							platform.LogError("The automatic profile " + p + " couldn't be renamed: " + err.Error())
-						}
-					}
-					what = "naming the automatic profile " + p + " " + req.NewName
-				}
-				break
-			}
+		if p := config.FindProfile(config.ConfigRoot(), req.Name); p != "" && p == config.ActiveProfile() {
 			err = fmt.Errorf("%s is being monitored: rename it on the computer itself, or monitor another profile first", p)
 			break
 		}
@@ -267,9 +201,6 @@ func webSaveProfile(active string, req system.WebSaveRequest, res *system.WebSav
 	case "delete":
 		err = system.DeleteProfile(req.Name, false) // its logs stay: they're evidence
 		what = "deleted " + req.Name + " (its logs kept)"
-	case "auto-on", "auto-off":
-		err = system.TurnAutoSwitch(req.Action == "auto-on")
-		what = "switching automatically turned " + strings.TrimPrefix(req.Action, "auto-")
 	case "use":
 		if err = webPageStays(req.Name); err != nil {
 			break
@@ -283,22 +214,10 @@ func webSaveProfile(active string, req system.WebSaveRequest, res *system.WebSav
 	}
 	if err != nil {
 		res.Error = err.Error()
-		return nil
+		return
 	}
 	res.OK = true
 	platform.LogInfo("Profiles: " + what + ", from the web page by " + req.By)
-	return after
-}
-
-// nameFree says whether a profile can be called name.
-func nameFree(name string) error {
-	if err := config.ValidProfileName(name); err != nil {
-		return err
-	}
-	if p := config.FindProfile(config.ConfigRoot(), name); p != "" {
-		return fmt.Errorf("there's already a profile called %s", p)
-	}
-	return nil
 }
 
 // webPageStays refuses monitoring a profile from the web page when that
