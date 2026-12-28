@@ -334,7 +334,7 @@ var mtuRe = regexp.MustCompile(`^to (\S+): (?:failed \((.*)\)|([1-9]\d{2,4}) byt
 // ParseMTU reads an MTU line's text.
 func ParseMTU(text string) (netprobe.MTUResult, error) {
 	m := mtuRe.FindStringSubmatch(text)
-	if m == nil {
+	if m == nil || m[1] != clean(m[1]) || m[5] != clean(m[5]) {
 		return netprobe.MTUResult{}, fmt.Errorf("can't read %q", text)
 	}
 	r := netprobe.MTUResult{Dst: m[1], Err: m[2], By: m[5]}
@@ -482,21 +482,21 @@ var (
 // lines (up and down) are for ParseAdapter.
 func ParseAdapterHealth(text string) (AdapterHealth, error) {
 	n := func(s string) int64 { v, _ := strconv.ParseInt(s, 10, 64); return v }
-	if m := healthLinkRe.FindStringSubmatch(text); m != nil {
+	if m := healthLinkRe.FindStringSubmatch(text); m != nil && m[1] == clean(m[1]) {
 		h := AdapterHealth{Adapter: m[1], What: "link", Mbps: int(n(m[2])), Duplex: m[3], WasDuplex: m[5]}
 		if m[4] != "" {
 			h.WasMbps = int(n(m[4]))
 		}
 		return h, nil
 	}
-	if m := healthErrRe.FindStringSubmatch(text); m != nil {
+	if m := healthErrRe.FindStringSubmatch(text); m != nil && m[1] == clean(m[1]) {
 		h := AdapterHealth{Adapter: m[1], What: "errors", Secs: int(n(m[2])), Receive: n(m[3]), CRC: -1, Send: n(m[5])}
 		if m[4] != "" {
 			h.CRC = n(m[4])
 		}
 		return h, nil
 	}
-	if m := healthDropsRe.FindStringSubmatch(text); m != nil {
+	if m := healthDropsRe.FindStringSubmatch(text); m != nil && m[1] == clean(m[1]) {
 		return AdapterHealth{Adapter: m[1], What: "dropped", Drops: int(n(m[2]))}, nil
 	}
 	return AdapterHealth{}, fmt.Errorf("can't read %q", text)
@@ -507,7 +507,7 @@ var addressRe = regexp.MustCompile(`^(\S(?:.*\S)?) (IPv4|IPv6 prefix) (none|[0-9
 // ParseAddress reads an ADDRESS line's text.
 func ParseAddress(text string) (Address, error) {
 	m := addressRe.FindStringSubmatch(text)
-	if m == nil {
+	if m == nil || m[1] != clean(m[1]) {
 		return Address{}, fmt.Errorf("can't read %q", text)
 	}
 	a := Address{Adapter: m[1], IPv6: m[2] != "IPv4", Changed: m[4] != ""}
