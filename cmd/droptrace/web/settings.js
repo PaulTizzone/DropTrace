@@ -609,9 +609,9 @@
       S.ruleInfo[k] = await ruleInfo(k, value);
       set(k, S.ruleInfo[k].canonical || value, true);
     });
-    if (locked || info.error) { sw.disabled = true; sw.title = locked ? "The dropout rule decides when the internet counts as down, so it's always on." : "Fix this rule first."; }
+    if (info.error) { sw.disabled = true; sw.title = "Fix this rule first."; }
     return h("div", { class: "rule-row set-field", "data-key": k },
-      sw,
+      locked && !info.error ? h("span", { class: "badge always-on", text: "Always on" }) : sw,
       h("div", { class: "rule-main" },
         h("div", { class: "rule-title" }, h("span", { text: info.title }), isCustom(k) ? h("span", { class: "badge", text: "yours" }) : null),
         h("div", { class: "small muted", text: info.error ? S.values[k] : info.sentence }),
@@ -635,6 +635,7 @@
       jlimit: info.cond === "jitter" ? (info.limit || "") : "JITTER_HIGH",
       alert: info.alert || "", cooldown: info.cooldown || "",
     };
+        locked ? h("div", { class: "small muted", text: "It decides when the internet counts as down, so it can't be turned off. Edit changes its severity, count, alerts and cooldown." }) : null,
     let result = null, timer = null;
     const keyFor = () => isNew ? "EVENT_" + d.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") : key;
 
@@ -702,18 +703,19 @@
       const latencyLimit = d.cond === "slow" || d.cond === "latency";
       const limitSel = select([["LATENCY_HIGH", "High latency limit"], ["LATENCY_SEVERE", "Severe latency limit"], ["", "A set number…"]], d.limit, v => { d.limit = v; if (!v && !d.value) d.value = "200"; draw(); });
       const sevs = (locked ? SEVERITIES.filter(s => s !== "off") : SEVERITIES).map(s => [s, capFirst(s)]);
-      const watches = locked ? [["all targets", WATCH_NAMES["all targets"]]] : S.data.watches.map(w => [w, WATCH_NAMES[w] || w]);
+      const watches = S.data.watches.map(w => [w, WATCH_NAMES[w] || w]);
+      const fixed = t => h("span", { text: t }); // the Dropout rule's own parts: nothing to choose
       body.replaceChildren(...[
         isNew ? field("Name", text(d.name, { class: "wide", placeholder: "e.g. Google flaky", autofocus: true }, upd("name"))) : null,
         field("Severity", select(sevs, d.severity, upd("severity"))),
-        field("Watch", select(watches, d.watch, upd("watch", true)),
+        field("Watch", locked ? fixed(WATCH_NAMES["all targets"]) : select(watches, d.watch, upd("watch", true)),
           d.watch === "target" ? text(d.ip, { class: "ip", placeholder: "8.8.8.8" }, upd("ip")) : null,
           d.watch === "lan" ? text(d.ip, { class: "ip", placeholder: "192.168.1.2" }, upd("ip")) : null,
           d.watch === "hop" ? numberInput(d.hop, { min: 1, max: 64, class: "num" }, upd("hop")) : null),
-        field("Condition", select((locked ? ["lost"] : conds).map(c => [c, COND_NAMES[c] || c]), d.cond, upd("cond", true))),
+        field("Condition", locked ? fixed(COND_NAMES.lost) : select(conds.map(c => [c, COND_NAMES[c] || c]), d.cond, upd("cond", true))),
         counted || d.cond === "dropouts" ? field(d.cond === "dropouts" ? "How many" : "How many",
           numberInput(d.count, { min: 1, max: 10000, class: "num" }, v => { d.count = v; draw(); }),
-          counted ? select((Number(d.count) === 1 && !locked ? [["each", "each one"]] : []).concat([["row", "in a row"]], locked ? [] : [["within", "within…"]]), d.mode, upd("mode", true)) : null,
+          locked ? fixed("in a row") : counted ? select((Number(d.count) === 1 ? [["each", "each one"]] : []).concat([["row", "in a row"], ["within", "within…"]]), d.mode, upd("mode", true)) : null,
           (counted && d.mode === "within") || d.cond === "dropouts" ? text(d.window, { class: "num", placeholder: "60s" }, upd("window")) : null) : null,
         latencyLimit ? field("Slower than", limitSel, !d.limit ? numberInput(d.value, { min: 1, class: "num" }, upd("value")) : null, !d.limit ? h("span", { class: "muted", text: "ms" }) : null) : null,
         d.cond === "loss" ? field("More than", numberInput(d.value || "10", { min: 0.1, max: 99, step: 0.5, class: "num" }, upd("value")), h("span", { class: "muted", text: "% of pings" })) : null,
