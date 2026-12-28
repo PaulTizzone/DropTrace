@@ -665,6 +665,9 @@ func (m *Monitor) inetRound(t time.Time, res []PingResult) {
 // waits for the one before it, so they're written in the order they started
 // (each is stamped with its start, #74).
 func (m *Monitor) tcpBurst(n int) {
+	if m.Pinger == nil { // only in tests
+		return
+	}
 	tk := time.NewTicker(2 * time.Second)
 	defer tk.Stop()
 	prev := make(chan struct{})
