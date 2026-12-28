@@ -1071,18 +1071,18 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"}, []float64{.23, .13, .10, .09, .09, .11, .14, .11}, rows, nil, true)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Loss figures include dropouts. Many ISP routers give pings to themselves a low priority, so some loss on a middle hop is normal when the hops after it are fine.")
 	}
-	if len(rep.Days) > 1 {
-		p.subhead("By day")
+	if len(rep.Bars) > 1 {
+		p.subhead("By " + rep.Unit)
 		rows = nil
-		for _, d := range rep.Days {
+		for _, d := range rep.Bars {
 			if d.MonitoredSec == 0 {
-				rows = append(rows, []string{d.Day, "no data", "", "", "", "", "", ""})
+				rows = append(rows, []string{d.title(), "no data", "", "", "", "", "", ""})
 				continue
 			}
-			rows = append(rows, []string{d.Day, fmt.Sprint(d.Dropouts), human.Dur(time.Duration(d.DownSec) * time.Second), fmt.Sprintf("%.3f%%", d.UptimePct),
+			rows = append(rows, []string{d.title(), fmt.Sprint(d.Dropouts), human.Dur(time.Duration(d.DownSec) * time.Second), fmt.Sprintf("%.3f%%", d.UptimePct),
 				human.Ms(d.AvgLatency) + " ms", fmt.Sprintf("%.2f%%", d.Loss), human.Ms(d.Jitter) + " ms", fmt.Sprintf("%d min", d.DegradedMin)})
 		}
-		p.table([]string{"Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.16, .11, .13, .13, .12, .11, .12, .12}, rows, nil, true)
+		p.table([]string{UnitHead[rep.Unit], "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.22, .10, .12, .12, .12, .10, .11, .11}, rows, nil, true)
 	}
 	if len(rep.Gaps) > 0 {
 		p.subheadAs("No data (monitor not running, the computer asleep, or the log left out)", "No data")

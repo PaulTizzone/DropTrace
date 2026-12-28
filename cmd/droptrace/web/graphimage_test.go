@@ -57,10 +57,14 @@ func TestGraphNamesMatchPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
-	for _, m := range regexp.MustCompile(`file: "([^"]+)"`).FindAllStringSubmatch(string(js), -1) {
-		seen[m[1]] = true
-		if !graphNames[m[1]] {
-			t.Errorf("graphs.js saves %q, which graphNames doesn't have", m[1])
+	// A graph's name is a string, or one string for each unit (by-hour, by-day…).
+	name := regexp.MustCompile(`"([^"]+)"`)
+	for _, line := range regexp.MustCompile(`file: (?:"[^"]+"|r => .*?\[r\.unit\])`).FindAllString(string(js), -1) {
+		for _, m := range name.FindAllStringSubmatch(line, -1) {
+			seen[m[1]] = true
+			if !graphNames[m[1]] {
+				t.Errorf("graphs.js saves %q, which graphNames doesn't have", m[1])
+			}
 		}
 	}
 	if len(seen) != len(graphNames) {

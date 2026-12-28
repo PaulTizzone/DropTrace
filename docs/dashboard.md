@@ -7,7 +7,7 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 | Tab | What's on it |
 |---|---|
 | **Overview** | Whether the internet is up now, the last 24 hours at a glance, a live view of the path through your router and the ISP's hops, the [baseline](configuration.md#baseline) (with **Re-measure**), open incidents, the [speed test](#speed-test) card, latency and loss charts, recent events and the monitor's own health. |
-| **Details** | Any period from an hour to 90 days, or **Custom** (a day and optional time at each end): every number, charts per probe, a day-by-day table, **Insights** (with **Patterns** in when dropouts happen, such as busy hours against the rest, once there are 3 or more), **What was measured** (facts only), every **incident** with its severity, verdict and traceroute, past speed tests and any time with no data, with the reason. |
+| **Details** | Any period from an hour to 90 days, or **Custom** (a day and optional time at each end): every number, charts per probe, time down **by hour, day, week or month** (whichever suits the period) as bars and a table, **Insights** (with **Patterns** in when dropouts happen, such as busy hours against the rest, once there are 3 or more), **What was measured** (facts only), every **incident** with its severity, verdict and traceroute, past speed tests and any time with no data, with the reason. |
 | **Diagnostics** | Your own record: what you tried, what was going on, and notes, as a history ([below](#diagnostics)). |
 | **Logs** | The raw, events and system logs for any period, filtered and searchable, with a download of what's shown. |
 | **Export** | Every download below, for any period. |
@@ -33,7 +33,7 @@ The fault report shows the latest entry in full under the service details, its p
 
 | File | What's in it |
 |---|---|
-| **Fault report (PDF)** | The technical fault report for your ISP, in eight sections: service details (with your latest [Diagnostics](#diagnostics) entry and the earlier ones), how it was tested, baseline against what was seen, fault summary, what was measured (facts only), every incident with its verdict and traceroute, supporting evidence, and per-hop and per-day appendices. Tagged for screen readers (not PDF/UA: [known limitations](known-limitations.md#the-fault-report-isnt-pdfua)). The one to send. |
+| **Fault report (PDF)** | The technical fault report for your ISP, in eight sections: service details (with your latest [Diagnostics](#diagnostics) entry and the earlier ones), how it was tested, baseline against what was seen, fault summary, what was measured (facts only), every incident with its verdict and traceroute, supporting evidence, and appendices per hop and by hour, day, week or month. Tagged for screen readers (not PDF/UA: [known limitations](known-limitations.md#the-fault-report-isnt-pdfua)). The one to send. |
 | **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV and each day's raw and events logs. |
 | **AI analysis export (ZIP)** | For a second opinion from an AI assistant: [below](#ai-analysis-export). |
 | **DropTrace Viewer export (ZIP)** | The files the [Viewer](viewer.md) needs to show this dashboard on another computer, each with a SHA-256. |

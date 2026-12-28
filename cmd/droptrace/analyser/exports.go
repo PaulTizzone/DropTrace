@@ -294,14 +294,19 @@ func SummaryText(rep *Report) string {
 		}
 		fmt.Fprintf(&b, "\n%s\n", wrap(PingNote, 72, ""))
 	}
-	if len(rep.Days) > 1 {
-		fmt.Fprintf(&b, "\nBY DAY\n------\n%-12s %8s %10s %9s %8s %7s %7s\n", "Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter")
-		for _, d := range rep.Days {
+	if len(rep.Bars) > 1 {
+		head := "BY " + strings.ToUpper(rep.Unit)
+		w := len(UnitHead[rep.Unit])
+		for _, d := range rep.Bars {
+			w = max(w, len(d.title()))
+		}
+		fmt.Fprintf(&b, "\n%s\n%s\n%-*s %8s %10s %9s %8s %7s %7s\n", head, strings.Repeat("-", len(head)), w, UnitHead[rep.Unit], "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter")
+		for _, d := range rep.Bars {
 			if d.MonitoredSec == 0 {
-				fmt.Fprintf(&b, "%-12s %8s\n", d.Day, "no data")
+				fmt.Fprintf(&b, "%-*s %8s\n", w, d.title(), "no data")
 				continue
 			}
-			fmt.Fprintf(&b, "%-12s %8d %10s %8.2f%% %6sms %6.2f%% %5sms\n", d.Day, d.Dropouts, human.Dur(time.Duration(d.DownSec)*time.Second),
+			fmt.Fprintf(&b, "%-*s %8d %10s %8.2f%% %6sms %6.2f%% %5sms\n", w, d.title(), d.Dropouts, human.Dur(time.Duration(d.DownSec)*time.Second),
 				d.UptimePct, human.Ms(d.AvgLatency), d.Loss, human.Ms(d.Jitter))
 		}
 	}

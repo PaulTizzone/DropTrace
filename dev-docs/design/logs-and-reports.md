@@ -26,7 +26,9 @@ PDF sections:
 5. What was measured (#44): each dropout and event with its times and what was measured (a dropout's evidence, the numbers only), no verdicts, layers or causes (`Report.Facts`, `facts.go`). The dashboard's Details tab and the text report have the same list.
 6. Every incident: start, end, duration, severity, verdict and evidence, failing probes, traceroute.
 7. Supporting evidence: public IP, route and path MTU changes, DNS/TCP/TLS failures, speed tests.
-8. Appendix: per-hop stats, per-day table.
+8. Appendix: per-hop stats, and the table by hour, day, week or month.
+
+**By hour, day, week or month (#129, `analyser/bars.go`):** `Report.Unit` and `Report.Bars`, used by the dashboard, the PDF, summary.txt and report.json alike. Hours up to 3 days, days up to 31, weeks (from Monday) up to 183, then months; calendar units in the logs' zone, across daylight saving (an hour that comes twice names its zone). Each has the time down that fell in it (the dropouts' own times), dropouts begun, uptime, latency, loss, jitter and degraded minutes; one the period has only part of says "(part)", one with no data says so (grey on the chart). A dashed line with its date marks each new day (hours), week (days), month (weeks: the first week to start in it) or year (months); the first bar has its date without a line.
 
 Page 1 has the contents under the title block (#56): two columns of the sections and their subheadings with their pages, each line a link to its heading. The PDF opens on its bookmarks (`/Outlines`, `/PageMode /UseOutlines`): each section, open, with its subheadings inside, titles in UTF-16. Every heading is a named destination (`report.pdf#incidents`; `heading`'s name, or the subheading's slug). The fault summary's Dropouts and Time down boxes link to section 5, Incidents to section 6. `RenderPDF` lays the report out twice: the first pass finds the headings, which come from the data, not the layout, so the second can leave the contents its room and record each heading's page.
 

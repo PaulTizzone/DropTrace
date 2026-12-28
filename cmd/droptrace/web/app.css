@@ -240,6 +240,9 @@ pre.update-cmd { margin: 0; padding: 10px 12px; border-radius: 8px; background: 
 .chart .band { opacity: 0.16; }
 .chart .down { fill: var(--down-band); }
 .chart .thresh { stroke: var(--series-4); stroke-dasharray: 4 4; stroke-width: 1.2; }
+.chart .bar-none { fill: var(--text-3); opacity: 0.12; }
+.chart .bar-mark { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .bar-mark-text { fill: var(--text-2); font-size: 11px; font-weight: 600; }
 .chart .cross { stroke: var(--text-3); stroke-width: 1; }
 .chart .empty { fill: var(--text-3); font-size: 12px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
