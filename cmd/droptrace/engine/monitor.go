@@ -524,13 +524,19 @@ func (m *Monitor) Run(ctx context.Context) {
 func (m *Monitor) stop(t time.Time) {
 	m.Mu.Lock()
 	defer m.Mu.Unlock()
-	if m.Inet.Down() {
-		m.Inet.Clear()
-		m.dropN++ // ends the TCP checks every 2 s
-	}
+	m.endDropout()
 	ran := t.Sub(m.Started)
 	m.Store.StopRaw(t, ran)
 	m.Systemf(t, "MONITOR STOPPED (ran for %s)", human.Dur(ran))
+}
+
+// endDropout ends the trigger's dropout without an answer, when the monitor
+// stops or pauses. There's no CONNECTION RESTORED: that wasn't measured.
+func (m *Monitor) endDropout() {
+	if m.Inet.Down() {
+		m.dropN++ // ends the TCP checks every 2 s
+	}
+	m.Inet.Clear()
 }
 
 // ProcessRound writes a round of pings and runs the engine's dropout
@@ -826,6 +832,7 @@ func (m *Monitor) Suspend(t time.Time) {
 	}
 	m.pause.Sleep(t)
 	m.Store.Raw(t, logstore.SleepLine())
+	m.endDropout()
 }
 
 // Resume is called when Windows says the computer has woken up.
@@ -841,8 +848,9 @@ func (m *Monitor) Resume(t time.Time) {
 }
 
 // afterPause gets ready for the network to come back after a sleep or a
-// freeze: half-counted misses are forgotten, and for up to a minute misses
-// aren't counted until a target answers (m.pause sees to that).
+// freeze: a dropout going on ends and half-counted misses are forgotten, and
+// for up to a minute misses aren't counted until a target answers (m.pause
+// sees to that). Still down after that is a new dropout (#125).
 func (m *Monitor) afterPause(t time.Time, why string) {
 	if why != "" {
 		m.Systemf(t, "WARNING %s; waiting for the network before counting missed pings", why)
@@ -850,7 +858,7 @@ func (m *Monitor) afterPause(t time.Time, why string) {
 	if m.Coll != nil {
 		m.Coll = NewCollector(t.Add(60*time.Second), analyser.BaselineFor(m.Cfg)) // start again once the network is back
 	}
-	m.Inet.Forget()
+	m.endDropout()
 }
 
 // LinkEvent is a change seen by the adapter watcher.

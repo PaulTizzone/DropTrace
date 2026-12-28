@@ -60,6 +60,48 @@ func TestSleepIsNotADropout(t *testing.T) {
 	}
 }
 
+// A pause ends the trigger's dropout: no more TCP checks every 2 s for it, and
+// still down a minute later it's a new one, with its own line (#125).
+func TestPauseEndsDropout(t *testing.T) {
+	for _, notice := range []bool{true, false} {
+		m, _, _, tgts := FakeMonitor(t)
+		m.Store, _ = logstore.NewStore(m.Cfg.LogDir)
+		now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.Local)
+		round := func(s int, ok bool) {
+			m.Mu.Lock()
+			m.ProcessRound(now.Add(time.Duration(s)*time.Second), []PingResult{{P: tgts[0], OK: ok, RTT: 5}, {P: tgts[1], OK: ok, RTT: 5}})
+			m.Mu.Unlock()
+		}
+		round(0, true)
+		for s := 1; s < 10; s++ {
+			round(s, false)
+		}
+		burst := m.dropN
+		if !m.Inet.Down() {
+			t.Fatal("not down before the pause")
+		}
+		if notice {
+			m.Suspend(now.Add(10 * time.Second))
+			if m.Inet.Down() || m.dropN == burst {
+				t.Error("still down, or still checking TCP, while asleep")
+			}
+			m.Resume(now.Add(1000 * time.Second))
+		}
+		round(1000, false)
+		if m.Inet.Down() || m.dropN == burst {
+			t.Error("the dropout before the pause carried on after it")
+		}
+		for s := 1001; s < 1100; s++ {
+			round(s, false)
+		}
+		m.Store.Close()
+		b, _ := os.ReadFile(m.Cfg.LogDir + "/droptrace-2026-12-04.log")
+		if n := strings.Count(string(b), "DROPOUT DETECTED"); !m.Inet.Down() || n != 2 || strings.Contains(string(b), "CONNECTION RESTORED") {
+			t.Errorf("notice %v: %d DROPOUT DETECTED lines, want 2 and no CONNECTION RESTORED", notice, n)
+		}
+	}
+}
+
 func TestStatusFileRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s := StatusSnapshot{Version: "test", Now: time.Now().Unix(), Internet: analyser.GroupLive{Down: true, Since: time.Now().Unix() - 30},

@@ -54,7 +54,7 @@ func TestStreakForget(t *testing.T) {
 	}
 	s.Forget()
 	if !s.Down() || !s.Since().Equal(sec(2)) {
-		t.Fatal("a pause ended a dropout already going")
+		t.Fatal("Forget ended a dropout already going")
 	}
 	s.Clear()
 	if s.Down() || s.Missed() != 0 {
@@ -117,6 +117,9 @@ func TestPauseGap(t *testing.T) {
 	p.Round(sec(0), true)
 	if o := p.Round(sec(30), false); !o.Counts || o.Gap != 0 {
 		t.Fatalf("30 seconds is not a gap yet: %+v", o)
+	}
+	if p.Gap(sec(60)) != 0 || p.Gap(sec(61)) != 31*time.Second || !p.Last().Equal(sec(30)) {
+		t.Fatalf("the gap before the round: %s, last %s", p.Gap(sec(61)), p.Last())
 	}
 	o := p.Round(sec(61), false)
 	if o.Counts || o.Gap != 31*time.Second || !p.Waiting() {

@@ -428,8 +428,9 @@ func (e *RulesEngine) Dropout(t time.Time, group string, start time.Time) {
 	}
 }
 
-// DropoutEnd ends EVENT_DROPOUT, once the dropout has its verdict.
-func (e *RulesEngine) DropoutEnd(t time.Time, d time.Duration, verdict string) {
+// DropoutEnd ends EVENT_DROPOUT, once the dropout has its verdict. paused is
+// when it was still down as monitoring paused.
+func (e *RulesEngine) DropoutEnd(t time.Time, d time.Duration, verdict string, paused bool) {
 	if e == nil {
 		return
 	}
@@ -438,6 +439,9 @@ func (e *RulesEngine) DropoutEnd(t time.Time, d time.Duration, verdict string) {
 		if r.Key == "EVENT_DROPOUT" {
 			if st := e.state(r, s); st.active {
 				detail := "down for " + human.Dur(d)
+				if paused {
+					detail += " when monitoring paused"
+				}
 				if verdict != "" {
 					detail += ", pings stopped: " + verdict
 				}
@@ -641,14 +645,48 @@ func (e *RulesEngine) Tick(t time.Time, stopping bool) {
 		if stopping {
 			end = t
 		}
-		delete(e.inc, scope)
-		r := in.rec(end, false)
-		e.out.Line(t, fmt.Sprintf("INCIDENT %s %s: %d events from %s to %s (%s)", in.sev, in.title, len(in.steps)+in.more,
-			in.start.Format("15:04:05"), end.Format("15:04:05"), human.Dur(end.Sub(in.start))))
-		if e.out.Incident != nil {
-			e.out.Incident(t, r)
+		e.close(t, scope, end)
+	}
+}
+
+// close gives out a scope's incident, which ended at end.
+func (e *RulesEngine) close(t time.Time, scope string, end time.Time) {
+	in := e.inc[scope]
+	delete(e.inc, scope)
+	r := in.rec(end, false)
+	e.out.Line(t, fmt.Sprintf("INCIDENT %s %s: %d events from %s to %s (%s)", in.sev, in.title, len(in.steps)+in.more,
+		in.start.Format("15:04:05"), end.Format("15:04:05"), human.Dur(end.Sub(in.start))))
+	if e.out.Incident != nil {
+		e.out.Incident(t, r)
+	}
+}
+
+// Pause ends what's still going at t, the last ping before a pause (the
+// computer slept, or no pings ran), and closes the incidents there: nothing
+// was measured in the pause, so it isn't part of them (#125). Streaks and
+// windows start afresh after it. An adapter that's down stays down: the log
+// says when it comes back.
+func (e *RulesEngine) Pause(t time.Time) {
+	if e == nil {
+		return
+	}
+	for _, k := range human.SortedKeys(e.st) {
+		if st := e.st[k]; st.active && !st.start.IsZero() && st.hits == nil && st.rule.Watch.Kind != config.WatchAdapter {
+			e.end(later(t, st.start), st.rule, st.subj, st, st.subj.Name+", monitoring paused")
 		}
 	}
+	for _, scope := range human.SortedKeys(e.inc) {
+		e.close(t, scope, e.inc[scope].last)
+	}
+	e.Reset()
+}
+
+// later is the later of two times.
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // prune forgets subjects with no ping for subjectIdle (hops whose address
@@ -690,8 +728,8 @@ func (e *RulesEngine) Open() []logstore.Rec {
 	return out
 }
 
-// Reset forgets streaks and windows, after the computer slept: the gap would
-// otherwise look like loss, or stretch a window.
+// Reset forgets streaks and windows, at a pause: the gap would otherwise look
+// like loss, or stretch a window.
 func (e *RulesEngine) Reset() {
 	if e == nil {
 		return

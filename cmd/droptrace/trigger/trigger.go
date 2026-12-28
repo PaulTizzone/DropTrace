@@ -34,7 +34,7 @@ type Pause struct {
 // Outcome is what a round means.
 type Outcome struct {
 	Counts bool          // the round counts towards dropouts and the time down
-	Gap    time.Duration // no rounds ran for this long before it: start afresh (see Streak.Forget)
+	Gap    time.Duration // no rounds ran for this long before it (see Pause.Gap)
 	Back   bool          // a target answered while waiting for the network after a pause
 }
 
@@ -43,6 +43,20 @@ func (p *Pause) Asleep() bool { return !p.sleptAt.IsZero() }
 
 // Waiting says whether misses aren't being counted yet after a pause.
 func (p *Pause) Waiting() bool { return !p.grace.IsZero() }
+
+// Last is the last round before now, while awake: what was still down then is
+// counted up to it when there's a pause (#125).
+func (p *Pause) Last() time.Time { return p.last }
+
+// Gap is how long no rounds had run at t, when that's long enough to be a
+// pause, or 0. Like Sleep, it ends a dropout already going: nothing was
+// measured in it.
+func (p *Pause) Gap(t time.Time) time.Duration {
+	if p.Asleep() || p.last.IsZero() || t.Sub(p.last) <= GapAfter(p.Every) {
+		return 0
+	}
+	return t.Sub(p.last)
+}
 
 // Sleep is the computer going to sleep. It's false when it was already asleep.
 func (p *Pause) Sleep(t time.Time) bool {
@@ -54,7 +68,7 @@ func (p *Pause) Sleep(t time.Time) bool {
 }
 
 // Resume is the computer waking up: how long it slept, and false when it
-// wasn't asleep. Start afresh after it (see Streak.Forget).
+// wasn't asleep.
 func (p *Pause) Resume(t time.Time) (time.Duration, bool) {
 	if !p.Asleep() {
 		return 0, false
@@ -72,8 +86,7 @@ func (p *Pause) Round(t time.Time, anyTarget bool) Outcome {
 	if p.Asleep() {
 		return o // rounds that slip through while the computer goes to sleep
 	}
-	if !p.last.IsZero() && t.Sub(p.last) > GapAfter(p.Every) {
-		o.Gap = t.Sub(p.last)
+	if o.Gap = p.Gap(t); o.Gap > 0 {
 		p.grace = t.Add(GraceAfterPause)
 	}
 	p.last = t
@@ -128,14 +141,15 @@ func (s *Streak) Since() time.Time { return s.first }
 // Missed is how many rounds in a row had no answer.
 func (s *Streak) Missed() int { return s.n }
 
-// Forget starts afresh after a pause: misses that haven't made it down yet
-// are forgotten. A dropout already going carries on.
+// Forget drops the misses that haven't made it down yet. A dropout already
+// going carries on.
 func (s *Streak) Forget() {
 	if !s.down {
 		s.n = 0
 	}
 }
 
-// Clear ends it without an answer: when the monitor stops, or when a target
-// that was down on its own is taken into a dropout of every target.
+// Clear ends it without an answer: when the monitor stops or pauses (the
+// computer sleeps, or no rounds run), or when a target that was down on its
+// own is taken into a dropout of every target.
 func (s *Streak) Clear() { s.n, s.down = 0, false }

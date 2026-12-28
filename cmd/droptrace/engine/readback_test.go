@@ -205,7 +205,7 @@ func TestReadBack(t *testing.T) {
 		case 1800:
 			m.Resume(at(s))
 		case 2200:
-			publicIP(s, "203.0.113.9")
+			publicIP(s, "203.0.113.7")
 		case 2300:
 			trace(s, "scheduled", route("100.64.1.2"))
 		case 2801:
@@ -235,8 +235,8 @@ func TestReadBack(t *testing.T) {
 		select {
 		case <-m.publicIPNow:
 			ip := "203.0.113.7"
-			if s >= 2150 {
-				ip = "203.0.113.9" // a new address across the dropout at 2150
+			if s >= 2800 {
+				ip = "203.0.113.9" // a new address across the dropout at 2800
 			}
 			publicIP(s, ip)
 		default:

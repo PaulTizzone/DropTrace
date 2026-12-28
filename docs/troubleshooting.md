@@ -66,6 +66,14 @@ Or run it as root (comment `user:` out again). More: [Wiki](https://github.com/P
 
 **Fix:** update once in a terminal: `sudo droptrace update`. Later versions update from the app again. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#linux-desktop-app-install-update-says-the-downloaded-program-wont-run-on-this-machine).
 
+## 0% uptime, or a dropout hours long, on a computer that sleeps
+
+**You see** a very low uptime over a day or more, while the last hours are near 100%, and one dropout about as long as the computer slept.
+
+**Cause:** in v0.8.0-beta and earlier, a dropout still going when the computer went to sleep carried on until it woke up.
+
+**Fix:** update. The logs were right, so reports on those days are corrected as well. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#0-uptime-or-a-dropout-hours-long-on-a-computer-that-sleeps).
+
 ## A LAN address never answers
 
 **You see** `droptrace check` say a LAN address "didn't answer 3 pings", or its box on the dashboard's path stays red, for an address in `LAN_ADDRESSES`.

@@ -33,6 +33,7 @@ Lines in the events log:
 | `*** DNS OUTAGE ***`, `*** SYSTEM DNS FAILING ***`, `*** TCP FAILING ***`, `*** TLS FAILING ***` | DNS, TCP or TLS problems, and `ENDED` when they end. `TLS FAILING` is connections opening but no TLS handshake completing |
 | `ROUTE CHANGED`, `PUBLIC IP CHANGED`, `PATH MTU CHANGED`, `CGNAT` / `NO CGNAT` (from the trace to your public IP) | Changes worth knowing about |
 | `Network back after waking up` | A target answered after the computer woke up |
+| `(monitoring paused while it was down)` | On the `VERDICT` line and others: the computer slept, or no pings ran for 30 seconds or more, with a dropout or another problem going on. It ends at the last ping before the pause, which isn't counted as up or down; still down up to a minute after it is a new dropout |
 | `LOG ENDS` | The raw log ends with no `STOP` line (the monitor was killed, or the computer lost power): what was still going ends there |
 | `ANALYSER` | The monitor started: the analyser's version, and the day it read the raw log back from |
 | `ALERT sent` / `ALERT failed` | An alert or a digest went through an alert channel, or couldn't (with when it tries again): `ALERT sent (channel 2, Phone): …`, naming the channel by its number and name, never its address |
@@ -106,7 +107,7 @@ With [profiles](configuration.md#profiles), cleanup covers all of them: each kee
 
 - **Use a wired connection.** On Wi-Fi, a wireless problem can look like an ISP problem. (DropTrace notices Wi-Fi drops on Windows and Linux and calls them "Local network", but wired evidence is cleaner.)
 - **Make sure its traffic uses the connection you're blaming**: not a VPN, and not a router's backup 4G/5G link, which would keep the pings answered and hide the dropouts.
-- **Keep it awake and running.** A sleeping computer isn't monitored. For round-the-clock evidence use an always-on machine: a small server, container or VM with the server edition is ideal.
+- **Keep it awake and running.** A sleeping computer isn't monitored, and its sleep isn't counted as up or down. For round-the-clock evidence use an always-on machine: a small server, container or VM with the server edition is ideal.
 - **Keep the clock right.** The dashboard warns you if the clock isn't synced.
 - **Let it run for a few days** so the pattern is clear.
 - **Send the PDF report.** It lists every dropout and where the pings stopped, with the traceroute taken during it, which is what a technician needs.
