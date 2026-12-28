@@ -24,11 +24,23 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 - Secrets (WEBHOOK_URL, WEB_PASSWORD_HASH) live only in secrets.conf: never on a command line, in an export, a log, an error message or the Configurator.
 - Nothing listens unless asked. The service runs with least privilege. Every locked-down option is documented (docs/hardening.md).
 - Logs are never rewritten (they're evidence). The raw log holds only what was measured and the engine's triggers (docs/log-format.md). Its lines are made in `logstore/raw.go` and read back in `logstore/rawread.go`: change both together, with the doc, `raw_test.go` and its fuzz seeds.
-- Formats (config, state, log, Viewer export, install layout): **before v1.0** they change freely, with no upgrade steps, no readers for old formats and no docs/updating.md rows; each file keeps its format version so another version is refused with a clear message. **From v1.0** every change needs a version bump, an upgrade step, a sample in testdata, a test and a row in docs/updating.md, and every reader keeps reading every earlier format (dev-docs/design/releases.md, "Versions and upgrades").
+- Formats (config, state, log, Viewer export, install layout): **before v1.0** they change freely, with no upgrade steps, no readers for old formats and no docs/updating.md rows; each file keeps its format version so another version is refused with a clear message. **From v1.0** every change needs a version bump, an upgrade step, a sample in testdata, a test and a row in docs/updating.md, and every reader keeps reading every earlier format (dev-docs/design/releases.md, "Versions and upgrades"). **One exception, from now on:** Diagnostics entries (Paul, 2026-12-29). Each entry stores its layout version (none means the oldest), and every release keeps reading every earlier layout and keeps the wizard that upgrades old entries to the current one.
 - Everything the program says about the connection states what was measured, never a guessed cause ("most likely", "usually the NBN").
 - Generated files: don't hand-edit. `droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf`: `go run ./cmd/droptrace default-config [events|report|secrets] --out FILE`. `docker-compose.yml`: `default-config compose`. The AI export's copies of the log docs: `cp docs/log-format.md docs/logs.md cmd/droptrace/analyser/aidocs/`. Tests check they match.
 - The **install scripts** (`install.sh`, `packaging/windows/install.ps1`) install the programs: change them freely. The **standalone scripts** (bash/PowerShell engines that monitor without the programs, their installers and the RMM scripts) were removed until their rewrite from scratch near v1.0 (#20; the last commit with them is in dev-docs/design/editions.md). The RMM scripts will be lite versions for network stability monitoring only (no speed tests), written last; their feature set is decided with Paul when that work starts, so don't plan program features around them.
 - SECURITY.md makes no promise of a reply time. Don't add one.
+
+## Branches
+
+Agreed with Paul on 2026-12-29. main only ever holds finished work, so it can be released at any time.
+
+- Every feature, fix or other change to the program, its docs, packaging or workflows gets its own branch, made from the latest main before the first edit: `git fetch origin && git switch -c <issue>-<short-name> origin/main` (say `130-event-rule-switch`). One issue, one branch: don't mix issues. Never commit unfinished work to main.
+- Paul runs a separate session for each issue. If the checkout is on another issue's branch or has changes that aren't yours, leave it alone and work in a git worktree of your own.
+- Push the branch as you go. CI doesn't run on a branch alone, only on pull requests and main.
+- When it's complete (code, tests, docs, CHANGELOG line) and tested on the branch, open a pull request to main: what changed, how it was tested, and `Refs #N` (never `Fixes` or `Closes`: merging would close the issue). Claude looks after it: fix what CI finds, and merge it with a merge commit once CI passes. Don't merge with a check failing or still running, or anything unfinished; Paul doesn't need to be asked again for work he's agreed.
+- If main has moved on, merge main into the branch, sort out the conflicts (CHANGELOG.md's `## Unreleased` is the usual one: keep both lines) and test again before merging.
+- If an issue needs another that isn't merged yet, wait for it or say so; don't copy its changes across.
+- Straight to main, with no branch: only notes that aren't part of a change (this file, `dev-docs/status.md`) and the CHANGELOG heading for a release. The Wiki is its own repo with no branches: push its changes when the pull request is merged.
 
 ## Working with Paul
 
@@ -36,9 +48,9 @@ DropTrace logs internet dropouts as evidence an ISP will accept (the fault repor
 - Walk him through design decisions before big changes; small fixes just go ahead. Every decision in dev-docs was agreed with him: ask before deviating.
 - Inside an agreed design, restructure code freely (layout, packages, renames, refactors) and report what was done. Changes to what the program does or writes (formats, evidence, behaviour) still get walked through first.
 - Testing and use are on VMs, LXC and Docker (dev-docs/testing-machines.md). Never say "real hardware" or "bare metal": say "the test machines" in dev-docs and issues, "installed systems" in user docs.
-- Commit as you go, one logical change per commit, with docs in the same commit: README, the affected docs/ pages, the config help text (in `config/config.go`, then regenerate), and a line under `## Unreleased` in CHANGELOG.md for anything a user would notice (with its issue number). Keep docs short and current: replace outdated text, don't append history. Docs live in two places and both are kept up to date in the same change: the guides in `docs/` hold a brief summary and the few details that matter, and the Wiki (a separate repo, `https://github.com/PaulTizzone/droptrace.wiki.git`, branch master; clone it into the scratchpad) holds the deeper detail and specifics. A fix people may meet goes in `docs/troubleshooting.md` (short) and the Wiki's Troubleshooting page (causes, detail).
+- Commit as you go on the issue's branch (above), one logical change per commit, with docs in the same commit: README, the affected docs/ pages, the config help text (in `config/config.go`, then regenerate), and a line under `## Unreleased` in CHANGELOG.md for anything a user would notice (with its issue number). Keep docs short and current: replace outdated text, don't append history. Docs live in two places and both are kept up to date in the same change: the guides in `docs/` hold a brief summary and the few details that matter, and the Wiki (a separate repo, `https://github.com/PaulTizzone/droptrace.wiki.git`, branch master; clone it into the scratchpad) holds the deeper detail and specifics. A fix people may meet goes in `docs/troubleshooting.md` (short) and the Wiki's Troubleshooting page (causes, detail).
 - Track work in GitHub issues: new bugs and requests become issues (labels bug, enhancement, task, security, documentation). Commits say `Refs #N`, never `Fixes #N` or `Closes #N`: a fixed issue stays open until it's tested.
-- Testing labels. When a fix for an issue is pushed, add `claude to test` and comment with what to check. Claude tests every `claude to test` issue in bulk test sessions before a release, removes the label when each one passes (or comments what failed), and the issues are closed before the release. `paul to test` is Paul's: add it only when he asks; he checks those on the test machines.
+- Testing labels. When an issue's pull request is merged, add `claude to test` and comment with what to check. Claude tests every `claude to test` issue in bulk test sessions before a release, removes the label when each one passes (or comments what failed), and the issues are closed before the release. `paul to test` is Paul's: add it only when he asks; he checks those on the test machines.
 - Paul tests on five systems (docs/testing.md, dev-docs/testing-machines.md) and does the releases. He's new to Git and editors: explain any step he has to do himself. Before he runs a release, rename CHANGELOG.md's `## Unreleased` to `## vX.Y.Z - YYYY-MM-DD` with a new empty `## Unreleased` above, and push it: release.yml refuses a tag without its section (docs/building.md, Releasing).
 
 ## Build and test
@@ -87,7 +99,8 @@ Claude's snapshots never outlast the session: do steps 3 to 5 before ending it, 
 
 ## Finishing a task
 
-- Push to main (CI runs on every push). Don't wait in the session polling CI: say it's running; check it at the start of the next task if it matters.
+- Open the pull request and merge it once CI passes (Branches, above). Don't poll CI in a loop: wait on it once in the background, and if the session ends first, say the pull request is still open; the next session finishes it.
+- Delete the merged branch locally (GitHub deletes its own copy), and any worktree made for it.
 - Edit, don't rewrite: change only the lines of `dev-docs/status.md` that are now wrong (where we are, next), and the design file if a design decision changed. History lives in git and issues, not in dev-docs.
 - Comment on or close the issues the work touched.
 
