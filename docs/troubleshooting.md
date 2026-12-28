@@ -44,6 +44,12 @@ Or run it as root (comment `user:` out again). More: [Wiki](https://github.com/P
 
 **Fix:** if the inspection is meant to be there, add its certificate to the system's trusted certificates (DropTrace uses the system's), or set `TLS_CHECKS` to addresses it leaves alone, or turn the checks off (`TLS_EVERY=0`). More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#every-tls-check-fails-with-certificate-not-trusted).
 
+## "Your usual DNS server failing" stays on with a network adapter picked
+
+**You see** the warning all the time in v0.8.0-beta and earlier, though websites open, with `INTERFACE` (Settings → Network adapter) set, and `cat /etc/resolv.conf` showing a `nameserver` that starts with `127.`.
+
+**Fix:** set Network adapter to Automatic, or update to a later version. DropTrace was sending the lookup out through the adapter, which can't reach a DNS server on the computer itself. More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#your-usual-dns-server-failing-stays-on-with-a-network-adapter-picked).
+
 ## Linux desktop app: "This account can't read DropTrace's logs yet"
 
 **You see** a grey tray icon and an empty dashboard with "can't read DropTrace's logs yet" or "Log out and back in to see DropTrace's logs".

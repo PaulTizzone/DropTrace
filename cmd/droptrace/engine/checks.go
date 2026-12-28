@@ -78,7 +78,7 @@ func every(ctx context.Context, first, interval time.Duration, fn func()) {
 
 // ResolverFor asks one DNS server directly ("system": this machine's own
 // servers, still asked directly so a cache can't hide an outage), through
-// INTERFACE when it's set.
+// INTERFACE when it's set and the server isn't on this computer.
 func ResolverFor(server, iface string) *net.Resolver {
 	addr := server
 	if server != "system" {
@@ -91,11 +91,16 @@ func ResolverFor(server, iface string) *net.Resolver {
 		if server == "system" {
 			to = sysAddr
 		}
-		net6 := network
-		if ip := net.ParseIP(strings.Trim(hostOf(to), "[]")); ip != nil && ip.To4() == nil {
-			net6 += "6"
+		net6, via := network, iface
+		if ip := net.ParseIP(strings.Trim(hostOf(to), "[]")); ip != nil {
+			if ip.To4() == nil {
+				net6 += "6"
+			}
+			if ip.IsLoopback() {
+				via = "" // on this computer (systemd-resolved's 127.0.0.53): no adapter leads to it (#124)
+			}
 		}
-		return netprobe.IfaceDialer(iface, net6, 0).DialContext(ctx, network, to)
+		return netprobe.IfaceDialer(via, net6, 0).DialContext(ctx, network, to)
 	}}
 }
 
