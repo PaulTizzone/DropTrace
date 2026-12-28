@@ -290,6 +290,7 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] MTU to 1.1.1.1: 1492 bytes got through; 1493 refused by 100.66.12.1 (next-hop MTU 1492)",
 		"[2026-12-08 21:22:41 +1100] MTU to 1.1.1.1: 1400 bytes got through; 1401 refused by this computer (too big for its adapter)",
 		"[2026-12-08 21:22:41 +1100] MTU to 1.1.1.1: failed (no reply at 576 bytes)",
+		"[2026-12-08 21:22:41 +1100] MTU to 1.1.1.1: 100 bytes got through; 001 refused by 0", // no size is written with a 0 in front
 		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google); IPv6 off; ping every 1s, timeout 2s; router auto; LAN off; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; TLS every 30s: 1.1.1.1:443; path MTU every 3600s to 8.8.8.8; public IP off; interface any; dropout after 2 rounds",
 		"[2026-12-08 21:22:41 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 3 (10.0.0.1)\n     1  192.168.1.1      0.4 ms\n     2  *\n     3  10.0.0.1         150.0 ms  !unreachable",
 		"[2026-12-08 21:22:41 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloud, flare); IPv6 off; ping every 1s, timeout 2s; router auto; hops auto; traceroute every 300s, 20 hops max; DNS off; TCP off; public IP off; interface any; dropout after 2 rounds",

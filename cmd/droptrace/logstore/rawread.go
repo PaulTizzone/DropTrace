@@ -329,7 +329,7 @@ func ParseTLS(text string) ([]TLSCheck, error) {
 	return out, nil
 }
 
-var mtuRe = regexp.MustCompile(`^to (\S+): (?:failed \((.*)\)|(\d{3,5}) bytes got through(?: \(the most tried\)|; (\d{3,5}) (?:got no reply|refused by this computer \(too big for its adapter\)|refused by (\S+)(?: \(next-hop MTU (\d{1,5})\))?)))$`)
+var mtuRe = regexp.MustCompile(`^to (\S+): (?:failed \((.*)\)|([1-9]\d{2,4}) bytes got through(?: \(the most tried\)|; ([1-9]\d{2,4}) (?:got no reply|refused by this computer \(too big for its adapter\)|refused by (\S+)(?: \(next-hop MTU (\d{1,5})\))?)))$`)
 
 // ParseMTU reads an MTU line's text.
 func ParseMTU(text string) (netprobe.MTUResult, error) {
