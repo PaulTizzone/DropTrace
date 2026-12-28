@@ -474,6 +474,7 @@ func (m *Monitor) Run(ctx context.Context) {
 				return
 			case <-time.After(time.Until(next)):
 			}
+			next = roundTime(next, time.Now(), m.Cfg.PingEvery)
 			// Each probe's address is copied under the lock: a gateway or hop
 			// change rewrites it while pings are out.
 			m.Mu.RLock()
@@ -519,6 +520,17 @@ func (m *Monitor) Run(ctx context.Context) {
 			m.maintenance(t)
 		}
 	}
+}
+
+// roundTime is the time a round planned for next has when it's sent at now:
+// next, unless the wait for it ran past the round after it, because the
+// computer slept meanwhile. Then it's the newest round's time, as the raw
+// log's PING lines have the time they were sent (#126).
+func roundTime(next, now time.Time, every time.Duration) time.Time {
+	if t := now.Truncate(every); t.After(next) {
+		return t
+	}
+	return next
 }
 
 func (m *Monitor) stop(t time.Time) {

@@ -284,3 +284,25 @@ func TestLanAddressProbes(t *testing.T) {
 		t.Errorf("name %q", modem.name())
 	}
 }
+
+// A round that waited through a sleep has the time it was sent, not the one it
+// was planned for before the sleep (#126).
+func TestRoundTime(t *testing.T) {
+	next := time.Date(2026, 12, 29, 0, 5, 14, 0, time.UTC)
+	for _, c := range []struct {
+		name  string
+		late  time.Duration
+		every time.Duration
+		want  time.Duration
+	}{
+		{"on time", 2 * time.Millisecond, time.Second, 0},
+		{"a little late", 900 * time.Millisecond, time.Second, 0},
+		{"woken early", -3 * time.Millisecond, time.Second, 0},
+		{"slept 2 minutes", 2*time.Minute + 300*time.Millisecond, time.Second, 2 * time.Minute},
+		{"slept, a round every 2 s", 2*time.Minute + 1300*time.Millisecond, 2 * time.Second, 2 * time.Minute},
+	} {
+		if got := roundTime(next, next.Add(c.late), c.every); !got.Equal(next.Add(c.want)) {
+			t.Errorf("%s: got %s, want %s", c.name, got.Format("15:04:05.000"), next.Add(c.want).Format("15:04:05.000"))
+		}
+	}
+}

@@ -26,6 +26,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Importing a Viewer export brings the photos on its Diagnostics entries too, not just the entries (#122).
 - With `INTERFACE` (Network adapter) set, "Your usual DNS server failing" no longer stays on when the computer's DNS server runs on the computer itself, as systemd-resolved's `127.0.0.53` does (#124).
 - **A dropout just before the computer slept no longer counts the sleep as time down**, which could show 0% uptime for a day or more. It ends at the last ping before the pause, and its verdict says so; still down up to a minute after waking is a second dropout. The same goes for DNS, TCP and TLS outages, a router or target not answering, a degraded connection and incidents. Reports on logs already recorded are corrected too, as they're worked out from the raw log; the events log keeps what was concluded at the time (#125).
+- The first round of pings after the computer wakes is logged with the time it was sent, not the time planned before the sleep, so the log no longer shows an answer, or a lost ping, from before it (#126).
 - Linux: `install.sh --gui` says when the desktop app is still open on the old version after an update, and to quit it and open it again.
 
 ## v0.8.0-beta - 2026-12-20
