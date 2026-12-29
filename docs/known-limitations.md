@@ -7,7 +7,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 | 1 | [The scripts and RMM scripts aren't available yet](#the-scripts-and-rmm-scripts-arent-available-yet) | Temporary |
 | 2 | [The desktop app's update isn't checked for a publisher](#the-desktop-apps-update-isnt-checked-for-a-publisher) | Temporary, until releases are signed |
 | 3 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
-| 4 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned after v1.0 |
+| 4 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned before v1.0 |
 | 5 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
 | 6 | [The web page's second step isn't phishing-resistant](#the-web-pages-second-step-isnt-phishing-resistant) | By design |
 | 7 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
@@ -39,7 +39,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 **What:** with `WEB_TLS` on and no certificate of your own, the web page makes a self-signed one valid for 10 years, and never renews it by itself (`droptrace cert renew` does). Public certificates last a year or less.
 **Why:** a self-signed certificate is trusted by hand, once, on your own network; making it expire would break the page and bring back the browser's warning each time. The short lifetimes are rules for public certificate authorities.
-**Meanwhile:** use your own certificate (`WEB_CERT`, `WEB_KEY`), or put the page behind a reverse proxy that has one. Proper certificates (for example from a certificate authority, automatically) are planned after v1.0.
+**Meanwhile:** use your own certificate (`WEB_CERT`, `WEB_KEY`), or put the page behind a reverse proxy that has one. Proper certificates (for example from a certificate authority, automatically) are planned before v1.0.
 
 ## The web page sends no HSTS header
 
