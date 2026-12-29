@@ -257,6 +257,24 @@ func SummaryText(rep *Report) string {
 			fmt.Fprintf(&b, "  %s  %s\n", e.WhenText("2006-01-02 15:04"), wrap(strings.TrimSpace(e.Summary()+" "+e.PhotosNote()), 52, "                    "))
 		}
 		b.WriteString("\n")
+		for i := range rep.BeforeSince {
+			x := &rep.BeforeSince[i]
+			if i == 0 {
+				fmt.Fprintf(&b, "%s\n%s\n", strings.ToUpper(BeforeSinceHeading), strings.Repeat("-", len(BeforeSinceHeading)))
+			}
+			fmt.Fprintf(&b, "%s\n  %s\n", x.When, wrap(human.Truncate(x.Summary, 300), 70, "  "))
+			for _, r := range x.Rows() {
+				if r[0] == "Period" { // too long for two columns
+					fmt.Fprintf(&b, "  Before:  %s\n  Since:   %s\n  %-30s%-24s%s\n", r[1], r[2], "", "Before", "Since")
+					continue
+				}
+				fmt.Fprintf(&b, "  %-30s%-24s%s\n", r[0], r[1], r[2])
+			}
+			fmt.Fprintf(&b, "  %s\n\n", wrap(x.Note(), 70, "  "))
+		}
+		if rep.BeforeSinceMore > 0 {
+			fmt.Fprintf(&b, "%s\n\n", wrap(beforeSinceLeftOut(rep.BeforeSinceMore), 72, ""))
+		}
 	}
 
 	fmt.Fprintf(&b, "SUMMARY\n-------\n")

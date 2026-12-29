@@ -8,6 +8,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Added
 
+- **Before and since**: tick it on a Diagnostics entry (work on the line, say) and the tab, the fault report, the text summary and the AI export show what was measured for the same length of time either side of it, from a day up to a week: how much was recorded, dropouts, time down, packet loss and latency. Figures only, never whether anything was fixed. In a terminal: `droptrace diagnostics edit N --compare yes` ([Diagnostics](docs/dashboard.md#diagnostics), #138).
 - **`droptrace configurator`** opens the Configurator from the program itself: offline, and for the version installed, so older versions no longer need the website's. It can start from one of this computer's profiles (never its secrets), and changes nothing on the computer. `--out FOLDER` saves the page to host yourself ([Configurator](docs/configurator.md#from-the-program), #155).
 - The Configurator asks which profile the files are for: its steps and copied shell commands use that profile's folder (#155).
 

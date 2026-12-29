@@ -417,6 +417,7 @@ func (a *App) Routes() http.Handler {
 	})
 	mux.HandleFunc("/api/diagnostics", a.diagnosticsList)
 	mux.HandleFunc("/api/diagnostics/photo", a.diagnosticsPhoto)
+	mux.HandleFunc("/api/diagnostics/compare", a.diagnosticsCompare)
 	mux.HandleFunc("/api/speedtests", func(rw http.ResponseWriter, r *http.Request) {
 		cfg, _ := a.Config()
 		list := analyser.LoadSpeedTests(cfg.LogDir)
@@ -543,7 +544,9 @@ func (a *App) forDownload(cfg *config.Config, store *logstore.Store, from, to ti
 	a.Mu.Lock()
 	clear(a.cache)
 	a.Mu.Unlock()
-	return a.buildFor(cfg, store, from, to, live)
+	rep := a.buildFor(cfg, store, from, to, live)
+	analyser.AddBeforeSince(cfg, store, rep, live) // none without a login: the entries are left out
+	return rep
 }
 
 // DashTabs are the dashboard's tabs, the only values a start tab may take.

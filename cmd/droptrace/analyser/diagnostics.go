@@ -103,6 +103,9 @@ type DiagEntry struct {
 	Indicators string `json:"indicators,omitempty"` // what the lights or screens showed
 	Notes      string `json:"notes,omitempty"`
 
+	// Show what was measured before and since it (#138, beforesince.go).
+	Compare bool `json:"compare,omitempty"`
+
 	Photos []DiagPhoto `json:"photos,omitempty"` // at most DiagMaxPhotos (#106, diagphotos.go)
 
 	Added  int64 `json:"added"`            // when it was saved
@@ -500,7 +503,8 @@ func CleanCaption(s string) (string, error) {
 	return s, nil
 }
 
-// Empty says nothing but the date is filled in.
+// Empty says nothing but the date is filled in (a tick to compare what was
+// measured either side says nothing by itself).
 func (e DiagEntry) Empty() bool {
 	return len(e.Tried) == 0 && !e.hasLayout1() && len(e.Conditions) == 0 && e.ConditionsOther == "" &&
 		!e.ISPReported && e.ISPRef == "" && !e.LineTest && e.LineTestNotes == "" &&

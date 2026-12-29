@@ -93,6 +93,7 @@
     const indicators = text(e.indicators, lim.text, "For example: the optical light was red");
     const notes = el("textarea", { rows: 4, maxlength: lim.notes, class: "wide", placeholder: "Anything else worth noting" });
     notes.value = e.notes || "";
+    const compare = el("input", { type: "checkbox", checked: !!e.compare || null });
     const err = el("div", { class: "set-error", role: "alert" });
     const photos = photoPicker(e, lim);
 
@@ -111,7 +112,7 @@
       const change = { op: up ? "upgrade" : editing ? "edit" : "add", entry: {
         by: by.value, tried: steps.value(), conditions: picked(conds), conditions_other: condsOther.value,
         isp_reported: reported.checked, isp_ref: ref.value, line_test: lineTest.checked,
-        line_test_notes: lineNotes.value, indicators: indicators.value, notes: notes.value } };
+        line_test_notes: lineNotes.value, indicators: indicators.value, notes: notes.value, compare: compare.checked } };
       change.when_at = day + " " + time;
       if (period.checked) {
         if (!untilDay.value || !untilTime.value) { err.textContent = "Give the date and the time it ended, or untick \"Over a period\"."; return; }
@@ -165,6 +166,8 @@
         el("label", { class: "check-item" }, lineTest, "A line test was run"), lineNotes),
       field("Indicator status", "What the lights or screens showed, as you saw them: on the NTD, NTU or modem (the box where the line comes in), for example.", indicators),
       field("Notes", null, notes),
+      field("Before and since", "For work on the line, say: did the figures change? It takes what's already logged, for the same length of time each side, from a day up to a week.",
+        el("label", { class: "check-item" }, compare, "Show what was measured before and since this, here and in the fault report")),
       data.locked ? null : field("Photos", "Of the lights, a cable or the pit outside, say: JPEG or PNG, up to " + (lim.photos || 4) + ", " + Math.round((lim.photo_bytes || 10485760) / 1048576) + " MB each. They're kept without the location and camera details a phone adds, at most 2048 pixels across.", photos.node),
       err, buttons);
   }
@@ -375,9 +378,24 @@
         el("button", { class: "btn small-btn", onclick: () => confirmDelete(e) }, "Delete")) : null;
       card.append(el("div", { class: "diag-entry" },
         el("div", { class: "diag-head" }, el("b", { text: e.when_text }), i === 0 ? el("span", { class: "badge", text: "Latest" }) : null, e.upgraded && data.can_edit ? el("span", { class: "badge", text: "Older layout" }) : null, el("span", { class: "grow" }), btns),
-        entryBody(e), entryMeta(e)));
+        entryBody(e), e.compare ? beforeSince(e) : null, entryMeta(e)));
     });
     return card;
+  }
+
+  // beforeSince is a marked entry's figures from either side of it (#138).
+  // Worked out by the program when it's shown, as it reads two weeks of logs.
+  function beforeSince(e) {
+    const box = el("div", { class: "diag-sides", role: "group", "aria-label": "Measured before and since" },
+      el("div", { class: "small muted", text: "Measured before and since: working it out…" }));
+    NT.get("/api/diagnostics/compare?id=" + e.id).then(r => {
+      if (r.wait) { box.replaceChildren(el("div", { class: "small muted", text: "Measured before and since: " + r.wait.charAt(0).toLowerCase() + r.wait.slice(1) })); return; }
+      box.replaceChildren(el("div", { class: "table-wrap" }, el("table", { class: "sides" },
+        el("thead", {}, el("tr", {}, ["Measured", "Before", "Since"].map(t => el("th", { scope: "col", text: t })))),
+        el("tbody", {}, r.rows.map(row => el("tr", {}, row.map((c, i) => i ? el("td", { text: c }) : el("th", { scope: "row", text: c }))))))),
+        el("div", { class: "small muted", text: r.note }));
+    }, () => box.replaceChildren(el("div", { class: "small muted", text: "Measured before and since: the logs can't be read just now." })));
+    return box;
   }
 
   // entryBody is what an entry says, and its photos.

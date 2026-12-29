@@ -652,6 +652,21 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			p.subhead("Earlier entries")
 			p.table([]string{"When", "What you noted"}, []float64{.3, .7}, earlier, nil, false)
 		}
+		for i := range rep.BeforeSince {
+			b := &rep.BeforeSince[i]
+			if i == 0 {
+				p.subhead(BeforeSinceHeading)
+			}
+			p.para(margin, pageW-2*margin, 8.5, "F2", cInk, b.When)
+			p.para(margin, pageW-2*margin, 8.5, "F1", cInk, human.Truncate(b.Summary, 300))
+			p.y += 3
+			p.table([]string{"Measured", "Before", "Since"}, []float64{.26, .37, .37}, b.Rows(), nil, true)
+			p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, b.Note())
+			p.y += 6
+		}
+		if rep.BeforeSinceMore > 0 {
+			p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, beforeSinceLeftOut(rep.BeforeSinceMore))
+		}
 	}
 
 	// 2 Test method

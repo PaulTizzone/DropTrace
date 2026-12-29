@@ -183,11 +183,15 @@ type Report struct {
 	Service       config.ServiceDetails   `json:"service"`
 	ServiceHidden bool                    `json:"service_hidden,omitempty"` // left out: a web page with no login
 	Diagnostics   []DiagEntry             `json:"diagnostics"`              // the person's own entries from before the report's end, newest first (#100)
-	Method        ReportMethod            `json:"method"`
-	Baseline      *Baseline               `json:"baseline,omitempty"`
-	Gaps          []Gap                   `json:"gaps"`
-	Unread        []Unread                `json:"unread,omitempty"` // the log left out: it's in another format
-	Thresholds    map[string]float64      `json:"thresholds"`
+	// The marked entries' figures from either side (AddBeforeSince), and how
+	// many more marked entries were left out (#138).
+	BeforeSince     []BeforeSince      `json:"before_since,omitempty"`
+	BeforeSinceMore int                `json:"before_since_more,omitempty"`
+	Method          ReportMethod       `json:"method"`
+	Baseline        *Baseline          `json:"baseline,omitempty"`
+	Gaps            []Gap              `json:"gaps"`
+	Unread          []Unread           `json:"unread,omitempty"` // the log left out: it's in another format
+	Thresholds      map[string]float64 `json:"thresholds"`
 
 	// photo reads a Diagnostics entry's photo by its hash (#106), for the
 	// PDF: read only when it's drawn.

@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -386,4 +387,36 @@ func SaveDiagnosticsNative(in map[string]any, asAdmin func(args ...string) (int,
 		out["error"] = fmt.Sprintf("Saving failed (code %d): the monitor didn't take the entry. Is the service running?", code)
 	}
 	return out
+}
+
+// diagCompareView is a marked entry's figures from either side of it (#138),
+// as the tab shows them.
+type diagCompareView struct {
+	Wait string     `json:"wait,omitempty"` // too soon: when they start
+	Rows [][]string `json:"rows,omitempty"` // label, before, since
+	Note string     `json:"note,omitempty"`
+}
+
+// diagnosticsCompare is GET /api/diagnostics/compare?id=N, for an entry the
+// person marked. Left out as the entries are.
+func (a *App) diagnosticsCompare(rw http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	cfg, store := a.Config()
+	if a.hideService || cfg == nil || err != nil {
+		http.NotFound(rw, r)
+		return
+	}
+	for _, e := range analyser.LoadDiagnostics(cfg.LogDir) {
+		if e.ID != id || !e.Compare {
+			continue
+		}
+		_, live := a.live()
+		if b := analyser.MeasureBeforeSince(cfg, store, e, human.ClockNow(), live); b != nil {
+			WriteJSON(rw, diagCompareView{Rows: b.Rows(), Note: b.Note()})
+		} else {
+			WriteJSON(rw, diagCompareView{Wait: "Shown from " + analyser.BeforeSinceReady(e).Format("Mon 2 Jan 2006 15:04") + ", a day after this entry, then for longer each hour until there's a week each side."})
+		}
+		return
+	}
+	http.NotFound(rw, r)
 }
