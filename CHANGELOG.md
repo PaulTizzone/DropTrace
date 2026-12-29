@@ -10,6 +10,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - Settings → Event rules: the Dropout rule's **Always on** label is now a greyed-out **On** the size of the other rules' switches, so every rule's name lines up. The reason it can't be turned off is still shown under it (#150).
 
+### Fixed
+
+- Settings: the notes about the config file, and problems with settings the page doesn't show, are lists with one item to a line, instead of one block of text (#149).
+
 ## v0.10.0-beta - 2026-12-29
 
 ### Added

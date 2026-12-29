@@ -415,7 +415,7 @@
           h("h2", { id: "clear-dlg-title", text: "Remove your old dates and notes?" }),
           h("div", { class: "dlg-body" },
             h("p", { text: "These old settings hold your own dates and notes. The Diagnostics tab replaces them: add there anything you want to keep, as removing them can't be undone." }),
-            h("ul", { class: "clear-notes" }, notes.map(n => h("li", null, h("b", { text: n.label + ": " }), n.value)))),
+            noteList(notes.map(n => [h("b", { text: n.label + ": " }), n.value]))),
           h("div", { class: "dlg-btns" }, cancel, h("button", { class: "btn primary", onclick: () => close(true) }, "Remove them"))));
       const onKey = e => { if (e.key === "Escape") close(false); };
       function close(yes) { document.removeEventListener("keydown", onKey); back.remove(); done(yes); }
@@ -447,7 +447,7 @@
       WEB() ? h("div", { class: "note" }, "Saving here hands the changes to DropTrace's settings helper on the computer, which checks them again, saves them into these files only, and restarts the service. " +
         "Settings shown greyed out can be changed only on the computer itself." + (WEB().secrets ? "" : " Secrets (the password, alert channels' URLs and passwords) need HTTPS.")) :
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + "."),
-      (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file: " + d.warnings.join("; "),
+      (d.warnings || []).length ? h("div", { class: "note warn" }, "Notes about the file:", noteList(d.warnings),
         (d.removed || []).length && !S.saving ? h("div", { class: "set-intro-btns" }, h("button", { class: "btn small-btn", onclick: clearRemoved },
           "Remove " + d.removed.join(", ") + " from the file")) : null) : null,
       d.env ? h("div", { class: "note warn" }, "Some settings are also set by environment variables (" + Object.keys(d.env).map(k => "DT_" + k).join(", ") + "), which win over this file.") : null);
@@ -534,7 +534,8 @@
     }
     if (box) {
       box.hidden = !other.length;
-      box.textContent = other.length ? "Settings that aren't shown here have problems: " + other.map(([k, m]) => (k === "_" ? "" : k + ": ") + m).join("; ") + ". Fix them in the config file or with: droptrace set KEY=value" : "";
+      box.replaceChildren(...(other.length ? ["Settings that aren't shown here have problems:", noteList(other.map(([k, m]) => (k === "_" ? "" : k + ": ") + m)),
+        h("div", null, "Fix them in the config file or with: ", h("span", { class: "mono", text: "droptrace set KEY=value" }))] : []));
     }
   }
 
@@ -1473,6 +1474,11 @@
         now, h("div", { class: "small muted", text: "Leave empty to use the system's own time zone. Names look like Australia/Sydney." }));
     },
   };
+
+  // noteList is a note's items as a list, one to a line.
+  function noteList(items) {
+    return h("ul", { class: "note-list" }, items.map(i => h("li", null, i)));
+  }
 
   function toggle(on, onchange) {
     const b = h("button", { class: "switch" + (on ? " on" : ""), role: "switch", "aria-checked": on ? "true" : "false" }, h("span", { class: "knob" }));
