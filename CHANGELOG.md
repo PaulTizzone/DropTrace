@@ -31,6 +31,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - **Docker: a report no longer runs the container out of memory**, which stopped the recording until it started again, or ended a `docker exec` export with nothing made. Every edition now uses less memory for a long report, and the web page no longer holds on to up to 20 it had already shown. On a connection with hundreds of dropouts a day, that took two weeks of logs; a month now fits in Compose's 256 MB. For longer reports than that, raise `mem_limit` (three months fits in 1 GB: [fix](docs/troubleshooting.md#docker-the-container-restarts-or-an-export-stops-on-a-long-report), #141).
 - Linux desktop app and Viewer: the window no longer opens taller than a small screen, which hid the last buttons of a page behind the taskbar (#142).
 - Details no longer scrolls sideways on a phone when the period has time with no data, and What was measured fits a phone's width (#132).
+- Reports list the targets in the order they're in Settings. Ones pinged equally often came in a different order each time the report was made (#145).
 
 **Formats:** `diagnostics.json` is now format 2, with each entry's layout. Format 1 is read as before and every entry is kept, but v0.9.0-beta and earlier can't read format 2. The raw log's `DIAGNOSTICS` line can now say `upgraded` (#131).
 

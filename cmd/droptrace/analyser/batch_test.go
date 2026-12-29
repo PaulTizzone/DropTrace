@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -399,6 +400,37 @@ func TestReportDropoutCount(t *testing.T) {
 	// Logs that don't say: the one set.
 	if m := (ReportMethod{DropAfter: 3}); m.DropText("round") != "3 rounds in a row" {
 		t.Error(m.DropText("round"))
+	}
+}
+
+// Targets pinged equally often come in the order TARGETS has them, every time
+// a report is made (#145).
+func TestReportTargetOrder(t *testing.T) {
+	freshCache(t)
+	at := time.Date(2025, 3, 1, 9, 0, 0, 0, time.Local)
+	lg := newLiveLog(t, at)
+	lg.start()
+	lg.until(at.Add(5*time.Minute), true)
+	if len(lg.cfg.Targets) < 2 {
+		t.Fatal("this needs more than one target")
+	}
+	for range 2 {
+		slices.Reverse(lg.cfg.Targets)
+		var want []string
+		for _, tg := range lg.cfg.Targets {
+			want = append(want, "t:"+tg.IP.String())
+		}
+		for range 20 {
+			var got []string
+			for _, p := range BuildReport(lg.cfg, lg.store, at, at.Add(time.Hour), nil).Probes {
+				if p.Kind == "target" {
+					got = append(got, p.Key)
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("got %v, want %v", got, want)
+			}
+		}
 	}
 }
 

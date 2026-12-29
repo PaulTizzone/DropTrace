@@ -473,6 +473,10 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		rep.Probes = append(rep.Probes, info)
 	}
 	kindOrder := map[string]int{"gateway": 0, "lan": 1, "hop": 2, "target": 3, "target6": 4}
+	order := map[string]int{} // the targets as they're listed in TARGETS, then any others the logs have
+	for i, tg := range slices.Concat(cfg.Targets, cfg.Targets6) {
+		order["t:"+tg.IP.String()] = i - len(cfg.Targets) - len(cfg.Targets6)
+	}
 	sort.Slice(rep.Probes, func(a, b int) bool {
 		pa, pb := rep.Probes[a], rep.Probes[b]
 		if kindOrder[pa.Kind] != kindOrder[pb.Kind] {
@@ -481,7 +485,13 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		if pa.TTL != pb.TTL {
 			return pa.TTL < pb.TTL
 		}
-		return pa.Sent > pb.Sent
+		if pa.Sent != pb.Sent {
+			return pa.Sent > pb.Sent
+		}
+		if order[pa.Key] != order[pb.Key] {
+			return order[pa.Key] < order[pb.Key]
+		}
+		return pa.Key < pb.Key
 	})
 
 	// ---- gaps: time with no data at all (monitor not running) ----
