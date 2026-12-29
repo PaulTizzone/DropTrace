@@ -35,7 +35,7 @@ The web page has what the desktop app has (Settings, Profiles, the speed test, R
 
 ## HTTPS
 
-- `WEB_TLS="on"` by default: a self-signed ECDSA certificate for the machine's names and addresses, valid 10 years, made by install (or the first start that can write it), never renewed by itself (`droptrace cert renew`). `WEB_CERT` / `WEB_KEY` use the person's own. Proper certificates after v1.0: #22.
+- `WEB_TLS="on"` by default: a self-signed ECDSA certificate for the machine's names and addresses, valid 10 years, made by install (or the first start that can write it), never renewed by itself (`droptrace cert renew`). `WEB_CERT` / `WEB_KEY` use the person's own. Proper certificates before v1.0: #22.
 - `WEB_REDIRECT_PORT="80"` only redirects to HTTPS (307, same host and path). No HSTS (self-signed).
 
 ## Login
