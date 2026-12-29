@@ -438,11 +438,11 @@ func SummaryText(rep *Report) string {
 		}
 	}
 	fmt.Fprintf(&b, "\nHow it's measured: every target is pinged every %s (reply within %s).\n"+
-		"A dropout is declared when ALL internet targets miss %d pings in a row, and\n"+
-		"ends at the first reply.\n"+
+		"%s\n"+
 		"Your router and the first ISP hops are pinged too, which shows where the pings\n"+
 		"stopped: in your home network, between your router and the ISP, or inside the ISP.\n",
-		human.Secs(time.Duration(rep.Method.PingEvery*float64(time.Second))), human.Secs(time.Duration(rep.Method.PingTimeout*float64(time.Second))), rep.Method.DropAfter)
+		human.Secs(time.Duration(rep.Method.PingEvery*float64(time.Second))), human.Secs(time.Duration(rep.Method.PingTimeout*float64(time.Second))),
+		wrap("A dropout is declared when ALL internet targets miss "+rep.Method.DropText("ping")+", and ends at the first reply.", 78, ""))
 	return b.String()
 }
 

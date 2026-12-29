@@ -227,7 +227,7 @@ func aiGuide(r *Report, host, profile, iana string, now time.Time) ([]byte, erro
 		"Period": strings.TrimSpace(r.Period), "Zone": zone, "Made": now.Format("2 Jan 2006 15:04 -0700"), "Version": about.Version,
 		"Host": host, "Profile": profile, "ISP": r.Service.ISP, "Connection": r.Service.Connection, "Link": link, "Targets": targets,
 		"Unread": unread, "Every": human.Secs(time.Duration(r.Method.PingEvery * float64(time.Second))),
-		"Timeout": human.Secs(time.Duration(r.Method.PingTimeout * float64(time.Second))), "DropAfter": r.Method.DropAfter,
+		"Timeout": human.Secs(time.Duration(r.Method.PingTimeout * float64(time.Second))), "DropAfter": r.Method.DropText("round"),
 		"Layers": layers, "PingNote": PingNote, "Limits": limits,
 	}
 	if data["Period"] == "" {

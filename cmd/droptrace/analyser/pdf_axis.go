@@ -167,12 +167,12 @@ func everyFit(all []axisLabel, size float64) []axisLabel {
 // period (red bars), with how many medium or worse incidents started in it
 // (amber boxes): a figure, described in words.
 func (p *pdf) barChart(rep *Report, inc []int) {
-	const h, boxes = 74.0, 10.0 // the boxes have a row of their own over the bars
+	const h, boxes = barChartH - markRow - 40, 10.0 // the boxes have a row of their own over the bars
 	n := len(rep.Bars)
 	if n == 0 {
 		return
 	}
-	p.ensure(h + markRow + 40)
+	p.ensure(barChartH)
 	mx, none := 0.0, false
 	for i := range rep.Bars {
 		mx = math.Max(mx, rep.Bars[i].DownSec)

@@ -66,6 +66,21 @@ type DayResult struct {
 	Open   []logstore.Rec `json:"open,omitempty"`
 	Unread []Unread       `json:"unread,omitempty"` // the stretches in a log format this version doesn't read
 	Hosts  []HostRun      `json:"hosts,omitempty"`  // the computers its DROPTRACE lines name, in order
+	Drops  []DropRun      `json:"drops,omitempty"`  // the dropout counts its SETTINGS lines give, in order
+}
+
+// DropRun is how many rounds in a row made a dropout, from the SETTINGS line
+// that says so until the next one that says otherwise.
+type DropRun struct {
+	After int   `json:"after"`
+	From  int64 `json:"from"`
+}
+
+func addDrop(runs []DropRun, after int, t int64) []DropRun {
+	if after < 1 || (len(runs) > 0 && runs[len(runs)-1].After == after) {
+		return runs
+	}
+	return append(runs, DropRun{After: after, From: t})
 }
 
 // HostRun is a computer that recorded the log, from the DROPTRACE line that
@@ -95,6 +110,13 @@ func addHost(runs []HostRun, host string, t int64) []HostRun {
 // starts, then each that took over in it. unread is what was left out of
 // it: the log there is in another format.
 func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (mins, events []logstore.Rec, hosts []HostRun, unread []Unread) {
+	mins, events, hosts, unread, _ = records(cfg, dir, from, to, live)
+	return mins, events, hosts, unread
+}
+
+// records is Records with the dropout counts in force in the period: the one
+// as it starts, then each change in it.
+func records(cfg *config.Config, dir string, from, to time.Time, live bool) (mins, events []logstore.Rec, hosts []HostRun, unread []Unread, drops []DropRun) {
 	if dir != cfg.LogDir {
 		c := *cfg
 		c.LogDir = dir
@@ -123,6 +145,14 @@ func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 				hosts[0] = h // a later one recording as the period starts
 			case h.From < t:
 				hosts = append(hosts, h)
+			}
+		}
+		for _, d := range r.Drops {
+			switch {
+			case d.From <= f:
+				drops = []DropRun{d}
+			case d.From < t:
+				drops = addDrop(drops, d.After, d.From)
 			}
 		}
 		for _, m := range r.Mins {
@@ -193,7 +223,7 @@ func Records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 	for _, h := range hosts {
 		merged = addHost(merged, h.Host, h.From)
 	}
-	return mins, events, merged, unread
+	return mins, events, merged, unread, drops
 }
 
 // minsIn says whether any of the minutes read so far (oldest first) is
@@ -340,7 +370,7 @@ func settingsKey(cfg *config.Config, base *Baseline) string {
 
 // dayResultFormat changes when DayResult does, or what's concluded for it, so
 // a cache made by a build with the same version number isn't read wrongly.
-const dayResultFormat = 4
+const dayResultFormat = 5
 
 // dayKey stamps a day's result: the analyser's version, the settings, and
 // the files read for it. ok is false when the day has no raw log.
@@ -399,6 +429,9 @@ func (r *dayRun) read(dir string, finished bool) {
 			}
 		}
 		r.a.Feed(e)
+		if e.Kind == "SETTINGS" {
+			r.res.Drops = addDrop(r.res.Drops, logstore.ParseSettings(e.Text).DropAfter, e.T.Unix())
+		}
 	}
 	r.tl.read(dir, -1, feed)
 	if finished || len(r.tl.part) == 0 {
@@ -413,6 +446,7 @@ func (r *dayRun) result(key string) *DayResult {
 	res.Mins = append(res.Mins, r.res.Mins...)
 	res.Events = append(res.Events, r.res.Events...)
 	res.Hosts = append(res.Hosts, r.res.Hosts...)
+	res.Drops = append(res.Drops, r.res.Drops...)
 	if last := r.a.Last(); !last.IsZero() {
 		res.Open = r.a.Open(last)
 	}

@@ -360,6 +360,48 @@ func TestRecordsNameEachComputer(t *testing.T) {
 	}
 }
 
+// The report's dropout rule is the one the logs say was in force, with when
+// it changed, not the one set now (#127).
+func TestReportDropoutCount(t *testing.T) {
+	freshCache(t)
+	at := func(day, h int) time.Time { return time.Date(2025, 3, day, h, 0, 0, 0, time.Local) }
+	lg := newLiveLog(t, at(1, 9))
+	lg.cfg.PingEvery = 60 * time.Second
+	start := func(after int) {
+		lg.cfg.DropAfter = after
+		lg.store.StartRaw(lg.now, logstore.SettingsLine(lg.cfg, false))
+	}
+	start(2)
+	lg.until(at(1, 12), true)
+	start(2) // a restart with the same count
+	lg.until(at(2, 9), true)
+	start(3)
+	lg.until(at(3, 9), true)
+	lg.store.Close()
+	lg.cfg.DropAfter = 5 // set since, and not in these logs
+	for _, c := range []struct {
+		from, to time.Time
+		after    int
+		want     string
+	}{
+		{at(1, 0), at(4, 0), 3, "2 pings in a row (3 from 2 Mar 2025 09:00)"},
+		{at(1, 0), at(2, 0), 2, "2 pings in a row"},
+		{at(2, 10), at(4, 0), 3, "3 pings in a row"},
+	} {
+		rep := BuildReport(lg.cfg, lg.store, c.from, c.to, nil)
+		if got := rep.Method.DropText("ping"); got != c.want || rep.Method.DropAfter != c.after {
+			t.Errorf("%s to %s: %q, %d; want %q, %d", c.from.Format(time.DateTime), c.to.Format(time.DateTime), got, rep.Method.DropAfter, c.want, c.after)
+		}
+		if txt := strings.Join(strings.Fields(SummaryText(rep)), " "); !strings.Contains(txt, "ALL internet targets miss "+c.want+", and ends at the first reply.") {
+			t.Errorf("the summary doesn't say %q", c.want)
+		}
+	}
+	// Logs that don't say: the one set.
+	if m := (ReportMethod{DropAfter: 3}); m.DropText("round") != "3 rounds in a row" {
+		t.Error(m.DropText("round"))
+	}
+}
+
 // A profile updated from v0.3.0-alpha: its log format 2 days (and the
 // update day's morning) are left out, and the report says so. A dropout in
 // them isn't taken for one in this format, and time between this format's

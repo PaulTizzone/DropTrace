@@ -38,7 +38,7 @@ In the raw logs, one measurement per line, with the time it was made (see `docs/
 - `TRACEROUTE`, `DNS`, `TCP`, `PUBLIC IP`, `ROUTER`, `CLOCK`, `SLEEP` and `RESUME`, `ADAPTER` and `WIFI`, `SPEEDTEST`.
 - `DROPTRACE`, `START`, `SETTINGS` and `STOP` say what was measured, how, and when the monitor ran.
 
-Two kinds of raw log line aren't measurements: `*** DROPOUT DETECTED ***` and `*** CONNECTION RESTORED ***` are DropTrace's rule firing (every internet target missing {{.DropAfter}} rounds in a row, then the first reply). They start and stop the extra checks DropTrace makes during a dropout. The `PING` lines around them are the measurements. A `DIAGNOSTICS` line isn't a measurement either: it says only that the person added, edited, upgraded (to a newer layout) or deleted one of their own Diagnostics entries (part 5), and when.
+Two kinds of raw log line aren't measurements: `*** DROPOUT DETECTED ***` and `*** CONNECTION RESTORED ***` are DropTrace's rule firing (every internet target missing {{.DropAfter}}, then the first reply). They start and stop the extra checks DropTrace makes during a dropout. The `PING` lines around them are the measurements. A `DIAGNOSTICS` line isn't a measurement either: it says only that the person added, edited, upgraded (to a newer layout) or deleted one of their own Diagnostics entries (part 5), and when.
 
 Also measured: `data/baseline.json` (the connection's normal latency and jitter, measured while it was healthy) and the speed tests (`data/speedtests.json`, `tables/speedtests.csv`). Cloudflare's and LibreSpeed's speed tests are DropTrace's own measurements; Ookla's are what Ookla's Speedtest CLI reported.
 
@@ -54,7 +54,7 @@ Arithmetic on the measurements, no judgement: `report.json`'s `totals`, `bars`, 
 
 Made by fixed rules from the measurements. Check them against the measurements rather than taking them as given.
 
-- **Dropouts**: every internet target missing {{.DropAfter}} rounds in a row; a dropout ends at the first reply.
+- **Dropouts**: every internet target missing {{.DropAfter}}; a dropout ends at the first reply.
 - **Where the pings stopped** (`VERDICT` lines in the events logs; `location`, `verdict` and `evidence` in the tables; `layer` in `report.json`'s events): placed by which probes kept answering during the dropout, counting only hops that had been answering reliably in the 10 minutes before. The first public address, or one in 100.64.0.0/10, is taken as the ISP's first hop, and every hop after it as the ISP's.
 {{range .Layers}}  - `{{.Key}}`, {{.Name}}: {{.Text}}
 {{end}}  - Note: {{.PingNote}}
@@ -112,7 +112,7 @@ If you're also given router or modem logs, SIEM events, outage notices or anythi
 Times are Unix seconds. Durations are seconds (`_sec`), latency and jitter milliseconds, loss percent.
 
 - `from`, `to`, `generated`; `tz`; `step` (seconds per `series` point); `targets`.
-- `method`: how it was measured. `ping_every` and `ping_timeout` (seconds), `drop_after` (rounds), `gateway` (`auto`, `off` or an address), `hop_count` and `hop_auto`, `trace_every`, `dns_every`, `tcp_every`, `public_ip_every` (seconds; 0 is off), `connection` (this computer's link), `latency_limits`, `clock_warnings`.
+- `method`: how it was measured. `ping_every` and `ping_timeout` (seconds), `drop_after` (rounds, as the period ended; when the count changed during it, `drop_after_changes` has each count and `from` when), `gateway` (`auto`, `off` or an address), `hop_count` and `hop_auto`, `trace_every`, `dns_every`, `tcp_every`, `public_ip_every` (seconds; 0 is off), `connection` (this computer's link), `latency_limits`, `clock_warnings`.
 - `totals`: `dropouts`, `down_sec`, `longest_sec`, `uptime_pct`, `monitored_sec`, `no_data_sec`; `avg_latency`, `min_latency`, `max_latency`, `p95_latency`, `avg_loss`, `avg_jitter`; `degraded` (periods) and `degraded_min`; counts of IPv6 dropouts, DNS and TCP outages, public IP and route changes, a target or the router going down; `verdicts` (dropouts by where the pings stopped).
 - `bars`: the same for each hour, day, week (from Monday) or month, whichever `unit` says suits the period, in the log's time zone. `dropouts` counts those that began in it; `down_sec` is the part of each that fell in it. `partial`: the period has only part of it. `monitored_sec` 0 means no data, not no dropouts.
 - `series`: a point per `step`. `t`; `lat`, `lmin`, `lmax` (latency average, lowest, highest); `loss`; `jit`; `down` (seconds without internet); `deg` (degraded); `dns` and `tcp` (ms) with `dnsf` and `tcpf` (failed, percent); `has` (any data); `lat6`, `loss6`, `down6` for IPv6.

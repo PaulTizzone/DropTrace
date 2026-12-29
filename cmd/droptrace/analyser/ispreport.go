@@ -25,22 +25,48 @@ import (
 
 // ReportMethod is how the evidence was gathered, for the report's method section.
 type ReportMethod struct {
-	PingEvery     float64 `json:"ping_every"`
-	PingTimeout   float64 `json:"ping_timeout"`
-	DropAfter     int     `json:"drop_after"`
-	HopCount      int     `json:"hop_count"`
-	HopAuto       bool    `json:"hop_auto,omitempty"`
-	Gateway       string  `json:"gateway"`
-	TraceEvery    float64 `json:"trace_every"`
-	DNSEvery      float64 `json:"dns_every"`
-	TCPEvery      float64 `json:"tcp_every"`
-	TLSEvery      float64 `json:"tls_every,omitempty"`
-	MTUEvery      float64 `json:"mtu_every,omitempty"`
-	PublicIPEvery float64 `json:"public_ip_every,omitempty"`
-	Connection    string  `json:"connection,omitempty"`
-	LatencyLimits string  `json:"latency_limits"`
-	ClockWarnings int     `json:"clock_warnings"`
-	Partial       bool    `json:"partial,omitempty"` // the Viewer, from logs without their settings: only what the logs record is known
+	PingEvery     float64   `json:"ping_every"`
+	PingTimeout   float64   `json:"ping_timeout"`
+	DropAfter     int       `json:"drop_after"` // rounds in a row that make a dropout, as the period ended
+	HopCount      int       `json:"hop_count"`
+	HopAuto       bool      `json:"hop_auto,omitempty"`
+	Gateway       string    `json:"gateway"`
+	TraceEvery    float64   `json:"trace_every"`
+	DNSEvery      float64   `json:"dns_every"`
+	TCPEvery      float64   `json:"tcp_every"`
+	TLSEvery      float64   `json:"tls_every,omitempty"`
+	MTUEvery      float64   `json:"mtu_every,omitempty"`
+	PublicIPEvery float64   `json:"public_ip_every,omitempty"`
+	Connection    string    `json:"connection,omitempty"`
+	LatencyLimits string    `json:"latency_limits"`
+	ClockWarnings int       `json:"clock_warnings"`
+	Drops         []DropRun `json:"drop_after_changes,omitempty"` // when the count changed in the period: each, and from when
+	Partial       bool      `json:"partial,omitempty"`            // the Viewer, from logs without their settings: only what the logs record is known
+}
+
+// setDrops takes the dropout counts the logs say were in force, in place of
+// the one set now.
+func (m *ReportMethod) setDrops(drops []DropRun) {
+	if len(drops) == 0 {
+		return
+	}
+	m.DropAfter = drops[len(drops)-1].After
+	if len(drops) > 1 {
+		m.Drops = drops
+	}
+}
+
+// DropText is how many of unit ("ping") in a row made a dropout, with when
+// that changed: "2 pings in a row (3 from 29 Dec 2026 12:04)".
+func (m ReportMethod) DropText(unit string) string {
+	if len(m.Drops) < 2 {
+		return human.Plural(unit, m.DropAfter) + " in a row"
+	}
+	var later []string
+	for _, d := range m.Drops[1:] {
+		later = append(later, fmt.Sprintf("%d from %s", d.After, time.Unix(d.From, 0).Format("2 Jan 2006 15:04")))
+	}
+	return human.Plural(unit, m.Drops[0].After) + " in a row (" + strings.Join(later, ", ") + ")"
 }
 
 func reportMethod(cfg *config.Config, bl *Baseline, events []logstore.Rec) ReportMethod {

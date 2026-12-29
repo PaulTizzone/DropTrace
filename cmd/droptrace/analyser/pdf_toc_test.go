@@ -374,6 +374,43 @@ func TestPDFLinks(t *testing.T) {
 	}
 }
 
+// A heading is never left at the foot of a page: the start of its table or
+// chart is under it, wherever the page ends (#130, #133).
+func TestPDFHeadingsKept(t *testing.T) {
+	rep := tocReport(t)
+	rep.Unit = UnitDay // a period with a Time of day chart
+	under := map[string]*regexp.Regexp{
+		"5 Every incident": regexp.MustCompile(`^\d{4}-\d\d-\d\d`), // the first row
+		"Time of day":      regexp.MustCompile(`^06:00$`),
+		"Time down by":     regexp.MustCompile(`^Red bars: time down in each day`),
+		"Over time":        regexp.MustCompile(`^Latency \(average`),
+	}
+	any := regexp.MustCompile(`.`)
+	for n := range 70 { // each entry moves what follows down a little
+		rep.Diagnostics = append(rep.Diagnostics, DiagEntry{ID: n + 1, When: rep.From, Notes: "Checked"})
+		f := readPDF(t, RenderPDF(rep))
+		seen := 0
+		for _, it := range f.outline(t) {
+			want := any
+			for title, re := range under {
+				if strings.HasPrefix(it.title, title) {
+					want, seen = re, seen+1
+				}
+			}
+			found := false
+			for _, tx := range f.texts(it.page) {
+				found = found || tx.y < it.top-20 && tx.y > margin && want.MatchString(tx.text)
+			}
+			if !found {
+				t.Errorf("with %d entries, %q is at the foot of page %d", n+1, it.title, it.page+1)
+			}
+		}
+		if seen != len(under) {
+			t.Fatalf("%d of the %d headings are in the report", seen, len(under))
+		}
+	}
+}
+
 // Bookmark titles are UTF-16 with a byte order mark, so any heading shows.
 func TestPDFText(t *testing.T) {
 	if got, want := pdfText("Café → ✓"), "<FEFF00430061006600E90020219200202713>"; got != want {
