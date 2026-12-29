@@ -242,7 +242,7 @@ func chooseStep(span int64) int64 {
 }
 
 func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, live LiveView) *Report {
-	mins, events, hosts, unread := Records(cfg, store.Dir, from, to, live != nil)
+	mins, events, hosts, unread, drops := records(cfg, store.Dir, from, to, live != nil)
 	f, t := from.Unix(), to.Unix()
 	now := time.Now()
 	if c := human.ClockNow(); t > c.Unix() {
@@ -280,6 +280,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	}
 	rep.Baseline, _ = LoadBaseline(cfg.LogDir)
 	rep.Method = reportMethod(cfg, rep.Baseline, events)
+	rep.Method.setDrops(drops)
 
 	// Live, still-open events from the running monitor (they have no end record yet).
 	if live != nil {

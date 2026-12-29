@@ -280,6 +280,9 @@ func (p *pdf) para(x, width, size float64, font string, c rgb, s string) {
 	})
 }
 
+// headingH is the height a section's heading takes.
+const headingH = 38.0
+
 // heading starts a numbered section; name is its named destination.
 func (p *pdf) heading(name, s string) {
 	p.ensure(110) // room for the heading and the start of what follows
@@ -448,13 +451,29 @@ type rowMark struct {
 	alt string
 }
 
+// tableStart is the room a table's header and first row take, so a section's
+// heading isn't left at the foot of a page with only the header under it.
+func tableStart(widths []float64, rows [][]string) float64 {
+	if len(rows) == 0 {
+		return 0
+	}
+	n := 1
+	for i, c := range rows[0] {
+		n = max(n, len(wrapText(strings.TrimPrefix(c, "`"), widths[i]*(pageW-2*margin)-8, tableSize, "F1")))
+	}
+	return min(17+float64(n)*tableSize*1.3+5, 400)
+}
+
+// tableSize is a table's text size.
+const tableSize = 8.0
+
 // table draws rows with wrapped cells. widths are fractions of the page
 // width. A column's title is drawn in capitals and read as written; one
 // written "shown|read" is drawn as shown and read as read. With rowHead,
 // each row's first cell names it.
 func (p *pdf) table(cols []string, widths []float64, rows [][]string, marks []rowMark, rowHead bool) {
 	full := pageW - 2*margin
-	size := 8.0
+	size := tableSize
 	lh := size * 1.3
 	drawHeader := func(tagged bool) {
 		p.rect(margin, p.y, full, 15, cPanel)
@@ -604,6 +623,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	if ds := rep.Diagnostics; len(ds) > 0 {
 		p.subhead(DiagHeading)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, DiagNote)
+		p.y += 4
 		latest := [][]string{{"When", ds[0].WhenText("Mon 2 Jan 2006 15:04")}}
 		for _, part := range ds[0].DiagParts() {
 			latest = append(latest, []string{part[0], part[1]})
@@ -649,7 +669,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		add("Also pinged", fmt.Sprintf("%s, and %s", gw, hops))
 	}
 	add("Ping interval", fmt.Sprintf("every %s, reply needed within %s", human.Secs(time.Duration(md.PingEvery*float64(time.Second))), human.Secs(time.Duration(md.PingTimeout*float64(time.Second)))))
-	add("A dropout is", fmt.Sprintf("every internet target missing %d pings in a row; it ends at the first reply", md.DropAfter))
+	add("A dropout is", "every internet target missing "+md.DropText("ping")+"; it ends at the first reply")
 	other := []string{fmt.Sprintf("traceroute every %s and at the start and end of every dropout", human.Dur(time.Duration(md.TraceEvery)*time.Second))}
 	if md.DNSEvery > 0 {
 		other = append(other, "DNS lookups every "+human.Dur(time.Duration(md.DNSEvery)*time.Second))
@@ -874,7 +894,6 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	}
 
 	// 5 Every incident
-	p.heading("incidents", fmt.Sprintf("5  Every incident (%d)", len(incs)))
 	var rows [][]string
 	// Each row's bar is the severity's colour, which the Severity column says.
 	var marks []rowMark
@@ -925,10 +944,13 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		rows = append(rows, []string{time.Unix(in.Start, 0).Format("2006-01-02 15:04:05") + "\nto " + end, dur, human.CapFirst(in.Sev), what, where})
 		marks = append(marks, rowMark{c: sevColor[in.Sev]})
 	}
+	widths := []float64{.15, .09, .09, .33, .34}
+	p.ensure(headingH + tableStart(widths, rows))
+	p.heading("incidents", fmt.Sprintf("5  Every incident (%d)", len(incs)))
 	if len(incs) == 0 {
 		p.para(margin, pageW-2*margin, 9, "F1", cInk, "No incidents in this period.")
 	} else {
-		p.table([]string{"When", "Lasted", "Severity", "What happened", "Where, and the verdict"}, []float64{.15, .09, .09, .33, .34}, rows, marks, false)
+		p.table([]string{"When", "Lasted", "Severity", "What happened", "Where, and the verdict"}, widths, rows, marks, false)
 		if len(incs) > 400 {
 			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d incidents are listed; the rest are in incidents.csv in the evidence pack.", len(incs)))
 		}

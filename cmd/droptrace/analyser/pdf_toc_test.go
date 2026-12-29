@@ -374,6 +374,30 @@ func TestPDFLinks(t *testing.T) {
 	}
 }
 
+// The incidents' heading is never left at the foot of a page with its table's
+// header: it goes over with a tall first row (#133).
+func TestPDFIncidentsHeading(t *testing.T) {
+	rep := tocReport(t)
+	day := regexp.MustCompile(`^\d{4}-\d\d-\d\d`) // how an incident's row starts
+	for n := range 60 {                           // each entry moves the heading down a little
+		rep.Diagnostics = append(rep.Diagnostics, DiagEntry{ID: n + 1, When: rep.From, Notes: "Checked"})
+		f := readPDF(t, RenderPDF(rep))
+		var h outlineItem
+		for _, it := range f.outline(t) {
+			if strings.HasPrefix(it.title, "5 Every incident") {
+				h = it
+			}
+		}
+		found := false
+		for _, tx := range f.texts(h.page) {
+			found = found || tx.y < h.top && day.MatchString(tx.text)
+		}
+		if !found {
+			t.Fatalf("with %d entries, the heading's on page %d without the first incident", n+1, h.page+1)
+		}
+	}
+}
+
 // Bookmark titles are UTF-16 with a byte order mark, so any heading shows.
 func TestPDFText(t *testing.T) {
 	if got, want := pdfText("Café → ✓"), "<FEFF00430061006600E90020219200202713>"; got != want {
