@@ -128,7 +128,7 @@ func TestBeforeSinceDropoutCount(t *testing.T) {
 	}
 	lg.store.Close()
 	b := MeasureBeforeSince(lg.cfg, lg.store, DiagEntry{ID: 1, When: at(4).Unix(), Notes: "x"}, at(7), nil)
-	if r := b.Rows()[2]; r[0] != "A dropout is" || r[1] != "2 pings in a row" || r[2] != "3 pings in a row" {
+	if r := b.Rows()[2]; r[0] != "A dropout is" || r[1] != "missing 2 pings in a row" || r[2] != "missing 3 pings in a row" {
 		t.Errorf("rows: %v", b.Rows())
 	}
 	if !strings.Contains(b.Note(), "can't be compared directly") {
