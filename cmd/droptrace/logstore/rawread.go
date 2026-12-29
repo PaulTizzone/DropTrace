@@ -554,7 +554,7 @@ func ParseSpeedTest(text string) (*SpeedResult, error) {
 	return r, nil
 }
 
-var diagRe = regexp.MustCompile(`^(added|edited|deleted) entry ([1-9][0-9]{0,8}) \(from (the desktop app|the web page|the command line)\)(?:; photos sha256 ([0-9a-f]{64}(?:, [0-9a-f]{64}){0,3}))?$`)
+var diagRe = regexp.MustCompile(`^(added|edited|upgraded|deleted) entry ([1-9][0-9]{0,8}) \(from (the desktop app|the web page|the command line)\)(?:; photos sha256 ([0-9a-f]{64}(?:, [0-9a-f]{64}){0,3}))?$`)
 
 // ParseDiagnostics reads a DIAGNOSTICS line's text: what was done to which
 // entry, from where, and the entry's photos then.

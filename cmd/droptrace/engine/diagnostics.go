@@ -31,9 +31,9 @@ import (
 // person's own notes, not measurements, and every change is logged.
 
 const (
-	diagRequestMax      = 8 << 10  // bytes read from a Diagnostics request
+	diagRequestMax      = 96 << 10 // bytes read from a Diagnostics request: the longest entry
 	diagPhotoRequestMax = 14 << 20 // with a photo: 10 MB in base64, and the entry
-	diagPerMinute       = 10       // changes taken a minute, from anywhere
+	diagPerMinute       = 10       // changes taken a minute, from anywhere (not upgrades: each old entry has only one)
 	diagAnswersKept     = 20       // answers kept in the status file
 )
 
@@ -101,7 +101,7 @@ func (m *Monitor) Diagnose(t time.Time, c analyser.DiagChange, from string) (int
 		}
 	}
 	m.diagChanges = recent
-	if len(recent) >= diagPerMinute {
+	if len(recent) >= diagPerMinute && c.Op != "upgrade" {
 		return 0, fmt.Errorf("too many changes in the last minute (%d at most): try again in a minute", diagPerMinute)
 	}
 	dir := m.Cfg.LogDir
@@ -127,9 +127,11 @@ func (m *Monitor) Diagnose(t time.Time, c analyser.DiagChange, from string) (int
 		return 0, fmt.Errorf("couldn't save it: %v", err)
 	}
 	analyser.RemoveUnusedPhotos(dir, f) // an entry deleted, or a photo taken off one
-	m.diagChanges = append(m.diagChanges, t)
+	if c.Op != "upgrade" {
+		m.diagChanges = append(m.diagChanges, t)
+	}
 	line := logstore.DiagLine{ID: id, From: from}
-	line.Op = map[string]string{"add": logstore.DiagAdded, "edit": logstore.DiagEdited, "photo": logstore.DiagEdited, "delete": logstore.DiagDeleted}[c.Op]
+	line.Op = map[string]string{"add": logstore.DiagAdded, "edit": logstore.DiagEdited, "upgrade": logstore.DiagUpgraded, "photo": logstore.DiagEdited, "delete": logstore.DiagDeleted}[c.Op]
 	for _, e := range f.Entries {
 		if e.ID == id && c.Op != "delete" {
 			line.Photos = e.PhotoHashes()

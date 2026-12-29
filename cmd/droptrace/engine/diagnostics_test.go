@@ -116,6 +116,38 @@ func TestDiagnose(t *testing.T) {
 	}
 }
 
+// #131: old entries are upgraded one at a time, each its own line in the raw
+// log, with no limit on how many a minute: there's only one for each.
+func TestUpgradeEntries(t *testing.T) {
+	m := diagMonitor(t)
+	now := time.Now()
+	f := &analyser.DiagFile{Next: 31}
+	for i := 1; i <= 30; i++ {
+		f.Entries = append(f.Entries, analyser.DiagEntry{ID: i, When: now.Unix() - int64(i), Added: 5, Steps: []string{"restarted"}})
+	}
+	if err := analyser.SaveDiagnostics(m.Cfg.LogDir, f); err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range analyser.LoadDiagnostics(m.Cfg.LogDir) {
+		e := analyser.UpgradeDiag(old)
+		if _, err := m.Diagnose(now, analyser.DiagChange{Op: "upgrade", ID: old.ID, Entry: &e}, logstore.DiagFromWeb); err != nil {
+			t.Fatalf("entry %d: %v", old.ID, err)
+		}
+	}
+	for _, e := range analyser.LoadDiagnostics(m.Cfg.LogDir) {
+		if e.Old() || e.Added != 5 || e.Edited == 0 || len(e.Tried) != 2 {
+			t.Errorf("%+v", e)
+		}
+	}
+	if raw := rawLog(t, m.Cfg.LogDir); strings.Count(raw, "DIAGNOSTICS upgraded entry ") != 30 || strings.Contains(raw, "restarted") {
+		t.Errorf("raw log:\n%s", raw)
+	}
+	// They don't use up the minute's changes.
+	if _, err := m.Diagnose(now, analyser.DiagChange{Op: "add", Entry: &analyser.DiagEntry{Notes: "x"}}, logstore.DiagFromWeb); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestDiagRequests(t *testing.T) {
 	long := strings.Repeat("x", 300)
 	for _, tc := range []struct {
@@ -146,7 +178,7 @@ func TestDiagRequests(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go WatchSpeedRequests(ctx, NewSpeedTests(m.Cfg, nil), reqs, m.Cfg.LogDir, m)
-	id, err := RequestDiagnostics(reqs, analyser.DiagChange{Op: "add", Entry: &analyser.DiagEntry{Lights: "the optical light was red"}}, DiagFromApp)
+	id, err := RequestDiagnostics(reqs, analyser.DiagChange{Op: "add", Entry: &analyser.DiagEntry{Indicators: "the optical light was red"}}, DiagFromApp)
 	if err != nil {
 		t.Fatal(err)
 	}

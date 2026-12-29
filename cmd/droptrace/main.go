@@ -73,7 +73,7 @@ Usage: %s <command> [options]
                       Test download and upload speed with Cloudflare. Uses up
                       to 250 MB (--quick: 50 MB). Saved to the logs and the
                       report unless --no-save (as root/administrator).
-  diagnostics [list | add | edit N | delete N]
+  diagnostics [list | add | edit N | upgrade N | delete N]
                       Your own record of steps tried, conditions and notes (the
                       Diagnostics tab), shown on the fault report as your
                       account. Changes go through the service. See:
