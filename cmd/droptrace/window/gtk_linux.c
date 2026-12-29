@@ -59,6 +59,21 @@ static gboolean dt_on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPo
 	return TRUE;
 }
 
+// The window opens no bigger than the screen has room for, or a panel hides
+// the bottom of the page (#142). The rest of the height is for the title bar
+// and the panel: Wayland doesn't say how much of the screen a panel takes.
+static void dt_fit_screen(int *width, int *height) {
+	GdkDisplay *d = gdk_display_get_default();
+	GdkMonitor *m = d != NULL ? gdk_display_get_primary_monitor(d) : NULL;
+	if (m == NULL && d != NULL) m = gdk_display_get_monitor(d, 0);
+	if (m == NULL) return;
+	GdkRectangle a;
+	gdk_monitor_get_workarea(m, &a);
+	if (a.width <= 0 || a.height <= 0) return;
+	*width = MIN(*width, a.width);
+	*height = MIN(*height, a.height * 88 / 100);
+}
+
 void dt_show_window(const char *html, int width, int height, const char *icon) {
 	if (dt_win != NULL) {
 		gtk_window_present(GTK_WINDOW(dt_win));
@@ -66,6 +81,7 @@ void dt_show_window(const char *html, int width, int height, const char *icon) {
 	}
 	dt_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_window_set_title(GTK_WINDOW(dt_win), "DropTrace");
+	dt_fit_screen(&width, &height);
 	gtk_window_set_default_size(GTK_WINDOW(dt_win), width, height);
 	gtk_window_set_position(GTK_WINDOW(dt_win), GTK_WIN_POS_CENTER);
 	if (icon != NULL) gtk_window_set_icon_from_file(GTK_WINDOW(dt_win), icon, NULL);
