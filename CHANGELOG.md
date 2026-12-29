@@ -6,7 +6,13 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- **Upgrade old Diagnostics entries**: entries from v0.9.0-beta and earlier stay as they are, in the reports too, until you upgrade them. The Diagnostics tab counts them and goes through them one at a time, the old entry beside the new one filled in from it, to check, change, save or skip. In a terminal: `droptrace diagnostics upgrade N` ([Diagnostics](docs/dashboard.md#diagnostics), #131).
+
 ### Changed
+
+- **Diagnostics' steps tried are now rows**: a device, what you did to it or what happened to it, and an optional note, with only the events that go with the device offered and your own words for either. It takes in "What was affected" (every device: lost connection, say), and "What the lights showed" is now **Indicator status**. `droptrace diagnostics` has `--device`, `--event`, `--event-note` and `--indicators` in place of `--step`, `--steps-other`, `--affected` and `--lights` (#131).
 
 - **A dropout is now 3 lost in a row by default**, not 2: `EVENT_DROPOUT="high | all targets | 3 lost in a row"`. It also decides when a single target or the router counts as down. An installed `events.conf` keeps the count it has: to change it, Settings → Event rules → Dropout → Edit, or `sudo droptrace set "EVENT_DROPOUT=high | all targets | 3 lost in a row"`. Days already logged keep the count they were logged with (#127).
 - Settings → Event rules: the Dropout rule shows **Always on** with the reason, instead of a greyed-out switch that looked like a fault. Its severity, count, alerts and cooldown can still be edited (#128).
@@ -22,6 +28,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Settings no longer scrolls sideways on a phone when a file's path is long (#134).
 - Insights' map and worst times, and the fault report's Time of day and worst hours, put time down in the wrong hours over periods longer than about a month (and most hours looked unmonitored in the map): they now come from each dropout's own times (#130).
 - Details no longer scrolls sideways on a phone when the period has time with no data, and What was measured fits a phone's width (#132).
+
+**Formats:** `diagnostics.json` is now format 2, with each entry's layout. Format 1 is read as before and every entry is kept, but v0.9.0-beta and earlier can't read format 2. The raw log's `DIAGNOSTICS` line can now say `upgraded` (#131).
 
 ## v0.9.0-beta - 2026-12-29
 

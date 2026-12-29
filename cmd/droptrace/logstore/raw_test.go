@@ -317,6 +317,7 @@ func FuzzRawLine(f *testing.F) {
 		"[0000-01-01 00:00:00 +0000] MTU to 0: 100 bytes got through; 100 refused by \v",
 		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS added entry 3 (from the desktop app)",
 		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS deleted entry 12 (from the web page)",
+		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS upgraded entry 7 (from the web page)",
 		"[2026-12-08 21:22:41 +1100] DIAGNOSTICS edited entry 4 (from the command line); photos sha256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, 60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
 	} {
 		f.Add(s)

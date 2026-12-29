@@ -1,0 +1,68 @@
+{
+ "format": 1,
+ "next": 6,
+ "entries": [
+  {
+   "id": 5,
+   "when": 1797219000,
+   "notes": "Only a note",
+   "added": 1798534800
+  },
+  {
+   "id": 4,
+   "when": 1797132600,
+   "affected": "one",
+   "notes": "The TV",
+   "added": 1798534800
+  },
+  {
+   "id": 3,
+   "when": 1797046200,
+   "affected": "cabled",
+   "added": 1798534800
+  },
+  {
+   "id": 2,
+   "when": 1796959800,
+   "affected": "wifi",
+   "added": 1798534800
+  },
+  {
+   "id": 1,
+   "when": 1796873400,
+   "until": 1796880600,
+   "steps": [
+    "restarted",
+    "other_cable",
+    "wired",
+    "lights",
+    "devices_off"
+   ],
+   "steps_other": "Swapped the power board: no change",
+   "conditions": [
+    "rain",
+    "storm",
+    "wind",
+    "heat",
+    "power_cut",
+    "works",
+    "technician"
+   ],
+   "conditions_other": "Roadworks",
+   "affected": "all",
+   "isp_reported": true,
+   "isp_ref": "INC-123",
+   "line_test": true,
+   "line_test_notes": "Passed",
+   "lights": "The optical light was red",
+   "notes": "First line\nsecond line",
+   "photos": [
+    {
+     "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+     "caption": "The lights"
+    }
+   ],
+   "added": 1798534800
+  }
+ ]
+}

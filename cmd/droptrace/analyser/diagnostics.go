@@ -20,7 +20,7 @@ import (
 )
 
 // The Diagnostics tab (#100): the person's own account of what they tried
-// and what was going on (the steps, the weather, what the lights showed),
+// and what was going on (the steps, the weather, what the indicators showed),
 // kept as a history in diagnostics.json in the profile's log folder. Only the
 // monitor writes it (engine.Monitor.Diagnose); each add, edit and delete is
 // also a DIAGNOSTICS line in the raw log, without the entry's text, so the
@@ -29,22 +29,24 @@ import (
 // Nothing here is measured, and nothing links an entry to a dropout: the
 // report shows an entry beside the incidents it overlaps as "You noted: …".
 
-// DiagFormat is diagnostics.json's own format: another is refused.
-const DiagFormat = 1
+// DiagFormat is diagnostics.json's own format. From format 2, each entry has
+// its layout (diaglayout.go); format 1, without, is read too. A newer one is
+// refused.
+const DiagFormat = 2
 
 // Limits: what one entry, and the file, may hold.
 const (
 	DiagMaxEntries = 500
 	DiagMaxNotes   = 2000 // notes
-	DiagMaxText    = 500  // each other text: your own steps, the line test's result, the lights
-	DiagMaxShort   = 200  // other conditions
+	DiagMaxText    = 500  // each other text: an event in their own words, the line test's result, the indicators
+	DiagMaxShort   = 200  // other conditions, a step's device or note
 	DiagMaxRef     = 100  // the ISP's reference number
 )
 
 // DiagChoice is one of a fixed list's choices: its ID and what it says.
 type DiagChoice struct{ ID, Label string }
 
-// DiagSteps are the steps an entry can tick: the help desk's first questions.
+// DiagSteps are the steps an entry of layout 1 could tick, kept to show them.
 var DiagSteps = []DiagChoice{
 	{"restarted", "Restarted the modem and router"},
 	{"other_cable", "Tried another cable"},
@@ -64,7 +66,8 @@ var DiagConditions = []DiagChoice{
 	{"technician", "A technician's visit"},
 }
 
-// DiagAffected says what the dropouts affected: one of these.
+// DiagAffected are what an entry of layout 1 could say was affected, kept to
+// show it.
 var DiagAffected = []DiagChoice{
 	{"all", "Every device"},
 	{"wifi", "Wi-Fi only"},
@@ -75,25 +78,29 @@ var DiagAffected = []DiagChoice{
 // DiagEntry is one entry. Every field but the ID and the times it was added
 // and edited is the person's own, and optional.
 type DiagEntry struct {
-	ID    int   `json:"id"`
-	When  int64 `json:"when"`            // when it happened (Unix seconds)
-	Until int64 `json:"until,omitempty"` // the end of a period, if it was one
+	ID     int   `json:"id"`
+	Layout int   `json:"layout,omitempty"` // which fields it has (diaglayout.go); none is layout 1
+	When   int64 `json:"when"`             // when it happened (Unix seconds)
+	Until  int64 `json:"until,omitempty"`  // the end of a period, if it was one
 
+	Tried []DiagTried `json:"tried,omitempty"` // the steps tried: a device and an event each
+
+	// Layout 1 only, until the person upgrades the entry.
 	Steps      []string `json:"steps,omitempty"`       // IDs of DiagSteps
 	StepsOther string   `json:"steps_other,omitempty"` // other steps, in their words
+	Affected   string   `json:"affected,omitempty"`    // an ID of DiagAffected
+	Lights     string   `json:"lights,omitempty"`      // what the lights on the NTD, NTU or modem showed
 
 	Conditions      []string `json:"conditions,omitempty"`       // IDs of DiagConditions
 	ConditionsOther string   `json:"conditions_other,omitempty"` // other conditions
-
-	Affected string `json:"affected,omitempty"` // an ID of DiagAffected
 
 	ISPReported   bool   `json:"isp_reported,omitempty"`    // reported it to the ISP
 	ISPRef        string `json:"isp_ref,omitempty"`         // the ISP's reference or ticket number
 	LineTest      bool   `json:"line_test,omitempty"`       // the ISP ran a line test
 	LineTestNotes string `json:"line_test_notes,omitempty"` // its result, in their words
 
-	Lights string `json:"lights,omitempty"` // what the lights on the NTD, NTU or modem showed
-	Notes  string `json:"notes,omitempty"`
+	Indicators string `json:"indicators,omitempty"` // what the lights or screens showed
+	Notes      string `json:"notes,omitempty"`
 
 	Photos []DiagPhoto `json:"photos,omitempty"` // at most DiagMaxPhotos (#106, diagphotos.go)
 
@@ -108,12 +115,12 @@ type DiagFile struct {
 	Entries []DiagEntry `json:"entries"`
 }
 
-// DiagChange is an add, edit or delete, as the front ends and the requests
+// DiagChange is an add, edit, upgrade or delete, as the front ends and the requests
 // folder hand it to the monitor.
 type DiagChange struct {
-	Op    string     `json:"op"`              // add, edit, delete or photo (a photo added to entry ID)
-	ID    int        `json:"id,omitempty"`    // edit, delete, photo
-	Entry *DiagEntry `json:"entry,omitempty"` // add, edit: the whole entry as it should be
+	Op    string     `json:"op"`              // add, edit, upgrade, delete or photo (a photo added to entry ID)
+	ID    int        `json:"id,omitempty"`    // edit, upgrade, delete, photo
+	Entry *DiagEntry `json:"entry,omitempty"` // add, edit, upgrade: the whole entry as it should be
 
 	// A photo (#106), on an add or a photo change: as it was sent (JPEG or
 	// PNG; base64 in JSON), with its caption. One a change: the requests
@@ -178,8 +185,11 @@ func ReadDiagnostics(logDir string) (*DiagFile, error) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		return nil, fmt.Errorf("%s can't be read: %v", p, err)
 	}
-	if f.Format != DiagFormat {
-		return nil, fmt.Errorf("%s is in format %d, from another DropTrace version, and this version reads format %d only: it isn't used", p, f.Format, DiagFormat)
+	if f.Format < 1 || f.Format > DiagFormat {
+		return nil, fmt.Errorf("%s is in format %d, from a newer DropTrace, and this version reads up to format %d: it isn't used", p, f.Format, DiagFormat)
+	}
+	if err := checkLayouts(&f); err != nil {
+		return nil, fmt.Errorf("%s isn't used: %v", p, err)
 	}
 	if f.Next < 1 {
 		f.Next = 1
@@ -295,13 +305,20 @@ func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
 		f.Entries = append(f.Entries, e)
 		SortDiagnostics(f.Entries)
 		return e.ID, nil
-	case "edit":
+	case "edit", "upgrade":
+		// An upgrade is an edit that also brings an old entry into the
+		// current layout, as the person checked it.
 		i := find(c.ID)
 		if i < 0 {
 			return 0, fmt.Errorf("there's no entry %d", c.ID)
 		}
 		if c.Entry == nil {
 			return 0, errors.New("there's no entry to save")
+		}
+		if old := f.Entries[i].Old(); old && c.Op == "edit" {
+			return 0, errDiagOld
+		} else if !old && c.Op == "upgrade" {
+			return 0, fmt.Errorf("entry %d is already in the current layout", c.ID)
 		}
 		e, err := CleanDiagEntry(*c.Entry, now)
 		if err != nil {
@@ -331,12 +348,16 @@ func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
 		if len(e.Photos) >= DiagMaxPhotos {
 			return 0, fmt.Errorf("entry %d already has %d photos, the most an entry takes", c.ID, DiagMaxPhotos)
 		}
-		e.Photos = append(append([]DiagPhoto(nil), e.Photos...), added...)
-		e, err := CleanDiagEntry(e, now)
-		if err != nil {
+		// The rest stays as it is, in whatever layout.
+		var err error
+		if added[0].Caption, err = CleanCaption(added[0].Caption); err != nil {
 			return 0, err
 		}
-		e.ID, e.Added, e.Edited = c.ID, f.Entries[i].Added, now.Unix()
+		if !ValidPhotoHash(added[0].SHA256) {
+			return 0, errors.New("a photo has no SHA-256")
+		}
+		e.Photos = append(append([]DiagPhoto(nil), e.Photos...), added...)
+		e.Edited = now.Unix()
 		f.Entries[i] = e
 		return e.ID, nil
 	case "delete":
@@ -350,7 +371,7 @@ func ApplyDiagChange(f *DiagFile, c DiagChange, now time.Time) (int, error) {
 		f.Entries = append(f.Entries[:i], f.Entries[i+1:]...)
 		return c.ID, nil
 	}
-	return 0, errors.New("the change is not add, edit, delete or photo")
+	return 0, errors.New("the change is not add, edit, upgrade, delete or photo")
 }
 
 // diagFuture is how far ahead of the clock an entry may be (clocks differ a
@@ -364,8 +385,15 @@ var diagEarliest = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
 // list, every text within its length with control characters taken out (a
 // line break is kept in the notes), the times in order and not in the
 // future. When 0 is now. The ID and the times it was added and edited are
-// the monitor's, so they're cleared.
+// the monitor's, so they're cleared. Only the current layout is taken.
 func CleanDiagEntry(e DiagEntry, now time.Time) (DiagEntry, error) {
+	switch {
+	case e.Layout != 0 && e.Layout != DiagLayout:
+		return e, fmt.Errorf("the entry is in layout %d, and this version saves layout %d", e.Layout, DiagLayout)
+	case e.hasLayout1():
+		return e, errDiagOld
+	}
+	e.Layout = DiagLayout
 	e.ID, e.Added, e.Edited = 0, 0, 0
 	if e.When == 0 {
 		e.When = now.Unix()
@@ -413,16 +441,14 @@ func CleanDiagEntry(e DiagEntry, now time.Time) (DiagEntry, error) {
 		}
 		return s
 	}
-	e.Steps = pick("Steps tried", e.Steps, DiagSteps)
-	e.Conditions = pick("Conditions", e.Conditions, DiagConditions)
-	if e.Affected != "" && diagIndex(DiagAffected, e.Affected) < 0 && err == nil {
-		err = fmt.Errorf("what was affected has an unknown choice %q", e.Affected)
+	if e.Tried, err = cleanTried(e.Tried); err != nil {
+		return e, err
 	}
-	e.StepsOther = text("Other steps", e.StepsOther, DiagMaxText, false)
+	e.Conditions = pick("Conditions", e.Conditions, DiagConditions)
 	e.ConditionsOther = text("Other conditions", e.ConditionsOther, DiagMaxShort, false)
 	e.ISPRef = text("The ISP's reference", e.ISPRef, DiagMaxRef, false)
 	e.LineTestNotes = text("The line test's result", e.LineTestNotes, DiagMaxText, false)
-	e.Lights = text("What the lights showed", e.Lights, DiagMaxText, false)
+	e.Indicators = text("Indicator status", e.Indicators, DiagMaxText, false)
 	e.Notes = text("Notes", e.Notes, DiagMaxNotes, true)
 	var photos []DiagPhoto
 	for _, p := range e.Photos {
@@ -469,9 +495,9 @@ func CleanCaption(s string) (string, error) {
 
 // Empty says nothing but the date is filled in.
 func (e DiagEntry) Empty() bool {
-	return len(e.Steps) == 0 && e.StepsOther == "" && len(e.Conditions) == 0 && e.ConditionsOther == "" &&
-		e.Affected == "" && !e.ISPReported && e.ISPRef == "" && !e.LineTest && e.LineTestNotes == "" &&
-		e.Lights == "" && e.Notes == "" && len(e.Photos) == 0
+	return len(e.Tried) == 0 && !e.hasLayout1() && len(e.Conditions) == 0 && e.ConditionsOther == "" &&
+		!e.ISPReported && e.ISPRef == "" && !e.LineTest && e.LineTestNotes == "" &&
+		e.Indicators == "" && e.Notes == "" && len(e.Photos) == 0
 }
 
 func photoIndex(ps []DiagPhoto, hash string) int {
@@ -548,7 +574,7 @@ func cleanDiagText(s string, lines bool) string {
 
 // DiagParts are an entry's filled-in parts as label and text, in order:
 // what the report, the summary and the CLI show. Notes keep their line
-// breaks.
+// breaks. An old entry is shown in its own layout's words.
 func (e DiagEntry) DiagParts() [][2]string {
 	var out [][2]string
 	add := func(k, v string) {
@@ -557,6 +583,9 @@ func (e DiagEntry) DiagParts() [][2]string {
 		}
 	}
 	var steps []string
+	for _, r := range e.Tried {
+		steps = append(steps, r.Text())
+	}
 	for _, s := range e.Steps {
 		steps = append(steps, DiagLabel(DiagSteps, s))
 	}
@@ -592,6 +621,7 @@ func (e DiagEntry) DiagParts() [][2]string {
 	}
 	add("The ISP", strings.Join(isp, "; "))
 	add("What the lights showed", e.Lights)
+	add("Indicator status", e.Indicators)
 	add("Notes", e.Notes)
 	return out
 }

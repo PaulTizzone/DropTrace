@@ -471,9 +471,10 @@ func SpeedTestLine(r *SpeedResult) string {
 
 // What a Diagnostics change was (#100), and where it came from.
 const (
-	DiagAdded   = "added"
-	DiagEdited  = "edited"
-	DiagDeleted = "deleted"
+	DiagAdded    = "added"
+	DiagEdited   = "edited"
+	DiagUpgraded = "upgraded" // an old entry, into the current layout (#131)
+	DiagDeleted  = "deleted"
 
 	DiagFromApp     = "the desktop app"
 	DiagFromWeb     = "the web page"
@@ -482,7 +483,7 @@ const (
 
 // DiagLine is what a DIAGNOSTICS line says.
 type DiagLine struct {
-	Op     string   // DiagAdded, DiagEdited or DiagDeleted
+	Op     string   // DiagAdded, DiagEdited, DiagUpgraded or DiagDeleted
 	ID     int      // the entry's
 	From   string   // DiagFromApp, DiagFromWeb or DiagFromCommand
 	Photos []string // the SHA-256 of each photo on the entry after the change (#106)

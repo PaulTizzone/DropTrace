@@ -27,17 +27,17 @@ func TestCleanDiagEntry(t *testing.T) {
 			t.Errorf("%+v: %v, want %q", e, err, want)
 		}
 	}
-	e := ok(DiagEntry{ID: 9, Added: 5, Steps: []string{"wired", "restarted", "wired"}, Notes: " a\x00b\x1b[31m \r\n\r\n\r\n\r\nc\u202e "})
+	e := ok(DiagEntry{ID: 9, Added: 5, Tried: []DiagTried{{Device: "computer", DeviceOther: "x", Event: "direct"}, {Device: "router", Event: "restarted", Note: " at the\nwall "}, {Device: "computer", Event: "direct"}}, Notes: " a\x00b\x1b[31m \r\n\r\n\r\n\r\nc\u202e "})
 	if e.ID != 0 || e.Added != 0 || e.When != now.Unix() {
 		t.Errorf("the ID, added and when: %+v", e)
 	}
-	if strings.Join(e.Steps, ",") != "restarted,wired" {
-		t.Errorf("steps: %v", e.Steps)
+	if len(e.Tried) != 2 || e.Tried[0] != (DiagTried{Device: "computer", Event: "direct"}) || e.Tried[1].Note != "at the wall" || e.Layout != DiagLayout {
+		t.Errorf("steps, in the order given, each once: %+v", e)
 	}
 	if e.Notes != "ab[31m\n\nc" {
 		t.Errorf("notes: %q", e.Notes)
 	}
-	if e := ok(DiagEntry{Lights: "red\nlight\tflashing"}); e.Lights != "red light flashing" {
+	if e := ok(DiagEntry{Indicators: "red\nlight\tflashing"}); e.Indicators != "red light flashing" {
 		t.Errorf("one-line text: %q", e.Lights)
 	}
 	if e := ok(DiagEntry{ISPRef: "ABC-123"}); !e.ISPReported {
@@ -51,9 +51,32 @@ func TestCleanDiagEntry(t *testing.T) {
 	}
 	bad(DiagEntry{}, "empty")
 	bad(DiagEntry{When: now.Add(-time.Hour).Unix()}, "empty")
-	bad(DiagEntry{Steps: []string{"hacked"}}, "unknown choice")
+	for _, c := range []struct {
+		r    DiagTried
+		want string
+	}{
+		{DiagTried{Device: "hacked", Event: "restarted"}, "unknown device"},
+		{DiagTried{Device: "router", Event: "hacked"}, "unknown event"},
+		{DiagTried{Device: "router"}, "no event"},
+		{DiagTried{Event: "restarted"}, "no device"},
+		{DiagTried{Device: "cable", Event: "firmware"}, "doesn't go with"},
+		{DiagTried{Device: "router", Event: "other"}, "your own words"},
+		{DiagTried{Device: "other", Event: "restarted"}, "which device"},
+		{DiagTried{Device: "router", Event: "restarted", Note: strings.Repeat("n", DiagMaxShort+1)}, "at most"},
+	} {
+		bad(DiagEntry{Tried: []DiagTried{c.r}}, c.want)
+	}
+	var many []DiagTried
+	for i := range DiagMaxTried + 1 {
+		many = append(many, DiagTried{Device: "router", Event: "restarted", Note: strings.Repeat("n", i)})
+	}
+	bad(DiagEntry{Tried: many}, "at most")
+	ok(DiagEntry{Tried: many[1:]})
+	// The old layout's parts aren't taken in a new entry.
+	bad(DiagEntry{Steps: []string{"restarted"}}, "older layout")
+	bad(DiagEntry{Notes: "x", Layout: 1}, "layout 1")
+	bad(DiagEntry{Notes: "x", Layout: 3}, "layout 3")
 	bad(DiagEntry{Conditions: []string{"rain", "meteor"}}, "unknown choice")
-	bad(DiagEntry{Affected: "everyone"}, "unknown choice")
 	bad(DiagEntry{Notes: strings.Repeat("n", DiagMaxNotes+1)}, "longer than")
 	bad(DiagEntry{ISPRef: strings.Repeat("r", DiagMaxRef+1)}, "longer than")
 	bad(DiagEntry{Notes: "x", When: now.Add(time.Hour).Unix()}, "future")

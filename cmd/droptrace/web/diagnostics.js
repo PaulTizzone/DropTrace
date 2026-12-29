@@ -7,13 +7,18 @@
    an entry caused anything: it's shown as the person's note.
    Photos (#106): up to four an entry, each sent on its own after the entry
    (the first with a new entry, so one can be just a photo). The monitor
-   keeps a copy without EXIF; the page shows them as data: URLs. */
+   keeps a copy without EXIF; the page shows them as data: URLs.
+   An entry from an older DropTrace (#131) is shown in its own words, with
+   Upgrade in place of Edit: the wizard goes through them one at a time, the
+   entry as it is beside the form filled in from it, and saves each one the
+   person has checked. */
 "use strict";
 
 (function () {
   const root = () => $("#diag-root");
   let data = null;     // the last GET /api/diagnostics
   let editing = null;  // the entry being edited, or null for a new one
+  let wizard = null;   // while upgrading: { ids: the old entries', at }
 
   async function load() {
     try {
@@ -34,7 +39,7 @@
     const kids = [];
     kids.push(el("div", { class: "card" },
       el("div", { class: "card-head" }, el("h2", { text: "Diagnostics" })),
-      el("p", { class: "muted small", text: "Your own record of what you tried and what was going on: the steps the ISP's help desk asks about, the weather, what the lights showed, your contact with the ISP. Fill in only what applies. The fault report shows the latest in full and the earlier ones as a line each, and every export carries them all, always as your own account, apart from what DropTrace measured. An entry with a time is shown beside the incidents it overlaps." })));
+      el("p", { class: "muted small", text: "Your own record of what you tried and what was going on: the steps the ISP's help desk asks about, the weather, what the indicators showed, your contact with the ISP. Fill in only what applies. The fault report shows the latest in full and the earlier ones as a line each, and every export carries them all, always as your own account, apart from what DropTrace measured. An entry with a time is shown beside the incidents it overlaps." })));
     if (data.hidden) {
       kids.push(el("div", { class: "card" }, el("p", { class: "muted", text: data.why })));
       root().replaceChildren(...kids);
@@ -42,6 +47,12 @@
     }
     if (data.error) kids.push(el("div", { class: "note bad", text: data.error }));
     if (data.locked) kids.push(el("div", { class: "note", text: data.locked }));
+    if (wizard) findStep();
+    if (data.can_edit && wizard) { root().replaceChildren(...kids, upgradeStep()); return; }
+    const old = data.can_edit ? data.entries.filter(e => e.upgraded) : [];
+    if (old.length) kids.push(el("div", { class: "note diag-old" },
+      el("span", { text: (old.length === 1 ? "1 entry is" : old.length + " entries are") + " from an older DropTrace, and can be brought into the new layout. You check each one before it's saved. Until then " + (old.length === 1 ? "it stays" : "they stay") + " as " + (old.length === 1 ? "it is" : "they are") + ", in the reports too." }),
+      el("button", { class: "btn small-btn", type: "button", onclick: () => startWizard(old.map(e => e.id).reverse()) }, old.length === 1 ? "Upgrade it…" : "Upgrade them…")));
     if (data.can_edit) kids.push(form());
     else if (data.why) kids.push(el("div", { class: "note", text: data.why }));
     if (!data.locked) kids.push(history());
@@ -50,8 +61,11 @@
 
   /* ---------- the form ---------- */
 
-  function form() {
-    const e = editing || {};
+  // form is the card that adds an entry, edits one, or (with up, the old
+  // entry) saves its upgrade: filled in from it, for the person to check.
+  function form(up) {
+    const e = up ? Object.assign({}, up.upgraded, { when_at: up.when_at, until_at: up.until_at }) : editing || {};
+    const from = up || editing; // the entry it changes, or null
     const ch = data.choices;
     const lim = ch.limits;
     const [nowDay, nowTime] = (data.now || "").split("T");
@@ -68,18 +82,14 @@
     const ticks = (list, picked, name) => el("div", { class: "checks" }, list.map(c =>
       el("label", { class: "check-item" }, el("input", { type: "checkbox", name, value: c.ID, checked: (picked || []).includes(c.ID) || null }), c.Label)));
     const text = (value, max, placeholder, cls) => el("input", { type: "text", value: value || "", maxlength: max, placeholder: placeholder || "", class: cls || "wide" });
-    const steps = ticks(ch.steps, e.steps, "steps");
-    const stepsOther = text(e.steps_other, lim.text, "Anything else you tried");
+    const steps = stepRows(e.tried || []);
     const conds = ticks(ch.conditions, e.conditions, "conditions");
     const condsOther = text(e.conditions_other, lim.short, "Anything else going on");
-    const affected = el("select", { "aria-label": "What was affected" },
-      el("option", { value: "", text: "Not filled in" }),
-      ch.affected.map(c => el("option", { value: c.ID, text: c.Label, selected: e.affected === c.ID || null })));
     const reported = el("input", { type: "checkbox", checked: !!e.isp_reported || null });
     const ref = text(e.isp_ref, lim.ref, "Reference or ticket number (optional)", "");
     const lineTest = el("input", { type: "checkbox", checked: !!e.line_test || null });
     const lineNotes = text(e.line_test_notes, lim.text, "What it found, in your words (optional)");
-    const lights = text(e.lights, lim.text, "For example: the optical light was red");
+    const indicators = text(e.indicators, lim.text, "For example: the optical light was red");
     const notes = el("textarea", { rows: 4, maxlength: lim.notes, class: "wide", placeholder: "Anything else worth noting" });
     notes.value = e.notes || "";
     const err = el("div", { class: "set-error", role: "alert" });
@@ -95,18 +105,20 @@
       const day = whenDay.value, time = whenTime.value;
       if (!day || !time) { err.textContent = "Give the date and the time."; return; }
       if (photos.busy()) { err.textContent = "Wait for the photos to finish loading."; return; }
-      const change = { op: editing ? "edit" : "add", entry: {
-        steps: picked(steps), steps_other: stepsOther.value, conditions: picked(conds), conditions_other: condsOther.value,
-        affected: affected.value, isp_reported: reported.checked, isp_ref: ref.value, line_test: lineTest.checked,
-        line_test_notes: lineNotes.value, lights: lights.value, notes: notes.value } };
+      const missing = steps.missing();
+      if (missing) { err.textContent = missing; return; }
+      const change = { op: up ? "upgrade" : editing ? "edit" : "add", entry: {
+        tried: steps.value(), conditions: picked(conds), conditions_other: condsOther.value,
+        isp_reported: reported.checked, isp_ref: ref.value, line_test: lineTest.checked,
+        line_test_notes: lineNotes.value, indicators: indicators.value, notes: notes.value } };
       change.when_at = day + " " + time;
       if (period.checked) {
         if (!untilDay.value || !untilTime.value) { err.textContent = "Give the date and the time it ended, or untick \"Over a period\"."; return; }
         change.until_at = untilDay.value + " " + untilTime.value;
       }
       const fresh = photos.added();
-      if (editing) {
-        change.id = editing.id;
+      if (from) {
+        change.id = from.id;
         change.entry.photos = photos.kept();
       } else if (fresh.length) {
         const first = fresh.shift();
@@ -119,7 +131,7 @@
       const r = await send(change);
       if (r.error) { btn.disabled = false; btn.textContent = label; err.textContent = r.error; return; }
       if (r.cancelled) { btn.disabled = false; btn.textContent = label; return; }
-      const id = editing ? editing.id : r.id;
+      const id = from ? from.id : r.id;
       const failed = [];
       for (let i = 0; i < fresh.length; i++) {
         btn.textContent = "Sending photo " + (i + 1) + " of " + fresh.length + "…";
@@ -129,28 +141,121 @@
       btn.disabled = false;
       btn.textContent = label;
       if (failed.length) toast("The entry was saved, but not " + (failed.length === 1 ? "this photo" : "these photos") + ". " + failed.join(" "), "bad");
-      else toast(editing ? "Saved your changes to the entry." : "Added the entry.", "good");
+      else toast(up ? "Upgraded the entry." : editing ? "Saved your changes to the entry." : "Added the entry.", "good");
       editing = null;
-      await load();
+      await load(); // the wizard goes on to the next one: this one isn't old now
+      if (up) shownStep();
     }
 
-    const saveBtn = el("button", { class: "btn primary", onclick: ev => save(ev.target) }, editing ? "Save changes" : "Add entry");
-    const buttons = el("div", { class: "row" }, saveBtn,
-      editing ? el("button", { class: "btn", onclick: () => { editing = null; render(); } }, "Cancel") : null);
+    const saveBtn = el("button", { class: "btn primary", onclick: ev => save(ev.target) }, up ? "Save and go on" : editing ? "Save changes" : "Add entry");
+    const buttons = el("div", { class: "row" }, saveBtn, up ? [
+      el("button", { class: "btn", onclick: skipStep }, "Skip this one"),
+      el("button", { class: "btn", onclick: () => { wizard = null; render(); } }, "Stop here")] : null,
+      !up && editing ? el("button", { class: "btn", onclick: () => { editing = null; render(); } }, "Cancel") : null);
     return el("div", { class: "card", id: "diag-form" },
-      el("div", { class: "card-head" }, el("h2", { text: editing ? "Edit the entry of " + editing.when_text : "New entry" })),
+      el("div", { class: "card-head" }, el("h2", { text: up ? "After the upgrade" : editing ? "Edit the entry of " + editing.when_text : "New entry" })),
       el("p", { class: "muted small", text: "Times in " + ((state.status && state.status.tz) ? state.status.tz + ", " : "") + "the logs' time zone. Everything but the date is optional." }),
       field("When", "When it happened, or began.", el("div", { class: "row" }, whenDay, whenTime),
         el("label", { class: "check-item" }, period, "Over a period"), untilRow),
-      field("Steps tried", "What the ISP's help desk usually asks about first.", steps, stepsOther),
+      field("Steps tried", "A row for each: the device, and what you did to it or what happened to it. The ISP's help desk usually asks about the modem and router first.", steps.node),
       field("Conditions", "What was going on at the time. Noted as you saw it: DropTrace doesn't say it caused anything.", conds, condsOther),
-      field("What was affected", null, affected),
       field("The ISP", null, el("label", { class: "check-item" }, reported, "Reported it to the ISP"), ref,
         el("label", { class: "check-item" }, lineTest, "The ISP ran a line test"), lineNotes),
-      field("What the lights showed", "On the NTD, NTU or modem (the box where the line comes in), as you saw them.", lights),
+      field("Indicator status", "What the lights or screens showed, as you saw them: on the NTD, NTU or modem (the box where the line comes in), for example.", indicators),
       field("Notes", null, notes),
       data.locked ? null : field("Photos", "Of the lights, a cable or the pit outside, say: JPEG or PNG, up to " + (lim.photos || 4) + ", " + Math.round((lim.photo_bytes || 10485760) / 1048576) + " MB each. They're kept without the location and camera details a phone adds, at most 2048 pixels across.", photos.node),
       err, buttons);
+  }
+
+  // stepRows is the steps tried: a row each of a device, an event that goes
+  // with it, their own words where either is Other, and a note.
+  function stepRows(tried) {
+    const ch = data.choices, lim = ch.limits;
+    const rows = (tried.length ? tried : [{}]).map(r => Object.assign({}, r));
+    const list = el("div", { class: "step-rows" });
+    const add = el("button", { class: "btn small-btn", type: "button", onclick: () => { rows.push({}); draw(); $("select", list.lastChild).focus(); } }, "Add a step");
+    const blank = r => !r.device && !r.event && !(r.note || "").trim();
+    function words(r, key, max, label) {
+      const i = el("input", { type: "text", value: r[key] || "", maxlength: max, placeholder: label, "aria-label": label });
+      i.addEventListener("input", () => { r[key] = i.value; });
+      return i;
+    }
+    function row(r, n) {
+      const pick = (label, first, choices, value, change) => {
+        const s = el("select", { "aria-label": label + ", step " + (n + 1) }, el("option", { value: "", text: first }),
+          choices.map(c => el("option", { value: c.ID, text: c.Label, selected: value === c.ID || null })));
+        s.addEventListener("change", () => { change(s.value); draw(); const again = $$("select", list.children[n]).find(x => x.getAttribute("aria-label") === s.getAttribute("aria-label")); if (again) again.focus(); });
+        return s;
+      };
+      const dev = ch.devices.find(d => d.ID === r.device);
+      const events = dev ? ch.events.filter(e => dev.Events.includes(e.ID)) : [];
+      const device = pick("Device", "Device…", ch.devices, r.device, v => {
+        r.device = v;
+        const d = ch.devices.find(x => x.ID === v);
+        if (!d || !d.Events.includes(r.event)) r.event = ""; // only what goes with it
+      });
+      const event = pick("Event", dev ? "What was done, or happened…" : "Pick a device first", events, r.event, v => { r.event = v; });
+      event.disabled = !dev;
+      return el("div", { class: "step-row", role: "group", "aria-label": "Step " + (n + 1) }, device, event,
+        r.device === "other" ? words(r, "device_other", lim.short, r.event === "other" ? "Which device, in your words (optional)" : "Which device, in your words") : null,
+        r.event === "other" ? words(r, "event_other", lim.text, "What was done, or happened, in your words") : null,
+        words(r, "note", lim.short, "Note (optional)"),
+        el("button", { class: "icon-x", type: "button", title: "Remove this step", "aria-label": "Remove step " + (n + 1), onclick: () => { rows.splice(n, 1); if (!rows.length) rows.push({}); draw(); add.focus(); } }, "×"));
+    }
+    function draw() {
+      list.replaceChildren(...rows.map(row));
+      add.hidden = rows.length >= (lim.tried || 20);
+    }
+    draw();
+    return {
+      node: el("div", {}, list, el("div", { class: "row" }, add)),
+      value: () => rows.filter(r => !blank(r)).map(r => ({ device: r.device || "", device_other: r.device_other || "", event: r.event || "", event_other: r.event_other || "", note: r.note || "" })),
+      missing: () => {
+        const i = rows.findIndex(r => !blank(r) && (!r.device || !r.event));
+        if (i < 0) return "";
+        return "Step " + (i + 1) + ": pick " + (rows[i].device ? "what was done to it, or what happened to it" : "the device") + ", or remove the step.";
+      },
+    };
+  }
+
+  /* ---------- upgrading old entries (#131) ---------- */
+
+  function startWizard(ids) {
+    wizard = { ids, at: 0 };
+    editing = null;
+    render();
+    shownStep();
+  }
+
+  const stepEntry = () => data.entries.find(e => e.id === wizard.ids[wizard.at] && e.upgraded);
+  // findStep passes over the ones that aren't old any more (just upgraded, or
+  // changed or deleted elsewhere), and ends the wizard after the last.
+  function findStep() {
+    while (wizard.at < wizard.ids.length && !stepEntry()) wizard.at++;
+    if (wizard.at >= wizard.ids.length) wizard = null;
+  }
+  function skipStep() {
+    wizard.at++;
+    render();
+    shownStep();
+  }
+  // shownStep brings the step just drawn into view, or the tab when it's over.
+  function shownStep() {
+    const w = $("#diag-wizard");
+    if (w) $("h2", w).focus({ preventScroll: true });
+    (w || root()).scrollIntoView({ block: "start" });
+  }
+
+  function upgradeStep() {
+    const e = stepEntry();
+    const n = wizard.ids.length;
+    return el("div", { id: "diag-wizard" },
+      el("div", { class: "card" }, el("div", { class: "card-head" },
+        el("h2", { tabindex: "-1", text: (n > 1 ? "Upgrade old entries: " + (wizard.at + 1) + " of " + n : "Upgrade an old entry") })),
+        el("p", { class: "muted small", text: "The entry as it is, and how it would be. Check it, change anything you like, then save it: it replaces the old one. The ones you skip stay as they are, and you can come back to them any time." })),
+      el("div", { class: "diag-compare" },
+        el("div", { class: "card diag-before" }, el("div", { class: "card-head" }, el("h2", { text: "As it is now" })), el("b", { text: e.when_text }), entryBody(e), entryMeta(e)),
+        form(e)));
   }
 
   /* ---------- photos ---------- */
@@ -263,21 +368,25 @@
       return card;
     }
     es.forEach((e, i) => {
-      const parts = e.parts.length ? el("dl", { class: "kv diag-kv" }, e.parts.flatMap(p => [el("dt", { text: p[0] }), el("dd", { class: "diag-v", text: p[1] })])) : null;
-      const meta = "Added " + e.added_text + (e.edited_text ? " · edited " + e.edited_text : "");
       const btns = data.can_edit ? el("div", { class: "row" },
-        el("button", { class: "btn small-btn", onclick: () => { editing = e; render(); const f = $("#diag-form"); if (f) f.scrollIntoView({ block: "start" }); } }, "Edit"),
+        e.upgraded ? el("button", { class: "btn small-btn", onclick: () => startWizard([e.id]) }, "Upgrade…") : el("button", { class: "btn small-btn", onclick: () => { editing = e; render(); const f = $("#diag-form"); if (f) f.scrollIntoView({ block: "start" }); } }, "Edit"),
         el("button", { class: "btn small-btn", onclick: () => confirmDelete(e) }, "Delete")) : null;
-      const pics = (e.photos || []).length ? el("div", { class: "diag-photos" }, e.photos.map((p, k) =>
-        el("figure", { class: "diag-photo" },
-          el("button", { class: "diag-thumb-btn", type: "button", "aria-label": "Open photo " + (k + 1) + (p.caption ? ": " + p.caption : ""), onclick: () => showPhoto(p.sha256, p.caption) }, photoImg(p.sha256, p.caption)),
-          p.caption ? el("figcaption", { class: "muted small", text: p.caption }) : null))) : null;
       card.append(el("div", { class: "diag-entry" },
-        el("div", { class: "diag-head" }, el("b", { text: e.when_text }), i === 0 ? el("span", { class: "badge", text: "Latest" }) : null, el("span", { class: "grow" }), btns),
-        parts, pics, el("div", { class: "muted small", text: meta })));
+        el("div", { class: "diag-head" }, el("b", { text: e.when_text }), i === 0 ? el("span", { class: "badge", text: "Latest" }) : null, e.upgraded && data.can_edit ? el("span", { class: "badge", text: "Older layout" }) : null, el("span", { class: "grow" }), btns),
+        entryBody(e), entryMeta(e)));
     });
     return card;
   }
+
+  // entryBody is what an entry says, and its photos.
+  function entryBody(e) {
+    return [e.parts.length ? el("dl", { class: "kv diag-kv" }, e.parts.flatMap(p => [el("dt", { text: p[0] }), el("dd", { class: "diag-v", text: p[1] })])) : null,
+      (e.photos || []).length ? el("div", { class: "diag-photos" }, e.photos.map((p, k) =>
+        el("figure", { class: "diag-photo" },
+          el("button", { class: "diag-thumb-btn", type: "button", "aria-label": "Open photo " + (k + 1) + (p.caption ? ": " + p.caption : ""), onclick: () => showPhoto(p.sha256, p.caption) }, photoImg(p.sha256, p.caption)),
+          p.caption ? el("figcaption", { class: "muted small", text: p.caption }) : null))) : null];
+  }
+  function entryMeta(e) { return el("div", { class: "muted small", text: "Added " + e.added_text + (e.edited_text ? " · edited " + e.edited_text : "") }); }
 
   function confirmDelete(e) {
     const back = el("div", { class: "dlg-back" });

@@ -62,14 +62,28 @@ func (a *App) diagPosts() []string {
 
 // diagChoices are the form's fixed lists and limits.
 type diagChoices struct {
-	Steps      []analyser.DiagChoice `json:"steps"`
+	Devices    []diagDevice          `json:"devices"`
+	Events     []analyser.DiagChoice `json:"events"`
 	Conditions []analyser.DiagChoice `json:"conditions"`
-	Affected   []analyser.DiagChoice `json:"affected"`
 	Limits     map[string]int        `json:"limits"`
 }
 
-var theDiagChoices = diagChoices{analyser.DiagSteps, analyser.DiagConditions, analyser.DiagAffected,
-	map[string]int{"notes": analyser.DiagMaxNotes, "text": analyser.DiagMaxText, "short": analyser.DiagMaxShort, "ref": analyser.DiagMaxRef,
+// diagDevice is a device in the form, with the events it offers.
+type diagDevice struct {
+	analyser.DiagChoice
+	Events []string
+}
+
+func diagDevices() []diagDevice {
+	var out []diagDevice
+	for _, d := range analyser.DiagDevices {
+		out = append(out, diagDevice{d.DiagChoice, analyser.DiagDeviceEvents(d.ID)})
+	}
+	return out
+}
+
+var theDiagChoices = diagChoices{diagDevices(), analyser.DiagEvents, analyser.DiagConditions,
+	map[string]int{"tried": analyser.DiagMaxTried, "notes": analyser.DiagMaxNotes, "text": analyser.DiagMaxText, "short": analyser.DiagMaxShort, "ref": analyser.DiagMaxRef,
 		"photos": analyser.DiagMaxPhotos, "photo_bytes": analyser.DiagPhotoMaxUpload, "caption": analyser.DiagMaxCaption}}
 
 // diagView is an entry as the page shows it, with its times worded in the
@@ -83,6 +97,9 @@ type diagView struct {
 	EditedText string      `json:"edited_text,omitempty"`
 	Parts      [][2]string `json:"parts"`
 	Summary    string      `json:"summary"`
+	// An entry in an older layout (#131): as the current one would have it,
+	// for the wizard to check before anything is saved.
+	Upgraded *analyser.DiagEntry `json:"upgraded,omitempty"`
 }
 
 func viewDiag(e analyser.DiagEntry) diagView {
@@ -94,6 +111,10 @@ func viewDiag(e analyser.DiagEntry) diagView {
 	}
 	if e.Edited != 0 {
 		v.EditedText = time.Unix(e.Edited, 0).Format("2 Jan 2006 15:04")
+	}
+	if e.Old() {
+		u := analyser.UpgradeDiag(e)
+		v.Upgraded = &u
 	}
 	if v.Parts == nil {
 		v.Parts = [][2]string{}
@@ -340,8 +361,14 @@ func SaveDiagnosticsNative(in map[string]any, asAdmin func(args ...string) (int,
 		out["error"] = "nothing to save"
 		return out
 	}
-	if len(raw) > 8<<10 {
+	var c analyser.DiagChange
+	json.Unmarshal(raw, &c)
+	switch { // it goes on a command line, 32 KB at most on Windows
+	case len(c.Photo) > 0:
 		out["error"] = errLockedPhoto.Error()
+		return out
+	case len(raw) > 16<<10:
+		out["error"] = "the entry is too long for the administrator prompt: shorten it, or add it as an administrator with droptrace diagnostics add"
 		return out
 	}
 	code, err := asAdmin("save-diagnostics", base64.RawURLEncoding.EncodeToString(raw))
