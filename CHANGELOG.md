@@ -6,6 +6,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+## v0.10.0-beta - 2026-12-29
+
 ### Added
 
 - **Upgrade old Diagnostics entries**: entries from v0.9.0-beta and earlier stay as they are, in the reports too, until you upgrade them. The Diagnostics tab counts them and goes through them one at a time, the old entry beside the new one filled in from it, to check, change, save or skip. In a terminal: `droptrace diagnostics upgrade N` ([Diagnostics](docs/dashboard.md#diagnostics), #131).
