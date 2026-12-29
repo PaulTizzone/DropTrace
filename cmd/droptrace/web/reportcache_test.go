@@ -31,7 +31,7 @@ func TestReportsLetGo(t *testing.T) {
 	if a.report(from, now, time.Minute, nil) != first {
 		t.Error("the report wasn't kept for its time")
 	}
-	a.report(from.Add(-time.Hour), now, time.Nanosecond, nil)
+	a.report(from.Add(-time.Hour), now, 0, nil)
 	if n := kept(); n != 2 {
 		t.Errorf("%d reports kept, want 2", n)
 	}
