@@ -14,6 +14,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Fixed
 
 - Two Viewers open in the browser at once no longer shut each other out (#155).
+- Settings: the notes about the config file, and problems with settings the page doesn't show, are lists with one item to a line, instead of one block of text (#149).
 
 ## v0.10.0-beta - 2026-12-29
 
