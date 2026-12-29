@@ -150,7 +150,7 @@ func TestImportDiagPhotos(t *testing.T) {
 		t.Helper()
 		out := filepath.Join(t.TempDir(), "viewer.zip")
 		if err := human.WriteOutput(out, func(w io.Writer) error {
-			return WriteViewerExport(w, cfg, store, human.StartOfDay(now), now.Add(time.Minute), false)
+			return WriteViewerExport(w, cfg, store, human.StartOfDay(now).AddDate(0, 0, -1), now.Add(time.Minute), false)
 		}); err != nil {
 			t.Fatal(err)
 		}
