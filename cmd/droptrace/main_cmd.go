@@ -20,6 +20,7 @@ import (
 )
 
 func main() {
+	platform.LimitMemory()
 	args := os.Args[1:]
 	cfgPath := config.DefaultConfigPath()
 	profile := ""
