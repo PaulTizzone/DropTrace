@@ -610,6 +610,7 @@ func cmdCollect(cfgPath string, opts []string) {
 		live = engine.StatusLive{Snap: st}
 	}
 	rep := analyser.BuildReport(cfg, store, from, to, live)
+	analyser.AddBeforeSince(cfg, store, rep, live)
 	if err := human.WriteOutput(out, func(w io.Writer) error { return analyser.WriteZip(w, cfg, store, rep) }); err != nil {
 		platform.Die("writing %s failed: %v", out, err)
 	}

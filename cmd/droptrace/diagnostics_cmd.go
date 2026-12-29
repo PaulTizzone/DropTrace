@@ -20,6 +20,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
@@ -52,6 +53,8 @@ thing besides the date.
   --line-test-notes TEXT       who ran it and what it found, in your words
   --indicators TEXT            indicator status: what the lights or screens showed
   --notes TEXT                 anything else
+  --compare yes|no             show what was measured before and since it, up to
+                               a week each side, here and in the fault report
   --photo FILE                 add: a photo (JPEG or PNG, up to 10 MB)
   --caption TEXT               add: the photo's caption
 
@@ -373,6 +376,11 @@ func diagFlags(c *analyser.DiagChange, opts []string, edit bool) error {
 			e.Indicators = v
 		case "--notes":
 			e.Notes = v
+		case "--compare":
+			if v != "yes" && v != "no" {
+				return errors.New("--compare takes yes or no")
+			}
+			e.Compare = v == "yes"
 		case "--photo":
 			if edit || c.Photo != nil {
 				return errors.New("--photo adds one photo to a new entry: add more with droptrace diagnostics photo N FILE")
@@ -528,6 +536,9 @@ func diagList(cfg *config.Config, asJSON bool) int {
 		}
 		fmt.Printf("%d. %s%s\n", e.ID, e.WhenText("Mon 2 Jan 2006 15:04"), note)
 		diagPrint(cfg, e)
+		if e.Compare {
+			diagPrintSides(cfg, e)
+		}
 		meta := "   Added " + time.Unix(e.Added, 0).Format("2006-01-02 15:04")
 		if e.Edited != 0 {
 			meta += ", edited " + time.Unix(e.Edited, 0).Format("2006-01-02 15:04")
@@ -556,6 +567,20 @@ func diagPrint(cfg *config.Config, e analyser.DiagEntry) {
 		}
 		fmt.Printf("   Photo %d: %s\n     %s\n", k+1, text, analyser.DiagPhotoPath(cfg.LogDir, p.SHA256))
 	}
+}
+
+// diagPrintSides prints what was measured either side of an entry (#138).
+func diagPrintSides(cfg *config.Config, e analyser.DiagEntry) {
+	b := analyser.MeasureBeforeSince(cfg, &logstore.Store{Dir: cfg.LogDir}, e, time.Now(), nil)
+	if b == nil {
+		fmt.Printf("   %s: shown from %s\n", analyser.BeforeSinceHeading, analyser.BeforeSinceReady(e).Format("2006-01-02 15:04"))
+		return
+	}
+	fmt.Printf("   %s:\n", analyser.BeforeSinceHeading)
+	for _, r := range b.Rows() {
+		fmt.Printf("     %-30s%-40s%s\n", r[0], r[1], r[2])
+	}
+	fmt.Println("     " + b.Note())
 }
 
 // diagAsk asks at the terminal; with none, the answer is no and it says to

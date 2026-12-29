@@ -205,6 +205,9 @@ func exportOne(cfg *config.Config, o exportOpts, out, dir, profile string) int {
 			return analyser.WriteViewerExport(w, cfg, store, from, to, false)
 		}
 		rep := analyser.BuildReport(cfg, store, from, to, nil)
+		if kind != "csv" {
+			analyser.AddBeforeSince(cfg, store, rep, nil)
+		}
 		var err error
 		switch kind {
 		case "pdf":

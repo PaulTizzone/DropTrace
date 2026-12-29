@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- **Before and since**: tick it on a Diagnostics entry (work on the line, say) and the tab, the fault report, the text summary and the AI export show what was measured for the same length of time either side of it, from a day up to a week: how much was recorded, dropouts, time down, packet loss and latency. Figures only, never whether anything was fixed. In a terminal: `droptrace diagnostics edit N --compare yes` ([Diagnostics](docs/dashboard.md#diagnostics), #138).
+
 ### Fixed
 
 - Settings: the notes about the config file, and problems with settings the page doesn't show, are lists with one item to a line, instead of one block of text (#149).

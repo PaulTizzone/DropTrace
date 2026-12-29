@@ -236,3 +236,42 @@ func TestWebDiagnosticsPhotos(t *testing.T) {
 		t.Errorf("no login: %d", rw.Code)
 	}
 }
+
+// #138: a marked entry's figures, only for a marked entry, and not on a web
+// page with no login.
+func TestWebDiagnosticsCompare(t *testing.T) {
+	get := func(h http.Handler, id string) (int, diagCompareView) {
+		rw := httptest.NewRecorder()
+		h.ServeHTTP(rw, httptest.NewRequest("GET", "/api/diagnostics/compare?id="+id, nil))
+		var v diagCompareView
+		json.Unmarshal(rw.Body.Bytes(), &v)
+		return rw.Code, v
+	}
+	entries := func(m *engine.Monitor) {
+		now := time.Now()
+		if err := analyser.SaveDiagnostics(m.Cfg.LogDir, &analyser.DiagFile{Format: analyser.DiagFormat, Next: 4, Entries: []analyser.DiagEntry{
+			{ID: 3, Layout: analyser.DiagLayout, When: now.Add(-time.Hour).Unix(), Notes: "today", Compare: true},
+			{ID: 2, Layout: analyser.DiagLayout, When: now.Add(-50 * time.Hour).Unix(), Notes: "before", Compare: true},
+			{ID: 1, Layout: analyser.DiagLayout, When: now.Add(-60 * time.Hour).Unix(), Notes: "not marked"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, h := diagServer(t, true, true)
+	entries(m)
+	if code, v := get(h, "3"); code != 200 || v.Wait == "" || v.Rows != nil {
+		t.Errorf("too soon: %d %+v", code, v)
+	}
+	if code, v := get(h, "2"); code != 200 || len(v.Rows) < 6 || v.Note == "" {
+		t.Errorf("two days on: %d %+v", code, v)
+	}
+	for _, id := range []string{"1", "9", "", "x"} {
+		if code, _ := get(h, id); code != 404 {
+			t.Errorf("entry %q: %d", id, code)
+		}
+	}
+	m, h = diagServer(t, true, false)
+	entries(m)
+	if code, _ := get(h, "2"); code != 404 {
+		t.Errorf("with no login: %d", code)
+	}
+}

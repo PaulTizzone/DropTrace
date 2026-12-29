@@ -698,6 +698,12 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 /* The upgrade wizard: the old entry beside the form, or above it on a phone. */
 #diag-wizard { display: flex; flex-direction: column; gap: 16px; scroll-margin-top: 84px; }
 #diag-wizard h2:focus { outline: none; }
+/* Measured before and since (#138): a small table under the entry. */
+.diag-sides { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }
+.sides th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--text-2); font-weight: 500; white-space: normal; }
+.sides td { font-size: 12.5px; white-space: normal; vertical-align: top; }
+.sides tbody tr:last-child > * { border-bottom: 0; }
+@media (max-width: 860px) { .sides th, .sides td { padding: 6px 5px; } }
 .diag-compare { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
 #diag-wizard .card { margin: 0; }
 .diag-before { display: flex; flex-direction: column; gap: 6px; }

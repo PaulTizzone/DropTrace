@@ -123,4 +123,5 @@ Times are Unix seconds. Durations are seconds (`_sec`), latency and jitter milli
 - `traces`: the latest traceroutes. `speed_tests`. `baseline`. `thresholds` (the limits in use).
 - `gaps`: times with no data. `why` is `asleep` (the computer slept), `unread` (a log in another format), or empty (the monitor wasn't running).
 - `service`: the internet provider and connection type, if given.
-- `diagnostics`: the person's own entries (part 5): not measured.
+- `diagnostics`: the person's own entries (part 5): not measured. `compare` true: the person asked for the figures either side of it.
+- `before_since` (left out when there are none): for up to five of those entries, the newest first, the same totals for the same length of time (`seconds`) `before` the entry began and `since` it ended, each with `from`, `to`, `monitored_sec` (0 means no data, not no dropouts), `dropouts`, `down_sec`, `avg_loss`, `avg_latency` and `drop_after` (what counted as a dropout then). They can cover days outside the period, whose logs aren't in this export. Calculated from measurements; that the work caused a difference isn't measured and isn't DropTrace's finding.
