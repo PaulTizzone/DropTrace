@@ -28,7 +28,7 @@ Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile
 
 **Why:** the report needed more memory than the container may use, so the system stopped it. `docker inspect -f '{{.State.OOMKilled}}' droptrace` says `true`. Nothing is recorded until it starts again.
 
-**Fix:** raise `mem_limit` in `docker-compose.yml` (`512m` or `1g`), then `docker compose up -d`. 256 MB is enough for a month on a connection with hundreds of dropouts a day. Versions before v0.10.0-beta need more than that, so update first.
+**Fix:** raise `mem_limit` in `docker-compose.yml` to `1g`, then `docker compose up -d`. 256 MB is enough for a month on a connection with hundreds of dropouts a day, and `1g` for three. Versions before v0.10.0-beta need more than that, so update first.
 
 ## Docker: "can't open an ICMP socket" as another user
 

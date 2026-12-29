@@ -447,7 +447,8 @@ services:
 
     # Limits, so a fault can't starve the host. 256m is enough for reports of
     # a month on a connection with hundreds of dropouts a day. For longer ones,
-    # raise mem_limit: over it, the container is stopped and starts again.
+    # raise mem_limit (1g for three months): over it, the container is stopped
+    # and starts again.
     mem_limit: 256m
     cpus: 1.0
     pids_limit: 200
