@@ -36,8 +36,10 @@ thing besides the date.
 
   --when "YYYY-MM-DD HH:MM"    when it happened (the logs' time zone; default now)
   --until "YYYY-MM-DD HH:MM"   when it ended, for a period
-  --device ID                  a step tried: which device (again for another step)
-  --event ID                   and what you did to it, or what happened to it
+  --by ID                      who did it: me (the default) or technician
+  --device ID                  a step tried, or the technician's work: which
+                               device (again for another step)
+  --event ID                   and what was done to it, or what happened to it
   --event-note TEXT            a note on that step (optional)
   --device-other TEXT          a device in your own words, instead of --device
   --event-other TEXT           an event in your own words, instead of --event
@@ -46,8 +48,8 @@ thing besides the date.
   --conditions-other TEXT      other conditions
   --isp-reported               you reported it to the ISP
   --isp-ref TEXT               the ISP's reference or ticket number
-  --line-test                  the ISP ran a line test
-  --line-test-notes TEXT       its result, in your words
+  --line-test                  a line test was run
+  --line-test-notes TEXT       who ran it and what it found, in your words
   --indicators TEXT            indicator status: what the lights or screens showed
   --notes TEXT                 anything else
   --photo FILE                 add: a photo (JPEG or PNG, up to 10 MB)
@@ -329,6 +331,8 @@ func diagFlags(c *analyser.DiagChange, opts []string, edit bool) error {
 			} else {
 				c.UntilAt = v
 			}
+		case "--by":
+			e.By = v
 		case "--device":
 			if v == "none" {
 				e.Tried, started = nil, true

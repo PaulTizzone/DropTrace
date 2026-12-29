@@ -83,7 +83,8 @@ type DiagEntry struct {
 	When   int64 `json:"when"`             // when it happened (Unix seconds)
 	Until  int64 `json:"until,omitempty"`  // the end of a period, if it was one
 
-	Tried []DiagTried `json:"tried,omitempty"` // the steps tried: a device and an event each
+	By    string      `json:"by,omitempty"`    // who did it: DiagTechnician, or none for the person
+	Tried []DiagTried `json:"tried,omitempty"` // the steps tried, or the technician's work: a device and an event each
 
 	// Layout 1 only, until the person upgrades the entry.
 	Steps      []string `json:"steps,omitempty"`       // IDs of DiagSteps
@@ -96,8 +97,8 @@ type DiagEntry struct {
 
 	ISPReported   bool   `json:"isp_reported,omitempty"`    // reported it to the ISP
 	ISPRef        string `json:"isp_ref,omitempty"`         // the ISP's reference or ticket number
-	LineTest      bool   `json:"line_test,omitempty"`       // the ISP ran a line test
-	LineTestNotes string `json:"line_test_notes,omitempty"` // its result, in their words
+	LineTest      bool   `json:"line_test,omitempty"`       // a line test was run (in layout 1, by the ISP)
+	LineTestNotes string `json:"line_test_notes,omitempty"` // who ran it and what it found, in their words
 
 	Indicators string `json:"indicators,omitempty"` // what the lights or screens showed
 	Notes      string `json:"notes,omitempty"`
@@ -444,6 +445,12 @@ func CleanDiagEntry(e DiagEntry, now time.Time) (DiagEntry, error) {
 	if e.Tried, err = cleanTried(e.Tried); err != nil {
 		return e, err
 	}
+	if diagIndex(DiagBy, e.By) < 0 && e.By != "" {
+		return e, fmt.Errorf("who did it has an unknown choice %q", e.By)
+	}
+	if e.By != DiagTechnician {
+		e.By = ""
+	}
 	e.Conditions = pick("Conditions", e.Conditions, DiagConditions)
 	e.ConditionsOther = text("Other conditions", e.ConditionsOther, DiagMaxShort, false)
 	e.ISPRef = text("The ISP's reference", e.ISPRef, DiagMaxRef, false)
@@ -592,7 +599,14 @@ func (e DiagEntry) DiagParts() [][2]string {
 	if e.StepsOther != "" {
 		steps = append(steps, e.StepsOther)
 	}
-	add("Steps tried", strings.Join(steps, "; "))
+	switch {
+	case e.By != DiagTechnician:
+		add("Steps tried", strings.Join(steps, "; "))
+	case len(steps) > 0:
+		add(diagWorkBy, strings.Join(steps, "; "))
+	default:
+		add("Done by", DiagLabel(DiagBy, e.By))
+	}
 	var cond []string
 	for _, c := range e.Conditions {
 		cond = append(cond, DiagLabel(DiagConditions, c))
@@ -604,6 +618,13 @@ func (e DiagEntry) DiagParts() [][2]string {
 	if e.Affected != "" {
 		add("What was affected", DiagLabel(DiagAffected, e.Affected))
 	}
+	// Layout 1 said the ISP ran the line test: its entries still do.
+	heading, test := "Support and tests", "A line test was run"
+	if e.Layout < 2 {
+		heading, test = "The ISP", "The ISP ran a line test"
+	} else if e.LineTestNotes != "" {
+		test = "Line test"
+	}
 	var isp []string
 	if e.ISPReported {
 		s := "Reported it to the ISP"
@@ -613,24 +634,29 @@ func (e DiagEntry) DiagParts() [][2]string {
 		isp = append(isp, s)
 	}
 	if e.LineTest {
-		s := "The ISP ran a line test"
+		s := test
 		if e.LineTestNotes != "" {
 			s += ": " + e.LineTestNotes
 		}
 		isp = append(isp, s)
 	}
-	add("The ISP", strings.Join(isp, "; "))
+	add(heading, strings.Join(isp, "; "))
 	add("What the lights showed", e.Lights)
 	add("Indicator status", e.Indicators)
 	add("Notes", e.Notes)
 	return out
 }
 
-// Summary is the entry in one line: its parts' texts, joined.
+// Summary is the entry in one line: its parts' texts, joined. With no
+// headings, a technician's work has to say so itself.
 func (e DiagEntry) Summary() string {
 	var out []string
 	for _, p := range e.DiagParts() {
-		out = append(out, strings.ReplaceAll(p[1], "\n", " "))
+		s := strings.ReplaceAll(p[1], "\n", " ")
+		if p[0] == diagWorkBy || p[0] == "Done by" {
+			s = p[0] + ": " + s
+		}
+		out = append(out, s)
 	}
 	return strings.Join(out, "; ")
 }

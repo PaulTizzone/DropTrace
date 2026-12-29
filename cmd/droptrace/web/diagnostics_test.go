@@ -71,7 +71,7 @@ func diagGet(t *testing.T, h http.Handler) diagList {
 // change is in the raw log as from the web page.
 func TestWebDiagnostics(t *testing.T) {
 	m, h := diagServer(t, true, true)
-	if l := diagGet(t, h); !l.CanEdit || len(l.Entries) != 0 || len(l.Choices.Devices) != len(analyser.DiagDevices) || len(l.Choices.Devices[0].Events) == 0 {
+	if l := diagGet(t, h); !l.CanEdit || len(l.Entries) != 0 || len(l.Choices.By) != 2 || len(l.Choices.Devices) != len(analyser.DiagDevices) || len(l.Choices.Devices[0].Events) == 0 {
 		t.Fatalf("empty: %+v", l)
 	}
 	if rw := diagPost(h, `{"op":"add","entry":{"conditions":["rain"]},"when_at":"2026-11-14 09:30"}`, false); rw.Code != http.StatusForbidden {

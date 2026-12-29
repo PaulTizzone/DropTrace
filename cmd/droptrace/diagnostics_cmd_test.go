@@ -14,13 +14,13 @@ import (
 // #100: add takes every field; edit replaces only what's given.
 func TestDiagFlags(t *testing.T) {
 	c := analyser.DiagChange{Op: "add", Entry: &analyser.DiagEntry{}}
-	err := diagFlags(&c, []string{"--when", "2026-12-01 10:00", "--device", "router", "--event", "restarted", "--event-note", "at the wall",
+	err := diagFlags(&c, []string{"--when", "2026-12-01 10:00", "--by", "technician", "--device", "router", "--event", "restarted", "--event-note", "at the wall",
 		"--device-other=Smart TV", "--event=lost", "--event-other", "Swapped the power board", "--condition", "rain", "--isp-reported", "--isp-ref", "R1", "--line-test", "--indicators", "red", "--notes", "a note"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	e := c.Entry
-	if c.WhenAt != "2026-12-01 10:00" || triedText(e) != "Router or gateway: Restarted (at the wall)|Smart TV: Lost connection|Swapped the power board" || e.Indicators != "red" || !e.ISPReported || !e.LineTest || e.Notes != "a note" {
+	if c.WhenAt != "2026-12-01 10:00" || triedText(e) != "Router or gateway: Restarted (at the wall)|Smart TV: Lost connection|Swapped the power board" || e.Indicators != "red" || !e.ISPReported || !e.LineTest || e.Notes != "a note" || e.By != analyser.DiagTechnician {
 		t.Errorf("add: %+v %+v", c, e)
 	}
 	edit := analyser.DiagChange{Op: "edit", ID: 1, Entry: &analyser.DiagEntry{When: 1764543600, Tried: []analyser.DiagTried{{Device: "ntd", Event: "restarted"}}, Conditions: []string{"rain"}, Notes: "keep"}}

@@ -82,13 +82,14 @@
     const ticks = (list, picked, name) => el("div", { class: "checks" }, list.map(c =>
       el("label", { class: "check-item" }, el("input", { type: "checkbox", name, value: c.ID, checked: (picked || []).includes(c.ID) || null }), c.Label)));
     const text = (value, max, placeholder, cls) => el("input", { type: "text", value: value || "", maxlength: max, placeholder: placeholder || "", class: cls || "wide" });
+    const by = el("select", { "aria-label": "Who did it" }, ch.by.map(c => el("option", { value: c.ID, text: c.Label, selected: e.by === c.ID || null })));
     const steps = stepRows(e.tried || []);
     const conds = ticks(ch.conditions, e.conditions, "conditions");
     const condsOther = text(e.conditions_other, lim.short, "Anything else going on");
     const reported = el("input", { type: "checkbox", checked: !!e.isp_reported || null });
     const ref = text(e.isp_ref, lim.ref, "Reference or ticket number (optional)", "");
     const lineTest = el("input", { type: "checkbox", checked: !!e.line_test || null });
-    const lineNotes = text(e.line_test_notes, lim.text, "What it found, in your words (optional)");
+    const lineNotes = text(e.line_test_notes, lim.text, "Who ran it and what it found (optional)");
     const indicators = text(e.indicators, lim.text, "For example: the optical light was red");
     const notes = el("textarea", { rows: 4, maxlength: lim.notes, class: "wide", placeholder: "Anything else worth noting" });
     notes.value = e.notes || "";
@@ -108,7 +109,7 @@
       const missing = steps.missing();
       if (missing) { err.textContent = missing; return; }
       const change = { op: up ? "upgrade" : editing ? "edit" : "add", entry: {
-        tried: steps.value(), conditions: picked(conds), conditions_other: condsOther.value,
+        by: by.value, tried: steps.value(), conditions: picked(conds), conditions_other: condsOther.value,
         isp_reported: reported.checked, isp_ref: ref.value, line_test: lineTest.checked,
         line_test_notes: lineNotes.value, indicators: indicators.value, notes: notes.value } };
       change.when_at = day + " " + time;
@@ -157,10 +158,11 @@
       el("p", { class: "muted small", text: "Times in " + ((state.status && state.status.tz) ? state.status.tz + ", " : "") + "the logs' time zone. Everything but the date is optional." }),
       field("When", "When it happened, or began.", el("div", { class: "row" }, whenDay, whenTime),
         el("label", { class: "check-item" }, period, "Over a period"), untilRow),
-      field("Steps tried", "A row for each: the device, and what you did to it or what happened to it. The ISP's help desk usually asks about the modem and router first.", steps.node),
+      field("Who did it", "You, or a technician who worked on the line or your equipment. The reports say which. Give each visit its own entry.", by),
+      field("Steps tried, or work done", "A row for each: the device, and what was done to it or what happened to it. The ISP's help desk usually asks about the modem and router first.", steps.node),
       field("Conditions", "What was going on at the time. Noted as you saw it: DropTrace doesn't say it caused anything.", conds, condsOther),
-      field("The ISP", null, el("label", { class: "check-item" }, reported, "Reported it to the ISP"), ref,
-        el("label", { class: "check-item" }, lineTest, "The ISP ran a line test"), lineNotes),
+      field("Support and tests", null, el("label", { class: "check-item" }, reported, "Reported it to the ISP"), ref,
+        el("label", { class: "check-item" }, lineTest, "A line test was run"), lineNotes),
       field("Indicator status", "What the lights or screens showed, as you saw them: on the NTD, NTU or modem (the box where the line comes in), for example.", indicators),
       field("Notes", null, notes),
       data.locked ? null : field("Photos", "Of the lights, a cable or the pit outside, say: JPEG or PNG, up to " + (lim.photos || 4) + ", " + Math.round((lim.photo_bytes || 10485760) / 1048576) + " MB each. They're kept without the location and camera details a phone adds, at most 2048 pixels across.", photos.node),

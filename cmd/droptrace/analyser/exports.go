@@ -237,7 +237,7 @@ func SummaryText(rep *Report) string {
 		fmt.Fprintf(&b, "YOUR DIAGNOSTICS\n----------------\n%s\n\n", wrap(DiagNote, 72, ""))
 		fmt.Fprintf(&b, "Latest: %s\n", ds[0].WhenText("2006-01-02 15:04"))
 		for _, part := range ds[0].DiagParts() {
-			fmt.Fprintf(&b, "  %s: %s\n", part[0], wrap(strings.ReplaceAll(part[1], "\n", " "), 66, "    "))
+			fmt.Fprintf(&b, "  %s\n", wrap(part[0]+": "+strings.ReplaceAll(part[1], "\n", " "), 70, "    "))
 		}
 		for k, ph := range ds[0].Photos {
 			text := ph.Caption

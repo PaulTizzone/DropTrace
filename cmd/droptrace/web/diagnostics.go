@@ -62,6 +62,7 @@ func (a *App) diagPosts() []string {
 
 // diagChoices are the form's fixed lists and limits.
 type diagChoices struct {
+	By         []analyser.DiagChoice `json:"by"`
 	Devices    []diagDevice          `json:"devices"`
 	Events     []analyser.DiagChoice `json:"events"`
 	Conditions []analyser.DiagChoice `json:"conditions"`
@@ -82,7 +83,7 @@ func diagDevices() []diagDevice {
 	return out
 }
 
-var theDiagChoices = diagChoices{diagDevices(), analyser.DiagEvents, analyser.DiagConditions,
+var theDiagChoices = diagChoices{analyser.DiagBy, diagDevices(), analyser.DiagEvents, analyser.DiagConditions,
 	map[string]int{"tried": analyser.DiagMaxTried, "notes": analyser.DiagMaxNotes, "text": analyser.DiagMaxText, "short": analyser.DiagMaxShort, "ref": analyser.DiagMaxRef,
 		"photos": analyser.DiagMaxPhotos, "photo_bytes": analyser.DiagPhotoMaxUpload, "caption": analyser.DiagMaxCaption}}
 
