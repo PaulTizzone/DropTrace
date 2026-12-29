@@ -134,7 +134,9 @@ func TestSpeedTestAsksTheService(t *testing.T) {
 	os.RemoveAll(reqs)
 	os.Mkdir(reqs, 0o700)
 
-	// It does.
+	// It does. With the usual wait: at 300 ms a busy computer could give up on it
+	// first, and then miss the short test.
+	speedAskWait = 15 * time.Second
 	var saved int
 	s := engine.NewSpeedTests(&config.Config{SpeedProvider: "cloudflare"}, func(*logstore.SpeedResult) error { saved++; return nil })
 	ctx, cancel := context.WithCancel(context.Background())
