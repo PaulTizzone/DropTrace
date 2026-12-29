@@ -15,8 +15,8 @@ The dashboard's Logs tab shows the three logs together. Finished days are gzippe
 What the events log adds for that dropout:
 
 ```
-[2026-12-08 21:22:42 +1100] EVENT high Dropout: none of the internet targets answered (2 lost in a row)
-[2026-12-08 21:22:49 +1100] VERDICT internet dropout from 21:22:41, down for 8s: Your router (192.168.1.1) kept answering, but the ISP's first hop (hop 2, 100.66.12.1) answered 0 of 8 pings. The pings appear to have stopped between your premises and that hop. (evidence: router 192.168.1.1 8/8, hop 2 100.66.12.1 0/8, hop 3 203.0.113.1 0/8, internet targets 0/24, TCP 0/4 worked, replies counted over 8s)
+[2026-12-08 21:22:43 +1100] EVENT high Dropout: none of the internet targets answered (3 lost in a row)
+[2026-12-08 21:22:49 +1100] VERDICT internet dropout from 21:22:41, down for 8s: Your router (192.168.1.1) kept answering, but the ISP's first hop (hop 2, 100.66.12.1) answered 0 of 8 pings. The pings appear to have stopped between your premises and that hop. (evidence: router 192.168.1.1 8/8, hop 2 100.66.12.1 0/8, hop 3 203.0.113.1 0/8, internet targets 0/24, TCP 0/3 worked, replies counted over 8s)
 [2026-12-08 21:22:49 +1100] EVENT END high Dropout: down for 8s, pings stopped: router to isp
 ```
 
@@ -80,14 +80,14 @@ The programs check every ping and check result against the [event rules](configu
 ```
 [2026-12-04 10:15:02 +1100] EVENT low Packet lost: 8.8.8.8 (Google), 1 ping lost
 [2026-12-04 10:15:08 +1100] EVENT medium Consecutive loss: 8.8.8.8 (Google), 4 lost in a row (8s)
-[2026-12-04 10:15:10 +1100] EVENT high Dropout: none of the internet targets answered (2 lost in a row)
+[2026-12-04 10:15:10 +1100] EVENT high Dropout: none of the internet targets answered (3 lost in a row)
 [2026-12-04 10:16:08 +1100] EVENT critical Extended outage: internet, down for 1m 0s
 [2026-12-04 10:16:20 +1100] EVENT END critical Extended outage: internet, answering again (down for 1m 12s)
 [2026-12-04 10:16:31 +1100] EVENT END high Dropout: down for 1m 12s, pings stopped: router to isp
 [2026-12-04 10:17:31 +1100] INCIDENT critical Extended outage: 6 events from 10:15:02 to 10:16:31 (1m 29s)
 ```
 
-Events that belong together make one **incident**, from its first event until a minute after the last one ends, at the worst severity it reached. Low and info events join an open incident but don't start one (a lone lost ping isn't an incident): they wait two minutes, and become the opening steps if something medium or worse follows. Losses on single targets during a dropout are part of the dropout, not events of their own. DNS, TCP, public IP, route and adapter events join an open connection incident, or else start their own; the monitor's own events (clock, disk space, starting and stopping) are logged but make no incident.
+Events that belong together make one **incident**, from its first event until a minute after the last one ends, at the worst severity it reached. Rounds every target missed, but too few in a row to be a dropout (3, unless you change `EVENT_DROPOUT`), are packet loss, not time down. Low and info events join an open incident but don't start one (a lone lost ping isn't an incident): they wait two minutes, and become the opening steps if something medium or worse follows. Losses on single targets during a dropout are part of the dropout, not events of their own. DNS, TCP, public IP, route and adapter events join an open connection incident, or else start their own; the monitor's own events (clock, disk space, starting and stopping) are logged but make no incident.
 
 A rule's **cooldown** (5 minutes unless the rule sets `cooldown=`) only stops a repeat from being shown again: on the dashboard, in the incident (it's counted on the step instead) and in alerts. It's still logged.
 

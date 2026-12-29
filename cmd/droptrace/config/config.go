@@ -241,7 +241,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_SEVERE_LATENCY", Default: "high | internet | latency over LATENCY_SEVERE for 2m", Help: "The connection as a whole very slow for a while."},
 	{Key: "EVENT_HEAVY_PACKET_LOSS", Default: "high | internet | loss over 10% for 5m", Help: "Sustained packet loss."},
 	{Key: "EVENT_HIGH_JITTER", Default: "low | internet | jitter over JITTER_HIGH for 1m", Help: "Unsteady latency (bad for calls and games)."},
-	{Key: "EVENT_DROPOUT", Default: "high | all targets | 2 lost in a row",
+	{Key: "EVENT_DROPOUT", Default: "high | all targets | 3 lost in a row",
 		Help: "A dropout: when the internet counts as down. This rule decides uptime, the\nreport's dropout list and the verdicts, so it can't be turned off."},
 	{Key: "EVENT_EXTENDED_OUTAGE", Default: "critical | all targets | down for 60s", Help: "A dropout that lasts."},
 	{Key: "EVENT_REPEATED_DROPOUTS", Default: "critical | internet | 3 dropouts within 1h", Help: "Dropouts that keep happening."},

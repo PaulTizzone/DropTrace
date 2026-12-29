@@ -84,18 +84,6 @@ type Totals struct {
 	Verdicts     map[string]int `json:"verdicts"`
 }
 
-type DaySummary struct {
-	Day          string  `json:"day"`
-	Dropouts     int     `json:"dropouts"`
-	DownSec      float64 `json:"down_sec"`
-	UptimePct    float64 `json:"uptime_pct"`
-	MonitoredSec float64 `json:"monitored_sec"`
-	AvgLatency   float64 `json:"avg_latency"`
-	Loss         float64 `json:"loss"`
-	Jitter       float64 `json:"jitter"`
-	DegradedMin  int     `json:"degraded_min"`
-}
-
 type Point struct {
 	T       int64   `json:"t"`
 	Lat     float64 `json:"lat"`
@@ -179,7 +167,8 @@ type Report struct {
 	Step          int64                   `json:"step"`
 	Targets       []string                `json:"targets"`
 	Totals        Totals                  `json:"totals"`
-	Days          []DaySummary            `json:"days"`
+	Unit          string                  `json:"unit"` // what each bar is: hour, day, week or month (#129)
+	Bars          []Bar                   `json:"bars"`
 	Series        []Point                 `json:"series"`
 	Probes        []ProbeInfo             `json:"probes"`
 	ProbeData     map[string][]ProbePoint `json:"probe_series"`
@@ -188,8 +177,9 @@ type Report struct {
 	FactsNote     string                  `json:"facts_note"`
 	Patterns      []string                `json:"patterns,omitempty"` // when the dropouts happened, in numbers (#93)
 	PatternsNote  string                  `json:"patterns_note"`
-	Traces        []logstore.Rec          `json:"traces"`
-	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"` // oldest first
+	Traces        []logstore.Rec          `json:"traces"`       // the newest 200
+	TracesTotal   int                     `json:"traces_total"` // how many the period has
+	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"`  // oldest first
 	Service       config.ServiceDetails   `json:"service"`
 	ServiceHidden bool                    `json:"service_hidden,omitempty"` // left out: a web page with no login
 	Diagnostics   []DiagEntry             `json:"diagnostics"`              // the person's own entries from before the report's end, newest first (#100)
@@ -333,21 +323,12 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	var total bucket
 	var busy, rest hourSplit // the busy hours and the rest, for the patterns
 	var lats []float64
-	daily := map[string]*bucket{}
-	dayMon := map[string]float64{}
 	for _, r := range mins {
 		i := int((r.U - start) / step)
 		if i < 0 || i >= nb {
 			continue
 		}
 		b := &buckets[i]
-		day := time.Unix(r.U, 0).Format(human.DayFormat)
-		db := daily[day]
-		if db == nil {
-			db = &bucket{}
-			daily[day] = db
-		}
-		dayMon[day] += 60
 		hs := &rest
 		if busyHour(time.Unix(r.U, 0).Hour()) {
 			hs = &busy
@@ -355,7 +336,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		hs.mon += 60
 		hs.down += float64(r.Down)
 		hs.b.addStat(r.I)
-		for _, x := range []*bucket{b, &total, db} {
+		for _, x := range []*bucket{b, &total} {
 			x.addStat(r.I)
 			x.down += r.Down
 			x.down6 += r.Down6
@@ -408,12 +389,6 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 					a.jitN++
 				}
 			}
-		}
-	}
-	degByDay := map[string]int{}
-	for _, r := range mins {
-		if r.Deg != "" {
-			degByDay[time.Unix(r.U, 0).Format(human.DayFormat)]++
 		}
 	}
 	rep.Series = make([]Point, nb)
@@ -551,8 +526,6 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		}
 		return float64(en - s)
 	}
-	dayDown := map[string]float64{}
-	dayDrops := map[string]int{}
 	markSpeedTests(events)
 	for _, e := range events {
 		switch e.Type {
@@ -579,9 +552,6 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 				layer = "ongoing"
 			}
 			rep.Totals.Verdicts[layer]++
-			day := time.Unix(e.Start, 0).Format(human.DayFormat)
-			dayDown[day] += d
-			dayDrops[day]++
 		case "ipv6":
 			rep.Totals.IPv6Dropouts++
 			rep.Totals.IPv6DownSec += clip(e)
@@ -616,6 +586,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	}
 	rep.Facts, rep.FactsNote = facts(rep.Events), FactsNote
 	rep.Patterns, rep.PatternsNote = patterns(busy, rest, rep.Events, now.Unix()), PatternsNote
+	rep.TracesTotal = len(rep.Traces)
 	if len(rep.Traces) > 200 {
 		rep.Traces = rep.Traces[len(rep.Traces)-200:]
 	}
@@ -651,30 +622,11 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		rep.Totals.TCPAvgMs = human.Round1(total.tcpMs / float64(total.tcpOK))
 	}
 
-	// ---- per day ----
-	for _, day := range logstore.DaysBetween(logstore.FirstDay(store.Dir, from), time.Unix(t, 0)) {
-		db := daily[day]
-		ds := DaySummary{Day: day, Dropouts: dayDrops[day], DownSec: dayDown[day], MonitoredSec: dayMon[day], DegradedMin: degByDay[day]}
-		if db != nil {
-			if db.recv > 0 {
-				ds.AvgLatency = human.Round1(db.latSum / float64(db.recv))
-			}
-			if db.sent > 0 {
-				ds.Loss = human.Round2(human.Pct(db.sent-db.recv, db.sent))
-			}
-			if db.jitN > 0 {
-				ds.Jitter = human.Round1(db.jitSum / float64(db.jitN))
-			}
-		}
-		if ds.MonitoredSec > 0 {
-			up := ds.MonitoredSec - ds.DownSec
-			if up < 0 {
-				up = 0
-			}
-			ds.UptimePct = human.Round3(up * 100 / ds.MonitoredSec)
-		}
-		rep.Days = append(rep.Days, ds)
-	}
+	// ---- by hour, day, week or month ----
+	rep.Unit = periodUnit(from, time.Unix(t, 0))
+	first := max(f, logstore.FirstDay(store.Dir, from).Unix())
+	rep.Bars = newBars(rep.Unit, first, t)
+	fillBars(rep.Bars, mins, events, f, t, now.Unix())
 	return rep
 }
 

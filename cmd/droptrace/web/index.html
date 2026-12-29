@@ -69,7 +69,7 @@
       <div class="chart" id="ov-lat"></div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Packet loss · last 24 hours</h2><span class="muted small">while connected</span></div>
+      <div class="card-head"><h2>Packet loss · last 24 hours</h2><span class="muted small">outside dropouts</span></div>
       <div class="chart" id="ov-loss"></div>
     </div>
   </div>
@@ -129,7 +129,7 @@
   </div>
   <div class="grid-2">
     <div class="card">
-      <div class="card-head"><h2>Packet loss</h2><span class="muted small">while connected</span></div>
+      <div class="card-head"><h2>Packet loss</h2><span class="muted small">outside dropouts</span></div>
       <div class="chart" id="dt-loss"></div>
     </div>
     <div class="card">
@@ -161,7 +161,7 @@
     <p class="muted small">Many ISP routers give pings aimed at themselves a low priority, so some loss on a middle hop is normal when the hops after it are fine.</p>
   </div>
   <div class="card" id="days-card">
-    <div class="card-head"><h2>By day</h2></div>
+    <div class="card-head"><h2 id="days-title">By day</h2></div>
     <div class="chart short" id="dt-days-chart"></div>
     <div class="table-wrap" id="dt-days"></div>
   </div>
@@ -172,11 +172,6 @@
   <div class="card" id="insights-card">
     <div class="card-head"><h2>Insights</h2><span class="muted small">for the period above</span></div>
     <div id="insights"></div>
-  </div>
-  <div class="card">
-    <div class="card-head"><h2>What was measured</h2><span class="muted small">newest first</span></div>
-    <p class="muted small facts-note" id="dt-facts-note"></p>
-    <div class="table-wrap" id="dt-facts"></div>
   </div>
   <div class="card">
     <div class="card-head">
@@ -215,12 +210,17 @@
     <div id="dt-events" class="events"></div>
   </div>
   <div class="card">
+    <div class="card-head"><h2>What was measured</h2><span class="muted small">newest first</span></div>
+    <p class="muted small facts-note" id="dt-facts-note"></p>
+    <div class="table-wrap" id="dt-facts"></div>
+  </div>
+  <div class="card">
     <div class="card-head"><h2>Traceroutes</h2><span class="muted small">newest first</span></div>
     <div id="dt-traces"></div>
   </div>
   <div class="card" id="gaps-card" hidden>
     <div class="card-head"><h2>No data</h2><span class="muted small">the monitor wasn't running, the computer was asleep, or the log is left out</span></div>
-    <div id="dt-gaps"></div>
+    <div class="table-wrap" id="dt-gaps"></div>
   </div>
 </section>
 

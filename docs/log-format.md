@@ -27,17 +27,18 @@ A short dropout, with the default settings:
 ```
 [2026-12-08 21:00:00 +1100] DROPTRACE log format 3; DropTrace v0.4.0-beta (cli); host office-pc; time zone Australia/Sydney (AEDT)
 [2026-12-08 21:00:00 +1100] START DropTrace v0.4.0-beta (cli), log format 3
-[2026-12-08 21:00:00 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare), 9.9.9.9 (Quad9); IPv6 off; ping every 1s, timeout 2s; router auto; LAN off; hops auto; traceroute every 300s, 20 hops max; DNS every 30s: google.com via system, google.com via 1.1.1.1; TCP every 30s: 1.1.1.1:443, 8.8.8.8:443; TLS every 30s: 1.1.1.1:443, 8.8.8.8:443; path MTU every 3600s to 8.8.8.8; public IP every 300s; interface any; dropout after 2 rounds
+[2026-12-08 21:00:00 +1100] SETTINGS targets 8.8.8.8 (Google), 1.1.1.1 (Cloudflare), 9.9.9.9 (Quad9); IPv6 off; ping every 1s, timeout 2s; router auto; LAN off; hops auto; traceroute every 300s, 20 hops max; DNS every 30s: google.com via system, google.com via 1.1.1.1; TCP every 30s: 1.1.1.1:443, 8.8.8.8:443; TLS every 30s: 1.1.1.1:443, 8.8.8.8:443; path MTU every 3600s to 8.8.8.8; public IP every 300s; interface any; dropout after 3 rounds
 [2026-12-08 21:00:00 +1100] ROUTER 192.168.1.1
 [2026-12-08 21:00:00 +1100] CLOCK synchronised
 [2026-12-08 21:22:40 +1100] PING 8.8.8.8 12.1 | 1.1.1.1 9.9 | 9.9.9.9 10.8 | router 192.168.1.1 0.4 | hop2 100.66.12.1 8.2 | hop3 203.0.113.1 9.0
 [2026-12-08 21:22:41 +1100] PING 8.8.8.8 * | 1.1.1.1 * | 9.9.9.9 * | router 192.168.1.1 0.5 | hop2 100.66.12.1 * | hop3 203.0.113.1 *
 [2026-12-08 21:22:42 +1100] PING 8.8.8.8 * | 1.1.1.1 * | 9.9.9.9 * | router 192.168.1.1 0.4 | hop2 100.66.12.1 * | hop3 203.0.113.1 *
-[2026-12-08 21:22:42 +1100] *** DROPOUT DETECTED *** no internet target answered 2 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started
-[2026-12-08 21:22:42 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
+[2026-12-08 21:22:43 +1100] PING 8.8.8.8 * | 1.1.1.1 * | 9.9.9.9 * | router 192.168.1.1 0.5 | hop2 100.66.12.1 * | hop3 203.0.113.1 *
+[2026-12-08 21:22:43 +1100] *** DROPOUT DETECTED *** no internet target answered 3 rounds in a row (since 21:22:41); traceroute to 8.8.8.8 and TCP checks every 2s started
+[2026-12-08 21:22:43 +1100] TRACEROUTE (dropout) to 8.8.8.8, 20 hops max: stopped after hop 1 (192.168.1.1)
      1  192.168.1.1      0.5 ms
      2  *
-[2026-12-08 21:22:42 +1100] TCP (dropout) 1.1.1.1:443 failed (timed out) | 8.8.8.8:443 failed (timed out)
+[2026-12-08 21:22:43 +1100] TCP (dropout) 1.1.1.1:443 failed (timed out) | 8.8.8.8:443 failed (timed out)
 [2026-12-08 21:22:49 +1100] PING 8.8.8.8 13.0 | 1.1.1.1 10.2 | 9.9.9.9 * | router 192.168.1.1 0.4 | hop2 100.66.12.1 8.4 | hop3 203.0.113.1 9.1
 [2026-12-08 21:22:49 +1100] *** CONNECTION RESTORED *** 8.8.8.8 and 1.1.1.1 answered again; traceroute to 8.8.8.8, DNS lookups and public IP check started, TCP checks every 2s stopped
 [2026-12-08 21:22:49 +1100] PUBLIC IP 203.0.113.7

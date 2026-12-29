@@ -24,7 +24,7 @@ const (
 // graphNames are the graphs the page can save (GRAPHS in graphs.js), the only
 // names a saved picture may take.
 var graphNames = map[string]bool{"latency": true, "packet-loss": true, "jitter": true, "downtime": true,
-	"dns-tcp": true, "probes-latency": true, "probes-loss": true, "by-day": true}
+	"dns-tcp": true, "probes-latency": true, "probes-loss": true, "by-hour": true, "by-day": true, "by-week": true, "by-month": true}
 
 // GraphImage takes the desktop window's request to save a picture of a graph
 // (#116) and gives the file to save. The page draws the picture, so nothing

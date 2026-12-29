@@ -197,11 +197,12 @@ type FaultSummary struct {
 	ByLocation map[string]int // dropouts by where they happened
 	HourDown   [24]float64    // seconds down by hour of day
 	HourInc    [24]int        // medium or worse incidents by hour of day
+	BarInc     []int          // the same by the hour, day, week or month they started in, as rep.Bars
 	Worst      []string       // the worst hours, as text
 }
 
 func faultSummary(rep *Report, incs []IncidentRow) FaultSummary {
-	f := FaultSummary{BySeverity: map[string]int{}, ByLocation: rep.Totals.Verdicts}
+	f := FaultSummary{BySeverity: map[string]int{}, ByLocation: rep.Totals.Verdicts, BarInc: make([]int, len(rep.Bars))}
 	for _, in := range incs {
 		if in.NotCounted {
 			continue // set off by a DropTrace speed test (#75)
@@ -210,6 +211,9 @@ func faultSummary(rep *Report, incs []IncidentRow) FaultSummary {
 		f.BySeverity[in.Sev]++
 		if sevRank(in.Sev) >= 2 {
 			f.HourInc[time.Unix(in.Start, 0).Hour()]++
+			if len(rep.Bars) > 0 {
+				f.BarInc[barAt(rep.Bars, in.Start)]++
+			}
 		}
 	}
 	type cell struct {
@@ -218,17 +222,24 @@ func faultSummary(rep *Report, incs []IncidentRow) FaultSummary {
 		inc   int
 	}
 	byDate := map[string]*cell{}
-	for _, p := range rep.Series {
-		if !p.Has || p.Down == 0 {
+	// From the dropouts' own times: over a long period the charts' points are
+	// hours apart.
+	for _, d := range rep.Events {
+		if d.Type != "dropout" {
 			continue
 		}
-		t := time.Unix(p.T, 0)
-		f.HourDown[t.Hour()] += float64(p.Down)
-		k := t.Format("Mon 2 Jan, 15:00")
-		if byDate[k] == nil {
-			byDate[k] = &cell{label: k + "-" + fmt.Sprintf("%02d:00", (t.Hour()+1)%24)}
+		start, end := max(d.Start, rep.From), min(incEnd(d, rep.Generated), rep.To)
+		for t := unitStart(UnitHour, time.Unix(start, 0)); t.Unix() < end; {
+			next := unitNext(UnitHour, t)
+			down := float64(overlap(start, end, t.Unix(), next.Unix()))
+			f.HourDown[t.Hour()] += down
+			k := t.Format("Mon 2 Jan, 15:00")
+			if byDate[k] == nil {
+				byDate[k] = &cell{label: k + "-" + fmt.Sprintf("%02d:00", (t.Hour()+1)%24)}
+			}
+			byDate[k].down += down
+			t = next
 		}
-		byDate[k].down += float64(p.Down)
 	}
 	for _, in := range incs {
 		if sevRank(in.Sev) < 2 || in.NotCounted {

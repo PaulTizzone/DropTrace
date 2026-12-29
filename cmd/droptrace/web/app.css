@@ -240,6 +240,9 @@ pre.update-cmd { margin: 0; padding: 10px 12px; border-radius: 8px; background: 
 .chart .band { opacity: 0.16; }
 .chart .down { fill: var(--down-band); }
 .chart .thresh { stroke: var(--series-4); stroke-dasharray: 4 4; stroke-width: 1.2; }
+.chart .bar-none { fill: var(--text-3); opacity: 0.12; }
+.chart .bar-mark { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .bar-mark-text { fill: var(--text-2); font-size: 11px; font-weight: 600; }
 .chart .cross { stroke: var(--text-3); stroke-width: 1; }
 .chart .empty { fill: var(--text-3); font-size: 12px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
@@ -336,6 +339,29 @@ td.wrap { white-space: normal; }
 .facts-note { margin: 0 0 8px; }
 
 /* ---- traceroutes ---- */
+#tab-details .card { scroll-margin-top: 84px; } /* under the header */
+/* A long list's Show all or Show less (#132), in reach while a long one is open. */
+.list-more { padding-top: 10px; }
+.list-more.open { position: sticky; bottom: 0; padding: 8px 0; background: linear-gradient(transparent, var(--surface) 35%); }
+/* What was measured: a group's row, and its events under it. */
+.fact-group .link-btn::before { content: "▸"; display: inline-block; width: 14px; color: var(--text-3); }
+.fact-group .link-btn[aria-expanded="true"]::before { content: "▾"; }
+.fact-group tr:not(:first-child) td { background: var(--surface-2); }
+.fact-group tr:not(:first-child) td:first-child { padding-left: 24px; }
+.facts tbody:not(:last-child) tr:last-child td { border-bottom: 1px solid var(--border); }
+@media (max-width: 680px) { /* what happened first, with its times and what was measured under it */
+  #tab-details .card { scroll-margin-top: 156px; }
+  .facts, .facts tbody { display: block; }
+  .facts thead, .facts tr[hidden] { display: none; }
+  .facts tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .facts tbody:last-child tr:last-child { border-bottom: 0; }
+  .facts tbody td, .facts tbody:not(:last-child) tr:last-child td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .facts td:nth-child(3) { grid-row: 1; grid-column: 1; font-weight: 600; }
+  .facts td:nth-child(2) { grid-row: 1; grid-column: 2; }
+  .facts td:nth-child(1), .facts td:nth-child(4) { grid-column: 1 / -1; color: var(--text-2); }
+  .fact-group tr:not(:first-child) { padding-left: 14px; background: var(--surface-2); }
+  .fact-group tr:not(:first-child) td:first-child { padding-left: 0; }
+}
 .trace { border-top: 1px solid var(--border); padding: 8px 0; }
 .trace:first-child { border-top: 0; }
 .trace summary { cursor: pointer; display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }

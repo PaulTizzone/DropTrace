@@ -237,6 +237,7 @@ func chartAlt(rep *Report, title, unit string, series []chartSeries, down []floa
 	}
 	fmt.Fprintf(&b, "Chart: %s, %s to %s, a point every %s.", title, time.Unix(rep.Series[0].T, 0).Format(f),
 		time.Unix(rep.Series[n-1].T+rep.Step, 0).Format(f), step)
+	b.WriteString(marksAlt(rep.Unit, chartMarks(rep)))
 	for _, s := range series {
 		name := ""
 		if len(series) > 1 {
@@ -266,7 +267,7 @@ func chartAlt(rep *Report, title, unit string, series []chartSeries, down []floa
 		}
 		fmt.Fprintf(&b, " %saverage %s, lowest %s, highest %s (%s)", name, withUnit(sum/float64(cnt), unit), withUnit(lo, unit), withUnit(hi, unit), time.Unix(at, 0).Format(f))
 		if threshold > 0 {
-			fmt.Fprintf(&b, "; above the dashed line at %s in %d of %d points", withUnit(threshold, unit), above, cnt)
+			fmt.Fprintf(&b, "; above the threshold line at %s in %d of %d points", withUnit(threshold, unit), above, cnt)
 		}
 		b.WriteString(".")
 	}
@@ -280,6 +281,49 @@ func chartAlt(rep *Report, title, unit string, series []chartSeries, down []floa
 		fmt.Fprintf(&b, " Shaded red: no internet target answered during part of %s.", human.Plural("point", downN))
 	}
 	return b.String()
+}
+
+// marksAlt says where a chart's grey dashed lines are.
+func marksAlt(unit string, marks []axisMark) string {
+	if len(marks) == 0 {
+		return ""
+	}
+	var at []string
+	for _, m := range marks {
+		at = append(at, m.text)
+	}
+	return " A new " + newUnit(unit) + " starts at: " + strings.Join(at, ", ") + "."
+}
+
+// barAlt describes the bars by hour, day, week or month in words.
+func barAlt(rep *Report, inc []int) string {
+	var d, in []string
+	none := 0
+	for i := range rep.Bars {
+		b := &rep.Bars[i]
+		if b.DownSec > 0 {
+			d = append(d, b.Name+" "+human.Dur(time.Duration(b.DownSec)*time.Second))
+		}
+		if inc[i] > 0 {
+			in = append(in, fmt.Sprintf("%s %d", b.Name, inc[i]))
+		}
+		if b.MonitoredSec == 0 {
+			none++
+		}
+	}
+	s := fmt.Sprintf("Chart: time down by %s, %s to %s. ", rep.Unit, rep.Bars[0].Name, rep.Bars[len(rep.Bars)-1].Name)
+	if len(d) == 0 {
+		s += "None."
+	} else {
+		s += strings.Join(d, ", ") + "; none in any other " + rep.Unit + "."
+	}
+	if none > 0 {
+		s += fmt.Sprintf(" No data in %d of the %s.", none, human.Plural(rep.Unit, len(rep.Bars)))
+	}
+	if len(in) > 0 {
+		s += " Medium or worse incidents that started in each " + rep.Unit + ": " + strings.Join(in, ", ") + "."
+	}
+	return s
 }
 
 // hourAlt describes the time-of-day bars in words.

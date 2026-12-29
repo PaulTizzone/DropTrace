@@ -32,7 +32,7 @@ From what kept answering; hops must have answered reliably in the 10 minutes bef
 - watch: any target, all targets, target <ip>, router, lan <ip>, any lan, hop <n>, any hop, internet, ipv6, dns, tcp, public ip, route, adapter (Windows and Linux), system
 - condition: `N lost [in a row | within Ts]`; `N replies over Xms|LATENCY_HIGH|LATENCY_SEVERE [in a row | within Ts]`; `loss over X% for T`; `latency over Xms|LATENCY_HIGH|LATENCY_SEVERE for T`; `jitter over Xms|JITTER_HIGH for T`; `down for T`; `N dropouts within T`; `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`
 - options: `alert=always|never`, `cooldown=5m`
-- EVENT_DROPOUT defines when the internet counts as down (uptime, reports, verdicts); it can't be off and must be `all targets | N lost in a row`.
+- EVENT_DROPOUT defines when the internet counts as down (uptime, reports, verdicts); it can't be off and must be `all targets | N lost in a row` (default 3 since #127; the analyser uses the count in each log's SETTINGS line). Time down, in every chart and figure, is the logged dropouts' own time. A round every target missed that didn't become a dropout is packet loss, in the figures and the loss rules, and so are misses still undecided when the pings stop or pause.
 
 The 24 defaults are written by `default-config events` (events.conf in the repo shows them).
 

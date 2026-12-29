@@ -260,7 +260,7 @@ func TestPDFBookmarks(t *testing.T) {
 		}
 	}
 	want := []string{"1 Service details", "2 How it was tested", "3 Normal for this connection vs what was seen", "4 Fault summary",
-		"5 What was measured", fmt.Sprintf("6 Every incident (%d)", len(reportIncidents(rep))), "7 Supporting evidence", "8 Appendix"}
+		fmt.Sprintf("5 Every incident (%d)", len(reportIncidents(rep))), "6 What was measured", "7 Supporting evidence", "8 Appendix"}
 	if strings.Join(sections, "|") != strings.Join(want, "|") {
 		t.Errorf("sections:\n%q\nwant\n%q", sections, want)
 	}
@@ -358,7 +358,7 @@ func TestPDFLinks(t *testing.T) {
 	for _, it := range items {
 		at[it.title] = it
 	}
-	inc, measured := at[fmt.Sprintf("6 Every incident (%d)", len(reportIncidents(rep)))], at["5 What was measured"]
+	inc, measured := at[fmt.Sprintf("5 Every incident (%d)", len(reportIncidents(rep)))], at["6 What was measured"]
 	var toIncidents, toMeasured bool
 	for i := range f.pages {
 		for _, l := range f.links(t, i) {

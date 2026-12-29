@@ -21,7 +21,7 @@ Not in this data: {{.}}
 {{end}}
 ## How to work through it
 
-1. Start with `report.json` (`method`, `totals`, `days`, `gaps`) and `summary.txt` for the overview.
+1. Start with `report.json` (`method`, `totals`, `bars`, `gaps`) and `summary.txt` for the overview.
 2. `tables/minutes.csv` has one row per minute: the easiest way to see patterns over time.
 3. The events logs, `tables/events.csv` and `tables/incidents.csv` list what DropTrace found, with times.
 4. The raw logs (`logs/droptrace-YYYY-MM-DD.log`) are the evidence: every ping round, check and traceroute, about a line a second, megabytes a day. If you can run code, read them with code rather than whole, and look closely around the times that matter.
@@ -44,11 +44,11 @@ Also measured: `data/baseline.json` (the connection's normal latency and jitter,
 
 ### 2. Calculated from the measurements
 
-Arithmetic on the measurements, no judgement: `report.json`'s `totals`, `days`, `series`, `probes` and `probe_series`, and `tables/minutes.csv`.
+Arithmetic on the measurements, no judgement: `report.json`'s `totals`, `bars`, `series`, `probes` and `probe_series`, and `tables/minutes.csv`.
 
 - Uptime is the time monitored, less the time in dropouts, as a share of the time monitored (minutes with data).
 - Latency is the average reply time across the internet targets. Jitter is the average difference between one reply time and the next, for each target, averaged across them.
-- `totals.avg_loss` is packet loss while connected: dropouts are counted as downtime, not loss. Each probe's own loss (`probes`) includes dropouts.
+- `totals.avg_loss` is packet loss outside dropouts: a dropout is counted as downtime, not loss, and a round every target missed that didn't become a dropout is loss. Each probe's own loss (`probes`) includes dropouts.
 
 ### 3. DropTrace's conclusions
 
@@ -114,11 +114,11 @@ Times are Unix seconds. Durations are seconds (`_sec`), latency and jitter milli
 - `from`, `to`, `generated`; `tz`; `step` (seconds per `series` point); `targets`.
 - `method`: how it was measured. `ping_every` and `ping_timeout` (seconds), `drop_after` (rounds), `gateway` (`auto`, `off` or an address), `hop_count` and `hop_auto`, `trace_every`, `dns_every`, `tcp_every`, `public_ip_every` (seconds; 0 is off), `connection` (this computer's link), `latency_limits`, `clock_warnings`.
 - `totals`: `dropouts`, `down_sec`, `longest_sec`, `uptime_pct`, `monitored_sec`, `no_data_sec`; `avg_latency`, `min_latency`, `max_latency`, `p95_latency`, `avg_loss`, `avg_jitter`; `degraded` (periods) and `degraded_min`; counts of IPv6 dropouts, DNS and TCP outages, public IP and route changes, a target or the router going down; `verdicts` (dropouts by where the pings stopped).
-- `days`: the same per day.
+- `bars`: the same for each hour, day, week (from Monday) or month, whichever `unit` says suits the period, in the log's time zone. `dropouts` counts those that began in it; `down_sec` is the part of each that fell in it. `partial`: the period has only part of it. `monitored_sec` 0 means no data, not no dropouts.
 - `series`: a point per `step`. `t`; `lat`, `lmin`, `lmax` (latency average, lowest, highest); `loss`; `jit`; `down` (seconds without internet); `deg` (degraded); `dns` and `tcp` (ms) with `dnsf` and `tcpf` (failed, percent); `has` (any data); `lat6`, `loss6`, `down6` for IPv6.
 - `probes`: each target, the router and each hop: `key`, `name`, `kind`, `avg`, `loss`, `jit`, `sent`, `recv`. `probe_series` has a point per `step` for each: `t`, `a` (average ms), `l` (loss percent), `h` (any data).
 - `events`: DropTrace's events and incidents: `type`, `start`, `end`, `dur`, `title`, `detail`, `layer`, `verdict`, `evidence`, `hops` (a traceroute), `sev` and `steps` (incidents), `reason` (`during-dropout` for a check that failed during a dropout).
-- `facts`: each dropout and event, with `what` happened and what was `measured`.
+- `facts`: each dropout and event, with its `start` and `end` (none for a moment, or one still going), `what` happened and what was `measured`.
 - `patterns`: when the dropouts happened, as sentences worked out from the per-minute figures and the dropouts' times (busy hours of 7–11 pm against the rest, dropouts at the same clock time on different days, the time between dropouts). Calculated, not measured; empty with fewer than 3 dropouts.
 - `traces`: the latest traceroutes. `speed_tests`. `baseline`. `thresholds` (the limits in use).
 - `gaps`: times with no data. `why` is `asleep` (the computer slept), `unread` (a log in another format), or empty (the monitor wasn't running).

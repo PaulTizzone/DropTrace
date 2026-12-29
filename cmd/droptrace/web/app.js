@@ -112,7 +112,7 @@ const PING_NOTE = "Each hop is pinged separately, and routers answer pings to th
 /* ---------- data ---------- */
 
 // Go sends an empty list as null; the page always gets an array for these.
-const LIST_FIELDS = ["days", "dns", "events", "gaps", "incidents", "notes", "ongoing", "probes", "profiles", "recent", "series", "speed_tests", "targets", "tcp", "tls", "traces"];
+const LIST_FIELDS = ["bars", "dns", "events", "gaps", "incidents", "notes", "ongoing", "probes", "profiles", "recent", "series", "speed_tests", "targets", "tcp", "tls", "traces"];
 // The first status brings the logs' time zone: nothing is drawn before it.
 let gotStatus;
 const firstStatus = new Promise(resolve => { gotStatus = resolve; });
@@ -384,10 +384,15 @@ function barChart(box, opts) {
   registerChart(box, () => drawBars(box, opts));
 }
 
+/* drawBars: opts = {labels, values, color, name, fmt, axisFmt, minMax, empty}.
+   A graph along time adds times and step. The one by hour, day, week or month
+   (#129) adds: marks, the text above a dashed line where a new day, week,
+   month or year starts ("" for none; the first bar's has no line); hours, each
+   bar's hour of the day; none, which bars have no data. */
 function drawBars(box, o) {
   box.replaceChildren();
   const W = Math.max(200, box.clientWidth), H = Math.max(80, box.clientHeight);
-  const m = { l: 40, r: 8, t: 8, b: 22 };
+  const m = { l: 40, r: 8, t: o.marks ? 24 : 8, b: 22 };
   const pw = W - m.l - m.r, ph = H - m.t - m.b;
   const n = o.values.length, dom = o.domain;
   box._plot = { l: m.l, w: pw };
@@ -410,11 +415,14 @@ function drawBars(box, o) {
   const plot = dom ? clipped(svg, m, pw, H) : svg;
   const slot = dom ? (o.step / (dom[1] - dom[0])) * pw : pw / Math.max(1, n);
   const bw = Math.max(1, Math.min(28, slot - 2));
-  const every = Math.ceil(n / Math.max(2, Math.floor(pw / 70)));
+  let every = Math.ceil(n / Math.max(2, Math.floor(pw / 70)));
+  if (o.hours) every = [1, 2, 3, 4, 6, 8, 12].find(x => x >= every) || 24; // so they're round hours
+  if (o.none) o.none.forEach((no, i) => { if (no) plot.append(el("rect", { class: "bar-none", x: m.l + slot * i, y: m.t, width: slot, height: ph })); });
+  if (o.marks) barMarks(plot, o, m, slot, ph, W);
   if (dom) timeAxis(axis, o, xt, pw, H, W);
   o.values.forEach((v, i) => {
     const cx = dom ? xt(o.times[i] + o.step / 2) : m.l + slot * i + slot / 2;
-    if (!dom && i % every === 0) axis.append(el("text", { x: cx, y: H - 6, "text-anchor": "middle", text: o.labels[i] }));
+    if (!dom && (o.hours ? o.hours[i] : i) % every === 0) axis.append(el("text", { x: cx, y: H - 6, "text-anchor": "middle", text: o.labels[i] }));
     if (!v || !inView(i)) return;
     const h = Math.max(2, (Math.min(v, max) / max) * ph);
     const r = Math.min(4, bw / 2);
@@ -432,9 +440,21 @@ function drawBars(box, o) {
       : Math.max(0, Math.min(n - 1, Math.floor((px - m.l) / slot)));
     if (i < 0 || i >= n) { hideTip(); return; }
     showTip(ev.clientX, ev.clientY, el("div", null, el("div", { class: "tt-time", text: o.tipLabels ? o.tipLabels[i] : o.labels[i] }),
-      el("div", { class: "tt-row" }, el("span", { text: o.name }), el("b", { text: (o.fmt || String)(o.values[i]) }))));
+      el("div", { class: "tt-row" }, el("span", { text: o.name }), el("b", { text: o.none && o.none[i] ? "no data" : (o.fmt || String)(o.values[i]) }))));
   });
   hit.addEventListener("mouseleave", hideTip);
+}
+
+// barMarks draws the dashed lines, each with its date on top. A date that
+// would run past the next line is left out (its own line stays).
+function barMarks(plot, o, m, slot, ph, W) {
+  const at = o.marks.map((text, i) => ({ text, i, x: m.l + slot * i })).filter(k => k.text);
+  at.forEach((k, j) => {
+    if (k.i) plot.append(el("line", { class: "bar-mark", x1: k.x, x2: k.x, y1: 4, y2: m.t + ph }));
+    const w = k.text.length * 6.6 + 4, x = k.x + (k.i ? 4 : 0);
+    if (x + w > (at[j + 1] ? at[j + 1].x : W)) return;
+    plot.append(el("text", { class: "bar-mark-text", x, y: 13, text: k.text }));
+  });
 }
 
 function sparkline(values) {
@@ -506,6 +526,62 @@ function disclosure(key, attrs, summary, ...kids) {
   if (openDetails.has(key)) d.open = true;
   d.addEventListener("toggle", () => { if (d.open) openDetails.add(key); else openDetails.delete(key); });
   return d;
+}
+
+// Details' long lists (#132) show their newest few until "Show all". One
+// that's open stays open when it's drawn again, and draws LIST_STEP rows at a
+// time as it's scrolled, so a period with thousands doesn't hold the page up.
+const LIST_STEP = 200;
+const lists = {}; // by the box's id: {items, o, open, drawn, more, watch}
+
+/* shortList: o = {few, draw(box, items), empty, end}. draw puts these items in
+   the box; end is a note for the bottom of the full list. */
+function shortList(id, items, o) {
+  const box = $("#" + id), l = lists[id] || (lists[id] = { open: false, drawn: 0 });
+  Object.assign(l, { items, o });
+  if (!l.more) {
+    l.more = el("button", { class: "btn small-btn", type: "button", "aria-controls": id, onclick: () => toggleList(id) });
+    box.after(el("div", { class: "list-more" }, l.more));
+  }
+  drawList(id);
+}
+
+function drawList(id) {
+  const box = $("#" + id), l = lists[id], n = l.items.length;
+  const shown = l.open ? Math.min(n, Math.max(l.drawn, LIST_STEP)) : Math.min(n, l.o.few);
+  l.drawn = shown;
+  box.replaceChildren();
+  if (l.watch) { l.watch.disconnect(); l.watch = null; }
+  box.hidden = n > 0 && !shown;
+  if (!n) box.append(el("div", { class: "empty-note", text: l.o.empty }));
+  else if (shown) l.o.draw(box, l.items.slice(0, shown));
+  if (l.open && shown < n) { // the next ones, as the end comes near
+    const end = el("div", { class: "empty-note", text: "Showing " + shown.toLocaleString() + " of " + n.toLocaleString() + "…" });
+    box.append(end);
+    l.watch = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { l.drawn = shown + LIST_STEP; drawList(id); } }, { rootMargin: "800px" });
+    l.watch.observe(end);
+  } else if (l.open && l.o.end) box.append(el("div", { class: "empty-note", text: l.o.end }));
+  l.more.parentNode.hidden = n <= l.o.few;
+  l.more.parentNode.classList.toggle("open", l.open);
+  l.more.setAttribute("aria-expanded", String(l.open));
+  l.more.textContent = l.open ? "Show less" : "Show all " + n.toLocaleString();
+}
+
+function toggleList(id) {
+  const l = lists[id], card = $("#" + id).closest(".card");
+  l.open = !l.open;
+  l.drawn = 0;
+  drawList(id);
+  if (!l.open && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start" });
+}
+
+// openListAt opens a list far enough to show the item that matches.
+function openListAt(id, match) {
+  const l = lists[id], i = l ? l.items.findIndex(match) : -1;
+  if (i < 0 || i < l.drawn) return;
+  l.open = true;
+  l.drawn = Math.ceil((i + 1) / LIST_STEP) * LIST_STEP;
+  drawList(id);
 }
 
 // evKey names an event's row, for a graph's mark to find it.
@@ -831,10 +907,8 @@ function renderIncidents() {
   const now = r.generated;
   const incs = detailIncidents(r).filter(i => SEV_RANK[i.sev] >= min);
   const drops = (r.events || []).filter(e => e.type === "dropout");
-  const shown = incs.slice(0, 200);
-  $("#dt-incidents").replaceChildren(...(shown.length ? shown.map(i => incidentRow(i, drops, now))
-    : [el("div", { class: "empty-note", text: "No incidents of this severity in this period." })]));
-  if (incs.length > shown.length) $("#dt-incidents").append(el("div", { class: "empty-note", text: `Showing the newest 200 of ${incs.length}.` }));
+  shortList("dt-incidents", incs, { few: 5, empty: "No incidents of this severity in this period.",
+    draw: (box, shown) => box.append(...shown.map(i => incidentRow(i, drops, now))) });
 }
 
 // renderInsights: incidents by severity, when downtime happens (day × hour),
@@ -870,7 +944,15 @@ function renderInsights() {
     const row = rows.get(k), h = wall(t).getUTCHours();
     return row[h] || (row[h] = { down: 0, inc: 0, has: false, t: t - (t % 3600) });
   };
-  for (const p of r.series || []) { if (!p.has) continue; const c = cell(p.t); c.has = true; c.down += p.down || 0; }
+  // Hour by hour, as a long period's points are hours apart: the time down is
+  // each dropout's own.
+  const nextHour = t => t + 3600 - (wall(t).getUTCMinutes() * 60 + wall(t).getUTCSeconds());
+  for (const p of r.series || []) if (p.has) for (let t = p.t; t < p.t + r.step; t = nextHour(t)) cell(t).has = true;
+  for (const e of r.events || []) {
+    if (e.type !== "dropout") continue;
+    const end = Math.min(e.end || r.generated, r.to);
+    for (let t = Math.max(e.start, r.from); t < end; t = nextHour(t)) cell(t).down += Math.min(nextHour(t), end) - t;
+  }
   for (const i of incs) if (SEV_RANK[i.sev] >= 2) cell(i.start).inc++;
   const grid = el("div", { class: "heat" }, el("div"), [...Array(24).keys()].map(h => el("div", { class: "heat-h small muted", text: h % 3 ? "" : String(h) })));
   const cells = [];
@@ -1061,7 +1143,7 @@ function renderOverview() {
       tile("Dropouts · 24h", String(t.dropouts), "", t.dropouts ? "longest " + fmtDur(t.longest_sec) : "none", t.dropouts ? "bad" : "ok"),
       tile("Time down · 24h", fmtDur(t.down_sec), "", t.ipv6_dropouts ? t.ipv6_dropouts + " IPv6 dropouts" : "all targets unreachable"),
       tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
-      tile("Packet loss", fmtPct(t.avg_loss), "", "while connected"),
+      tile("Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
       tile("Jitter", fmtMs(t.avg_jitter), "ms", t.degraded_min ? t.degraded_min + " min degraded" : "no degraded minutes"));
     $("#ov-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
     drawGraphs("ov", r);
@@ -1164,6 +1246,8 @@ async function loadDetails() {
 
 const PROBE_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)", "var(--series-7)", "var(--series-8)"];
 
+const UNIT_HEAD = { hour: "Hour", day: "Day", week: "Week from", month: "Month" };
+
 function renderDetails() {
   const r = state.dtReport;
   if (!r) return;
@@ -1174,7 +1258,7 @@ function renderDetails() {
     tile("Dropouts", String(t.dropouts), "", t.ipv6_dropouts ? "+ " + t.ipv6_dropouts + " IPv6" : "all targets unreachable", t.dropouts ? "bad" : "ok"),
     tile("Time down", fmtDur(t.down_sec), "", "longest " + fmtDur(t.longest_sec)),
     tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
-    tile("Packet loss", fmtPct(t.avg_loss), "", "while connected"),
+    tile("Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
     tile("Jitter", fmtMs(t.avg_jitter), "ms", "average"),
     tile("Degraded", String(t.degraded_min), "min", t.degraded + (t.degraded === 1 ? " period" : " periods")),
     tile("DNS", fmtMs(t.dns_avg_ms), "ms", t.dns_outages + " outages · " + fmtPct(t.dns_fail_pct, 1) + " failed"),
@@ -1209,13 +1293,15 @@ function renderDetails() {
     p.name, kindName[p.kind] || p.kind, num(fmtMs(p.avg) + " ms"), num(fmtPct(p.loss)), num(fmtMs(p.jit) + " ms"),
     num(p.sent.toLocaleString()), num(p.recv.toLocaleString()), num((p.sent - p.recv).toLocaleString())])));
 
-  // days
+  // by hour, day, week or month (#129)
   const dc = $("#days-card");
-  dc.hidden = r.days.length < 2;
-  if (r.days.length > 1) {
-    $("#dt-days").replaceChildren(table(["Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"], r.days.slice().reverse().map(d =>
-      d.monitored_sec ? [d.day, num(d.dropouts), num(fmtDur(d.down_sec)), num(d.uptime_pct.toFixed(3) + "%"), num(fmtMs(d.avg_latency) + " ms"), num(fmtPct(d.loss)), num(fmtMs(d.jitter) + " ms"), num(d.degraded_min + " min")]
-        : [d.day, num("no data"), "", "", "", "", "", ""])));
+  dc.hidden = r.bars.length < 2;
+  if (r.bars.length > 1) {
+    $("#days-title").textContent = "By " + r.unit;
+    const name = d => d.name + (d.partial ? " (part)" : "");
+    $("#dt-days").replaceChildren(table([UNIT_HEAD[r.unit], "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"], r.bars.slice().reverse().map(d =>
+      d.monitored_sec ? [name(d), num(d.dropouts), num(fmtDur(d.down_sec)), num(d.uptime_pct.toFixed(3) + "%"), num(fmtMs(d.avg_latency) + " ms"), num(fmtPct(d.loss)), num(fmtMs(d.jitter) + " ms"), num(d.degraded_min + " min")]
+        : [name(d), num("no data"), "", "", "", "", "", ""])));
   }
   renderFacts();
   renderDetailEvents();
@@ -1224,15 +1310,11 @@ function renderDetails() {
   renderIncidents();
 
   // traces
-  const tr = $("#dt-traces");
-  tr.replaceChildren();
-  const traces = (r.traces || []).slice().reverse().slice(0, 60);
-  if (!traces.length) tr.append(el("div", { class: "empty-note", text: "No traceroutes in this period." }));
-  for (const x of traces) {
-    tr.append(disclosure("trace " + x.u + " " + x.target, { class: "trace" },
+  shortList("dt-traces", r.traces.slice().reverse(), { few: 0, empty: "No traceroutes in this period.",
+    end: r.traces_total > r.traces.length ? "The newest " + r.traces.length + " of " + r.traces_total.toLocaleString() + ". The logs have them all." : "",
+    draw: (box, shown) => box.append(...shown.map(x => disclosure("trace " + x.u + " " + x.target, { class: "trace" },
       el("summary", null, el("b", { text: fmtWhen(x.u) }), el("span", { class: "badge", text: x.reason }), el("span", { class: "muted small", text: "to " + x.target + " · " + x.detail })),
-      hopsTable(x.hops || [])));
-  }
+      hopsTable(x.hops || [])))) });
   const gc = $("#gaps-card");
   gc.hidden = !(r.gaps && r.gaps.length);
   if (r.gaps && r.gaps.length) $("#dt-gaps").replaceChildren(table(["From", "To", "Length", "Why"], r.gaps.map(g => [fmtWhen(g.start), fmtWhen(g.end), num(fmtDur(g.end - g.start)), g.why === "asleep" ? "computer asleep" : g.why === "unread" ? "log in another format (left out)" : "monitor not running"])));
@@ -1250,15 +1332,46 @@ function table(head, rows) {
 
 function wrapCell(v) { return { wrap: true, v: String(v) }; }
 
-// What was measured (#44): the facts the backend lists, with no verdicts.
+// What was measured (#44): the facts the backend lists, with no verdicts,
+// newest first. Two or more of the same kind in a row are one group (#132),
+// which opens to show each.
 function renderFacts() {
   const r = state.dtReport;
-  const fs = (r.facts || []).slice().reverse();
   $("#dt-facts-note").textContent = r.facts_note || "";
-  const shown = fs.slice(0, 300);
-  if (!shown.length) { $("#dt-facts").replaceChildren(el("div", { class: "empty-note", text: "Nothing in this period." })); return; }
-  $("#dt-facts").replaceChildren(table(["When", "Lasted", "What happened", "Measured"], shown.map(f => [fmtWhen(f.start), f.lasted || "", wrapCell(f.what), wrapCell(f.measured)])));
-  if (fs.length > shown.length) $("#dt-facts").append(el("div", { class: "empty-note", text: `Showing the newest 300 of ${fs.length}. events.csv in the evidence ZIP has them all.` }));
+  const groups = [];
+  for (const f of (r.facts || []).slice().reverse()) {
+    const g = groups[groups.length - 1];
+    if (g && g[0].what === f.what) g.push(f);
+    else groups.push([f]);
+  }
+  shortList("dt-facts", groups, { few: 5, empty: "Nothing in this period.", draw: (box, shown) => {
+    const t = table(["When", "Lasted", "What happened", "Measured"], []);
+    t.classList.add("facts");
+    for (const g of shown) {
+      if (g.length === 1) { t.append(el("tbody", null, factRow(g[0]))); continue; }
+      const key = "facts " + g[g.length - 1].start + " " + g[0].what, rows = g.map(factRow);
+      const body = el("tbody", { class: "fact-group" });
+      const btn = el("button", { class: "link-btn", type: "button", onclick: () => { if (openDetails.has(key)) openDetails.delete(key); else openDetails.add(key); show(); } }, g[0].what);
+      const show = () => { const on = openDetails.has(key); btn.setAttribute("aria-expanded", String(on)); rows.forEach(x => { x.hidden = !on; }); };
+      show();
+      body.append(el("tr", null, el("td", { text: groupWhen(g) }), el("td"), el("td", { class: "wrap" }, btn), el("td", { class: "wrap", text: g.length + " in a row" })), ...rows);
+      t.append(body);
+    }
+    box.append(t);
+  } });
+}
+
+function factRow(f) {
+  return el("tr", null, el("td", { text: fmtWhen(f.start) }), el("td", { text: f.lasted || "" }), el("td", { class: "wrap", text: f.what }), el("td", { class: "wrap", text: f.measured }));
+}
+
+// groupWhen: when a group's first event started and its last stopped. Events
+// with no length (a change, a test) have only a first and a last.
+function groupWhen(g) {
+  const first = g[g.length - 1].start, last = Math.max(...g.map(f => f.end || f.start));
+  if (g.some(f => f.lasted && !f.end)) return fmtWhen(first) + " → still going";
+  if (g.every(f => !f.lasted)) return "First " + fmtWhen(first) + ", last " + fmtWhen(last);
+  return fmtWhen(first) + " → " + fmtWhen(last);
 }
 
 function renderDetailEvents() {
@@ -1271,10 +1384,8 @@ function renderDetailEvents() {
   else if (f === "adapter") evs = evs.filter(e => ["adapter", "wifi", "adapter_health", "address"].includes(e.type));
   else if (f === "other") evs = evs.filter(e => !known.includes(e.type));
   else if (f) evs = evs.filter(e => e.type === f);
-  const box = $("#dt-events");
-  const shown = evs.slice(0, 300);
-  box.replaceChildren(...(shown.length ? shown.map(e => eventRow(e, r.generated)) : [el("div", { class: "empty-note", text: "No events of this kind in this period." })]));
-  if (evs.length > shown.length) box.append(el("div", { class: "empty-note", text: `Showing the newest 300 of ${evs.length}. The PDF and logs have them all.` }));
+  shortList("dt-events", evs, { few: 5, empty: "No events of this kind in this period.",
+    draw: (box, shown) => box.append(...shown.map(e => eventRow(e, r.generated))) });
 }
 
 /* ---------- logs ---------- */

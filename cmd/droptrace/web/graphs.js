@@ -32,7 +32,7 @@ const DASHED = "Dashed: the degraded threshold.";
 const GRAPHS = {
   "ov-lat": { tab: "ov", title: "Latency", file: "latency", note: RED + " " + DASHED, marks: true, line: r => timed(r, { unit: "ms", down: col(r, p => p.down), threshold: r.thresholds.latency,
     series: [{ name: "Latency", color: "var(--series-1)", values: col(r, p => (p.has ? positive(p.lat) : null)) }] }) },
-  "ov-loss": { tab: "ov", title: "Packet loss while connected", file: "packet-loss", note: RED + " " + DASHED, marks: true, line: r => timed(r, { unit: "%", down: col(r, p => p.down), threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2),
+  "ov-loss": { tab: "ov", title: "Packet loss outside dropouts", file: "packet-loss", note: RED + " " + DASHED, marks: true, line: r => timed(r, { unit: "%", down: col(r, p => p.down), threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2),
     series: [{ name: "Loss", color: "var(--series-2)", values: col(r, p => (p.has ? p.loss : null)) }] }) },
   "dt-lat": { tab: "dt", title: "Latency", file: "latency", note: "Average across the internet targets. " + RED + " " + DASHED, marks: true, line: (r, lines) => {
     const series = [{ name: "IPv4", color: "var(--series-1)", values: col(r, p => (p.has ? positive(p.lat) : null)) }];
@@ -40,7 +40,7 @@ const GRAPHS = {
     return timed(r, { unit: "ms", down: col(r, p => p.down), threshold: r.thresholds.latency, series,
       extra: i => { const p = r.series[i]; return p.has && p.lmax ? el("div", { class: "tt-row" }, el("span", { text: "min / max" }), el("span", { text: fmtMs(p.lmin) + " / " + fmtMs(p.lmax) + " ms" })) : null; } });
   } },
-  "dt-loss": { tab: "dt", title: "Packet loss while connected", file: "packet-loss", note: RED + " " + DASHED, marks: true, line: (r, lines) => {
+  "dt-loss": { tab: "dt", title: "Packet loss outside dropouts", file: "packet-loss", note: RED + " " + DASHED, marks: true, line: (r, lines) => {
     const series = [{ name: "IPv4", color: "var(--series-2)", values: col(r, p => (p.has ? p.loss : null)) }];
     if (lines.six) series.push({ name: "IPv6", color: "var(--series-7)", values: col(r, p => (p.lat6 > 0 || p.loss6 > 0 ? p.loss6 : null)) });
     return timed(r, { unit: "%", down: col(r, p => p.down), threshold: r.thresholds.loss, minMax: 1, fmt: v => v.toFixed(2), series });
@@ -57,18 +57,25 @@ const GRAPHS = {
     series: probeLines(r, lines, x => (x.h && x.a > 0 ? x.a : null)) }) },
   "dt-probes-loss": { tab: "dt", title: "Each probe: packet loss, dropouts included", file: "probes-loss", note: "", marks: true, line: (r, lines) => timed(r, { unit: "%", minMax: 1, fmt: v => v.toFixed(1),
     series: probeLines(r, lines, x => (x.h ? x.l : null)) }) },
-  // One bar a day: it opens bigger, but there's nothing finer to zoom to.
-  "dt-days-chart": { tab: "dt", title: "Time down each day", file: "by-day", note: "", noZoom: true, bars: r => ({ labels: r.days.map(d => dayLabel(d.day)), values: r.days.map(d => d.down_sec),
-    color: "var(--bad)", name: "Time down", fmt: v => fmtDur(v), axisFmt: durAxis, minMax: 60, empty: "No downtime on any day" }) },
+  // A bar each hour, day, week or month (#129): it opens bigger, but there's
+  // nothing finer to zoom to.
+  "dt-days-chart": { tab: "dt", name: "Time down by hour, day, week or month", title: r => "Time down each " + r.unit, file: r => ({ hour: "by-hour", day: "by-day", week: "by-week", month: "by-month" })[r.unit], note: "Grey: no data.", noZoom: true, bars: r => ({
+    labels: r.bars.map(b => b.label), tipLabels: r.bars.map(b => b.name + (b.partial ? " (part)" : "")), values: r.bars.map(b => b.down_sec),
+    marks: r.bars.map(b => b.mark || ""), hours: r.unit === "hour" ? r.bars.map(b => b.hour) : null, none: r.bars.map(b => !b.monitored_sec),
+    color: "var(--bad)", name: "Time down", fmt: v => fmtDur(v), axisFmt: durAxis, minMax: 60, empty: "No downtime in this period" }) },
 };
+
+// titleOf and fileOf: a graph's title and saved name can depend on its report.
+const titleOf = (g, r) => (typeof g.title === "function" ? g.title(r) : g.title);
+const fileOf = (g, r) => (typeof g.file === "function" ? g.file(r) : g.file);
 
 // drawGraphs draws a tab's graphs from its report, and an open one with it.
 function drawGraphs(tab, r) {
   const lines = graphLines(r);
   for (const [id, g] of Object.entries(GRAPHS)) {
-    if (g.tab !== tab || (id === "dt-days-chart" && r.days.length < 2)) continue;
+    if (g.tab !== tab || (id === "dt-days-chart" && r.bars.length < 2)) continue;
     const o = (g.line || g.bars)(r, lines);
-    (g.line ? lineChart : barChart)($("#" + id), Object.assign(o, { label: g.title }));
+    (g.line ? lineChart : barChart)($("#" + id), Object.assign(o, { label: titleOf(g, r) }));
   }
   if (view && view.g.tab === tab && !view.zoomed && view.base !== r) { view.base = view.rep = r; resetPeriod(); draw(); }
 }
@@ -100,8 +107,8 @@ function openGraph(id) {
   v.box = el("div", { class: "chart" });
   v.sel = el("div", { class: "gv-sel", hidden: true });
   v.stage = el("div", { class: "gv-stage" + (g.noZoom ? "" : " zooms") }, v.box, v.sel);
-  const dlg = el("div", { class: "card dlg gv", role: "dialog", "aria-modal": "true", "aria-label": g.title },
-    el("div", { class: "gv-head" }, el("h2", { text: g.title }), g.noZoom ? null : [v.in, v.out, v.back, v.fwd, v.reset, v.show], save, shut),
+  const dlg = el("div", { class: "card dlg gv", role: "dialog", "aria-modal": "true", "aria-label": titleOf(g, base) },
+    el("div", { class: "gv-head" }, el("h2", { text: titleOf(g, base) }), g.noZoom ? null : [v.in, v.out, v.back, v.fwd, v.reset, v.show], save, shut),
     v.period, v.legend, v.stage,
     el("div", { class: "muted small", text: noteText(g) + (g.noZoom ? "" : (noteText(g) ? " " : "") + "Drag across the graph, scroll or pinch to zoom.") }));
   v.root = el("div", { class: "dlg-back" }, dlg);
@@ -233,7 +240,7 @@ function paint(box, picture) {
   // Zoomed out past the finer points: the ones it opened with, meanwhile.
   const r = v.zoomed && !covers(v.rep) ? v.base : v.rep;
   const o = (g.line || g.bars)(r, v.lines);
-  o.label = g.title;
+  o.label = titleOf(g, r);
   if (!g.noZoom) o.domain = [v.from, v.to];
   if (g.bars) { drawBars(box, o); return o; }
   o.series = o.series.filter(s => !v.hidden.has(s.name));
@@ -453,8 +460,9 @@ function showWanted() {
   const inc = w.e.type === "incident", now = state.dtReport.generated;
   const f = $(inc ? "#inc-filter" : "#ev-filter");
   if (inc ? SEV_RANK[w.e.sev] < Number(f.value) : f.value && f.value !== w.e.type) { f.value = inc ? "0" : ""; if (inc) renderIncidents(); else renderDetailEvents(); }
+  openListAt(inc ? "dt-incidents" : "dt-events", e => evKey(e) === evKey(w.e));
   const row = $$("[data-ev]", $(inc ? "#dt-incidents" : "#dt-events")).find(n => n.dataset.ev === evKey(w.e));
-  if (!row && !w.tried) { // past the newest few hundred listed: a period of its own
+  if (!row && !w.tried) { // not in the period Details shows: one of its own
     w.tried = true;
     detailsPeriod(Math.floor(w.e.start / 60) * 60 - 1800, Math.ceil((w.e.end || now) / 60) * 60 + 1800);
     return;
@@ -495,7 +503,7 @@ function graphPicture() {
     if (was) root.dataset.theme = was; else delete root.dataset.theme;
   }
   const words = (text, x, y, size, color, weight) => el("text", { x, y, "font-family": font, "font-size": size, "font-weight": weight || 400, fill: color, text });
-  parts.push(words(v.g.title, P, 42, 22, "#191b1f", 650), words(periodText(f, t) + " · " + zoneText(f, t) + (v.g.noZoom ? "" : " · " + stepText((v.zoomed && !covers(v.rep) ? v.base : v.rep).step)), P, 66, 14, "#5d6370"));
+  parts.push(words(titleOf(v.g, v.base), P, 42, 22, "#191b1f", 650), words(periodText(f, t) + " · " + zoneText(f, t) + (v.g.noZoom ? "" : " · " + stepText((v.zoomed && !covers(v.rep) ? v.base : v.rep).step)), P, 66, 14, "#5d6370"));
   let y = 82;
   if (names.length > 1) {
     const c = document.createElement("canvas").getContext("2d");
@@ -533,14 +541,14 @@ async function saveImage() {
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     const from = Math.floor(pic.from), to = Math.ceil(pic.to);
     if (NT.inApp) {
-      const r = await NT.saveImage({ graph: v.g.file, from, to, png: c.toDataURL("image/png").split(",")[1] });
+      const r = await NT.saveImage({ graph: fileOf(v.g, v.base), from, to, png: c.toDataURL("image/png").split(",")[1] });
       if (r.ok) toast("Saved " + (r.file || ""), "good");
       else if (r.error) toast("Couldn't save: " + r.error, "bad");
       return;
     }
     const blob = await new Promise(ok => c.toBlob(ok, "image/png"));
     const stamp = t => isoDay(t) + "-" + fmtClock(t).replace(":", "");
-    const a = el("a", { href: URL.createObjectURL(blob), download: "droptrace-graph-" + v.g.file + "-" + stamp(from) + "-to-" + (isoDay(from) === isoDay(to) ? stamp(to).slice(-4) : stamp(to)) + ".png" });
+    const a = el("a", { href: URL.createObjectURL(blob), download: "droptrace-graph-" + fileOf(v.g, v.base) + "-" + stamp(from) + "-to-" + (isoDay(from) === isoDay(to) ? stamp(to).slice(-4) : stamp(to)) + ".png" });
     document.body.append(a);
     a.click();
     a.remove();
@@ -553,7 +561,7 @@ async function saveImage() {
 for (const [id, g] of Object.entries(GRAPHS)) {
   const box = $("#" + id), head = box.closest(".card").querySelector(".card-head");
   head.classList.add("has-expand");
-  head.append(el("button", { class: "icon-btn expand", type: "button", title: "Open this graph full screen", "aria-label": "Open full screen: " + g.title, onclick: () => openGraph(id),
+  head.append(el("button", { class: "icon-btn expand", type: "button", title: "Open this graph full screen", "aria-label": "Open full screen: " + (g.name || g.title), onclick: () => openGraph(id),
     html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' }));
   box.classList.add("opens");
   box.addEventListener("click", () => openGraph(id));

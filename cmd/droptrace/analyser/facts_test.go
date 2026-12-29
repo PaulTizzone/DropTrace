@@ -31,10 +31,10 @@ func TestFactsHaveNoVerdicts(t *testing.T) {
 			}
 		}
 	}
-	if fs[0].Measured != evs[0].Evidence || fs[0].Lasted != "30s" {
+	if fs[0].Measured != evs[0].Evidence || fs[0].Lasted != "30s" || fs[0].End != 130 {
 		t.Errorf("dropout: %+v", fs[0])
 	}
-	if fs[1].Lasted != "" || fs[1].Measured != "from 203.0.113.7 to 203.0.113.9" {
+	if fs[1].Lasted != "" || fs[1].End != 0 || fs[1].Measured != "from 203.0.113.7 to 203.0.113.9" {
 		t.Errorf("public IP: %+v", fs[1])
 	}
 	if !strings.HasSuffix(fs[2].Measured, "(during a dropout)") {

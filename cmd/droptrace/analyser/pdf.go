@@ -301,7 +301,7 @@ type chartSeries struct {
 // chart draws a line chart over the report's time buckets, shading downtime
 // red: one figure, described in words from the same numbers.
 func (p *pdf) chart(rep *Report, title, unit string, series []chartSeries, down []float64, threshold float64, h float64) {
-	p.ensure(h + 34)
+	p.ensure(h + 34 + markRow)
 	p.figure(chartAlt(rep, title, unit, series, down, threshold), func() { p.drawChart(rep, title, unit, series, down, threshold, h) })
 }
 
@@ -316,7 +316,7 @@ func (p *pdf) drawChart(rep *Report, title, unit string, series []chartSeries, d
 			lx += 22 + textWidth(s.name, 8, "F1")
 		}
 	}
-	p.y += 16
+	p.y += 16 + markRow
 	top := p.y
 	plotX, plotW := x0+34, w-34
 	maxV := 0.0
@@ -383,40 +383,8 @@ func (p *pdf) drawChart(rep *Report, title, unit string, series []chartSeries, d
 			fmt.Fprintf(p.cur, "S\n")
 		}
 	}
-	// time axis labels
-	// The ends are the report's own (its buckets can run a few minutes past
-	// either end, and the next day's 00:00 would name a day it doesn't cover).
-	labelT := func(i int) int64 {
-		t := rep.Series[0].T + int64(float64(n)*float64(rep.Step)*float64(i)/4)
-		return min(max(t, rep.From), rep.To)
-	}
-	format := chartTimeFormat(rep.To-rep.From, labelT(0), labelT(4))
-	for i := 0; i <= 4; i++ {
-		t := labelT(i)
-		lx := plotX + plotW*float64(i)/4
-		s := time.Unix(t, 0).Format(format)
-		tw := textWidth(s, 7, "F1")
-		if i == 4 {
-			lx -= tw
-		} else if i > 0 {
-			lx -= tw / 2
-		}
-		p.text(lx, top+h+9, 7, "F1", cMuted, s)
-	}
+	p.chartAxis(rep, plotX, top, plotW, h)
 	p.y = top + h + 20
-}
-
-// chartTimeFormat is the time axis's label format: the time alone within a
-// day, the date with it when the chart runs into another day (so the labels
-// don't seem to go backwards at midnight, #114), the date alone past 2 days.
-func chartTimeFormat(span, first, last int64) string {
-	if span > 2*86400 {
-		return "Jan 2"
-	}
-	if time.Unix(first, 0).Format("2006-01-02") != time.Unix(last, 0).Format("2006-01-02") {
-		return "Jan 2 15:04"
-	}
-	return "15:04"
 }
 
 func niceMax(v float64) float64 {
@@ -795,16 +763,16 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		dropColor = cRed
 	}
 	p.ensure(124)
-	// The counts jump to their lists: each dropout in 5, each incident in 6.
-	measured := pdfLink{dest: "what-was-measured", alt: "Each dropout, in 5 What was measured"}
+	// The counts jump to their lists: each dropout in 6, each incident in 5.
+	measured := pdfLink{dest: "what-was-measured", alt: "Each dropout, in 6 What was measured"}
 	p.statBox(margin, p.y, bw, "Uptime", fmt.Sprintf("%.3f%%", tt.UptimePct), "of the time monitored", upColor, pdfLink{})
 	p.statBox(margin+(bw+8), p.y, bw, "Dropouts", fmt.Sprint(tt.Dropouts), "all targets unreachable", dropColor, measured)
 	p.statBox(margin+2*(bw+8), p.y, bw, "Time down", human.Dur(time.Duration(tt.DownSec)*time.Second), "longest "+human.Dur(time.Duration(tt.LongestSec)*time.Second), dropColor, measured)
 	p.statBox(margin+3*(bw+8), p.y, bw, "Incidents", fmt.Sprint(fs.Incidents), fmt.Sprintf("%d critical · %d high", fs.BySeverity["critical"], fs.BySeverity["high"]), sevColor["high"],
-		pdfLink{dest: "incidents", alt: "Each incident, in 6 Every incident"})
+		pdfLink{dest: "incidents", alt: "Each incident, in 5 Every incident"})
 	p.y += 60
 	p.statBox(margin, p.y, bw, "Latency", human.Ms(tt.AvgLatency)+" ms", "95% under "+human.Ms(tt.P95Latency)+" ms", cBlue, pdfLink{})
-	p.statBox(margin+(bw+8), p.y, bw, "Packet loss", fmt.Sprintf("%.2f%%", tt.AvgLoss), "while connected", cBlue, pdfLink{})
+	p.statBox(margin+(bw+8), p.y, bw, "Packet loss", fmt.Sprintf("%.2f%%", tt.AvgLoss), "outside dropouts", cBlue, pdfLink{})
 	p.statBox(margin+2*(bw+8), p.y, bw, "Jitter", human.Ms(tt.AvgJitter)+" ms", "average", cBlue, pdfLink{})
 	p.statBox(margin+3*(bw+8), p.y, bw, "Degraded", fmt.Sprintf("%d min", tt.DegradedMin), human.Plural("period", tt.Degraded), cAmber, pdfLink{})
 	p.y += 64
@@ -848,8 +816,12 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		p.para(margin, full, 7.5, "F1", cMuted, PingNote)
 	}
 	if tt.DownSec > 0 || fs.Incidents > 0 {
-		p.subhead("Time of day")
-		p.hourBars(fs.HourDown, fs.HourInc)
+		p.subhead("Time down by " + rep.Unit)
+		p.barChart(rep, fs.BarInc)
+		if rep.Unit != UnitHour { // up to 3 days, the chart above has each hour
+			p.subhead("Time of day")
+			p.hourBars(fs.HourDown, fs.HourInc)
+		}
 		if len(fs.Worst) > 0 {
 			p.para(margin, pageW-2*margin, 8, "F1", cInk, "Worst hours: "+strings.Join(fs.Worst, "; ")+".")
 		}
@@ -892,35 +864,17 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	if any6 {
 		latS = append(latS, lat6)
 	}
-	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Red shading marks time when no internet target answered. The dashed amber line is the slow-connection threshold.")
+	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Red shading marks time when no internet target answered. The dashed amber line is the slow-connection threshold. "+markNote[rep.Unit])
 	p.y += 4
 	p.chart(rep, "Latency (average across targets)", "ms", latS, down, rep.Thresholds["latency"], 92)
-	p.chart(rep, "Packet loss while connected", "%", []chartSeries{loss}, down, rep.Thresholds["loss"], 70)
+	p.chart(rep, "Packet loss outside dropouts", "%", []chartSeries{loss}, down, rep.Thresholds["loss"], 70)
 	p.chart(rep, "Jitter", "ms", []chartSeries{jit}, down, rep.Thresholds["jitter"], 70)
 	if anyDNS {
 		p.chart(rep, "DNS lookup and TCP connect time", "ms", []chartSeries{dns, tcp}, down, 0, 70)
 	}
 
-	// 5 What was measured
-	p.heading("what-was-measured", "5  What was measured")
-	p.para(margin, pageW-2*margin, 8, "F1", cMuted, FactsNote)
-	p.y += 4
-	if len(rep.Facts) == 0 {
-		p.para(margin, pageW-2*margin, 9, "F1", cInk, "Nothing in this period.")
-	} else {
-		var frows [][]string
-		for i := len(rep.Facts) - 1; i >= 0 && len(frows) < 400; i-- { // newest first
-			f := rep.Facts[i]
-			frows = append(frows, []string{time.Unix(f.Start, 0).Format("2006-01-02 15:04:05"), f.Lasted, f.What, f.Measured})
-		}
-		p.table([]string{"When", "Lasted", "What happened", "Measured"}, []float64{.17, .11, .24, .48}, frows, nil, false)
-		if len(rep.Facts) > 400 {
-			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d are listed; the rest are in events.csv in the evidence pack.", len(rep.Facts)))
-		}
-	}
-
-	// 6 Every incident
-	p.heading("incidents", fmt.Sprintf("6  Every incident (%d)", len(incs)))
+	// 5 Every incident
+	p.heading("incidents", fmt.Sprintf("5  Every incident (%d)", len(incs)))
 	var rows [][]string
 	// Each row's bar is the severity's colour, which the Severity column says.
 	var marks []rowMark
@@ -977,6 +931,24 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		p.table([]string{"When", "Lasted", "Severity", "What happened", "Where, and the verdict"}, []float64{.15, .09, .09, .33, .34}, rows, marks, false)
 		if len(incs) > 400 {
 			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d incidents are listed; the rest are in incidents.csv in the evidence pack.", len(incs)))
+		}
+	}
+
+	// 6 What was measured
+	p.heading("what-was-measured", "6  What was measured")
+	p.para(margin, pageW-2*margin, 8, "F1", cMuted, FactsNote)
+	p.y += 4
+	if len(rep.Facts) == 0 {
+		p.para(margin, pageW-2*margin, 9, "F1", cInk, "Nothing in this period.")
+	} else {
+		var frows [][]string
+		for i := len(rep.Facts) - 1; i >= 0 && len(frows) < 400; i-- { // newest first
+			f := rep.Facts[i]
+			frows = append(frows, []string{time.Unix(f.Start, 0).Format("2006-01-02 15:04:05"), f.Lasted, f.What, f.Measured})
+		}
+		p.table([]string{"When", "Lasted", "What happened", "Measured"}, []float64{.17, .11, .24, .48}, frows, nil, false)
+		if len(rep.Facts) > 400 {
+			p.para(margin, pageW-2*margin, 8, "F1", cMuted, fmt.Sprintf("The newest 400 of %d are listed; the rest are in events.csv in the evidence pack.", len(rep.Facts)))
 		}
 	}
 
@@ -1071,18 +1043,18 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		p.table([]string{"Probe", "Type", "Latency", "Loss", "Jitter", "Pings sent", "Pings received", "Pings lost"}, []float64{.23, .13, .10, .09, .09, .11, .14, .11}, rows, nil, true)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Loss figures include dropouts. Many ISP routers give pings to themselves a low priority, so some loss on a middle hop is normal when the hops after it are fine.")
 	}
-	if len(rep.Days) > 1 {
-		p.subhead("By day")
+	if len(rep.Bars) > 1 {
+		p.subhead("By " + rep.Unit)
 		rows = nil
-		for _, d := range rep.Days {
+		for _, d := range rep.Bars {
 			if d.MonitoredSec == 0 {
-				rows = append(rows, []string{d.Day, "no data", "", "", "", "", "", ""})
+				rows = append(rows, []string{d.title(), "no data", "", "", "", "", "", ""})
 				continue
 			}
-			rows = append(rows, []string{d.Day, fmt.Sprint(d.Dropouts), human.Dur(time.Duration(d.DownSec) * time.Second), fmt.Sprintf("%.3f%%", d.UptimePct),
+			rows = append(rows, []string{d.title(), fmt.Sprint(d.Dropouts), human.Dur(time.Duration(d.DownSec) * time.Second), fmt.Sprintf("%.3f%%", d.UptimePct),
 				human.Ms(d.AvgLatency) + " ms", fmt.Sprintf("%.2f%%", d.Loss), human.Ms(d.Jitter) + " ms", fmt.Sprintf("%d min", d.DegradedMin)})
 		}
-		p.table([]string{"Day", "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.16, .11, .13, .13, .12, .11, .12, .12}, rows, nil, true)
+		p.table([]string{UnitHead[rep.Unit], "Dropouts", "Down", "Uptime", "Latency", "Loss", "Jitter", "Degraded"}, []float64{.22, .10, .12, .12, .12, .10, .11, .11}, rows, nil, true)
 	}
 	if len(rep.Gaps) > 0 {
 		p.subheadAs("No data (monitor not running, the computer asleep, or the log left out)", "No data")
@@ -1409,7 +1381,8 @@ func (p *pdf) hourBars(down [24]float64, inc [24]int) {
 			}
 			if inc[i] > 0 {
 				s := fmt.Sprint(inc[i])
-				p.rect(x+bw/2-5, top-2, 10, 9, cAmber)
+				box := math.Max(10, textWidth(s, 6, "F2")+3)
+				p.rect(x+bw/2-box/2, top-2, box, 9, cAmber)
 				p.text(x+bw/2-textWidth(s, 6, "F2")/2, top+5, 6, "F2", rgb{1, 1, 1}, s)
 			}
 			if i%3 == 0 {
