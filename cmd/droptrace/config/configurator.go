@@ -3,6 +3,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -38,17 +39,71 @@ type confPayload struct {
 	Secrets    map[string]string   `json:"secrets"`
 	Version    string              `json:"version"`
 	Files      map[string]string   `json:"files"`
+	Text       map[string]string   `json:"text"` // the loaded files without their secrets: the page hands them back with each call
 }
 
 // confOutput is the files the page hands back.
 type confOutput struct {
 	Files []confFile `json:"files"`
 	Notes []string   `json:"notes"`
+	Linux string     `json:"linux"`   // the profile's folder on Linux
+	Win   string     `json:"windows"` // and on Windows
 }
 
 type confFile struct {
 	Name string `json:"name"`
 	Text string `json:"text"`
+}
+
+// ConfCall answers one call from the Configurator's page, the same whether
+// it's DropTrace built for WebAssembly on the website (configurator_js.go) or
+// `droptrace configurator` on this computer (web/configurator.go). Nothing is
+// kept between calls: the page sends the loaded files each time.
+//
+//	load    files                    what the page shows, with the files less their secrets
+//	check   files, values            the settings page's live check
+//	rule    key, value               one event rule as the rule dialog shows it
+//	output  files, values, profile   the files to hand back, and the profile's folders
+func ConfCall(op string, body []byte) any {
+	fail := func(why string) any { return map[string]string{"error": why} }
+	var in struct {
+		Files   map[string]string `json:"files"` // droptrace.conf: its text, ...
+		Values  map[string]string `json:"values"`
+		Key     string            `json:"key"`
+		Value   string            `json:"value"`
+		Profile string            `json:"profile"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		return fail("couldn't read the page's request")
+	}
+	if op == "rule" {
+		if !IsEventKey(in.Key) {
+			return RuleInfo{Error: "the name can only use letters, digits and _ (it becomes EVENT_NAME)"}
+		}
+		return RuleInfoOf(in.Key, in.Value)
+	}
+	s, err := ConfLoad(in.Files)
+	if err != nil {
+		return fail(err.Error())
+	}
+	switch op {
+	case "load":
+		return s.Payload()
+	case "check":
+		errs := s.Check(in.Values)
+		return map[string]any{"ok": len(errs) == 0, "errors": errs, "changes": s.Changes(in.Values)}
+	case "output":
+		if in.Profile == "" {
+			in.Profile = DefaultProfile
+		}
+		if err := ValidProfileName(in.Profile); err != nil {
+			return fail(err.Error())
+		}
+		out := s.Output(in.Values)
+		out.Linux, out.Win = "/etc/droptrace/profiles/"+in.Profile, `C:\ProgramData\DropTrace\profiles\`+in.Profile
+		return out
+	}
+	return fail("the Configurator has no " + op)
 }
 
 // confDefs is the settings the Configurator offers: every program setting
@@ -131,7 +186,7 @@ func (s *ConfSession) Payload() confPayload {
 	p := confPayload{Loaded: human.SortedKeys(s.Text), Values: map[string]string{}, InFile: map[string]bool{}, Defaults: map[string]string{},
 		Help: map[string]string{}, FileOf: map[string]string{}, Errors: map[string]string{}, Warnings: s.Notes,
 		Severities: append([]string{"off"}, SeverityNames...), Rules: map[string]RuleInfo{}, Watches: WatchKinds, Conditions: RuleConditions(),
-		Secrets: map[string]string{}, Version: about.Version, Files: map[string]string{}}
+		Secrets: map[string]string{}, Version: about.Version, Files: map[string]string{}, Text: s.Text}
 	if p.Loaded == nil {
 		p.Loaded = []string{}
 	}

@@ -7,3 +7,6 @@ dist/
 /droptrace
 /droptrace-*
 /cmd/droptrace/droptrace
+
+# configurator/build.sh leaves these for builds with -tags configurator
+/cmd/droptrace/web/configurator-saved/

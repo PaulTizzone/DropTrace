@@ -99,9 +99,30 @@ func viewerFail(msg string) {
 
 // serveViewerBrowser serves the dashboard to the browser on 127.0.0.1.
 func serveViewerBrowser(a *web.App, open bool) int {
+	return serveLocal(localServe{name: "Viewer", open: open, idle: viewerIdle, after: "a few minutes",
+		about: fmt.Sprintf("DropTrace Viewer: %s (%s)", a.Viewer.Info.File, a.Viewer.Info.Kind),
+		guard: func(addr, key string, last *atomic.Int64) http.Handler {
+			return web.ViewerGuard(a.Routes(), addr, key, last)
+		}})
+}
+
+// localServe is a page served to this person's own browser: the Viewer, or
+// the Configurator.
+type localServe struct {
+	name  string // "Viewer"
+	about string // the first line printed
+	open  bool   // open the browser
+	idle  time.Duration
+	after string // idle, in words
+	guard func(addr, key string, last *atomic.Int64) http.Handler
+}
+
+// serveLocal serves a page on 127.0.0.1, on a port of the system's choosing
+// and behind a one-time key, until the page has been closed for a while.
+func serveLocal(p localServe) int {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		viewerFail("Can't start the Viewer's page: " + err.Error())
+		viewerFail("Can't start the " + p.name + "'s page: " + err.Error())
 		return 1
 	}
 	keyB := make([]byte, 24)
@@ -113,12 +134,12 @@ func serveViewerBrowser(a *web.App, open bool) int {
 	addr := ln.Addr().String()
 	var last atomic.Int64
 	last.Store(time.Now().Unix())
-	srv := &http.Server{Handler: web.ViewerGuard(a.Routes(), addr, key, &last), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := &http.Server{Handler: p.guard(addr, key, &last), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	go srv.Serve(ln)
 
 	url := "http://" + addr + "/?key=" + key
-	fmt.Printf("DropTrace Viewer: %s (%s)\nOpen: %s\nIt stops when you close the page (after a few minutes) or with Ctrl+C.\n", a.Viewer.Info.File, a.Viewer.Info.Kind, url)
-	if open {
+	fmt.Printf("%s\nOpen: %s\nIt stops when you close the page (after %s) or with Ctrl+C.\n", p.about, url, p.after)
+	if p.open {
 		if err := window.OpenURL(url); err != nil {
 			fmt.Fprintln(os.Stderr, "Couldn't open the browser ("+err.Error()+"): open the address above yourself.")
 		}
@@ -133,7 +154,7 @@ func serveViewerBrowser(a *web.App, open bool) int {
 			srv.Close()
 			return 0
 		case <-tick.C:
-			if time.Since(time.Unix(last.Load(), 0)) > viewerIdle {
+			if time.Since(time.Unix(last.Load(), 0)) > p.idle {
 				srv.Close()
 				return 0
 			}

@@ -94,12 +94,35 @@ func startViewer(file string) error {
 
 const viewerCookie = "droptrace_viewer"
 
-// ViewerGuard lets only this person's browser in: the address must be the
-// one listened on (no other host name, so a web page can't reach it through
-// DNS tricks), and the one-time key, given once in the address the Viewer
-// opened, must come back as a cookie. It also adds the usual security
-// headers and allows only GET and HEAD, plus the JSON POST to open a file.
+// ViewerGuard lets only this person's browser in to the Viewer, which is
+// read-only but for the JSON POST that opens a file.
 func ViewerGuard(next http.Handler, addr, key string, last *atomic.Int64) http.Handler {
+	return localGuard(next, addr, key, last, localPage{name: "Viewer", cookie: viewerCookie,
+		post: func(p string) bool { return p == "/viewer/open" }})
+}
+
+// localPage is a page this program serves to this person's own browser, on
+// 127.0.0.1 only: the Viewer or the Configurator.
+type localPage struct {
+	name   string
+	cookie string                 // its cookie's name, before the port
+	post   func(path string) bool // the only paths that take a POST, as JSON
+}
+
+// localCookie is a page's cookie name. Browsers share cookies between every
+// port of 127.0.0.1, so it has the port: two pages open at once each keep
+// their own.
+func localCookie(name, addr string) string {
+	return name + "_" + addr[strings.LastIndexByte(addr, ':')+1:]
+}
+
+// localGuard lets only this person's browser in: the address must be the
+// one listened on (no other host name, so a web page can't reach it through
+// DNS tricks), and the one-time key, given once in the address the program
+// opened, must come back as a cookie. It also adds the usual security
+// headers and allows only GET and HEAD, plus the page's own JSON POSTs.
+func localGuard(next http.Handler, addr, key string, last *atomic.Int64, page localPage) http.Handler {
+	cookie := localCookie(page.cookie, addr)
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		h := rw.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -113,25 +136,25 @@ func ViewerGuard(next http.Handler, addr, key string, last *atomic.Int64) http.H
 		}
 		if k := r.URL.Query().Get("key"); r.URL.Path == "/" && k != "" {
 			if subtle.ConstantTimeCompare([]byte(k), []byte(key)) != 1 {
-				http.Error(rw, "That isn't this Viewer's address. Open the one it printed.", http.StatusForbidden)
+				http.Error(rw, "That isn't this "+page.name+"'s address. Open the one it printed.", http.StatusForbidden)
 				return
 			}
-			http.SetCookie(rw, &http.Cookie{Name: viewerCookie, Value: key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- the Viewer is plain http on 127.0.0.1, so the cookie can't be Secure
+			http.SetCookie(rw, &http.Cookie{Name: cookie, Value: key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- the page is plain http on 127.0.0.1, so the cookie can't be Secure
 			// The key leaves the address bar.
 			http.Redirect(rw, r, "/", http.StatusSeeOther)
 			return
 		}
-		c, err := r.Cookie(viewerCookie)
+		c, err := r.Cookie(cookie)
 		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(key)) != 1 {
-			http.Error(rw, "Open the address the DropTrace Viewer printed (it has a one-time key).", http.StatusForbidden)
+			http.Error(rw, "Open the address the DropTrace "+page.name+" printed (it has a one-time key).", http.StatusForbidden)
 			return
 		}
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
-		case r.Method == http.MethodPost && r.URL.Path == "/viewer/open" && strings.HasPrefix(r.Header.Get("Content-Type"), "application/json"):
+		case r.Method == http.MethodPost && page.post(r.URL.Path) && strings.HasPrefix(r.Header.Get("Content-Type"), "application/json"):
 		default:
 			h.Set("Allow", "GET, HEAD")
-			http.Error(rw, "The Viewer is read-only.", http.StatusMethodNotAllowed)
+			http.Error(rw, "The "+page.name+" doesn't take that.", http.StatusMethodNotAllowed)
 			return
 		}
 		last.Store(time.Now().Unix())

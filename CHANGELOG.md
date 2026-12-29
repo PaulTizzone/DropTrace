@@ -9,9 +9,16 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Added
 
 - **Before and since**: tick it on a Diagnostics entry (work on the line, say) and the tab, the fault report, the text summary and the AI export show what was measured for the same length of time either side of it, from a day up to a week: how much was recorded, dropouts, time down, packet loss and latency. Figures only, never whether anything was fixed. In a terminal: `droptrace diagnostics edit N --compare yes` ([Diagnostics](docs/dashboard.md#diagnostics), #138).
+- **`droptrace configurator`** opens the Configurator from the program itself: offline, and for the version installed, so older versions no longer need the website's. It can start from one of this computer's profiles (never its secrets), and changes nothing on the computer. `--out FOLDER` saves the page to host yourself ([Configurator](docs/configurator.md#from-the-program), #155).
+- The Configurator asks which profile the files are for: its steps and copied shell commands use that profile's folder (#155).
+
+### Changed
+
+- Settings → Event rules: the Dropout rule's **Always on** label is now a greyed-out **On** the size of the other rules' switches, so every rule's name lines up. The reason it can't be turned off is still shown under it (#150).
 
 ### Fixed
 
+- Two Viewers open in the browser at once no longer shut each other out (#155).
 - Settings: the notes about the config file, and problems with settings the page doesn't show, are lists with one item to a line, instead of one block of text (#149).
 
 ## v0.10.0-beta - 2026-12-29

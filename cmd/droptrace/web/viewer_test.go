@@ -25,7 +25,7 @@ func TestViewerGuard(t *testing.T) {
 		r := httptest.NewRequest(method, target, nil)
 		r.Host = host
 		if cookie != "" {
-			r.AddCookie(&http.Cookie{Name: viewerCookie, Value: cookie})
+			r.AddCookie(&http.Cookie{Name: localCookie(viewerCookie, "127.0.0.1:5000"), Value: cookie})
 		}
 		if ctype != "" {
 			r.Header.Set("Content-Type", ctype)

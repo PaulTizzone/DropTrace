@@ -92,6 +92,10 @@ Usage: %s <command> [options]
   viewer [FILE] [--browser]
                       Open a Viewer export, evidence ZIP or folder of logs from
                       another computer in a read-only dashboard.
+  configurator [--no-open | --out FOLDER]
+                      Make config files and a Docker Compose file in your browser,
+                      with this version's Settings page, to copy onto a machine.
+                      Changes nothing here. --out saves the page to host yourself.
   import FILE [--name NAME]
                       Make a new profile from a Viewer export: its settings and
                       logs, named after the computer it came from (or NAME).
