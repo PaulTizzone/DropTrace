@@ -21,8 +21,8 @@ import (
 //
 //	1 (v0.7.1-beta to v0.9.0-beta; entries with none): Steps, StepsOther,
 //	  Affected and Lights
-//	2 (from v0.10.0-beta): Tried, a row for each device and event, and
-//	  Indicators
+//	2 (from v0.10.0-beta): By, Tried, a row for each device and event, and
+//	  Indicators; the line test no longer says the ISP ran it
 
 // DiagLayout is the layout new entries are saved in.
 const DiagLayout = 2
@@ -31,6 +31,21 @@ const (
 	DiagMaxTried = 20 // rows in an entry
 	diagOther    = "other"
 )
+
+// DiagTechnician is DiagEntry.By when the work was a technician's, whoever
+// sent them.
+const DiagTechnician = "technician"
+
+// DiagBy are who can have done what an entry's rows say. The first is the
+// person themselves, saved as nothing.
+var DiagBy = []DiagChoice{
+	{"me", "Me"},
+	{DiagTechnician, "A technician"},
+}
+
+// diagWorkBy heads a technician's rows in the reports, in place of "Steps
+// tried": the person didn't do them.
+const diagWorkBy = "Work done by a technician"
 
 // DiagTried is one row of the steps tried: a device, and what was done to it
 // or happened to it.
@@ -56,6 +71,8 @@ var DiagEvents = []DiagChoice{
 	{"settings", "Settings changed"},
 	{"indicators", "Indicators checked"},
 	{"damage", "Checked for damage"},
+	{"tested_ok", "Tested: passed"},
+	{"tested_fault", "Tested: fault found"},
 	{"lost", "Lost connection"},
 	{"kept", "Kept its connection"},
 	{diagOther, "Other (your own words)"},
@@ -70,7 +87,7 @@ type DiagDevice struct {
 
 // networkBox is what can happen to anything with a power supply, settings
 // and lights.
-var networkBox = []string{"restarted", "turned_off", "factory_reset", "replaced", "removed", "moved", "firmware", "settings", "indicators", "damage", "lost", "kept"}
+var networkBox = []string{"restarted", "turned_off", "factory_reset", "replaced", "removed", "moved", "firmware", "settings", "indicators", "damage", "tested_ok", "tested_fault", "lost", "kept"}
 
 // DiagDevices are the devices, as the form lists them.
 var DiagDevices = []DiagDevice{
@@ -80,11 +97,12 @@ var DiagDevices = []DiagDevice{
 	{DiagChoice{"switch", "Switch"}, networkBox},
 	{DiagChoice{"access_point", "Access point or mesh unit"}, networkBox},
 	{DiagChoice{"extender", "Range extender or powerline adapter"}, networkBox},
-	{DiagChoice{"cable", "Cable"}, []string{"replaced", "reconnected", "removed", "moved", "damage"}},
-	{DiagChoice{"wall_socket", "Wall socket"}, []string{"replaced", "damage"}},
-	{DiagChoice{"splitter", "Splitter, filter or surge board"}, []string{"replaced", "reconnected", "removed", "moved", "damage"}},
-	{DiagChoice{"power_supply", "Power supply"}, []string{"replaced", "reconnected", "moved", "damage"}},
-	{DiagChoice{"computer", "Computer"}, []string{"restarted", "turned_off", "replaced", "moved", "direct", "settings", "lost", "kept"}},
+	{DiagChoice{"cable", "Cable"}, []string{"replaced", "reconnected", "removed", "moved", "damage", "tested_ok", "tested_fault"}},
+	{DiagChoice{"connector", "Connector"}, []string{"replaced", "reconnected", "removed", "damage", "tested_ok", "tested_fault"}},
+	{DiagChoice{"wall_socket", "Wall socket"}, []string{"replaced", "damage", "tested_ok", "tested_fault"}},
+	{DiagChoice{"splitter", "Splitter, isolator, filter or surge board"}, []string{"replaced", "reconnected", "removed", "moved", "damage", "tested_ok", "tested_fault"}},
+	{DiagChoice{"power_supply", "Power supply"}, []string{"replaced", "reconnected", "moved", "damage", "tested_ok", "tested_fault"}},
+	{DiagChoice{"computer", "Computer"}, []string{"restarted", "turned_off", "replaced", "moved", "direct", "settings", "tested_ok", "tested_fault", "lost", "kept"}},
 	{DiagChoice{"security", "VPN, firewall or security software"}, []string{"restarted", "turned_off", "removed", "settings"}},
 	{DiagChoice{"all", "Every device"}, []string{"restarted", "turned_off", "lost", "kept"}},
 	{DiagChoice{"wifi", "Wi-Fi devices"}, []string{"turned_off", "lost", "kept"}},
@@ -227,6 +245,17 @@ func upgradeDiag1(e DiagEntry) DiagEntry {
 	}
 	if e.Affected != "" {
 		e.Tried = append(e.Tried, DiagTried{Device: e.Affected, Event: "lost"}) // the same IDs: all, wifi, cabled, one
+	}
+	if e.LineTest {
+		// Layout 1 said the ISP ran it; the current one names nobody, so
+		// their words do.
+		by := "run by the ISP"
+		if e.LineTestNotes != "" {
+			by = e.LineTestNotes + " (" + by + ")"
+		}
+		if utf8.RuneCountInString(by) <= DiagMaxText {
+			e.LineTestNotes = by
+		}
 	}
 	e.Indicators = e.Lights
 	e.Steps, e.StepsOther, e.Affected, e.Lights = nil, "", "", ""

@@ -80,7 +80,10 @@ func TestUpgradeDiag(t *testing.T) {
 	}
 	// What the layouts share stays as it is.
 	back := e
-	back.Layout, back.Tried, back.Indicators = 1, nil, ""
+	if e.LineTestNotes != "Passed (run by the ISP)" {
+		t.Errorf("the line test: %q", e.LineTestNotes)
+	}
+	back.Layout, back.Tried, back.Indicators, back.LineTestNotes = 1, nil, "", old.LineTestNotes
 	back.Steps, back.StepsOther, back.Affected, back.Lights = old.Steps, old.StepsOther, old.Affected, old.Lights
 	if !reflect.DeepEqual(back, old) {
 		t.Errorf("something else changed:\n%+v\n%+v", back, old)
@@ -112,6 +115,42 @@ func TestUpgradeDiag(t *testing.T) {
 	for l := 1; l < DiagLayout; l++ {
 		if diagUpgrades[l] == nil {
 			t.Errorf("nothing upgrades layout %d", l)
+		}
+	}
+}
+
+// A technician's visit (#131): the reports say who did the work, with a
+// heading or without.
+func TestTechnician(t *testing.T) {
+	now := time.Unix(1798500000, 0)
+	e, err := CleanDiagEntry(DiagEntry{By: DiagTechnician, LineTestNotes: "No latency or dropouts", Notes: "Being monitored for 7 days", Tried: []DiagTried{
+		{Device: "connector", Event: "replaced"},
+		{Device: "cable", Event: "replaced", Note: "fly cable"},
+		{Device: "splitter", Event: "replaced", Note: "isolator at the MDU tap"},
+		{Device: "ntd", Event: "tested_ok"},
+	}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := "Connector: Replaced or swapped; Cable: Replaced or swapped (fly cable); Splitter, isolator, filter or surge board: Replaced or swapped (isolator at the MDU tap); NTD, NTU or modem: Tested: passed"
+	want := [][2]string{{"Work done by a technician", work}, {"Support and tests", "Line test: No latency or dropouts"}, {"Notes", "Being monitored for 7 days"}}
+	if got := e.DiagParts(); !reflect.DeepEqual(got, want) {
+		t.Errorf("parts\n%v\nwant\n%v", got, want)
+	}
+	if got := e.Summary(); got != "Work done by a technician: "+work+"; Line test: No latency or dropouts; Being monitored for 7 days" {
+		t.Errorf("in one line: %s", got)
+	}
+	// With no work listed, it still says whose visit it was.
+	if e, err := CleanDiagEntry(DiagEntry{By: DiagTechnician, Notes: "x"}, now); err != nil || e.Summary() != "Done by: A technician; x" {
+		t.Errorf("%q %v", e.Summary(), err)
+	}
+	// The person themselves is saved as nothing; who did it alone isn't an entry.
+	if e, err := CleanDiagEntry(DiagEntry{By: "me", LineTest: true}, now); err != nil || e.By != "" || e.Summary() != "A line test was run" {
+		t.Errorf("%+v %v", e, err)
+	}
+	for _, bad := range []DiagEntry{{By: DiagTechnician}, {By: "nbn", Notes: "x"}} {
+		if _, err := CleanDiagEntry(bad, now); err == nil {
+			t.Errorf("saved %+v", bad)
 		}
 	}
 }
