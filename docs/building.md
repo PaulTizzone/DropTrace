@@ -64,7 +64,7 @@ go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated da
 
 **The Docker image:** `docker build -t droptrace .`
 
-**The [Configurator](configurator.md)** is the program built with `GOOS=js GOARCH=wasm`: `configurator_js.go` hands the page `configurator.go`'s answers (loading, checking and writing config text, and the Compose file), and `platform_js.go` stands in for the few parts that need an operating system. The page (`configurator/`) reuses the dashboard's `app.css` and `settings.js`, which has a Configurator mode. `configurator/build.sh` puts them, Go's `wasm_exec.js` and `droptrace.wasm` in `dist/configurator/`; CI builds it and runs `configurator/smoke-test.js` against it in Node. `pages.yml` publishes it to GitHub Pages from each release tag (or by hand from the Actions tab).
+**The [Configurator](configurator.md)** is the program built with `GOOS=js GOARCH=wasm`: `configurator_js.go` hands the page `config/configurator.go`'s answers (`ConfCall`: loading, checking and writing config text, and the Compose file), and `platform_js.go` stands in for the few parts that need an operating system. The page (`cmd/droptrace/web/configurator/`) reuses the dashboard's `app.css` and `settings.js`, which has a Configurator mode. `configurator/build.sh` puts them, Go's `wasm_exec.js` and `droptrace.wasm` in `dist/configurator/`, and leaves the last two in `cmd/droptrace/web/configurator-saved/` for builds with `-tags configurator`, which carry them for `droptrace configurator --out` (`build.sh`'s CLI and desktop app, and the MSI's `droptrace.exe`; about 2.6 MB; not the Viewer or the Docker image). `droptrace configurator` itself works in every build: the program answers the page. In the repo, CI builds it and runs `configurator/smoke-test.js` against it in Node. `pages.yml` publishes it to GitHub Pages from each release tag (or by hand from the Actions tab).
 
 **`droptrace.conf`, `events.conf`, `report.conf`, `secrets.conf` and `docker-compose.yml`** are written by the program: after changing a setting's default or help text in `config.go`, run `go run ./cmd/droptrace default-config --out droptrace.conf` (and `default-config events --out events.conf`, `default-config report --out report.conf`, `default-config secrets --out secrets.conf`, `default-config compose --out docker-compose.yml`). Tests check that they match.
 
@@ -117,7 +117,7 @@ Version numbers come from the tag only: `droptrace version` shows it.
 | `install.sh` | The Linux installer for every edition (downloads a release, or `--from-source`) |
 | `build.sh` | Builds the programs |
 | `Dockerfile`, `docker-compose.yml` | The Docker image (the server packaged), and a ready-to-use Compose file (written by the program) |
-| `configurator/` | The [Configurator](configurator.md)'s page, its build script and its Node smoke test |
+| `configurator/` | The [Configurator](configurator.md)'s build script and its Node smoke test (its page is in `cmd/droptrace/web/configurator/`) |
 | `cmd/droptrace/` | The program (all editions) |
 | `cmd/droptrace/web/` | The dashboard page and its Go package, shared by the web page, both desktop apps and the Viewer |
 | `cmd/droptrace/desktop/` | The Linux desktop files (menu entry and icon named after the app ID `io.github.paultizzone.DropTrace`, autostart, polkit policy), embedded in the program |

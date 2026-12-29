@@ -24,9 +24,26 @@ $msiVersion = ($Version.TrimStart('v') -split '[-+]')[0]
 if ($msiVersion -notmatch '^\d+\.\d+\.\d+$') { $msiVersion = '0.0.0' }
 
 Write-Host "Building $Version for $Arch"
-$env:GOOS = 'windows'; $env:GOARCH = $goarch; $env:CGO_ENABLED = '0'
+$env:CGO_ENABLED = '0'
 $ld = "-s -w -X main.version=$Version"
-go build -trimpath -ldflags "$ld" -o "$bin\droptrace.exe" ./cmd/droptrace
+# The Configurator's WebAssembly, compressed, which droptrace.exe carries for
+# "droptrace configurator --out" (as configurator/build.sh does on Linux).
+$saved = 'cmd\droptrace\web\configurator-saved'
+New-Item -ItemType Directory -Force -Path $saved | Out-Null
+$env:GOOS = 'js'; $env:GOARCH = 'wasm'
+go build -trimpath -ldflags "$ld" -o "$OutDir\droptrace.wasm" ./cmd/droptrace
+if ($LASTEXITCODE) { throw 'go build (Configurator) failed' }
+$from = [IO.File]::OpenRead((Resolve-Path "$OutDir\droptrace.wasm").Path)
+$to = [IO.File]::Create((Join-Path (Resolve-Path $saved).Path 'droptrace.wasm.gz'))
+$gz = New-Object IO.Compression.GZipStream($to, [IO.Compression.CompressionLevel]::Optimal)
+try { $from.CopyTo($gz) } finally { $gz.Dispose(); $to.Dispose(); $from.Dispose() }
+Remove-Item "$OutDir\droptrace.wasm"
+$goroot = go env GOROOT
+$wasmExec = 'lib', 'misc' | ForEach-Object { "$goroot\$_\wasm\wasm_exec.js" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+Copy-Item -Force $wasmExec $saved
+
+$env:GOOS = 'windows'; $env:GOARCH = $goarch
+go build -trimpath -tags configurator -ldflags "$ld" -o "$bin\droptrace.exe" ./cmd/droptrace
 if ($LASTEXITCODE) { throw 'go build (service) failed' }
 # The tray app is the same program built as a Windows app (no console window)
 # that opens the tray by default.

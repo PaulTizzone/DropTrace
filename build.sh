@@ -21,11 +21,15 @@ VERSION=${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo de
 FLAGS="-s -w -X main.version=$VERSION"
 mkdir -p dist
 
+# The Configurator's WebAssembly, which the CLI and desktop app carry for
+# `droptrace configurator --out`.
+case ${1:-cli} in cli | gui | --all) VERSION=$VERSION sh configurator/build.sh > /dev/null ;; esac
+
 build() {   # build <edition> <output> (GOOS/GOARCH/GOARM from the environment)
 	case $1 in
-		cli) CGO_ENABLED=0 go build -trimpath -ldflags "$FLAGS" -o "$2" ./cmd/droptrace ;;
+		cli) CGO_ENABLED=0 go build -trimpath -tags configurator -ldflags "$FLAGS" -o "$2" ./cmd/droptrace ;;
 		viewer) CGO_ENABLED=0 go build -trimpath -ldflags "$FLAGS -X main.defaultCommand=viewer" -o "$2" ./cmd/droptrace ;;
-		gui) CGO_ENABLED=1 go build -trimpath -tags gui -ldflags "$FLAGS -X main.defaultCommand=tray" -o "$2" ./cmd/droptrace ;;
+		gui) CGO_ENABLED=1 go build -trimpath -tags gui,configurator -ldflags "$FLAGS -X main.defaultCommand=tray" -o "$2" ./cmd/droptrace ;;
 		viewer-gtk) CGO_ENABLED=1 go build -trimpath -tags viewergui -ldflags "$FLAGS -X main.defaultCommand=viewer" -o "$2" ./cmd/droptrace ;;
 		*) echo "build.sh: unknown edition $1 (cli, gui, viewer or viewer-gtk)" >&2; exit 1 ;;
 	esac

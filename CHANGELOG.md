@@ -6,6 +6,15 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- **`droptrace configurator`** opens the Configurator from the program itself: offline, and for the version installed, so older versions no longer need the website's. It can start from one of this computer's profiles (never its secrets), and changes nothing on the computer. `--out FOLDER` saves the page to host yourself ([Configurator](docs/configurator.md#from-the-program), #155).
+- The Configurator asks which profile the files are for: its steps and copied shell commands use that profile's folder (#155).
+
+### Fixed
+
+- Two Viewers open in the browser at once no longer shut each other out (#155).
+
 ## v0.10.0-beta - 2026-12-29
 
 ### Added
