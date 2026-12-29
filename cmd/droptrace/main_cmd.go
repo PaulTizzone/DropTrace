@@ -109,6 +109,8 @@ func main() {
 		exitAfter(cmdExport(cfgPath, opts))
 	case "viewer":
 		exitAfter(cmdViewer(opts))
+	case "configurator":
+		exitAfter(cmdConfigurator(profile, opts))
 	case "import":
 		exitAfter(cmdImport(opts))
 	case "cert":

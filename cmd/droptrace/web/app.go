@@ -527,10 +527,11 @@ func (a *App) report(from, to time.Time, ttl time.Duration, live analyser.LiveVi
 
 // dropOldReports lets go of the reports kept past their time: a long
 // period's can take more memory than a container has to spare (#141). a.Mu
-// is held.
+// is held. time.Until, not time.Now: a timer calls this, and time.Now reads
+// time.Local, which a test can be putting back just then.
 func (a *App) dropOldReports() {
 	for k, c := range a.cache {
-		if !time.Now().Before(c.until) {
+		if time.Until(c.until) <= 0 {
 			delete(a.cache, k)
 		}
 	}
