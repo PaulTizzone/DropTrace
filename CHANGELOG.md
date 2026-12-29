@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Changed
+
+- Settings → Event rules: the Dropout rule's **Always on** label is now a greyed-out **On** the size of the other rules' switches, so every rule's name lines up. The reason it can't be turned off is still shown under it (#150).
+
 ## v0.10.0-beta - 2026-12-29
 
 ### Added

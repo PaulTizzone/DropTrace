@@ -631,7 +631,7 @@
     });
     if (info.error) { sw.disabled = true; sw.title = "Fix this rule first."; }
     return h("div", { class: "rule-row set-field", "data-key": k },
-      locked && !info.error ? h("span", { class: "badge always-on", text: "Always on" }) : sw,
+      locked && !info.error ? h("span", { class: "switch-fixed", role: "img", "aria-label": "Always on", title: "Always on", text: "On" }) : sw,
       h("div", { class: "rule-main" },
         h("div", { class: "rule-title" }, h("span", { text: info.title }), isCustom(k) ? h("span", { class: "badge", text: "yours" }) : null),
         h("div", { class: "small muted", text: info.error ? S.values[k] : info.sentence }),
