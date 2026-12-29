@@ -85,8 +85,8 @@ type App struct {
 }
 
 type cachedReport struct {
-	at  time.Time
-	rep *analyser.Report
+	until time.Time
+	rep   *analyser.Report
 }
 
 // monitor is the monitor running in this process, if any. The desktop app in
@@ -322,7 +322,7 @@ func (a *App) Routes() http.Handler {
 		}
 		cfg, store := a.Config()
 		_, live := a.live()
-		rep := a.buildFor(cfg, store, from, to, live)
+		rep := a.forDownload(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "application/pdf")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+analyser.ExportName("report", from, to)+`.pdf"`)
 		rw.Write(analyser.RenderPDF(rep)) // #nosec G705 -- a PDF sent as application/pdf, not HTML
@@ -351,7 +351,7 @@ func (a *App) Routes() http.Handler {
 		}
 		cfg, store := a.Config()
 		_, live := a.live()
-		rep := a.buildFor(cfg, store, from, to, live)
+		rep := a.forDownload(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+analyser.ExportName("summary", from, to)+`.txt"`)
 		rw.Write([]byte(analyser.SummaryText(rep))) // #nosec G705 -- plain text, sent with nosniff, as a download
@@ -368,7 +368,7 @@ func (a *App) Routes() http.Handler {
 		}
 		cfg, store := a.Config()
 		_, live := a.live()
-		rep := a.buildFor(cfg, store, from, to, live)
+		rep := a.forDownload(cfg, store, from, to, live)
 		var buf bytes.Buffer
 		if err := analyser.WriteCSV(&buf, table, rep, cfg, store); err != nil {
 			http.Error(rw, err.Error(), 400)
@@ -386,7 +386,7 @@ func (a *App) Routes() http.Handler {
 		}
 		cfg, store := a.Config()
 		_, live := a.live()
-		rep := a.buildFor(cfg, store, from, to, live)
+		rep := a.forDownload(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "application/zip")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+analyser.ExportName("evidence", from, to)+`.zip"`)
 		analyser.WriteZip(rw, cfg, store, rep)
@@ -399,7 +399,7 @@ func (a *App) Routes() http.Handler {
 		}
 		cfg, store := a.Config()
 		_, live := a.live()
-		rep := a.buildFor(cfg, store, from, to, live)
+		rep := a.forDownload(cfg, store, from, to, live)
 		rw.Header().Set("Content-Type", "application/zip")
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+analyser.ExportName("ai", from, to)+`.zip"`)
 		analyser.WriteAIExport(rw, cfg, store, rep)
@@ -507,19 +507,42 @@ func (a *App) report(from, to time.Time, ttl time.Duration, live analyser.LiveVi
 		}
 	}
 	a.Mu.Lock()
+	a.dropOldReports()
 	c, ok := a.cache[key]
 	a.Mu.Unlock()
-	if ok && time.Since(c.at) < ttl {
+	if ok {
 		return c.rep
 	}
 	rep := a.buildFor(cfg, store, from, to, live)
 	a.Mu.Lock()
-	if len(a.cache) > 20 {
-		a.cache = map[string]cachedReport{}
-	}
-	a.cache[key] = cachedReport{time.Now(), rep}
+	a.cache[key] = cachedReport{time.Now().Add(ttl), rep}
 	a.Mu.Unlock()
+	time.AfterFunc(ttl+time.Second, func() {
+		a.Mu.Lock()
+		a.dropOldReports()
+		a.Mu.Unlock()
+	})
 	return rep
+}
+
+// dropOldReports lets go of the reports kept past their time: a long
+// period's can take more memory than a container has to spare (#141). a.Mu
+// is held.
+func (a *App) dropOldReports() {
+	for k, c := range a.cache {
+		if !time.Now().Before(c.until) {
+			delete(a.cache, k)
+		}
+	}
+}
+
+// forDownload builds a report for a download, letting go of the ones kept for
+// the page first, so two long ones aren't in memory at once (#141).
+func (a *App) forDownload(cfg *config.Config, store *logstore.Store, from, to time.Time, live analyser.LiveView) *analyser.Report {
+	a.Mu.Lock()
+	clear(a.cache)
+	a.Mu.Unlock()
+	return a.buildFor(cfg, store, from, to, live)
 }
 
 // DashTabs are the dashboard's tabs, the only values a start tab may take.
