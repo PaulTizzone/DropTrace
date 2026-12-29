@@ -288,6 +288,9 @@ const (
 	barChartH = 114.0 + markRow
 	hourBarsH = 76.0
 	latencyH  = 92.0 // the latency chart's plot, the first under "Over time"
+
+	// An entry before and since: its name, eight rows and the note.
+	beforeSinceH = 205.0
 )
 
 // heading starts a numbered section; name is its named destination.
@@ -655,8 +658,10 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		for i := range rep.BeforeSince {
 			b := &rep.BeforeSince[i]
 			if i == 0 {
+				p.ensure(subheadH + beforeSinceH)
 				p.subhead(BeforeSinceHeading)
 			}
+			p.ensure(beforeSinceH) // each entry in one piece, not its name on one page and its figures on the next
 			p.para(margin, pageW-2*margin, 8.5, "F2", cInk, b.When)
 			p.para(margin, pageW-2*margin, 8.5, "F1", cInk, human.Truncate(b.Summary, 300))
 			p.y += 3

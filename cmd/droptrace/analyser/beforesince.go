@@ -130,7 +130,7 @@ func (b *BeforeSince) Rows() [][]string {
 		}),
 	}
 	if b.Before.MonitoredSec > 0 && b.Since.MonitoredSec > 0 && b.Before.DropAfter != b.Since.DropAfter {
-		rows = append(rows, row("A dropout is", func(s Side) string { return s.DropAfter }))
+		rows = append(rows, row("A dropout is", func(s Side) string { return "missing " + s.DropAfter }))
 	}
 	return append(rows,
 		row("Dropouts", func(s Side) string { return fmt.Sprint(s.Dropouts) }),
