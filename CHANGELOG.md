@@ -30,6 +30,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - The fault report no longer leaves a heading at the foot of a page with its chart or table on the next (#130, #133).
 - Linux desktop app and Viewer: the window no longer opens taller than a small screen, which hid the last buttons of a page behind the taskbar (#142).
 - Details no longer scrolls sideways on a phone when the period has time with no data, and What was measured fits a phone's width (#132).
+- Reports list the targets in the order they're in Settings. Ones pinged equally often came in a different order each time the report was made (#145).
 
 **Formats:** `diagnostics.json` is now format 2, with each entry's layout. Format 1 is read as before and every entry is kept, but v0.9.0-beta and earlier can't read format 2. The raw log's `DIAGNOSTICS` line can now say `upgraded` (#131).
 
