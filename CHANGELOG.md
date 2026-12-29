@@ -27,6 +27,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - Settings' **Remove …** button and `droptrace set --clear-removed` also take out v0.7.0-beta's old "Steps already taken" settings (`STEP_RESTARTED` and the rest), which stayed as "unknown setting" notes. Any that hold your own dates or notes are shown first, and it asks before removing them. The help DropTrace wrote above removed settings goes too; your own comments stay (#134).
 - Settings no longer scrolls sideways on a phone when a file's path is long (#134).
 - Insights' map and worst times, and the fault report's Time of day and worst hours, put time down in the wrong hours over periods longer than about a month (and most hours looked unmonitored in the map): they now come from each dropout's own times (#130).
+- The fault report no longer leaves a heading at the foot of a page with its chart or table on the next (#130, #133).
 - Details no longer scrolls sideways on a phone when the period has time with no data, and What was measured fits a phone's width (#132).
 
 **Formats:** `diagnostics.json` is now format 2, with each entry's layout. Format 1 is read as before and every entry is kept, but v0.9.0-beta and earlier can't read format 2. The raw log's `DIAGNOSTICS` line can now say `upgraded` (#131).

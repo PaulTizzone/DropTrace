@@ -280,8 +280,15 @@ func (p *pdf) para(x, width, size float64, font string, c rgb, s string) {
 	})
 }
 
-// headingH is the height a section's heading takes.
-const headingH = 38.0
+// The room a section's heading takes, a subheading, and the charts under
+// some of them, so a heading goes over the page with its chart.
+const (
+	headingH  = 38.0
+	subheadH  = 22.0
+	barChartH = 114.0 + markRow
+	hourBarsH = 76.0
+	latencyH  = 92.0 // the latency chart's plot, the first under "Over time"
+)
 
 // heading starts a numbered section; name is its named destination.
 func (p *pdf) heading(name, s string) {
@@ -301,10 +308,13 @@ type chartSeries struct {
 	name  string
 }
 
+// chartH is the room a chart with a plot h high takes.
+func chartH(h float64) float64 { return h + 34 + markRow }
+
 // chart draws a line chart over the report's time buckets, shading downtime
 // red: one figure, described in words from the same numbers.
 func (p *pdf) chart(rep *Report, title, unit string, series []chartSeries, down []float64, threshold float64, h float64) {
-	p.ensure(h + 34 + markRow)
+	p.ensure(chartH(h))
 	p.figure(chartAlt(rep, title, unit, series, down, threshold), func() { p.drawChart(rep, title, unit, series, down, threshold, h) })
 }
 
@@ -836,9 +846,11 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		p.para(margin, full, 7.5, "F1", cMuted, PingNote)
 	}
 	if tt.DownSec > 0 || fs.Incidents > 0 {
+		p.ensure(subheadH + barChartH)
 		p.subhead("Time down by " + rep.Unit)
 		p.barChart(rep, fs.BarInc)
 		if rep.Unit != UnitHour { // up to 3 days, the chart above has each hour
+			p.ensure(subheadH + hourBarsH)
 			p.subhead("Time of day")
 			p.hourBars(fs.HourDown, fs.HourInc)
 		}
@@ -855,6 +867,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	}
 
 	// Charts
+	p.ensure(subheadH + 30 + chartH(latencyH)) // 30: the note
 	p.subhead("Over time")
 	n := len(rep.Series)
 	lat := chartSeries{vals: make([]float64, n), has: make([]bool, n), color: cBlue, name: "IPv4"}
@@ -886,7 +899,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	}
 	p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, "Red shading marks time when no internet target answered. The dashed amber line is the slow-connection threshold. "+markNote[rep.Unit])
 	p.y += 4
-	p.chart(rep, "Latency (average across targets)", "ms", latS, down, rep.Thresholds["latency"], 92)
+	p.chart(rep, "Latency (average across targets)", "ms", latS, down, rep.Thresholds["latency"], latencyH)
 	p.chart(rep, "Packet loss outside dropouts", "%", []chartSeries{loss}, down, rep.Thresholds["loss"], 70)
 	p.chart(rep, "Jitter", "ms", []chartSeries{jit}, down, rep.Thresholds["jitter"], 70)
 	if anyDNS {
@@ -1158,7 +1171,7 @@ func (p *pdf) subhead(s string) { p.subheadAs(s, s) }
 
 // subheadAs is a subheading listed as toc (shorter than what it shows).
 func (p *pdf) subheadAs(s, toc string) {
-	p.ensure(40)
+	p.ensure(60) // and a table's header with a row
 	p.y += 6
 	p.mark(slug(toc), toc, true)
 	p.in("H3", func() { p.text(margin, p.y+9, 9.5, "F2", cInk, s) })
@@ -1384,8 +1397,8 @@ func (p *pdf) legend(keys []string, info func(string) (string, rgb, int)) {
 // hourBars shows downtime (red bars) and incidents (amber dots) by hour of
 // day: a figure, described in words.
 func (p *pdf) hourBars(down [24]float64, inc [24]int) {
-	h := 46.0
-	p.ensure(h + 30)
+	h := hourBarsH - 30
+	p.ensure(hourBarsH)
 	full := pageW - 2*margin
 	bw := full / 24
 	mx := 0.0

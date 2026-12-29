@@ -374,26 +374,39 @@ func TestPDFLinks(t *testing.T) {
 	}
 }
 
-// The incidents' heading is never left at the foot of a page with its table's
-// header: it goes over with a tall first row (#133).
-func TestPDFIncidentsHeading(t *testing.T) {
+// A heading is never left at the foot of a page: the start of its table or
+// chart is under it, wherever the page ends (#130, #133).
+func TestPDFHeadingsKept(t *testing.T) {
 	rep := tocReport(t)
-	day := regexp.MustCompile(`^\d{4}-\d\d-\d\d`) // how an incident's row starts
-	for n := range 60 {                           // each entry moves the heading down a little
+	rep.Unit = UnitDay // a period with a Time of day chart
+	under := map[string]*regexp.Regexp{
+		"5 Every incident": regexp.MustCompile(`^\d{4}-\d\d-\d\d`), // the first row
+		"Time of day":      regexp.MustCompile(`^06:00$`),
+		"Time down by":     regexp.MustCompile(`^Red bars: time down in each day`),
+		"Over time":        regexp.MustCompile(`^Latency \(average`),
+	}
+	any := regexp.MustCompile(`.`)
+	for n := range 70 { // each entry moves what follows down a little
 		rep.Diagnostics = append(rep.Diagnostics, DiagEntry{ID: n + 1, When: rep.From, Notes: "Checked"})
 		f := readPDF(t, RenderPDF(rep))
-		var h outlineItem
+		seen := 0
 		for _, it := range f.outline(t) {
-			if strings.HasPrefix(it.title, "5 Every incident") {
-				h = it
+			want := any
+			for title, re := range under {
+				if strings.HasPrefix(it.title, title) {
+					want, seen = re, seen+1
+				}
+			}
+			found := false
+			for _, tx := range f.texts(it.page) {
+				found = found || tx.y < it.top-20 && tx.y > margin && want.MatchString(tx.text)
+			}
+			if !found {
+				t.Errorf("with %d entries, %q is at the foot of page %d", n+1, it.title, it.page+1)
 			}
 		}
-		found := false
-		for _, tx := range f.texts(h.page) {
-			found = found || tx.y < h.top && day.MatchString(tx.text)
-		}
-		if !found {
-			t.Fatalf("with %d entries, the heading's on page %d without the first incident", n+1, h.page+1)
+		if seen != len(under) {
+			t.Fatalf("%d of the %d headings are in the report", seen, len(under))
 		}
 	}
 }
