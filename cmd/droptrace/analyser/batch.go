@@ -129,16 +129,10 @@ func records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 			days = append(days, d)
 		}
 	}
-	res := AnalyseDays(cfg, days)
 	ended := map[string]bool{}
-	for _, r := range res {
-		for _, e := range r.Events {
-			if e.ID != "" {
-				ended[e.ID] = true
-			}
-		}
-	}
-	for _, r := range res {
+	var last []logstore.Rec // what was still going at the end of the latest day
+	eachDay(cfg, days, func(r *DayResult) {
+		last = r.Open
 		for _, h := range r.Hosts {
 			switch {
 			case h.From <= f && len(hosts) > 0 && hosts[0].From <= f:
@@ -171,6 +165,9 @@ func records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 			}
 		}
 		for _, e := range r.Events {
+			if e.ID != "" {
+				ended[e.ID] = true
+			}
 			start, end := logstore.EvStart(e), e.End
 			if end == 0 {
 				end = start
@@ -179,15 +176,13 @@ func records(cfg *config.Config, dir string, from, to time.Time, live bool) (min
 				events = append(events, e)
 			}
 		}
-	}
+	})
 	var open []string                  // still going where the days read end, in order
 	going := map[string]logstore.Rec{} // as at the latest day read
-	if len(res) > 0 {
-		for _, e := range res[len(res)-1].Open {
-			if !ended[e.ID] && logstore.EvStart(e) < t {
-				open = append(open, e.ID)
-				going[e.ID] = e
-			}
+	for _, e := range last {
+		if !ended[e.ID] && logstore.EvStart(e) < t {
+			open = append(open, e.ID)
+			going[e.ID] = e
 		}
 	}
 	for _, d := range logstore.ListDays(cfg.LogDir) {
@@ -237,32 +232,49 @@ func minsIn(mins []logstore.Rec, from, to int64) bool {
 	return false
 }
 
-// AnalyseDays works out each of these days (oldest first), in parallel,
-// from the cache where it can.
+// AnalyseDays works out each of these days (oldest first).
 func AnalyseDays(cfg *config.Config, days []string) []*DayResult {
+	out := make([]*DayResult, 0, len(days))
+	eachDay(cfg, days, func(r *DayResult) { out = append(out, r) })
+	return out
+}
+
+// eachDay works out each of these days in parallel, from the cache where it
+// can, and gives them to use one at a time, oldest first. A day given isn't
+// kept here, and the workers stay at most a few days ahead of use, so a long
+// period's days aren't all in memory at once (#141).
+func eachDay(cfg *config.Config, days []string, use func(*DayResult)) {
 	base, _ := LoadBaseline(cfg.LogDir)
-	out := make([]*DayResult, len(days))
-	jobs := make(chan int)
-	var wg sync.WaitGroup
 	n := BatchWorkers
 	if n <= 0 {
 		n = runtime.GOMAXPROCS(0)
 	}
-	for range min(len(days), n) {
-		wg.Add(1)
+	n = min(len(days), n)
+	type job struct {
+		day  string
+		done chan *DayResult
+	}
+	jobs := make(chan job)
+	order := make(chan chan *DayResult, 2*n) // the days started, in order
+	for range n {
 		go func() {
-			defer wg.Done()
-			for i := range jobs {
-				out[i] = cache.day(cfg, base, days[i])
+			for j := range jobs {
+				j.done <- cache.day(cfg, base, j.day)
 			}
 		}()
 	}
-	for i := range days {
-		jobs <- i
+	go func() {
+		for _, d := range days {
+			j := job{day: d, done: make(chan *DayResult, 1)}
+			order <- j.done
+			jobs <- j
+		}
+		close(jobs)
+		close(order)
+	}()
+	for done := range order {
+		use(<-done)
 	}
-	close(jobs)
-	wg.Wait()
-	return out
 }
 
 // ---- one day ----

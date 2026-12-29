@@ -22,6 +22,14 @@ docker compose up -d
 
 Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile folders and copy log files in with `sudo` (`sudo mkdir -p data/work`, `sudo cp ...`) so they're root's from the start. Why the container runs as root: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside-by-default). Running it [as another user](docker.md#running-as-another-user) instead, the folder belongs to that user: `sudo chown -R 1000:1000 ./data`.
 
+## Docker: the container restarts, or an export stops, on a long report
+
+**You see:** the page stops answering while a long period opens and `docker ps` shows the container has just started, or `docker exec droptrace droptrace export …` ends with nothing made (exit code 137).
+
+**Why:** the report needed more memory than the container may use, so the system stopped it. `docker inspect -f '{{.State.OOMKilled}}' droptrace` says `true`. Nothing is recorded until it starts again.
+
+**Fix:** raise `mem_limit` in `docker-compose.yml` to `1g`, then `docker compose up -d`. 256 MB is enough for a month on a connection with hundreds of dropouts a day, and `1g` for three. Versions before v0.10.0-beta need more than that, so update first.
+
 ## Docker: "can't open an ICMP socket" as another user
 
 **You see** (in `docker logs droptrace`, with `user:` set in `docker-compose.yml`): `can't open an ICMP socket: ... let this user's group use ping sockets`.
