@@ -37,6 +37,28 @@ var (
 	viewerMaxEntries       = 200000 // entries looked at (most are skipped)
 )
 
+// The Viewer in the browser opens less (LimitViewer): 0 for no limit.
+var (
+	viewerMaxDays int
+	viewerBigger  string // what to do with a bigger file, for its messages
+)
+
+// LimitViewer lowers what the Viewer opens, for a place with little memory:
+// days of logs and bytes unpacked. instead says what to do with more.
+func LimitViewer(days int, bytes int64, instead string) {
+	viewerMaxDays, viewerMaxFile, viewerMaxTotal, viewerBigger = days, bytes, bytes, instead
+}
+
+// checkDays refuses more days than viewerMaxDays. An export of that many
+// days has up to two more files: a part day at each end, and the day before,
+// which the analyser warms up on.
+func checkDays(days int) error {
+	if viewerMaxDays == 0 || days <= viewerMaxDays+2 {
+		return nil
+	}
+	return fmt.Errorf("it has %d days of logs, and this Viewer opens up to %d: %s", days, viewerMaxDays, viewerBigger)
+}
+
 const viewerTempPrefix = "droptrace-viewer-"
 
 // ViewerInfo is what the page shows about the file being viewed.
@@ -142,6 +164,9 @@ func (u *unpacker) take(name string, r io.Reader) error {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	if n > limit {
+		if viewerBigger != "" {
+			return fmt.Errorf("it's too big for this Viewer, which stops at %s unpacked: %s", human.Bytes(viewerMaxTotal), viewerBigger)
+		}
 		return fmt.Errorf("%s is too big to open (the Viewer stops at %s per file and %s in all)", name, human.Bytes(viewerMaxFile), human.Bytes(viewerMaxTotal))
 	}
 	u.sums[dest] = hex.EncodeToString(h.Sum(nil))
@@ -264,6 +289,9 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 	days := logstore.ListDays(v.LogDir)
 	if len(days) == 0 {
 		return nil, errors.New("there are no DropTrace logs in it")
+	}
+	if err := checkDays(len(days)); err != nil {
+		return nil, err
 	}
 	v.Info.Days = len(days)
 

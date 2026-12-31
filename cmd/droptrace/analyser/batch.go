@@ -239,6 +239,10 @@ func AnalyseDays(cfg *config.Config, days []string) []*DayResult {
 	return out
 }
 
+// Progress, when set, is told as each day of a report is started on: the nth
+// of so many. The Viewer in the browser shows it (#164).
+var Progress func(n, of int)
+
 // eachDay works out each of these days in parallel, from the cache where it
 // can, and gives them to use one at a time, oldest first. A day given isn't
 // kept here, and the workers stay at most a few days ahead of use, so a long
@@ -272,7 +276,11 @@ func eachDay(cfg *config.Config, days []string, use func(*DayResult)) {
 		close(jobs)
 		close(order)
 	}()
+	n = 0
 	for done := range order {
+		if n++; Progress != nil {
+			Progress(n, len(days))
+		}
 		use(<-done)
 	}
 }

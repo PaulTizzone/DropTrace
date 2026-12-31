@@ -40,4 +40,4 @@ DNS_EVERY=0  TCP_EVERY=0  TLS_EVERY=0  PUBLIC_IP_CHECK=off  UPDATE_CHECK=off  WE
 
 Scope the rules to DropTrace's service rather than the whole machine: on Linux it runs as the `droptrace` user (`meta skuid "droptrace"` in nftables), on Windows as the service `droptrace` (`New-NetFirewallRule -Service droptrace`). Allow the outbound rows above that you use and block the rest for that user or service. The Wiki has complete rule sets.
 
-Local only, never sent anywhere: the adapter and Wi-Fi state, and the clock check (Windows asks its own `w32tm`). The [Viewer](viewer.md) makes no connections at all.
+Local only, never sent anywhere: the adapter and Wi-Fi state, and the clock check (Windows asks its own `w32tm`). The [Viewer](viewer.md) makes no connections at all; the [one in the browser](viewer.md#in-your-browser) loads its own page from `paultizzone.github.io` and sends nothing.

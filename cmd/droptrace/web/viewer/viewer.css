@@ -1,0 +1,14 @@
+/* The Viewer in the browser: its first page and the "working" bar. The rest
+   is the dashboard's own app.css. */
+.v-open { max-width: 640px; margin: 24px auto; padding: 24px; }
+.v-open h1 { margin: 0 0 8px; font-size: 20px; }
+.v-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 18px 0; padding: 30px 16px; border: 2px dashed var(--border); border-radius: 10px; background: var(--surface-2); cursor: pointer; }
+.v-drop.over, .v-drop:focus-within { border-color: var(--accent); }
+.v-drop.busy { cursor: default; opacity: 0.6; }
+.v-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.v-msg { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); }
+.v-msg.bad { background: var(--bad-bg); }
+.v-notes { margin: 0; padding-left: 18px; }
+.v-notes li { margin: 6px 0; }
+#v-working { position: fixed; left: 50%; bottom: 18px; z-index: 40; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+#v-working progress { display: block; width: 100%; height: 6px; margin-top: 6px; accent-color: var(--accent); }
