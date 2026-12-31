@@ -28,6 +28,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Fixed
 
+- Finished speed tests, link drops, link speed changes and address changes no longer show as still going (a **NOW** badge in Recent events, "still going" in the report's What was measured) (#171).
+- The Viewer's Speed test card shows the latest test in an evidence ZIP or a ZIP of logs, instead of saying there are none (#171).
 - Reports made in the Viewer no longer give the Viewer's own network link and version as the monitored computer's: the link says "not known" when the export doesn't have it, and the version is the one that recorded the logs (#169).
 - In the Viewer, a dropout or problem that was still going when the logs end is timed up to then, not up to when you open the file (#169).
 - Two Viewers open in the browser at once no longer shut each other out (#155).

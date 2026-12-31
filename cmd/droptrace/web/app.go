@@ -420,7 +420,12 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("/api/diagnostics/compare", a.diagnosticsCompare)
 	mux.HandleFunc("/api/speedtests", func(rw http.ResponseWriter, r *http.Request) {
 		cfg, _ := a.Config()
-		list := analyser.LoadSpeedTests(cfg.LogDir)
+		var list []*logstore.SpeedResult
+		if a.Viewer != nil {
+			list = a.Viewer.SpeedTests()
+		} else {
+			list = analyser.LoadSpeedTests(cfg.LogDir)
+		}
 		if list == nil {
 			list = []*logstore.SpeedResult{}
 		}

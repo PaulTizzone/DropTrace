@@ -65,7 +65,7 @@ func (a *Analyser) adapterHealth(t time.Time, h logstore.AdapterHealth) {
 		if len(a.links) > 200 {
 			a.links = a.links[len(a.links)-200:]
 		}
-		a.event(t, logstore.Rec{Type: "adapter_health", ID: ls.id, Start: t.Unix(), Title: "Network adapter link dropped briefly: " + h.Adapter, Target: h.Adapter, Detail: detail})
+		a.event(t, logstore.Rec{Type: "adapter_health", ID: ls.id, Title: "Network adapter link dropped briefly: " + h.Adapter, Target: h.Adapter, Detail: detail})
 		a.Eng.Signal(t, config.WatchAdapter, config.CondGoesDown, true, true, h.Adapter+" ("+detail+")")
 	case "link":
 		if h.WasMbps == 0 {
@@ -73,7 +73,7 @@ func (a *Analyser) adapterHealth(t time.Time, h logstore.AdapterHealth) {
 		}
 		d := linkSpeed(h.Mbps, h.Duplex) + " (was " + linkSpeed(h.WasMbps, h.WasDuplex) + ")"
 		a.note(t, h.Adapter+" link speed changed to "+d)
-		a.event(t, logstore.Rec{Type: "adapter_health", Start: t.Unix(), Title: "Network adapter link speed changed: " + h.Adapter, Target: h.Adapter, Detail: d})
+		a.event(t, logstore.Rec{Type: "adapter_health", Title: "Network adapter link speed changed: " + h.Adapter, Target: h.Adapter, Detail: d})
 	case "errors":
 		// Errors are counted once a minute, and only near a dropout are they
 		// shown: a cable with a few errors a minute would fill the events.
@@ -102,7 +102,7 @@ func (a *Analyser) address(t time.Time, ad logstore.Address) {
 	}
 	d := list(ad.Now) + " (was " + list(ad.Was) + ")"
 	a.note(t, ad.Adapter+" "+what+" changed to "+d)
-	a.event(t, logstore.Rec{Type: "address", Start: t.Unix(), Title: title + ad.Adapter, Target: ad.Adapter, Detail: d})
+	a.event(t, logstore.Rec{Type: "address", Title: title + ad.Adapter, Target: ad.Adapter, Detail: d})
 }
 
 // adapterEvidence is what the adapter said around a dropout: its traffic in
