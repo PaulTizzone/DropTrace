@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>DropTrace</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 18h5l3-8 5 14 3-6h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="viewer/static/app.css">
+<style>
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 20px 0; }
+  .two .card { margin: 0; padding: 20px; }
+  .two h2 { margin: 0 0 6px; }
+  .two p { margin: 0 0 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DropTrace</h1>
+  <p>DropTrace logs internet dropouts as evidence an ISP will accept. These two pages run in your browser: nothing you open or type in them leaves it.</p>
+  <div class="two">
+    <div class="card">
+      <h2>Viewer</h2>
+      <p>Look at logs from another computer: open an export and see the dashboard, read-only.</p>
+      <a class="btn primary" href="viewer/">Open the Viewer</a>
+    </div>
+    <div class="card">
+      <h2>Configurator</h2>
+      <p>Make the settings files for a computer, server or Docker container.</p>
+      <a class="btn primary" href="configurator/">Open the Configurator</a>
+    </div>
+  </div>
+  <p class="muted small">To install DropTrace, and for its documentation: <a href="https://github.com/PaulTizzone/droptrace">github.com/PaulTizzone/droptrace</a>.</p>
+</main>
+</body>
+</html>

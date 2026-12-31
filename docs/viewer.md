@@ -2,7 +2,7 @@
 
 The Viewer shows DropTrace logs from another computer in the same dashboard as the desktop app: **Overview**, **Details**, **Logs** and **Export**, read-only. Use it when the logs were recorded somewhere without a dashboard (the CLI, a server with its web page off, Docker) or when you want to look at them on another machine, or hand them to someone who doesn't have DropTrace installed.
 
-Nothing is sent anywhere, and the files you open are never changed. Install it, or run it portable without installing anything.
+Nothing is sent anywhere, and the files you open are never changed. Install it, run it portable without installing anything, or [use it in your browser](#in-your-browser).
 
 > **More detail:** the [Viewer page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Viewer) has the AppImage and file-dialog troubleshooting, what's in a Viewer export, how files are unpacked and where it shows.
 
@@ -34,6 +34,15 @@ Releases list each file's SHA-256 in `SHA256SUMS`, with [signed build provenance
 Every other edition has the Viewer built in too: `droptrace viewer FILE`.
 
 If the AppImage won't start (an error about FUSE), run it with `--appimage-extract-and-run` or install `fuse3`. Picking a file needs `kdialog` or `zenity`; otherwise give the file on the command line.
+
+### In your browser
+
+**<https://paultizzone.github.io/DropTrace/viewer/>** is the Viewer as a web page, with nothing to download or install: choose a file, or drop it on the page. It's DropTrace itself, built for WebAssembly, so the dashboard and every export come out the same.
+
+- **The file stays in the browser.** It's read into the page's memory, never uploaded, and it's gone when you close or reload the page. The page may only talk to its own address, for its own files, and the part that reads your file can't use the network at all.
+- **Up to 31 days of logs and a 100 MB file.** Bigger ones are refused: use the Viewer for Windows or Linux, or export a shorter period.
+- **It's much slower than the installed Viewer.** Opening a file takes up to a minute, 7 days one or two minutes, and 30 days around 10 minutes. It shows how far it's got, and the page stays usable. Each day is worked out once, so asking for it again is quick.
+- It opens ZIP and `.tar.gz` files, not folders. It's always the latest release's version. It needs a current browser (WebAssembly), and up to about 1 GB of memory for a month of logs.
 
 ## Make a Viewer export
 
@@ -77,7 +86,7 @@ From the **Export** tab you can make every export again from what you're viewing
 
 ### Where it shows
 
-On **Windows** the dashboard opens in its own WebView2 window (or your browser, where WebView2 is missing), and so does the **Flatpak** (a WebKitGTK window). Everywhere else on **Linux** (and with `--browser`) it opens in your browser, served on `127.0.0.1` only, on a random port, behind a one-time key, and stops a few minutes after you close the page; `--no-open` just prints the address. Files are unpacked into a private temporary folder that's deleted when the Viewer closes ([how](https://github.com/PaulTizzone/droptrace/wiki/Viewer#where-it-shows)).
+On **Windows** the dashboard opens in its own WebView2 window (or your browser, where WebView2 is missing), and so does the **Flatpak** (a WebKitGTK window). Everywhere else on **Linux** (and with `--browser`) it opens in your browser, served on `127.0.0.1` only, on a random port, behind a one-time key, and stops a few minutes after you close the page; `--no-open` just prints the address. Files are unpacked into a private temporary folder that's deleted when the Viewer closes; [in your browser](#in-your-browser) they're unpacked in the page's memory instead ([how](https://github.com/PaulTizzone/droptrace/wiki/Viewer#where-it-shows)).
 
 ## Limits
 

@@ -40,11 +40,12 @@ jobs:
           for f in droptrace.conf events.conf report.conf secrets.conf; do diff -u $f /tmp/$f; done
       - name: Build every CLI program
         run: sh build.sh --all
-      - name: Build the Configurator (WebAssembly) and check it in Node
+      - name: Build the website (the Configurator and the Viewer, WebAssembly) and check it in Node
         run: |
           GOOS=js GOARCH=wasm go vet ./cmd/droptrace
-          configurator/build.sh
-          node configurator/smoke-test.js dist/configurator
+          GOOS=js GOARCH=wasm go vet -tags webviewer ./cmd/droptrace
+          website/build.sh
+          website/test.sh
       - name: Build the Viewer AppImages
         run: |
           bash packaging/linux/build-appimage.sh v0.0.0-ci amd64
@@ -186,7 +187,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shell syntax
         run: |
-          for f in install.sh build.sh .github/release-notes.sh packaging/linux/*.sh packaging/windows/devvm/*.sh configurator/*.sh; do
+          for f in install.sh build.sh .github/release-notes.sh packaging/linux/*.sh packaging/windows/devvm/*.sh configurator/*.sh website/*.sh; do
             sh -n "$f" 2>/dev/null || bash -n "$f" || exit 1
           done
 

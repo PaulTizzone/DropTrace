@@ -60,6 +60,8 @@ go test ./... && go test -tags web ./...            # every change
 gofmt -l cmd/                                        # every Go change: must print nothing (CI fails on it; tests and vet don't notice)
 GOOS=windows go vet ./cmd/droptrace                  # Windows code touched
 GOOS=js GOARCH=wasm go vet ./cmd/droptrace           # shared or settings code touched
+GOOS=js GOARCH=wasm go vet -tags webviewer ./cmd/droptrace  # the Viewer in the browser: analyser or web code touched
+website/build.sh && website/test.sh                  # the website (Configurator, Viewer in the browser) touched
 go run -tags preview ./cmd/droptrace preview         # dashboard with simulated data, http://127.0.0.1:8765
 CGO_ENABLED=1 go vet -tags gui ./cmd/droptrace/...   # Linux desktop app (GTK) touched
 ```

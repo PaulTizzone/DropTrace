@@ -3,14 +3,17 @@
    and is answered inside the same process: there's no web server and nothing
    on the network. Windows' window is WebView2 (window.chrome.webview); the
    Linux window is WebKitGTK (window.webkit.messageHandlers.dt, with replies
-   arriving through window.__dtReceive). Opened any other way (the server's
-   web page, or the preview used for testing), it uses ordinary fetch(). */
+   arriving through window.__dtReceive). In the Viewer on the website, a worker
+   in the page answers (window.DT_VIEWER, viewer/viewer.js). Opened any other
+   way (the server's web page, or the preview used for testing), it uses
+   ordinary fetch(). */
 "use strict";
 
 const NT = (() => {
   const wv = window.chrome && window.chrome.webview;
   const gtk = !wv && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.dt;
   const app = wv || gtk || null;
+  const viewer = !app && window.DT_VIEWER || null;
   let seq = 0;
   const pending = new Map();
   function receive(data) {
@@ -44,6 +47,7 @@ const NT = (() => {
   }
   async function request(method, path, body) {
     const text = body === undefined ? "" : JSON.stringify(body);
+    if (viewer) return viewer.request(method, path, text);
     if (!app) {
       const headers = { "Content-Type": "application/json", "X-DropTrace": "1" }; // the web page refuses a POST without both (#80)
       if (Date.now() - touched > 10000) headers["X-DropTrace-Idle"] = "1";
@@ -64,6 +68,7 @@ const NT = (() => {
   }
   return {
     inApp: !!app,
+    saves: !!(app || viewer), // an export is saved by save(), not by following its link
     get: path => json("GET", path),
     post: (path, body) => json("POST", path, body || {}),
     // Native things the app does for the page: dialogs, UAC, tests.
@@ -74,7 +79,7 @@ const NT = (() => {
     restarting: why => { signedOutWhy = why; },
     // Save a graph's picture (graphs.js), as {graph, from, to, png}: only in the app.
     saveImage: img => call({ op: "save-image", body: JSON.stringify(img) }),
-    save: path => (app ? call({ op: "save", path }) : (window.location.href = path, Promise.resolve({ ok: true, file: "" }))),
+    save: path => (viewer ? viewer.save(path) : app ? call({ op: "save", path }) : (window.location.href = path, Promise.resolve({ ok: true, file: "" }))),
   };
 })();
 
@@ -103,7 +108,7 @@ document.addEventListener("click", async e => {
   const href = a.getAttribute("href");
   if (href.startsWith("/export/")) {
     e.preventDefault();
-    if (!NT.inApp) { window.location.href = href; return; }
+    if (!NT.saves) { window.location.href = href; return; }
     a.classList.add("busy");
     try {
       const r = await NT.save(href);

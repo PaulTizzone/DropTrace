@@ -280,3 +280,31 @@ func TestViewerBackslashZip(t *testing.T) {
 		t.Errorf("info %+v", src.Info)
 	}
 }
+
+// The Viewer in the browser opens less: too many days, or too much unpacked,
+// is refused with what to do instead (#164).
+func TestLimitViewer(t *testing.T) {
+	days, file, total := viewerMaxDays, viewerMaxFile, viewerMaxTotal
+	defer func() { viewerMaxDays, viewerMaxFile, viewerMaxTotal, viewerBigger = days, file, total, "" }()
+	day := "[2026-12-04 10:00:00 +1100] START DropTrace v9 (cli), log format 3\n"
+	z := func(n int) string {
+		files := map[string]string{}
+		for i := range n {
+			files["logs/droptrace-"+time.Date(2026, 10, 1+i, 0, 0, 0, 0, time.UTC).Format("2006-01-02")+".log"] = day
+		}
+		return writeTestZip(t, files)
+	}
+	LimitViewer(31, 1<<20, "use the other one")
+	src, err := OpenViewerSource(z(33)) // 31 days, a part day and the day before
+	if err != nil {
+		t.Fatalf("33 day files: %v", err)
+	}
+	src.Close()
+	if _, err := OpenViewerSource(z(34)); err == nil || !strings.HasSuffix(err.Error(), "34 days of logs, and this Viewer opens up to 31: use the other one") {
+		t.Errorf("34 day files: %v", err)
+	}
+	LimitViewer(31, 100, "use the other one")
+	if _, err := OpenViewerSource(z(2)); err == nil || !strings.HasSuffix(err.Error(), "unpacked: use the other one") {
+		t.Errorf("too much unpacked: %v", err)
+	}
+}
