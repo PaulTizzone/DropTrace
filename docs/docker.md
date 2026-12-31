@@ -25,7 +25,7 @@ Then open `https://<host's IP>/` and accept the self-signed certificate once (`d
 
 ## Docker Compose (recommended)
 
-Download [docker-compose.yml](../docker-compose.yml) (or make one with the [Configurator](configurator.md)), change its `environment:` section if you like, and give the web page a password in `.env` beside it (Compose won't start without one). The user name is `droptrace` (`DT_WEB_USER`). The `read` line above keeps the password out of your command line and shell history. The page is read-only in Docker: settings change in `docker-compose.yml`.
+Download [docker-compose.yml](../docker-compose.yml) (or make one with the [Configurator](configurator.md)), change its `environment:` section if you like, and give the web page a password in `.env` beside it (Compose won't start without one). The user name is `droptrace` (`DT_WEB_USER`). The `read` line above keeps the password out of your command line and shell history. The page is read-only until you turn on [speed tests and Settings](#speed-tests-and-settings-on-the-web-page); settings always change in `docker-compose.yml`.
 
 ## Settings and data
 
@@ -38,6 +38,15 @@ Download [docker-compose.yml](../docker-compose.yml) (or make one with the [Conf
 | Two-step sign-in | `docker exec -it droptrace droptrace web-mfa setup --print` shows the secret for your authenticator app, asks for a code, then prints the recovery codes and two lines for `.env`. Turn on the `DT_WEB_TOTP_SECRET` and `DT_WEB_RECOVERY_CODES` lines in `docker-compose.yml` and `docker compose up -d`. To turn it off (a lost phone), take them out again. |
 | Health | `droptrace healthcheck` every 30 seconds; `docker ps` shows `healthy`. |
 | Security | Root inside the container by default, but every capability dropped except `NET_RAW` and `NET_BIND_SERVICE`, no-new-privileges, a read-only filesystem apart from `/data`, and memory, CPU and process limits ([why root](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside-by-default)). Or [as another user](#running-as-another-user), with no capabilities. |
+
+## Speed tests and Settings on the web page
+
+Off until you ask for it: uncomment `DT_WEB_SETTINGS: "on"` in `docker-compose.yml`, then `docker compose up -d`. Anyone signed in to the page can then:
+
+- **run a speed test** from the Overview's card, with Cloudflare or your LibreSpeed server, and **Re-measure** the baseline;
+- **see and try out the settings.** Nothing is saved, as a container's settings are its environment variables. Change what you like on the Settings page, use its **Test** buttons, then **Show the lines to copy** lists only what to add, replace or remove: as Compose lines, as names and values (for a form such as TrueNAS's or Portainer's), or as `docker run` options. They're used once the container starts again.
+
+It needs the page's login: with `DT_WEB_NO_LOGIN` the page stays read-only. Secrets are never shown or typed there: the lines have a place for each, and its value goes in `.env`. Only the environment variable turns it on, not a `droptrace.conf` in `/config`.
 
 ## Running as another user
 

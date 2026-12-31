@@ -309,6 +309,7 @@ var composeSkip = map[string]bool{"LOG_DIR": true, "TIMEZONE": true, "WEB_PORT":
 
 // composeHints are shown, commented out, when they're at their defaults.
 var composeHints = []struct{ Key, Comment string }{
+	{"WEB_SETTINGS", "Speed tests, Re-measure and a Settings page for anyone signed in. Settings\nsaves nothing: it shows the lines to copy into this file:"},
 	{"WEB_LOGIN_ATTEMPTS", ""},
 	{"WEB_LOGIN_LOCKOUT", ""},
 	{"WEB_SESSION_IDLE", ""},

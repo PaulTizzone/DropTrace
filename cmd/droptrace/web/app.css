@@ -548,6 +548,15 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 /* A rule that can't be turned off: "On", greyed out, the size of a .switch. */
 .switch-fixed { flex: none; box-sizing: border-box; width: 38px; height: 22px; border-radius: 999px; background: var(--border); color: var(--text-2); font-size: 11px; font-weight: 650; line-height: 22px; text-align: center; cursor: default; }
 .note-list { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+
+/* Docker's Settings: the lines to copy (#176) */
+.dlg.lines-dlg { width: min(760px, 100%); }
+.lines-dlg .seg { align-self: flex-start; }
+.lines-group h3 { margin: 8px 0 6px; font-size: 13px; }
+.lines-block { display: flex; gap: 8px; align-items: flex-start; }
+.lines-text { flex: 1; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; font-size: 12px; }
+.lines-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.lines-table th, .lines-table td { text-align: left; padding: 5px 8px 5px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; vertical-align: top; }
 .note .set-intro-btns { margin-top: 6px; }
 .switch:disabled { opacity: 0.55; cursor: not-allowed; }
 

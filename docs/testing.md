@@ -61,6 +61,7 @@ Once it's published, before the release counts as done:
 - [x] CLI: `check`, `set --stdin`, `profile`, every `export` format (v0.5.1-beta)
 - [x] `export viewer` from the server and the CLI, opened in the Viewer on another machine: same numbers, checksums all match (v0.5.1-beta)
 - [ ] Docker with a Compose file from the Configurator (a few settings changed, an alert channel with its URL in `.env`): it starts and uses them
+- [ ] Docker with `DT_WEB_SETTINGS: "on"`: a speed test and Re-measure from the page, Settings' Test buttons, and the lines from **Show the lines to copy** pasted into `docker-compose.yml` give the settings chosen; without it, or with no login, the page is read-only
 - [ ] Docker with Compose: every capability dropped but two, read-only filesystem, a long PDF and ZIP export within the 256 MB limit, logs in `./data/default/`, a second container with `DT_PROFILE`, and the start-up warning for files from before profiles
 
 ### Red Hat Enterprise Linux 10

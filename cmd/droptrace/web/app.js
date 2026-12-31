@@ -29,7 +29,8 @@ function el(tag, attrs, ...kids) {
 
 // canChange: this page may change things (Settings, Profiles, the speed
 // test, Re-measure): the desktop apps, and the web page while it may save
-// (WEB_SETTINGS, #80). Never the Viewer.
+// (WEB_SETTINGS, #80). In Docker nothing is saved: Settings prints lines to
+// copy instead (web_print, #176). Never the Viewer.
 function canChange(s) { return !!s && !s.viewer && (!s.web_page || !!s.web_settings); }
 
 // waitForService: after a save from the web page that restarts it, the
@@ -778,6 +779,7 @@ function renderStatus() {
   $("#foot-ver").textContent = "DropTrace " + s.version + (s.edition ? " (" + s.edition + ")" : "");
   const server = !!s.web_page;
   $("#foot-note").textContent = s.viewer ? "DropTrace Viewer: shows " + s.viewer.file + " read-only. Nothing is changed or uploaded."
+    : server && s.web_print ? "Web page with a login" + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ". Speed tests run here, and Settings shows the lines to copy into docker-compose.yml. Keep the page on your own network."
     : server && s.web_settings ? "Web page with a login" + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ". Settings can be changed here: treat its password like an administrator's, and keep the page on your own network."
     : server ? "Read-only page " + (s.web_login ? "with a login" : "with no login") + (location.protocol === "https:" ? ", over HTTPS" : ", over plain HTTP") + ": keep it on your own network." +
       (s.web_settings_no ? " Settings can't be changed here: " + s.web_settings_no + "." : "")

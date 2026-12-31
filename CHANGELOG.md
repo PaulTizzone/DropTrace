@@ -8,6 +8,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Added
 
+- **Docker: speed tests and Settings on the web page**, off until you set `DT_WEB_SETTINGS: "on"`. Signed in, you can run a speed test, Re-measure, and try out any setting with its Test button. A container can't save its own settings, so **Show the lines to copy** lists just the variables to add, replace or remove: for `docker-compose.yml`, for a form such as TrueNAS's or Portainer's, or for `docker run`. Secrets are never shown ([Docker](docs/docker.md#speed-tests-and-settings-on-the-web-page), #176).
 - **A guide to installing on TrueNAS SCALE** as a custom app, with the wizard or by pasting YAML: the dataset to make, a port that doesn't clash with TrueNAS's own, and limits on the logs (90 days and 1024 MiB, both easy to change) ([TrueNAS SCALE](docs/truenas.md), #174).
 - **What each number means:** the blocks at the top of Overview and Details have an (i): hover, tap or use Tab for what's counted, how, what's left out and what it's useful for, with the limits in use. In the apps, the web page and the Viewer (#168).
 

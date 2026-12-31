@@ -11,7 +11,7 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 | **Diagnostics** | Your own record: what you tried, what was going on, and notes, as a history ([below](#diagnostics)). |
 | **Logs** | The raw, events and system logs for any period, filtered and searchable, with a download of what's shown. |
 | **Export** | Every download below, for any period. |
-| **Settings** | Desktop apps only: [Windows: Settings](windows.md#settings). |
+| **Settings** | The desktop apps ([Windows: Settings](windows.md#settings)), and the web page while `WEB_SETTINGS` is on ([server](server.md#settings-from-the-web-page), [Docker](docker.md#speed-tests-and-settings-on-the-web-page)). |
 
 **What a number counts:** each block at the top of Overview and Details has an **(i)**. Hover over the block, tap it, or reach the (i) with Tab for what's counted, what's left out, the limits it used and what it's useful for.
 

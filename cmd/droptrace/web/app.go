@@ -254,8 +254,8 @@ func (a *App) Routes() http.Handler {
 		}
 		s.WebPage = a.ReadOnly && a.Viewer == nil
 		s.WebLogin = a.webLogin
-		s.WebSettings, s.WebSettingsNo = a.webSave.On, a.webSave.Why
-		if !a.Fixed || (a.webSave.On && !config.CfgExplicit) {
+		s.WebSettings, s.WebSettingsNo, s.WebPrint = a.webSave.On, a.webSave.Why, a.webSave.Print
+		if !a.Fixed || (a.webSave.On && !a.webSave.Print && !config.CfgExplicit) {
 			s.Profile, s.ActiveProfile, s.Profiles = config.ProfileOf(a.Path()), config.ActiveProfile(), config.ListProfiles()
 			if s.Profile != s.ActiveProfile {
 				s.Stale = true // not being monitored: its status file is history
@@ -440,7 +440,7 @@ func (a *App) Routes() http.Handler {
 		mux.HandleFunc("/app/diagnostics", a.diagnosticsChange)
 	}
 	if a.ReadOnly {
-		if a.webSave.On { // the service's web page, saving through the root helper (#80)
+		if a.webSave.On { // the service's web page, saving through the root helper (#80), or printing in Docker (#176)
 			a.measureRoutes(mux)
 			mux.HandleFunc("/app/settings", a.settingsGet)
 			mux.HandleFunc("/app/settings/check", a.settingsCheck)

@@ -20,6 +20,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 )
 
@@ -31,14 +32,27 @@ import (
 // makes and the web page's fences (config.WebSaveCheck), which the helper
 // makes again. The speed test and Re-measure run in the service itself, and
 // the baseline is saved in its own log folder.
+//
+// In Docker nothing can be saved: the settings are the container's
+// environment. There the page is off until DT_WEB_SETTINGS=on, and Settings
+// prints the lines to copy into docker-compose.yml instead (#176).
 
 // webSaveMaxBody is the most a request from the page may send.
 const webSaveMaxBody = 64 << 10
 
 // WebSaveState is whether the web page may save, and why not, for the page.
 type WebSaveState struct {
-	On  bool   `json:"on"`
-	Why string `json:"why,omitempty"` // why it can't, when WEB_SETTINGS is on
+	On    bool   `json:"on"`
+	Why   string `json:"why,omitempty"`   // why it can't, when WEB_SETTINGS is on
+	Print bool   `json:"print,omitempty"` // in Docker: Settings prints lines to copy, and nothing is saved
+}
+
+// dockerOptIn says DT_WEB_SETTINGS is set to on: WEB_SETTINGS is on by
+// default, but in Docker the page stays read-only until it's asked for
+// (Paul, 2026-12-31). A droptrace.conf in /config lists every setting with
+// its default, so only the environment counts.
+func dockerOptIn(cfg *config.Config) bool {
+	return cfg.WebSettings && strings.HasPrefix(cfg.Sources["WEB_SETTINGS"], "environment")
 }
 
 // webSaveState says whether this web page may save: WEB_SETTINGS on, a
@@ -49,6 +63,12 @@ func webSaveState(cfg *config.Config) WebSaveState {
 		return WebSaveState{}
 	case cfg.WebNoLogin || !cfg.WebHasLogin():
 		return WebSaveState{Why: "saving from the web page needs its login"}
+	}
+	if platform.Docker() {
+		if !dockerOptIn(cfg) {
+			return WebSaveState{Why: "in Docker they come from docker-compose.yml. DT_WEB_SETTINGS: \"on\" in it turns on speed tests, Re-measure and Settings here"}
+		}
+		return WebSaveState{On: true, Print: true}
 	}
 	if ok, why := system.WebSaveAvailable(); !ok {
 		return WebSaveState{Why: why}
@@ -108,7 +128,18 @@ func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	str := func(k string) string { v, _ := in[k].(string); return strings.TrimSpace(v) }
 	by := s.user + " from " + s.lock.client(r)
 	out := map[string]any{}
+	// Docker's page prints its settings and saves none; no other page prints.
+	allowed := what != "print-settings"
+	if s.a.webSave.Print {
+		allowed = what == "print-settings" || printNative(what)
+	}
+	if !allowed {
+		http.Error(rw, "the web page can't do that here", http.StatusNotFound)
+		return
+	}
 	switch what {
+	case "print-settings":
+		out = s.printSettings(in)
 	case "save-settings":
 		out = s.saveSettings(r, in, by)
 	case "profile":
@@ -195,10 +226,15 @@ func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	WriteJSON(rw, out)
 }
 
-// saveSettings checks the Settings page's values as the desktop app does,
-// then with the web page's fences, and has the helper save them.
-func (s *webSaver) saveSettings(r *http.Request, in map[string]any, by string) map[string]any {
-	out := map[string]any{}
+// printNative: what the page may ask for besides saving settings, in Docker
+// as anywhere: the tests, and Re-measure's baseline, which the service saves
+// in its own log folder.
+func printNative(what string) bool {
+	return what == "save-baseline" || strings.HasPrefix(what, "test-")
+}
+
+// pageValues are the Settings page's values in a request.
+func pageValues(in map[string]any) map[string]string {
 	values := map[string]string{}
 	if m, ok := in["values"].(map[string]any); ok {
 		for k, v := range m {
@@ -207,8 +243,31 @@ func (s *webSaver) saveSettings(r *http.Request, in map[string]any, by string) m
 			}
 		}
 	}
+	return values
+}
+
+// printSettings checks the Settings page's values with the program's own
+// rules and answers with the environment variables that make the changes
+// (#176). Nothing is saved, and no secret is in them.
+func (s *webSaver) printSettings(in map[string]any) map[string]any {
+	cfg, _ := s.a.Config()
+	if cfg == nil {
+		return map[string]any{"error": "the settings can't be read"}
+	}
+	changes, check := cfg.RunningChanges(pageValues(in))
+	if _, err := config.BuildConfig(check, false); err != nil {
+		return map[string]any{"errors": config.ErrorsByKey(err)}
+	}
+	files, _, _ := config.FileValues(s.a.Path())
+	return map[string]any{"ok": true, "lines": cfg.EnvLines(changes, files)}
+}
+
+// saveSettings checks the Settings page's values as the desktop app does,
+// then with the web page's fences, and has the helper save them.
+func (s *webSaver) saveSettings(r *http.Request, in map[string]any, by string) map[string]any {
+	out := map[string]any{}
 	path := s.a.Path()
-	changes, check := config.PendingSettings(path, values)
+	changes, check := config.PendingSettings(path, pageValues(in))
 	if len(changes) == 0 {
 		out["ok"], out["nothing"] = true, true
 		return out

@@ -193,7 +193,8 @@
       { key: "WEB_NO_LOGIN", label: "Login", type: "seg", options: [["no", "Required"], ["yes", "None (anyone who can reach it)"]], more: true, showIf: webMore,
         note: "With no login, anyone on your network sees the page (your public IP, router and route), and its reports leave your service details out." },
       { key: "WEB_SETTINGS", label: "Settings from the page", type: "toggle", more: true, showIf: webLogin,
-        note: "Lets someone signed in change the settings and profiles, run a speed test and re-measure, as here. Its login then counts like an administrator's password. Off: the page is read-only." },
+        note: () => PRINT() ? "Lets someone signed in run a speed test, re-measure, and see this page. Off: the page is read-only."
+          : "Lets someone signed in change the settings and profiles, run a speed test and re-measure, as here. Its login then counts like an administrator's password. Off: the page is read-only." },
       { key: "WEB_LOGIN_ATTEMPTS", label: "Wrong logins before lockout", type: "number", min: 0, max: 1000, more: true, showIf: webLogin },
       { key: "WEB_LOGIN_LOCKOUT", label: "Lockout", type: "text", placeholder: "1h", more: true, showIf: webLogin },
       { key: "WEB_SESSION_IDLE", label: "Sign out when unused for", type: "text", placeholder: "15m", more: true, showIf: webLogin,
@@ -211,6 +212,7 @@
       if (!S.data || S.data.user_mode || !S.data.can_save) return SECTIONS; // the Flatpak has no service, so no web page
       const out = SECTIONS.slice();
       out.splice(out.findIndex(s => s.id === "storage"), 0, DESKTOP_WEB_SECTION);
+      if (PRINT()) return out.map(s => s === DESKTOP_WEB_SECTION ? Object.assign({}, s, { intro: "This page. Anyone with its login can see your public IP, router and route, download the reports, run speed tests and see these settings." }) : s);
       return out;
     }
     const out = SECTIONS.map(s => s.id === "alerts" ? Object.assign({}, s, { intro: s.intro + " A channel's URL, token or password is a secret, so it's set on the machine, never here." }) : s);
@@ -297,10 +299,18 @@
   // The service's web page, saving through DropTrace's settings helper (#80):
   // what it can't change, and secrets only over HTTPS.
   const WEB = () => (S.data && S.data.web) || null;
+  // In Docker nothing can be saved: Settings prints the DT_ lines to copy (#176).
+  const PRINT = () => !!(WEB() && WEB().print);
   const SECRET_FIELDS = ["WEB_PASSWORD"];
   function webLocked(key) {
     const w = WEB();
     if (!w) return "";
+    if (w.print) {
+      if (w.fixed && w.fixed[key]) return capFirst(w.fixed[key]) + ".";
+      if (key === "WEB_PASSWORD") return "A secret, so it's never typed or shown here: change DROPTRACE_PASSWORD in .env, beside docker-compose.yml.";
+      if (/^ALERT_\d_(URL|TOKEN|PASSWORD)$/.test(key)) return "A secret (" + secretState(key) + "), so it's never typed or shown here: it goes in .env as DROPTRACE_" + key + ". The lines to copy have a place for it.";
+      return "";
+    }
     if (w.fixed && w.fixed[key]) return capFirst(w.fixed[key]) + ". On the computer: droptrace set " + key + "=…";
     if ((SECRET_FIELDS.includes(key) || /^ALERT_\d_(URL|TOKEN|PASSWORD)$/.test(key)) && !w.secrets) return "Secrets can be changed from the web page only over HTTPS (WEB_TLS on).";
     return "";
@@ -316,7 +326,7 @@
   // a login unless "None" is chosen on purpose.
   function webErrors() {
     const e = {};
-    if (CONF || !sections().includes(DESKTOP_WEB_SECTION) || !webLogin(S.values)) return e;
+    if (CONF || !sections().some(s => s.id === "web") || !webLogin(S.values)) return e;
     if (!String(S.values.WEB_USER || "").trim()) e.WEB_USER = "The web page needs a user name (or choose no login under More).";
     const pw = S.webPw;
     if (pw.a !== pw.b) e.WEB_PASSWORD = "The two passwords don't match.";
@@ -395,6 +405,71 @@
     updateFooter();
   }
 
+  // printLines asks for the environment variables that make the changes, and
+  // shows them to copy (Docker, #176).
+  async function printLines() {
+    await check();
+    if (Object.keys(S.errors).length) { toast("Fix the marked settings first.", "bad"); jumpToFirstError(); return; }
+    if (!dirty()) { toast("Nothing has changed."); return; }
+    try {
+      const r = await NT.native("print-settings", { values: S.values });
+      if (r.errors) { S.errors = r.errors; showErrors(); toast("Fix the marked settings first.", "bad"); jumpToFirstError(); }
+      else if (r.error) toast(r.error, "bad");
+      else linesDialog(r.lines || []);
+    } catch (e) { toast("Couldn't make the lines: " + e.message, "bad"); }
+  }
+
+  const LINE_FORMATS = [["compose", "Compose"], ["values", "Names and values"], ["run", "docker run"]];
+  const LINE_GROUPS = [["add", "Add"], ["replace", "Replace the ones with the same name"], ["remove", "Remove"]];
+
+  function linesDialog(lines) {
+    const body = h("div", { class: "dlg-body" });
+    const box = h("div", { class: "card dlg lines-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "lines-dlg-title" },
+      h("h2", { id: "lines-dlg-title", text: "Copy your changes" }), body,
+      h("div", { class: "dlg-btns" }, h("button", { class: "btn primary", onclick: () => close() }, "Close")));
+    const back = h("div", { class: "dlg-back", onclick: e => { if (e.target === back) close(); } }, box);
+    const block = text => {
+      const pre = h("pre", { class: "lines-text mono", tabindex: "0", text });
+      return h("div", { class: "lines-block" }, pre, copyButton(text, pre));
+    };
+    const table = ls => h("table", { class: "lines-table" }, h("thead", null, h("tr", null, h("th", { text: "Name" }), h("th", { text: "Value" }))),
+      h("tbody", null, ls.map(l => {
+        const name = h("span", { class: "mono", text: l.name }), value = h("span", { class: "mono", text: l.value });
+        return h("tr", null, h("td", null, name, " ", copyButton(l.name, name)),
+          h("td", null, l.secret ? h("span", { class: "muted", text: "Your own: a secret, so it isn't shown" }) : l.value === "" ? h("span", { class: "muted", text: "(empty)" }) : [value, " ", copyButton(l.value, value)]));
+      })));
+    function draw() {
+      const fmt = S.lineFormat || "compose";
+      const secrets = lines.filter(l => l.secret && l.action !== "remove");
+      body.replaceChildren(...[
+        h("p", { class: "small", text: "Nothing is saved here: the container's settings are its environment variables. Change these, then start it again." }),
+        segmented(LINE_FORMATS, fmt, v => { S.lineFormat = v; draw(); }),
+        h("p", { class: "small muted", text: {
+          compose: "In docker-compose.yml, under environment: (six spaces in, like the lines there). Then: docker compose up -d",
+          values: "For a form with a name and a value for each variable, such as TrueNAS's or Portainer's. Saving the form starts the container again.",
+          run: "Options for docker run, before the image's name. Stop and remove the container, then run it again with all of its options: the logs stay in /data.",
+        }[fmt] }),
+        ...LINE_GROUPS.map(([action, title]) => {
+          const ls = lines.filter(l => l.action === action);
+          if (!ls.length) return null;
+          return h("section", { class: "lines-group" }, h("h3", { text: title }),
+            action === "remove" ? h("ul", { class: "note-list" }, ls.map(l => h("li", { class: "mono", text: l.name })))
+              : fmt === "values" ? table(ls)
+              : block(ls.map(l => fmt === "run" ? l.run + " \\" : "      " + l.compose).join("\n") + "\n"));
+        }),
+        secrets.length && fmt !== "values" ? h("div", { class: "note warn" }, "Secrets are never shown here. ",
+          fmt === "run" ? "Before docker run, give each one to the shell without it showing: " : "Put each one in .env, beside docker-compose.yml, with your own value: ",
+          h("ul", { class: "note-list" }, secrets.map(l => h("li", { class: "mono", text: fmt === "run" ? "read -rs " + l.name + " && export " + l.name : l.dotenv + "='…'" })))) : null,
+      ].filter(Boolean));
+    }
+    const onKey = e => { if (e.key === "Escape") close(); };
+    function close() { document.removeEventListener("keydown", onKey); back.remove(); }
+    document.addEventListener("keydown", onKey);
+    document.body.append(back);
+    draw();
+    box.querySelector(".seg button").focus();
+  }
+
   // clearRemoved takes the lines of settings DropTrace no longer has out of
   // the files, nothing else: only that key is sent, so other edits on the
   // page stay unsaved (#107). Lines with the person's own dates and notes are
@@ -450,14 +525,15 @@
       h("div", { class: "set-intro-row" },
         h("div", null,
           h("h2", { text: "Settings" }),
-          h("div", { class: "muted small" }, "Saved in ", h("span", { class: "mono", text: d.file }),
+          PRINT() ? h("div", { class: "muted small", text: "What this container is running with" }) : h("div", { class: "muted small" }, "Saved in ", h("span", { class: "mono", text: d.file }),
             " (rules and alerts in ", h("span", { class: "mono", text: (d.files || {})["events.conf"] || "events.conf" }), ")",
             d.exists ? "" : ". Not created yet: the defaults are in use")),
         h("div", { class: "set-intro-btns" },
-          window.openWizard ? h("button", { class: "btn", onclick: () => window.openWizard() }, "Welcome wizard") : null,
+          window.openWizard && !PRINT() ? h("button", { class: "btn", onclick: () => window.openWizard() }, "Welcome wizard") : null,
           NT.inApp ? h("button", { class: "btn", onclick: () => NT.native("open-config").then(r => r.error && toast(r.error, "bad")) }, "View config file") : null)),
       otherProfile() ? h("div", { class: "note warn" }, "These are the settings of the profile " + d.profile + ", which isn't being monitored (" + d.active_profile +
         " is). Saving them doesn't restart anything: they're used once you switch to " + d.profile + ".") : null,
+      PRINT() ? h("div", { class: "note" }, "In Docker the settings are the container's environment variables, so nothing is saved here. Change what you like (it's checked as you go), then Show the lines to copy gives you what to change in docker-compose.yml, or wherever you set them. They're used once the container starts again. Secrets are never shown.") :
       WEB() ? h("div", { class: "note" }, "Saving here hands the changes to DropTrace's settings helper on the computer, which checks them again, saves them into these files only, and restarts the service. " +
         "Settings shown greyed out can be changed only on the computer itself." + (WEB().secrets ? "" : " Secrets (the password, alert channels' URLs and passwords) need HTTPS.")) :
       h("div", { class: "note" }, "Anyone can look around and try changes here. Saving asks for an administrator (" + (S.data.os === "windows" ? "Windows' UAC prompt" : "your desktop's password prompt") + ")" + (otherProfile() ? "" : ", then restarts the service with the new settings") + "."),
@@ -549,7 +625,7 @@
     if (box) {
       box.hidden = !other.length;
       box.replaceChildren(...(other.length ? ["Settings that aren't shown here have problems:", noteList(other.map(([k, m]) => (k === "_" ? "" : k + ": ") + m)),
-        h("div", null, "Fix them in the config file or with: ", h("span", { class: "mono", text: "droptrace set KEY=value" }))] : []));
+        PRINT() ? null : h("div", null, "Fix them in the config file or with: ", h("span", { class: "mono", text: "droptrace set KEY=value" }))].filter(Boolean) : []));
     }
   }
 
@@ -573,15 +649,16 @@
           h("button", { class: "btn primary", disabled: errs > 0, onclick: async () => { await check(); if (Object.keys(S.errors).length) { toast("Fix the marked settings first.", "bad"); jumpToFirstError(); return; } CONF.make(S.values); } }, "Make the files")));
       return;
     }
-    let msg = n ? n + (n === 1 ? " unsaved change" : " unsaved changes") : "No unsaved changes";
+    let msg = n ? n + (PRINT() ? " change" : " unsaved change") + (n === 1 ? "" : "s") : PRINT() ? "Nothing changed" : "No unsaved changes";
     if (errs) msg += " · " + errs + (errs === 1 ? " setting needs fixing" : " settings need fixing");
     f.classList.toggle("show", n > 0 || errs > 0 || S.outside);
     f.replaceChildren(
       h("div", { class: "set-footer-msg" },
-        S.outside ? h("b", { text: "The config file was changed outside this window. " }) : null,
+        !PRINT() && S.outside ? h("b", { text: "The config file was changed outside this window. " }) : null,
         h("span", { text: msg })),
       h("div", { class: "set-footer-btns" },
         h("button", { class: "btn", disabled: (!n && !S.outside) || S.saving, onclick: () => load(true) }, S.outside ? "Reload" : "Discard"),
+        PRINT() ? h("button", { class: "btn primary", disabled: !n || errs > 0, onclick: printLines }, "Show the lines to copy") :
         h("button", { class: "btn primary", disabled: !n || errs > 0 || S.saving || !S.data.can_save, onclick: save },
           h("span", { class: "shield", html: SHIELD }), S.saving ? "Saving…" : "Save")));
   }
@@ -901,6 +978,12 @@
       // here differs from it.
       const vals = result();
       const same = !isNew && Object.entries(vals).every(([k, v]) => isSecretKey(k) ? v === "" : chNorm(k, v) === chNorm(k, (o.saved || o.vals)[k]));
+      if (PRINT() && !same && (d.TYPE !== "email" || (d.SMTP_USER || "").trim())) {
+        testBtn.disabled = false;
+        testOut.className = "test-out small bad";
+        testOut.textContent = "Its secret isn't typed here: test it once it's in .env and the container has started again.";
+        return;
+      }
       const r = await NT.native("test-alert", same ? { n } : { n, values: vals }).catch(e => ({ error: e.message }));
       testBtn.disabled = false;
       testOut.className = "test-out small " + (r.ok ? "good" : "bad");
@@ -1000,7 +1083,7 @@
     return h("div", { class: "rule-row set-field", "data-key": chKey(n, "TYPE") },
       h("span", { class: "badge", text: String(n) }),
       h("div", { class: "rule-main" },
-        h("div", { class: "rule-title" }, h("span", { text: v("NAME") || chTypeName(type) }), h("span", { class: "badge", text: chTypeName(type) }), changed ? h("span", { class: "muted small", text: "unsaved" }) : null),
+        h("div", { class: "rule-title" }, h("span", { text: v("NAME") || chTypeName(type) }), h("span", { class: "badge", text: chTypeName(type) }), changed ? h("span", { class: "muted small", text: PRINT() ? "changed" : "unsaved" }) : null),
         lines.map(t => h("div", { class: "small muted", text: t })),
         warn ? h("div", { class: "small bad", text: warn }) : null,
         h("div", { class: "set-error small", "data-err": chKey(n, "TYPE") })),
@@ -1164,6 +1247,7 @@
       a.addEventListener("input", upd);
       b.addEventListener("input", upd);
       const state = { set: "A password is set.", "not set": "No password is set yet.", unknown: "Only an administrator can see whether one is set." }[saved] || "";
+      if (PRINT()) return h("span", { class: "small muted", text: state });
       return h("div", null, h("div", { class: "row" }, a, b),
         h("div", { class: "small muted", text: state + " It's kept only as a hash, in secrets.conf, and never shown here." }));
     },
@@ -1179,6 +1263,8 @@
           on === "set" ? "On: the web page asks for a code from an authenticator app after the password. " : on === "not set" ? "Off. " : "",
           "Set it up, or turn it off, from the web page's Settings, or on this computer with ", cmd, " (", h("span", { class: "mono", text: "web-mfa off" }), " turns it off).");
       }
+      if (w.print) return h("div", { class: "small muted" }, secretState("WEB_TOTP_SECRET") === "set" ? "On. " : "Off. ",
+        "In Docker it's set up on the host: ", h("span", { class: "mono", text: "docker exec -it droptrace droptrace web-mfa setup --print" }), " gives two lines for .env.");
       const st = w.mfa || {};
       const note = "After the password, the sign-in asks for a code from an authenticator app on your phone (Google or Microsoft Authenticator, Aegis, 1Password…), or a one-time recovery code. Remember me covers both. Prometheus' /metrics still takes the password only.";
       if (!w.secrets) return h("div", { class: "small muted" }, (st.on ? "On. " : "Off. ") + "It can be changed here only over HTTPS; on the computer itself, use ", cmd, ".");
