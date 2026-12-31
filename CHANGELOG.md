@@ -9,6 +9,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Added
 
 - **A guide to installing on TrueNAS SCALE** as a custom app, with the wizard or by pasting YAML: the dataset to make, a port that doesn't clash with TrueNAS's own, and limits on the logs (90 days and 1024 MiB, both easy to change) ([TrueNAS SCALE](docs/truenas.md), #174).
+- **What each number means:** the blocks at the top of Overview and Details have an (i): hover, tap or use Tab for what's counted, how, what's left out and what it's useful for, with the limits in use. In the apps, the web page and the Viewer (#168).
 
 ## v0.11.0-beta - 2026-12-31
 

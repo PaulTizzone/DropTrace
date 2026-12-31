@@ -8,6 +8,8 @@
 
 Incidents, Event log, What was measured, Traceroutes, then No data. The first three show their newest 5, Traceroutes none, until **Show all N** (`shortList` in `app.js`; the button is `aria-expanded` and stays in reach while the list is open). Filters apply first. What's open stays open across refreshes; an open list draws 200 rows at a time as it's scrolled. A graph's mark opens its list as far as it needs. In What was measured, two or more facts in a row with the same "What happened" are one group, counted as one of the 5: when the first started and the last stopped, or "First …, last …" for events with no length, or "still going". The page only: the PDF's list isn't grouped. The report carries the newest 200 traceroutes and says how many there were (`traces_total`).
 
+**What the blocks count (#168).** Each summary block has an (i) that opens an explanation: on hover, tap or keyboard focus; Escape, a second tap or a tap elsewhere closes it. The text is `aboutTile` in `app.js`, filled in with the period's own method (`r.method`) and leaving out what a Viewer without the settings can't know. It must match how `analyser/report.go` works each figure out: change both together. `setTiles` keeps the blocks between refreshes, so what's open stays open.
+
 ## Graphs (#116, Paul 2026-12-22 and 2026-12-25)
 
 - `web/graphs.js` describes each graph once (`GRAPHS`); the small and full-screen versions are both drawn from that, by `drawLine` and `drawBars` in `app.js`.
