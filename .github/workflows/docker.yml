@@ -4,8 +4,10 @@ name: Docker image
 # builds the image for amd64, arm64 and armv7 and publishes it to
 #   ghcr.io/paultizzone/droptrace:<version> and :latest
 # with an SBOM and signed build provenance, which anyone can check:
-#   gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/droptrace
+#   gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/DropTrace \
+#     --signer-workflow PaulTizzone/DropTrace/.github/workflows/build-image.yml
 # Pull requests build it too, without publishing, to catch mistakes early.
+# The building and signing are in build-image.yml.
 on:
   push:
     tags: ["v*"]
@@ -21,62 +23,14 @@ concurrency:
 
 jobs:
   image:
-    runs-on: ubuntu-latest
-    permissions:
+    name: Docker image
+    permissions:             # the most any job in build-image.yml may have; each takes less
       contents: read
-      packages: write      # to publish the image
-      id-token: write      # to sign the build provenance (Sigstore)
-      attestations: write  # to store it with the image
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Log in to the GitHub Container Registry
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Work out the image tags
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/droptrace
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            # Every release is "latest", pre-release versions included (v0.5.0-beta):
-            # the metadata action's automatic latest leaves those out.
-            type=raw,value=latest,enable=${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
-            type=ref,event=pr
-            type=raw,value=manual-${{ github.run_number }},enable=${{ github.event_name == 'workflow_dispatch' && github.ref_type != 'tag' }}
-          labels: |
-            org.opencontainers.image.title=DropTrace
-            org.opencontainers.image.description=DropTrace: logs internet dropouts, works out where they happened, and serves a read-only report page with graphs and PDF/ZIP exports
-            org.opencontainers.image.licenses=GPL-3.0-or-later
-      - name: Build (and publish on a version tag)
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64,linux/arm/v7
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
-          # Only pull request builds use GitHub's build cache: an image that's
-          # published is built from scratch, so a poisoned cache can't reach
-          # it (as in release.yml).
-          cache-from: ${{ github.event_name == 'pull_request' && 'type=gha' || '' }}
-          cache-to: ${{ github.event_name == 'pull_request' && 'type=gha,mode=max' || '' }}
-          no-cache: ${{ github.event_name != 'pull_request' }}
-          # An SBOM and BuildKit's provenance go with the image.
-          sbom: true
-          provenance: mode=max
-      - name: Signed build provenance
-        if: github.event_name != 'pull_request'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/paultizzone/droptrace
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build-image.yml
+    with:
+      version: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
+      publish: ${{ github.event_name != 'pull_request' }}
+      sign: ${{ github.event_name != 'pull_request' }}

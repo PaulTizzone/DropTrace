@@ -13,9 +13,19 @@ name: Release
 #     (docker.yml and pages.yml start from the tag push themselves).
 # Don't publish a release on GitHub's website: with immutable releases, a
 # release published before its files are attached can't be given them.
-# Every file gets signed build provenance (GitHub artifact attestations,
-# signed with Sigstore), and the release carries an SBOM. To check a download:
-#   gh attestation verify FILE --repo PaulTizzone/droptrace
+# The files are built, and their build provenance signed (GitHub artifact
+# attestations, with Sigstore), in build-release.yml, in jobs that can't
+# publish; the release carries an SBOM too. Before anything is published,
+# each file's provenance is checked: that workflow, this commit (#163).
+# To check a download:
+#   gh attestation verify FILE --repo PaulTizzone/DropTrace \
+#     --signer-workflow PaulTizzone/DropTrace/.github/workflows/build-release.yml
+#
+# A rehearsal (Run workflow, with Rehearsal ticked, on any branch) builds
+# everything, the Docker image too, signs and checks the provenance, and
+# stops: no approval, tag, release, published image or website change. It
+# needs no tag. What it signed stays in Sigstore's public log.
+#
 # SHA256SUMS is signed with DropTrace's release key (SHA256SUMS.sig), which the
 # installers and the Windows app's updater check. The key is a secret of the
 # "release" environment, so the publish job waits for Paul to approve it
@@ -30,17 +40,23 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "New version tag, like v0.5.1-beta (made when the release is published, on the branch's newest commit)"
-        required: true
+        description: "New version tag, like v0.5.1-beta (made when the release is published, on the branch's newest commit). A rehearsal can leave it empty."
+        required: false
         type: string
+      rehearsal:
+        description: "Rehearsal: build, sign and check everything, but publish nothing"
+        required: false
+        default: false
+        type: boolean
 
-# Only the publish job may change the release; the build jobs only read.
+# Only the publish job may change the release, and only the provenance job
+# may sign; the jobs that build only read.
 permissions:
   contents: read
 
 # One run per tag at a time.
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ inputs.rehearsal && 'rehearsal-' || '' }}${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -55,12 +71,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
+          REHEARSAL: ${{ inputs.rehearsal }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then tag=$INPUT_TAG; else tag=$GITHUB_REF_NAME; fi
+          if [ "$REHEARSAL" = true ] && [ -z "$tag" ]; then tag=v0.0.0-rehearsal; fi
           if ! printf '%s' "$tag" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
             echo "::error::'$tag' isn't a version tag like v1.0.0 or v0.5.1-beta."
             exit 1
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$REHEARSAL" = true ]; then exit 0; fi # it makes no tag and no release
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] &&
              gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             echo "::error::Tag $tag already exists. Pick a new one (a pushed tag starts its own run)."
@@ -71,8 +92,6 @@ jobs:
             echo "::error::Release $tag is already published."
             exit 1
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.check.outputs.sha }}
@@ -80,158 +99,72 @@ jobs:
       - name: The release notes (the tag's section of CHANGELOG.md)
         env:
           TAG: ${{ steps.check.outputs.tag }}
+          REHEARSAL: ${{ inputs.rehearsal }}
         run: |
+          if [ "$REHEARSAL" = true ]; then echo "A rehearsal needs none."; exit 0; fi
           if ! .github/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"; then
             echo "::error::CHANGELOG.md has no section for $TAG. Rename its '## Unreleased' heading to '## $TAG - YYYY-MM-DD' on main, then run this again (docs/building.md, Releasing)."
             exit 1
           fi
           cat "$RUNNER_TEMP/notes.md"
 
-  cli-server:
-    name: CLI (Linux, every CPU) and the Viewer's Linux packages
+  # Builds every file and signs its provenance, in a workflow of its own.
+  build:
+    name: Build
     needs: prepare
+    permissions:             # the most any job in build-release.yml may have; each takes less
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build-release.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      sha: ${{ needs.prepare.outputs.sha }}
+
+  check:
+    name: Check every file's provenance
+    needs: [prepare, build]
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ needs.prepare.outputs.tag }}
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          go-version: '1.27.5' # pinned for reproducible releases; ci.yml's govulncheck job uses the same
-          cache: false # no build cache in releases: a poisoned cache could reach a release build
-      - name: Test
-        run: go test ./...
-      - name: Build
-        run: VERSION="$TAG" sh build.sh --all
-      # The scripts and RMM scripts are on hold for a complete rewrite, so
-      # releases don't include them for now.
-      - name: The Viewer as a portable AppImage, and as .deb, .rpm and Arch packages
-        run: |
-          sudo apt-get update && sudo apt-get install -y rpm
-          for arch in amd64 arm64; do
-            bash packaging/linux/build-appimage.sh "$TAG" "$arch"
-            bash packaging/linux/build-packages.sh "$TAG" "$arch"
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: linux
-          path: |
-            dist/DropTrace-Viewer-*.AppImage
-            dist/DropTrace-Viewer-*.deb
-            dist/DropTrace-Viewer-*.rpm
-            dist/DropTrace-Viewer-*.pkg.tar.zst
-            dist/droptrace-linux-*
+          path: files
+      - name: They're the files built, and their provenance names build-release.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMS: ${{ needs.build.outputs.sums }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          BUNDLE: ${{ github.workspace }}/files/release-provenance/provenance.sigstore.json
+        run: cd files/release-files && ../../.github/verify-files.sh
 
-  gui-linux:
-    name: Linux desktop app (${{ matrix.arch }})
+  # A rehearsal builds the Docker image too, and signs it, but publishes
+  # nothing. For a release, docker.yml does it once the tag is made.
+  image:
+    name: Docker image (rehearsal)
+    if: inputs.rehearsal
     needs: prepare
-    env:
-      TAG: ${{ needs.prepare.outputs.tag }}
-    strategy:
-      matrix:
-        include:
-          - { arch: amd64, runner: ubuntu-22.04 }
-          - { arch: arm64, runner: ubuntu-22.04-arm }
-    # Built on the oldest supported Ubuntu, so it runs on newer distros too.
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.27.5' # pinned for reproducible releases; ci.yml's govulncheck job uses the same
-          cache: false # no build cache in releases: a poisoned cache could reach a release build
-      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
-      - name: Build
-        run: |
-          VERSION="$TAG" sh build.sh gui
-          mv dist/droptrace-gui "dist/droptrace-gui-linux-${{ matrix.arch }}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gui-linux-${{ matrix.arch }}
-          path: dist/droptrace-gui-linux-*
-
-  flatpak:
-    name: The Viewer's Flatpak (${{ matrix.arch }})
-    needs: prepare
-    env:
-      TAG: ${{ needs.prepare.outputs.tag }}
-    strategy:
-      matrix:
-        include:
-          - { arch: amd64, runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
-    # Built on each CPU itself; the GNOME runtime comes from Flathub.
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-      - run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
-      # Ubuntu 24.04 stops programs making user namespaces, which Flatpak's
-      # sandbox (bwrap) builds in: allowed for this throwaway runner only.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Build
-        run: bash packaging/linux/build-flatpak.sh "$TAG" ${{ matrix.arch }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: flatpak-${{ matrix.arch }}
-          path: dist/DropTrace-Viewer-*.flatpak
-
-  windows:
-    name: Windows (CLI, desktop app, MSI)
-    needs: prepare
-    runs-on: windows-latest
-    env:
-      TAG: ${{ needs.prepare.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.27.5' # pinned for reproducible releases; ci.yml's govulncheck job uses the same
-          cache: false # no build cache in releases: a poisoned cache could reach a release build
-      - name: Test
-        run: go test ./...
-      - name: Install WiX
-        run: |
-          dotnet tool install --global wix --version 5.0.2
-          wix extension add -g WixToolset.Util.wixext/5.0.2
-      - name: Build x64 and ARM64
-        shell: pwsh
-        run: |
-          ./packaging/windows/build.ps1 -Version $env:TAG -Arch x64
-          ./packaging/windows/build.ps1 -Version $env:TAG -Arch arm64
-          Copy-Item packaging/windows/install.ps1 dist/
-
-      # Code signing isn't set up yet, so releases are unsigned (see
-      # docs/SIGNING.md). When it is, set the repository variable
-      # SIGNING_ENABLED=true and replace this step with the signing service's
-      # action, signing the .exe files before the MSIs are built and the MSIs after.
-      - name: Sign (not set up yet)
-        if: ${{ vars.SIGNING_ENABLED == 'true' }}
-        shell: pwsh
-        run: |
-          Write-Host 'SIGNING_ENABLED is true, but no signing step has been added yet. See docs/SIGNING.md.'
-          exit 1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows
-          path: |
-            dist/*.msi
-            dist/DropTrace-*.zip
-            dist/droptrace-windows-*.exe
-            dist/droptrace-viewer-windows-*.exe
-            dist/*.ps1
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build-image.yml
+    with:
+      version: ${{ needs.prepare.outputs.tag }}
+      publish: false
+      sign: true
 
   publish:
     name: Publish the release
-    needs: [prepare, cli-server, gui-linux, flatpak, windows]
+    needs: [prepare, build, check]
+    if: ${{ !inputs.rehearsal }}
     runs-on: ubuntu-latest
     environment: release   # holds RELEASE_SIGNING_KEY; Paul approves each run
     env:
@@ -240,27 +173,24 @@ jobs:
     permissions:
       actions: write       # to start docker.yml and pages.yml for a tag this run made
       contents: write
-      id-token: write      # to sign the build provenance (Sigstore)
-      attestations: write  # to store it on GitHub
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: out
-          merge-multiple: true
-      - run: cp install.sh out/
-      - name: SBOM (what's in the programs, DropTrace and Go's standard library)
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          path: out
-          format: spdx-json
-          output-file: out/droptrace-${{ env.TAG }}.spdx.json
-          upload-artifact: false
-          upload-release-assets: false
-      - name: Checksums
-        run: cd out && sha256sum * | sort -k2 > SHA256SUMS && cat SHA256SUMS
+          path: files
+      # Checked again: this is the job that publishes them, and the approval
+      # can come days after the check.
+      - name: They're the files built, and their provenance names build-release.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMS: ${{ needs.build.outputs.sums }}
+          BUNDLE: ${{ github.workspace }}/files/release-provenance/provenance.sigstore.json
+        run: |
+          (cd files/release-files && ../../.github/verify-files.sh)
+          mv files/release-files out
       - name: Sign the checksums (SHA256SUMS.sig)
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
@@ -275,13 +205,8 @@ jobs:
           openssl dgst -sha256 -sign "$key" -out out/SHA256SUMS.sig out/SHA256SUMS
           # Check it with the public key the program and the installers hold.
           openssl dgst -sha256 -verify cmd/droptrace/release-key.pem -signature out/SHA256SUMS.sig out/SHA256SUMS
-      - name: Signed build provenance for every file
-        id: attest
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: out/*
       - name: Attach the provenance to the release too
-        run: cp "${{ steps.attest.outputs.bundle-path }}" "out/droptrace-$TAG.sigstore.json"
+        run: cp files/release-provenance/provenance.sigstore.json "out/droptrace-$TAG.sigstore.json"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
