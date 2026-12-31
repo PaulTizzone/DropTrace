@@ -160,7 +160,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 		Help: "Services to ask, tried in order, over HTTPS. Each must return just the IP as plain text."},
 	{Key: "PUBLIC_IP_EVERY", Default: "300", Section: "Public IP", Help: "Seconds between public IP checks. It's also checked as soon as a dropout ends,\nso the report can say whether it changed."},
 
-	// Speed test (only when someone runs one)
+	// Speed test
 	{Key: "SPEEDTEST_LIBRESPEED", Default: "off", Section: "Speed test",
 		Help: "on or off. On offers a LibreSpeed server (SPEEDTEST_SERVER) for speed tests,\nbeside Cloudflare's. A result from a second network helps tell whether a\nslowdown is on the line or with one provider."},
 	{Key: "SPEEDTEST_SERVER", Default: "", Section: "Speed test",
@@ -173,6 +173,12 @@ var coreDefs = withFile(FileCore, []settingDef{
 		Help: "An Ookla server's ID, to test against that server (speedtest --servers lists\nnearby ones). Empty lets Ookla pick the nearest."},
 	{Key: "SPEEDTEST_PROVIDER", Default: "cloudflare", Section: "Speed test",
 		Help: "Whose servers a speed test uses unless another is picked: cloudflare (their\npublic servers, no account), or librespeed or ookla while it's turned on above."},
+	{Key: "SPEEDTEST_SCHEDULE", Default: "off", Section: "Speed test",
+		Help: "on or off. On runs a speed test by itself at each of SPEEDTEST_TIMES: for a\nspeed complaint, ISPs want several tests at different times of day. Uses\nSPEEDTEST_PROVIDER's servers, or Cloudflare's when that's ookla, whose test has\nno data limit. Uses data every day: not for a small plan."},
+	{Key: "SPEEDTEST_TIMES", Default: "07:30, 13:00, 19:30, 21:30", Section: "Speed test",
+		Help: "Times of day for the scheduled tests, in the logs' time zone (TIMEZONE): 1 to 8,\nat least 30 minutes apart. The busy hours are 7 to 11 pm. Each test starts at a\nrandom point in the 10 minutes after its time. During a dropout, or while this\ncomputer is using the connection, it waits up to 30 minutes, then is skipped."},
+	{Key: "SPEEDTEST_SCHEDULE_TEST", Default: "quick", Section: "Speed test",
+		Help: "quick or full. quick uses up to 50 MB a test (4 a day is up to 6 GB a month), but\nstops too soon to measure a fast line. full uses up to 250 MB (4 a day is up to\n30 GB a month)."},
 
 	// Web page
 	{Key: "WEB_PORT", Default: "0", Section: "Web page",
@@ -275,6 +281,8 @@ var reportDefs = withFile(FileReport, []settingDef{
 	{Key: "SERVICE_ID", Section: "Service details", Help: "Your service or account number (on your bill)."},
 	{Key: "CONNECTION_TYPE", Section: "Service details",
 		Help: "How you're connected, in any words: FTTP / FTTH, FTTN, VDSL, HFC / Cable, Fixed Wireless, 5G home internet, Satellite (Starlink)..."},
+	{Key: "PLAN_DOWN", Section: "Service details", Help: "Your plan's download speed in Mbps, e.g. 100. Printed beside the speed tests."},
+	{Key: "PLAN_UP", Section: "Service details", Help: "Your plan's upload speed in Mbps, e.g. 20."},
 })
 
 func withFile(file string, defs []settingDef) []settingDef {
@@ -458,6 +466,9 @@ type Config struct {
 	SpeedServer   string // the LibreSpeed server, or ""
 	OoklaAccept   bool   // SPEEDTEST_OOKLA_ACCEPT: the person accepts Ookla's terms, for DropTrace to pass on
 	OoklaServer   string // an Ookla server ID, or ""
+	SpeedSchedule bool   // SPEEDTEST_SCHEDULE: tests run by themselves at SpeedTimes (#162)
+	SpeedTimes    []int  // SPEEDTEST_TIMES: minutes after midnight, in order
+	SpeedFull     bool   // SPEEDTEST_SCHEDULE_TEST="full"
 	WebPort       int
 	WebBind       string
 	WebTLS        bool
@@ -510,11 +521,26 @@ type ServiceDetails struct {
 	ISP        string `json:"isp,omitempty"`
 	ServiceID  string `json:"service_id,omitempty"`
 	Connection string `json:"connection,omitempty"`
+	// The plan's speeds in Mbps (#162); 0: not given.
+	PlanDown float64 `json:"plan_down,omitempty"`
+	PlanUp   float64 `json:"plan_up,omitempty"`
+}
+
+// Plan is the plan's speeds as text ("100 Mbps down, 20 Mbps up"), or "".
+func (s ServiceDetails) Plan() string {
+	var out []string
+	if s.PlanDown > 0 {
+		out = append(out, human.Num(s.PlanDown)+" Mbps down")
+	}
+	if s.PlanUp > 0 {
+		out = append(out, human.Num(s.PlanUp)+" Mbps up")
+	}
+	return strings.Join(out, ", ")
 }
 
 // Empty says whether report.conf gave nothing.
 func (s ServiceDetails) Empty() bool {
-	return s.Customer == "" && s.ISP == "" && s.ServiceID == "" && s.Connection == ""
+	return s.Customer == "" && s.ISP == "" && s.ServiceID == "" && s.Connection == "" && s.PlanDown == 0 && s.PlanUp == 0
 }
 
 // The limits used when LATENCY_HIGH / LATENCY_SEVERE / JITTER_HIGH are "auto"
@@ -1152,6 +1178,19 @@ func (c *Config) parse() []string {
 			bad("SPEEDTEST_SERVER", err.Error())
 		}
 	}
+	c.SpeedSchedule = onOff("SPEEDTEST_SCHEDULE")
+	if c.SpeedTimes, err = ParseSpeedTimes(c.Raw["SPEEDTEST_TIMES"]); err != nil {
+		bad("SPEEDTEST_TIMES", err.Error())
+	} else if c.SpeedSchedule && len(c.SpeedTimes) == 0 {
+		bad("SPEEDTEST_TIMES", "needs at least one time while SPEEDTEST_SCHEDULE is on")
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Raw["SPEEDTEST_SCHEDULE_TEST"])) {
+	case "quick":
+	case "full":
+		c.SpeedFull = true
+	default:
+		bad("SPEEDTEST_SCHEDULE_TEST", "must be quick or full")
+	}
 	c.Alerts = ParseAlertChannels(c.Raw, bad)
 	sev := func(key string) Severity {
 		v, err := ParseSeverity(c.Raw[key])
@@ -1175,6 +1214,14 @@ func (c *Config) parse() []string {
 	}
 	c.Service = ServiceDetails{Customer: strings.TrimSpace(c.Raw["CUSTOMER_NAME"]), ISP: strings.TrimSpace(c.Raw["ISP_NAME"]),
 		ServiceID: strings.TrimSpace(c.Raw["SERVICE_ID"]), Connection: strings.TrimSpace(c.Raw["CONNECTION_TYPE"])}
+	plan := func(key string) float64 {
+		v, err := ParsePlanSpeed(c.Raw[key])
+		if err != nil {
+			bad(key, err.Error())
+		}
+		return v
+	}
+	c.Service.PlanDown, c.Service.PlanUp = plan("PLAN_DOWN"), plan("PLAN_UP")
 	c.deriveInterim()
 	c.LogDir = expandEnv(strings.TrimSpace(c.Raw["LOG_DIR"]))
 	if c.LogDir == "" {

@@ -173,7 +173,8 @@ type Rec struct {
 	During     string `json:"during,omitempty"`
 	NotCounted bool   `json:"not_counted,omitempty"`
 
-	Speed *SpeedResult `json:"speed,omitempty"` // speed test records (type "speedtest")
+	Speed  *SpeedResult `json:"speed,omitempty"`  // speed test records (type "speedtest")
+	Missed *SpeedMissed `json:"missed,omitempty"` // or a scheduled test that gave no result
 }
 
 // WifiStat is the Wi-Fi signal over a minute, when the internet goes over Wi-Fi.

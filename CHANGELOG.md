@@ -6,8 +6,12 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+**Formats:** the raw log's `SPEEDTEST` line can say when a test was scheduled, and there's one for a scheduled test that gave no result ([log format](docs/log-format.md)).
+
 ### Added
 
+- **Scheduled speed tests** (off by default): a speed test by itself at up to 8 times of day, Quick or Full, on Cloudflare or your LibreSpeed server, with the most data it can use a month shown in Settings. A test due during a dropout, or while the computer is using the network, waits and is then skipped, and the logs say why. The report marks scheduled tests, says how many didn't run, and gives the slowest, middle and fastest speeds in the busy hours and at other times. `SPEEDTEST_SCHEDULE`, `SPEEDTEST_TIMES` and `SPEEDTEST_SCHEDULE_TEST` ([Scheduled tests](docs/dashboard.md#scheduled-tests), #162).
+- Your plan's speeds (`PLAN_DOWN` and `PLAN_UP`, optional) are printed in the report, beside the speed tests (#162).
 - **Before and since**: tick it on a Diagnostics entry (work on the line, say) and the tab, the fault report, the text summary and the AI export show what was measured for the same length of time either side of it, from a day up to a week: how much was recorded, dropouts, time down, packet loss and latency. Figures only, never whether anything was fixed. In a terminal: `droptrace diagnostics edit N --compare yes` ([Diagnostics](docs/dashboard.md#diagnostics), #138).
 - **`droptrace configurator`** opens the Configurator from the program itself: offline, and for the version installed, so older versions no longer need the website's. It can start from one of this computer's profiles (never its secrets), and changes nothing on the computer. `--out FOLDER` saves the page to host yourself ([Configurator](docs/configurator.md#from-the-program), #155).
 - The Configurator asks which profile the files are for: its steps and copied shell commands use that profile's folder (#155).

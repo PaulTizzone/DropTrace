@@ -324,6 +324,12 @@ func OpenViewerSource(src string) (*ViewerSource, error) {
 		if v.Cfg.Service.Empty() {
 			v.Cfg.Service = svc
 			v.Cfg.Raw["CUSTOMER_NAME"], v.Cfg.Raw["ISP_NAME"], v.Cfg.Raw["SERVICE_ID"], v.Cfg.Raw["CONNECTION_TYPE"] = svc.Customer, svc.ISP, svc.ServiceID, svc.Connection
+			if svc.PlanDown > 0 {
+				v.Cfg.Raw["PLAN_DOWN"] = human.Num(svc.PlanDown)
+			}
+			if svc.PlanUp > 0 {
+				v.Cfg.Raw["PLAN_UP"] = human.Num(svc.PlanUp)
+			}
 		}
 	}
 	v.Cfg.Origin = origin
@@ -650,6 +656,14 @@ func readSummaryText(p string) (host string, svc config.ServiceDetails) {
 			svc.ServiceID = v
 		case "Connection":
 			svc.Connection = v
+		case "Plan speed":
+			for _, part := range strings.Split(v, ", ") { // as ServiceDetails.Plan writes it
+				if s, ok := strings.CutSuffix(part, " Mbps down"); ok {
+					svc.PlanDown, _ = config.ParsePlanSpeed(s)
+				} else if s, ok := strings.CutSuffix(part, " Mbps up"); ok {
+					svc.PlanUp, _ = config.ParsePlanSpeed(s)
+				}
+			}
 		}
 	}
 	return

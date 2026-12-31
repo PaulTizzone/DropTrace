@@ -103,7 +103,8 @@ type Monitor struct {
 	Coll            *collector         `json:"-"` // measuring the baseline
 	collRetry       time.Time          // when to try measuring again
 
-	Speed *SpeedTests `json:"-"` // speed tests people ask for (speedservice.go)
+	Speed   *SpeedTests `json:"-"` // speed tests people ask for (speedservice.go), and scheduled ones (speedschedule.go)
+	traffic Traffic     // the latest, for the scheduled tests
 }
 
 // WifiLive is what the dashboard shows about Wi-Fi.
@@ -436,6 +437,12 @@ func (m *Monitor) Run(ctx context.Context) {
 	if m.Cfg.PublicIP {
 		go m.publicIPLoop(ctx)
 	}
+	speedEnded := make(chan struct{})
+	if m.Cfg.SpeedSchedule {
+		go m.speedLoop(ctx, speedEnded)
+	} else {
+		close(speedEnded)
+	}
 
 	type round struct {
 		t   time.Time
@@ -510,6 +517,7 @@ func (m *Monitor) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			<-speedEnded
 			m.stop(time.Now())
 			return
 		case r := <-results:

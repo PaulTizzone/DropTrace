@@ -221,10 +221,19 @@ func TestRawLinesReadBack(t *testing.T) {
 		{Mode: "standard", DownMbps: 805.5, UpMbps: 61.4, IdleMs: 12, DownLoadMs: 13.1, UpLoadMs: 7.8, DownMB: 1075.9, UpMB: 28.6, JitterMs: 1.3, LossPct: pct(0),
 			Connection: "wired", Provider: "Ookla", Server: "Servers Australia, Sydney (39108)", ResultURL: "https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001"},
 		{Mode: "standard", DownMbps: 48.2, UpMbps: 17.9, JitterMs: 4.2, LossPct: pct(0.4), Provider: "Ookla", Server: "Example ISP, Hobart (1234)"},
-		{Mode: "standard", DownMbps: 48.2, UpMbps: 17.9, JitterMs: 4.2, Provider: "Ookla", Server: "Example ISP (1234)"}, // loss not available
+		{Mode: "standard", DownMbps: 48.2, UpMbps: 17.9, JitterMs: 4.2, Provider: "Ookla", Server: "Example ISP (1234)"},                // loss not available
+		{Mode: "quick", Scheduled: "19:30", DownMbps: 95.2, UpMbps: 38.1, IdleMs: 9.5, Secs: 21, Provider: "Cloudflare", Server: "SYD"}, // #162
 	} {
 		if got, err := ParseSpeedTest(entry(SpeedTestLine(r)).Text); err != nil || !reflect.DeepEqual(got, r) {
 			t.Errorf("SPEEDTEST reads back as %+v (%v)", got, err)
+		}
+	}
+	for _, m := range []SpeedMissed{{Scheduled: "19:30", Why: "the internet connection was down"}, {Scheduled: "07:30", Started: true, Why: "it broke off"}} {
+		if got, err := ParseSpeedMissed(entry(SpeedMissedLine(m)).Text); err != nil || got != m {
+			t.Errorf("SPEEDTEST scheduled reads back as %+v (%v)", got, err)
+		}
+		if r, err := ParseSpeedTest(entry(SpeedMissedLine(m)).Text); err == nil {
+			t.Errorf("a missed test read as a result: %+v", r)
 		}
 	}
 	if s := SpeedTestLine(&SpeedResult{Mode: "quick", IdleMs: 0.4, Secs: 4}); !strings.Contains(s, "latency 0.4 ms idle, ? ms downloading, ? ms uploading") || !strings.Contains(s, "; took 4s") {
@@ -298,6 +307,9 @@ func FuzzRawLine(f *testing.F) {
 		"[2026-12-08 21:22:41 +1100] DROPTRACE log format 3; DropTrace v0.4.0-beta (cli); host pc; time zone Australia/Sydney (AEDT)",
 		"[2026-12-08 21:22:41 +1100] START DropTrace v0.4.0-beta (cli), log format 3",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST full test: 95.2 Mbps down (capped), 38.1 Mbps up; latency 9.5 ms idle, 30.1 ms downloading, 51.0 ms uploading; used 120.4 MB down, 40.2 MB up; connection wired; server Cloudflare SYD",
+		"[2026-12-08 21:22:41 +1100] SPEEDTEST quick test (scheduled 19:30): 95.2 Mbps down, 38.1 Mbps up; latency 9.5 ms idle, 30.1 ms downloading, 51.0 ms uploading; used 30.0 MB down, 20.0 MB up; took 21s; server Cloudflare SYD",
+		"[2026-12-08 21:22:41 +1100] SPEEDTEST scheduled 19:30 not run: the internet connection was down",
+		"[2026-12-08 21:22:41 +1100] SPEEDTEST scheduled 19:30 not finished: it broke off",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST quick test: 12.0 Mbps down, 1.5 Mbps up (capped); latency 0.0 ms idle, 0.0 ms downloading, 0.0 ms uploading; used 0.0 MB down, 0.0 MB up; server Cloudflare",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST quick test: 940.1 Mbps down, 930.5 Mbps up; latency 0.4 ms idle, ? ms downloading, ? ms uploading; used 30.0 MB down, 20.0 MB up; took 4s; server LibreSpeed speed.example.com",
 		"[2026-12-08 21:22:41 +1100] SPEEDTEST standard test: 805.5 Mbps down, 61.4 Mbps up; latency 12.0 ms idle, 13.1 ms downloading, 7.8 ms uploading; used 1075.9 MB down, 28.6 MB up; jitter 1.3 ms; loss 0.0%; connection wired; server Ookla Servers Australia, Sydney (39108); result https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000001",
@@ -385,6 +397,7 @@ func FuzzRawLine(f *testing.F) {
 				ParseWifi(e.Text)
 			case "SPEEDTEST":
 				ParseSpeedTest(e.Text)
+				ParseSpeedMissed(e.Text)
 			case "DIAGNOSTICS":
 				if d, err := ParseDiagnostics(e.Text); err == nil {
 					if again := DiagnosticsLine(d); again != "DIAGNOSTICS "+e.Text {

@@ -31,8 +31,8 @@ import (
 // GET /__down?bytes=N sends N bytes, POST /__up takes them. Or a LibreSpeed
 // server named in SPEEDTEST_SERVER (#39): GET garbage.php?ckSize=N sends N
 // MiB, POST empty.php takes anything, GET empty.php answers at once. It only
-// runs when asked (`droptrace speedtest`, or the buttons in the app), never
-// on a schedule.
+// runs when asked (`droptrace speedtest`, or the buttons in the app), or at
+// set times while SPEEDTEST_SCHEDULE is on (speedschedule.go).
 //
 // Both modes are adaptive. Six connections ask for growing amounts of data,
 // and the speed is measured in one-second slices. It stops when two slices in
@@ -162,6 +162,18 @@ func (e *refusedError) Error() string {
 
 func (e *refusedError) Unwrap() error { return e.err }
 
+// reachError is a server that never answered. It's errSpeedReach.
+type reachError struct {
+	where string
+	err   error
+}
+
+var errSpeedReach = errors.New("the speed test server couldn't be reached")
+
+func (e *reachError) Error() string        { return fmt.Sprintf("couldn't reach %s: %v", e.where, e.err) }
+func (e *reachError) Unwrap() error        { return e.err }
+func (e *reachError) Is(target error) bool { return target == errSpeedReach }
+
 // refused is a 403 or 429: the server won't send or take more just now.
 func refused(err error) bool {
 	var se *speedStatusError
@@ -288,7 +300,7 @@ func (t *speedTester) run(ctx context.Context) (*logstore.SpeedResult, error) {
 			if t.api.server != "" {
 				where = t.api.name + " server " + t.api.server
 			}
-			return nil, fmt.Errorf("couldn't reach %s: %w", where, err)
+			return nil, &reachError{where, err}
 		}
 	}
 	res.IdleMs = human.Median(idle)
