@@ -580,7 +580,7 @@ function aboutTile(key, label, r) {
   const m = r.method || {}, n = m.drop_after || 3;
   const inRow = k => k === 1 ? "1 lost ping" : k + " pings lost in a row";
   const lost = inRow(n) + ((m.drop_after_changes || []).length > 1
-    ? " (" + m.drop_after_changes.map((d, i) => d.after + (i ? " from " + fmtWhen(d.from) : " at first")).join(", ") + ")" : "");
+    ? " (" + m.drop_after_changes.map((d, i) => d.after + (i ? " from " + fmtWhen(d.from).replace(/^[TY]/, c => c.toLowerCase()) : " at first")).join(", ") + ")" : "");
   // How often a check runs: the Viewer may not know, and a check can be off.
   const often = (sec, what) => sec ? what + " " + everyText(sec) + "." : m.partial ? "" : "This check is off in the settings now.";
   const [counted, left, use] = {
