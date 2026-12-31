@@ -107,6 +107,17 @@ func TestViewerExportRoundTrip(t *testing.T) {
 	if rep.Method.Partial {
 		t.Error("an export with its settings isn't partial")
 	}
+	// The report names the computer that monitored, not the Viewer's: its
+	// link isn't known here, and its version is the one that recorded.
+	src.Cfg.Origin.Version = "v0.0.1-other"
+	bl := *rep.Baseline
+	bl.Connection = ""
+	if m := reportMethod(src.Cfg, &bl, nil); m.Connection != "" {
+		t.Errorf("the Viewer gave its own link: %q", m.Connection)
+	}
+	if v := BuildReport(src.Cfg, &logstore.Store{Dir: src.LogDir}, from, to, nil).Version; v != "v0.0.1-other" {
+		t.Errorf("version %q isn't the one that recorded the logs", v)
+	}
 	// The Viewer can make every export again, its own included.
 	if !bytes.HasPrefix(RenderPDF(rep), []byte("%PDF")) {
 		t.Error("no PDF")

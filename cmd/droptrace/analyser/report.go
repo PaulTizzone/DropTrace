@@ -256,10 +256,15 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		t = c.Unix()
 	}
 	// The computers the logs say recorded the period; without a DROPTRACE
-	// line, the one the Viewer was told, or this one.
+	// line, the one the Viewer was told, or this one. In the Viewer the
+	// version is the one that recorded the logs too, not the Viewer's.
 	host, _ := os.Hostname()
-	if cfg.Origin != nil {
-		host = cfg.Origin.Host
+	version := about.Version
+	if o := cfg.Origin; o != nil {
+		host = o.Host
+		if o.Version != "" {
+			version = o.Version
+		}
 	}
 	if len(hosts) > 0 {
 		host = HostsText(hosts)
@@ -268,7 +273,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	for i := range unread {
 		unread[i].Text = UnreadText(unread[i])
 	}
-	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: now.Unix(), Host: host, Hosts: hosts, Unread: unread, Version: about.Version, TZ: time.Local.String() + " (" + zone + ")",
+	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: now.Unix(), Host: host, Hosts: hosts, Unread: unread, Version: version, TZ: time.Local.String() + " (" + zone + ")",
 		ProbeData: map[string][]ProbePoint{}, Thresholds: map[string]float64{"loss": cfg.DegLoss, "latency": cfg.DegLatency, "jitter": cfg.DegJitter}}
 	if rep.TZ == "Local ("+zone+")" {
 		rep.TZ = zone

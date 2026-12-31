@@ -82,7 +82,7 @@ func reportMethod(cfg *config.Config, bl *Baseline, events []logstore.Rec) Repor
 	if bl != nil {
 		m.Connection = bl.Connection
 	}
-	if m.Connection == "" {
+	if m.Connection == "" && cfg.Origin == nil { // in the Viewer, this computer isn't the one that monitored
 		m.Connection = platform.WiredOrWifi(cfg.Interface)
 	}
 	switch {
@@ -105,9 +105,6 @@ func reportMethod(cfg *config.Config, bl *Baseline, events []logstore.Rec) Repor
 		m.TLSEvery, m.MTUEvery = 0, 0
 		if bl == nil {
 			m.LatencyLimits = ""
-		}
-		if m.Connection == platform.WiredOrWifi(cfg.Interface) && bl == nil {
-			m.Connection = ""
 		}
 	}
 	return m
