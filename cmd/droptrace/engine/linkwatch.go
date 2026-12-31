@@ -102,8 +102,8 @@ func (lt *linkTracker) wifiToWatch(ads []adapterState) (adapterState, bool) {
 func StartPlatformWatchers(ctx context.Context, m *Monitor, cfg *config.Config) {
 	go func() {
 		lt := newLinkTracker(cfg)
-		aw := &adapterWatch{traffic: cfg.Traffic, health: cfg.AdapterHealth, addrs: cfg.AddrChanges}
-		if aw.traffic {
+		aw := &adapterWatch{traffic: cfg.Traffic, watch: cfg.Traffic || cfg.SpeedSchedule, health: cfg.AdapterHealth, addrs: cfg.AddrChanges}
+		if aw.watch {
 			go func() {
 				var tt trafficTracker
 				tk := time.NewTicker(time.Second)

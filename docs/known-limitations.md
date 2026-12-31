@@ -72,7 +72,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 ## The speed test ignores INTERFACE
 
 **What:** the speed test always uses the default route, even when `INTERFACE` is set for the pings and checks.
-**Why:** agreed for v1: a speed test is an occasional extra, run by hand, and the default route is normally the interface being monitored.
+**Why:** agreed for v1: a speed test is an extra, off unless someone runs one or turns on the schedule, and the default route is normally the interface being monitored.
 
 ## Docker needs host networking, and runs as root inside by default
 

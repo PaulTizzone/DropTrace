@@ -233,22 +233,24 @@ func writeRequest(dir string, req SpeedRequest) (string, error) {
 
 // SpeedStatus is the speed test's status file.
 type SpeedStatus struct {
-	ID     string                `json:"id,omitempty"` // the request it's for
-	State  string                `json:"state"`        // idle, running, done, failed, stopped
-	Test   string                `json:"test,omitempty"`
-	Phase  string                `json:"phase,omitempty"`
-	Mbps   float64               `json:"mbps,omitempty"`
-	Frac   float64               `json:"frac"`
-	Error  string                `json:"error,omitempty"`
-	Result *logstore.SpeedResult `json:"result,omitempty"`
-	Saved  bool                  `json:"saved,omitempty"` // the result is in the logs
-	Start  int64                 `json:"start,omitempty"`
-	End    int64                 `json:"end,omitempty"`
-	Now    int64                 `json:"now"` // when the service wrote it
+	ID        string                `json:"id,omitempty"` // the request it's for
+	State     string                `json:"state"`        // idle, running, done, failed, stopped
+	Test      string                `json:"test,omitempty"`
+	Scheduled string                `json:"scheduled,omitempty"` // the time it was scheduled for, when nobody asked for it
+	Phase     string                `json:"phase,omitempty"`
+	Mbps      float64               `json:"mbps,omitempty"`
+	Frac      float64               `json:"frac"`
+	Error     string                `json:"error,omitempty"`
+	Result    *logstore.SpeedResult `json:"result,omitempty"`
+	Saved     bool                  `json:"saved,omitempty"` // the result is in the logs
+	Start     int64                 `json:"start,omitempty"`
+	End       int64                 `json:"end,omitempty"`
+	Now       int64                 `json:"now"` // when the service wrote it
 }
 
 // SpeedTests runs the tests people ask for, one at a time, for the service
-// (WatchSpeedRequests) or the desktop app running the monitor itself.
+// (WatchSpeedRequests) or the desktop app running the monitor itself, and
+// the scheduled ones (speedschedule.go).
 type SpeedTests struct {
 	mu     sync.Mutex
 	st     SpeedStatus
@@ -276,6 +278,12 @@ func (s *SpeedTests) Status() SpeedStatus {
 // Start begins a test, unless one is running (false). An empty provider is
 // SPEEDTEST_PROVIDER's.
 func (s *SpeedTests) Start(id, test, provider string) bool {
+	return s.start(id, test, provider, "", nil)
+}
+
+// start is Start, for a scheduled test too: the time it was scheduled for,
+// and what to call when it ends, before Stop returns.
+func (s *SpeedTests) start(id, test, provider, scheduled string, ended func(error)) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.st.State == "running" {
@@ -284,7 +292,7 @@ func (s *SpeedTests) Start(id, test, provider string) bool {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	s.cancel, s.done = cancel, done
-	s.st = SpeedStatus{ID: id, State: "running", Test: test, Start: time.Now().Unix()}
+	s.st = SpeedStatus{ID: id, State: "running", Test: test, Scheduled: scheduled, Start: time.Now().Unix()}
 	go func() {
 		defer close(done)
 		defer cancel()
@@ -304,7 +312,11 @@ func (s *SpeedTests) Start(id, test, provider string) bool {
 			if r.Provider == "" {
 				r.Provider = SpeedProviderName(opts.Provider)
 			}
+			r.Scheduled = scheduled
 			saveErr = s.record(r)
+		}
+		if ended != nil {
+			ended(err)
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()

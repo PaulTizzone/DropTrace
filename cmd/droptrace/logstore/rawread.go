@@ -533,7 +533,7 @@ func ParseAddress(text string) (Address, error) {
 	return a, nil
 }
 
-var speedRe = regexp.MustCompile(`^(\S+) test: ([0-9.]+) Mbps down( \(capped\))?, ([0-9.]+) Mbps up( \(capped\))?; latency ([0-9.]+|\?) ms idle, ([0-9.]+|\?) ms downloading, ([0-9.]+|\?) ms uploading; used ([0-9.]+) MB down, ([0-9.]+) MB up(?:; took ([0-9]+)s)?(?:; jitter ([0-9.]+) ms)?(?:; loss ([0-9.]+)%)?(?:; connection ([^;]+))?(?:; server (\S+)(?: ([^;]+))?)?(?:; result (\S+))?$`)
+var speedRe = regexp.MustCompile(`^(\S+) test(?: \(scheduled ([0-9]{2}:[0-9]{2})\))?: ([0-9.]+) Mbps down( \(capped\))?, ([0-9.]+) Mbps up( \(capped\))?; latency ([0-9.]+|\?) ms idle, ([0-9.]+|\?) ms downloading, ([0-9.]+|\?) ms uploading; used ([0-9.]+) MB down, ([0-9.]+) MB up(?:; took ([0-9]+)s)?(?:; jitter ([0-9.]+) ms)?(?:; loss ([0-9.]+)%)?(?:; connection ([^;]+))?(?:; server (\S+)(?: ([^;]+))?)?(?:; result (\S+))?$`)
 
 // ParseSpeedTest reads a SPEEDTEST line's text. At is left for the caller
 // (the line's time).
@@ -543,15 +543,27 @@ func ParseSpeedTest(text string) (*SpeedResult, error) {
 		return nil, fmt.Errorf("can't read %q", text)
 	}
 	f := func(s string) float64 { v, _ := strconv.ParseFloat(s, 64); return v } // "?" (not measured) reads as 0
-	secs, _ := strconv.Atoi(m[11])
-	r := &SpeedResult{Mode: m[1], DownMbps: f(m[2]), DownCapped: m[3] != "", UpMbps: f(m[4]), UpCapped: m[5] != "",
-		IdleMs: f(m[6]), DownLoadMs: f(m[7]), UpLoadMs: f(m[8]), DownMB: f(m[9]), UpMB: f(m[10]), Secs: secs, JitterMs: f(m[12]),
-		Connection: m[14], Provider: m[15], Server: m[16], ResultURL: m[17]}
-	if m[13] != "" {
-		loss := f(m[13])
+	secs, _ := strconv.Atoi(m[12])
+	r := &SpeedResult{Mode: m[1], Scheduled: m[2], DownMbps: f(m[3]), DownCapped: m[4] != "", UpMbps: f(m[5]), UpCapped: m[6] != "",
+		IdleMs: f(m[7]), DownLoadMs: f(m[8]), UpLoadMs: f(m[9]), DownMB: f(m[10]), UpMB: f(m[11]), Secs: secs, JitterMs: f(m[13]),
+		Connection: m[15], Provider: m[16], Server: m[17], ResultURL: m[18]}
+	if m[14] != "" {
+		loss := f(m[14])
 		r.LossPct = &loss
 	}
 	return r, nil
+}
+
+var speedMissedRe = regexp.MustCompile(`^scheduled ([0-9]{2}:[0-9]{2}) not (run|finished): (.+)$`)
+
+// ParseSpeedMissed reads a SPEEDTEST line's text about a scheduled test that
+// gave no result. At is left for the caller (the line's time).
+func ParseSpeedMissed(text string) (SpeedMissed, error) {
+	m := speedMissedRe.FindStringSubmatch(text)
+	if m == nil {
+		return SpeedMissed{}, fmt.Errorf("can't read %q", text)
+	}
+	return SpeedMissed{Scheduled: m[1], Started: m[2] == "finished", Why: m[3]}, nil
 }
 
 var diagRe = regexp.MustCompile(`^(added|edited|upgraded|deleted) entry ([1-9][0-9]{0,8}) \(from (the desktop app|the web page|the command line)\)(?:; photos sha256 ([0-9a-f]{64}(?:, [0-9a-f]{64}){0,3}))?$`)

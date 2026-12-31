@@ -2,7 +2,10 @@
 
 package config
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // SPEEDTEST_PROVIDER, SPEEDTEST_LIBRESPEED and SPEEDTEST_SERVER (#39, #60):
 // the default must be Cloudflare or a provider that's on, and LibreSpeed's
@@ -62,5 +65,45 @@ func TestOoklaSettings(t *testing.T) {
 	}
 	if _, err := BuildConfig(map[string]string{"SPEEDTEST_OOKLA_ACCEPT": "maybe"}, false); err == nil {
 		t.Errorf("accept maybe accepted")
+	}
+}
+
+// SPEEDTEST_TIMES, SPEEDTEST_SCHEDULE_TEST and the plan's speeds (#162).
+func TestSpeedScheduleSettings(t *testing.T) {
+	cfg, err := BuildConfig(map[string]string{}, false)
+	if err != nil || cfg.SpeedSchedule || cfg.SpeedFull || !reflect.DeepEqual(cfg.SpeedTimes, []int{450, 780, 1170, 1290}) {
+		t.Fatalf("defaults: %v, on %v, full %v, %v", err, cfg.SpeedSchedule, cfg.SpeedFull, cfg.SpeedTimes)
+	}
+	for in, want := range map[string][]int{
+		"21:30, 7:30":  {450, 1290}, // in order
+		"00:00, 23:30": {0, 1410},
+		"":             nil,
+	} {
+		if got, err := ParseSpeedTimes(in); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"7", "24:00", "7:30pm", "07:30, 07:45", "00:10, 23:50", "07:30, 07:30", "1:00,2:00,3:00,4:00,5:00,6:00,7:00,8:00,9:00"} {
+		if got, err := ParseSpeedTimes(bad); err == nil {
+			t.Errorf("%q accepted as %v", bad, got)
+		}
+	}
+	if _, err := BuildConfig(map[string]string{"SPEEDTEST_SCHEDULE": "on", "SPEEDTEST_TIMES": " "}, false); err == nil {
+		t.Error("a schedule with no times was accepted")
+	}
+	if cfg, err := BuildConfig(map[string]string{"SPEEDTEST_SCHEDULE": "on", "SPEEDTEST_SCHEDULE_TEST": "Full"}, false); err != nil || !cfg.SpeedSchedule || !cfg.SpeedFull {
+		t.Errorf("on, full: %v %+v", err, cfg)
+	}
+	if _, err := BuildConfig(map[string]string{"SPEEDTEST_SCHEDULE_TEST": "standard"}, false); err == nil {
+		t.Error("SPEEDTEST_SCHEDULE_TEST=standard accepted")
+	}
+
+	if cfg, err := BuildConfig(map[string]string{"PLAN_DOWN": "100", "PLAN_UP": " 17.5 "}, false); err != nil || cfg.Service.Plan() != "100 Mbps down, 17.5 Mbps up" || cfg.Service.Empty() {
+		t.Errorf("plan: %v %q", err, cfg.Service.Plan())
+	}
+	for _, bad := range []string{"0", "-5", "fast", "NaN", "Inf", "100/20", "200000"} {
+		if _, err := BuildConfig(map[string]string{"PLAN_DOWN": bad}, false); err == nil {
+			t.Errorf("PLAN_DOWN=%q accepted", bad)
+		}
 	}
 }

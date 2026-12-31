@@ -365,6 +365,13 @@ func (a *Analyser) Feed(e logstore.RawEntry) {
 		if r, err := logstore.ParseSpeedTest(e.Text); err == nil {
 			r.At = e.T.Unix()
 			a.event(e.T, logstore.Rec{ID: fmt.Sprintf("speed-%d", r.At), Type: "speedtest", Start: r.At, Title: "Speed test", Detail: r.Summary(), Speed: r})
+		} else if m, err := logstore.ParseSpeedMissed(e.Text); err == nil {
+			m.At = e.T.Unix()
+			title := "Scheduled speed test not run"
+			if m.Started {
+				title = "Scheduled speed test not finished"
+			}
+			a.event(e.T, logstore.Rec{ID: fmt.Sprintf("speed-missed-%d", m.At), Type: "speedtest", Start: m.At, Title: title, Detail: m.Text(), Missed: &m})
 		}
 	}
 }

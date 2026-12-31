@@ -56,6 +56,10 @@
     renderSpeed();
   }
 
+  // The times of the scheduled tests (SPEEDTEST_SCHEDULE), or [].
+  const speedTimes = () => ((state.status && state.status.settings && state.status.settings.speed_times) || "").split(", ").filter(Boolean);
+  const andList = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a.join("");
+
   function speedStat(icon, label, mbps, capped) {
     return el("div", { class: "speed-stat" },
       el("div", { class: "muted small", html: icon + " " + esc(label) }),
@@ -74,7 +78,7 @@
     if (r.jitter_ms) parts.push("jitter " + fmtMs(r.jitter_ms) + " ms");
     if (r.loss_pct !== undefined && r.loss_pct !== null) parts.push("loss " + r.loss_pct + "%");
     if (r.connection) parts.push(r.connection);
-    parts.push(r.mode + " test");
+    parts.push(r.mode + " test" + (r.scheduled ? ", scheduled for " + r.scheduled : ""));
     return parts.join(" · ");
   }
 
@@ -84,21 +88,23 @@
     const j = speed.job;
     const running = j && j.state === "running";
     const last = speed.list && speed.list[speed.list.length - 1];
+    const times = speedTimes();
     const kids = [];
     if (running) {
       const phase = { latency: "Measuring latency", download: "Download", upload: "Upload" }[j.phase] || "Starting";
       kids.push(el("div", { class: "speed-grid" },
         speedStat(DOWN, "Download", j.phase === "download" ? j.mbps : j.phase === "upload" && j.down ? j.down : null),
         speedStat(UP, "Upload", j.phase === "upload" ? j.mbps : null)),
-        el("div", { class: "speed-run" }, el("span", { class: "small", text: phase + "…" }), meter(j.frac)));
+        el("div", { class: "speed-run" }, el("span", { class: "small", text: phase + "…" + (j.scheduled ? " (scheduled for " + j.scheduled + ")" : "") }), meter(j.frac)));
     } else if (last) {
       kids.push(el("div", { class: "speed-grid" }, speedStat(DOWN, "Download", last.down_mbps, last.down_capped), speedStat(UP, "Upload", last.up_mbps, last.up_capped)),
         el("div", { class: "muted small", text: speedMeta(last) }));
       if (last.result_url) kids.push(el("div", { class: "small" }, resultLink(last.result_url)));
       if (last.down_capped || last.up_capped) kids.push(el("div", { class: "note warn small", text: "Capped: it stopped before the speed settled (at the data limit, or the server refused more), so the real speed may be higher." }));
     } else {
-      kids.push(el("div", { class: "empty-note", text: state.status && state.status.viewer ? "No speed tests in this file." : inApp() ? "No speed tests yet. They only run when you ask, and are kept in the report." : "No speed tests yet. Run one from the desktop app or with: droptrace speedtest" }));
+      kids.push(el("div", { class: "empty-note", text: state.status && state.status.viewer ? "No speed tests in this file." : times.length ? "No speed tests yet." : inApp() ? "No speed tests yet. Run one here, or schedule them in Settings, Speed test. They're kept in the report." : "No speed tests yet. Run one from the desktop app or with: droptrace speedtest" }));
     }
+    if (times.length && !running) kids.push(el("div", { class: "muted small", text: "Scheduled each day: " + andList(times) + " (" + state.status.settings.speed_test + ")" }));
     if (j && j.state === "failed") kids.push(el("div", { class: "note bad small", text: "The speed test didn't finish: " + j.error }));
     const btns = el("div", { class: "speed-btns" });
     const several = speed.providers && speed.providers.length > 1;
@@ -128,7 +134,7 @@
     kids.push(btns);
     body.replaceChildren(...kids);
     const note = $("#speed-note");
-    if (note) note.textContent = !running && last ? (via(last) ? via(last) + " · " : "") + fmtWhen(last.at) : running ? "running" : orList((speed.providers || [{ name: "Cloudflare" }]).map(p => p.name)) + ", on demand";
+    if (note) note.textContent = !running && last ? (via(last) ? via(last) + " · " : "") + fmtWhen(last.at) : running ? "running" : orList((speed.providers || [{ name: "Cloudflare" }]).map(p => p.name)) + (times.length ? "" : ", on demand");
   }
 
   // orList: "A", "A or B", "A, B or C".
@@ -198,13 +204,31 @@
     const card = $("#speed-hist-card");
     if (!card) return;
     const list = (r.speed_tests || []).slice().reverse();
-    card.hidden = !list.length;
-    if (!list.length) return;
-    $("#dt-speed").replaceChildren(table(["When", "Download", "Upload", "Latency idle / loaded", "Jitter, loss", "Via", "Test"], list.map(x => [
+    const missed = (r.speed_missed || []).slice().reverse();
+    card.hidden = !list.length && !missed.length;
+    if (card.hidden) return;
+    const mode = x => x.mode + (x.scheduled ? " · scheduled " + x.scheduled : "");
+    const kids = [];
+    if (list.length) kids.push(table(["When", "Download", "Upload", "Latency idle / loaded", "Jitter, loss", "Via", "Test"], list.map(x => [
       fmtWhen(x.at), num(fmtMbps(x.down_mbps) + (x.down_capped ? "+" : "") + " Mbps"), num(fmtMbps(x.up_mbps) + (x.up_capped ? "+" : "") + " Mbps"),
       num(fmtLat(x.idle_ms) + " / " + fmtLat(Math.max(x.down_load_ms || 0, x.up_load_ms || 0)) + " ms"),
       [x.jitter_ms ? fmtMs(x.jitter_ms) + " ms" : "", x.loss_pct !== undefined && x.loss_pct !== null ? x.loss_pct + "%" : ""].filter(Boolean).join(", "),
-      [x.connection, via(x)].filter(Boolean).join(" · "), x.result_url ? el("span", null, x.mode + " · ", resultLink(x.result_url)) : x.mode])));
+      [x.connection, via(x)].filter(Boolean).join(" · "), x.result_url ? el("span", null, mode(x) + " · ", resultLink(x.result_url)) : mode(x)])));
+    const ranges = r.speed_ranges || [], sv = r.service || {};
+    if (ranges.length) {
+      const three = v => num(v.map(fmtMbps).join(" / ") + " Mbps");
+      const rows = ranges.map(x => [x.name, num(x.tests + (x.capped ? " (" + x.capped + " capped)" : "")), three(x.down), three(x.up)]);
+      const plan = v => num(v ? v + " Mbps" : "–");
+      if (sv.plan_down || sv.plan_up) rows.push(["Your plan", "", plan(sv.plan_down), plan(sv.plan_up)]);
+      kids.push(el("h3", { class: "speed-sub", text: "Busy hours and other times" }),
+        table(["When", "Tests", "Download: slowest / middle / fastest", "Upload: slowest / middle / fastest"], rows),
+        el("p", { class: "muted small", text: r.speed_ranges_note }));
+    }
+    if (missed.length) {
+      kids.push(el("h3", { class: "speed-sub", text: "Scheduled tests with no result" }),
+        table(["Given up on", "Scheduled for", "Why"], missed.map(x => [fmtWhen(x.at), num(x.scheduled), (x.started ? "Not finished: " : "Not run: ") + x.why])));
+    }
+    $("#dt-speed").replaceChildren(...kids);
   };
 
   /* ---------- Re-measure ---------- */
@@ -299,7 +323,7 @@
     const v = settings.values || {};
     const w = {
       step: 0,
-      CUSTOMER_NAME: v.CUSTOMER_NAME || "", ISP_NAME: v.ISP_NAME || "", SERVICE_ID: v.SERVICE_ID || "", CONNECTION_TYPE: v.CONNECTION_TYPE || "",
+      CUSTOMER_NAME: v.CUSTOMER_NAME || "", ISP_NAME: v.ISP_NAME || "", SERVICE_ID: v.SERVICE_ID || "", CONNECTION_TYPE: v.CONNECTION_TYPE || "", PLAN_DOWN: v.PLAN_DOWN || "", PLAN_UP: v.PLAN_UP || "",
       measure: "measure", NOTIFY_SEVERITY: v.NOTIFY_SEVERITY || "medium", channel: null,
     };
     if (v.LATENCY_HIGH && v.LATENCY_HIGH !== "auto") w.measure = "standard";
@@ -349,7 +373,9 @@
           field("Account holder", input("CUSTOMER_NAME", { placeholder: "Your name" })),
           field("Provider", input("ISP_NAME", { placeholder: "Your ISP" })),
           field("Service number", input("SERVICE_ID", { placeholder: "On your bill" })),
-          field("Connection", window.DT_connectionType(w.CONNECTION_TYPE, val => { w.CONNECTION_TYPE = val; }))];
+          field("Connection", window.DT_connectionType(w.CONNECTION_TYPE, val => { w.CONNECTION_TYPE = val; })),
+          field("Plan speed", el("div", { class: "row plan-speed" }, input("PLAN_DOWN", { placeholder: "100", "aria-label": "Plan download speed, Mbps" }), el("span", { class: "muted small", text: "down" }),
+            input("PLAN_UP", { placeholder: "20", "aria-label": "Plan upload speed, Mbps" }), el("span", { class: "muted small", text: "up, Mbps" })))];
         case 2: return [
           el("p", { class: "wz-title", text: "Learn what's normal for your connection" }),
           el("p", { class: "muted small", text: "A measurement of about 5 minutes sets the latency and jitter limits for your line, instead of guessing." }),
@@ -387,7 +413,7 @@
 
     async function finish(btn) {
       const values = {};
-      for (const k of ["CUSTOMER_NAME", "ISP_NAME", "SERVICE_ID", "CONNECTION_TYPE", "NOTIFY_SEVERITY"]) values[k] = w[k].trim();
+      for (const k of ["CUSTOMER_NAME", "ISP_NAME", "SERVICE_ID", "CONNECTION_TYPE", "PLAN_DOWN", "PLAN_UP", "NOTIFY_SEVERITY"]) values[k] = w[k].trim();
       if (w.channel) Object.assign(values, w.channel); // its secrets only as typed: they're never shown
       if (w.measure === "standard") Object.assign(values, { LATENCY_HIGH: "150", LATENCY_SEVERE: "400", JITTER_HIGH: "30", DYNAMIC_SETUP: "off" });
       else Object.assign(values, { LATENCY_HIGH: "auto", LATENCY_SEVERE: "auto", JITTER_HIGH: "auto", DYNAMIC_SETUP: "on" });
@@ -430,11 +456,15 @@
 
   // The service restarting (after `droptrace set`, or a settings change made
   // elsewhere) may have turned a provider on or off: the card follows (#76).
-  let seenStart = 0;
+  let seenStart = 0, seenEnded;
   document.addEventListener("nt-status", () => {
     const started = state.status && state.status.started;
     if (started && seenStart && started !== seenStart) loadSpeedTests();
-    if (started) seenStart = started;
+    // A test this page didn't ask for, a scheduled one say, began or ended.
+    const st = state.status || {};
+    if (st.speed_running && !st.stale && inApp() && !(speed.job && speed.job.state === "running")) pollSpeed();
+    if (started === seenStart && seenEnded !== undefined && (st.speed_ended || 0) !== seenEnded && !(speed.job && speed.job.state === "running")) loadSpeedTests();
+    if (started) { seenStart = started; seenEnded = st.speed_ended || 0; }
     renderSpeed();
   });
   window.addEventListener("load", () => {

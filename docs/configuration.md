@@ -94,7 +94,7 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `PUBLIC_IP_URLS` | `https://api.ipify.org, https://icanhazip.com` | Services to ask, in order, over HTTPS (`https://` only). Each must reply with just the IP. |
 | `PUBLIC_IP_EVERY` | `300` | Seconds between checks. It's also checked as soon as a dropout ends, so the dropout shows the public IP before and after it. |
 
-**Speed test** *(only when someone runs one)*
+**Speed test** *(when someone runs one, or on a schedule you turn on)*
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -104,6 +104,9 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `SPEEDTEST_OOKLA_ACCEPT` | `off` | `on` says you accept Ookla's EULA, Terms and Privacy Policy, so the service's tests can run ([details](dashboard.md#ookla-speedtest)). Personal, non-commercial use only. |
 | `SPEEDTEST_OOKLA_SERVER` | empty | An Ookla server's ID to test against (`speedtest --servers` lists nearby ones). Empty lets Ookla pick the nearest. Checked while `SPEEDTEST_OOKLA` is on. |
 | `SPEEDTEST_PROVIDER` | `cloudflare` | Whose servers a test uses unless another is picked: `cloudflare`, or `librespeed` or `ookla` while it's turned on. |
+| `SPEEDTEST_SCHEDULE` | `off` | `on` runs a test by itself at each of `SPEEDTEST_TIMES` ([details](dashboard.md#scheduled-tests)). Uses data every day. |
+| `SPEEDTEST_TIMES` | `07:30, 13:00, 19:30, 21:30` | When, in the logs' time zone: 1 to 8 times, at least 30 minutes apart. |
+| `SPEEDTEST_SCHEDULE_TEST` | `quick` | `quick` (up to 50 MB a test: 4 a day is up to 6 GB a month) or `full` (up to 250 MB: up to 30 GB a month). |
 
 **Web page** *(every edition; off unless installed as a server)*
 
@@ -208,7 +211,7 @@ Times look like `30s`, `5m`, `1h`. 25 rules ship: lost pings, losses in a row, l
 
 ## Service details
 
-In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number) and `CONNECTION_TYPE` (any text: FTTP / FTTH, VDSL, HFC / Cable, 5G home internet...). The desktop apps ask for them in the [welcome wizard](dashboard.md#welcome-wizard) and under Settings → **Your service**, where Connection type suggests common types as you type and takes anything else too.
+In `report.conf`, all optional, printed at the top of the ISP report: `CUSTOMER_NAME`, `ISP_NAME`, `SERVICE_ID` (service or account number), `CONNECTION_TYPE` (any text: FTTP / FTTH, VDSL, HFC / Cable, 5G home internet...), and `PLAN_DOWN` and `PLAN_UP` (your plan's speeds in Mbps, also printed beside the speed tests). The desktop apps ask for them in the [welcome wizard](dashboard.md#welcome-wizard) and under Settings → **Your service**, where Connection type suggests common types as you type and takes anything else too.
 
 The steps you've tried (restarting the modem, another cable and so on), the conditions at the time and your notes go in the dashboard's [Diagnostics tab](dashboard.md#diagnostics), not in `report.conf`.
 

@@ -177,9 +177,12 @@ type Report struct {
 	FactsNote     string                  `json:"facts_note"`
 	Patterns      []string                `json:"patterns,omitempty"` // when the dropouts happened, in numbers (#93)
 	PatternsNote  string                  `json:"patterns_note"`
-	Traces        []logstore.Rec          `json:"traces"`       // the newest 200
-	TracesTotal   int                     `json:"traces_total"` // how many the period has
-	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"`  // oldest first
+	Traces        []logstore.Rec          `json:"traces"`                 // the newest 200
+	TracesTotal   int                     `json:"traces_total"`           // how many the period has
+	SpeedTests    []*logstore.SpeedResult `json:"speed_tests"`            // oldest first
+	SpeedMissed   []logstore.SpeedMissed  `json:"speed_missed,omitempty"` // scheduled tests that gave no result (#162)
+	SpeedRanges   []SpeedRange            `json:"speed_ranges,omitempty"` // the tests in the busy hours and at other times
+	SpeedNote     string                  `json:"speed_ranges_note,omitempty"`
 	Service       config.ServiceDetails   `json:"service"`
 	ServiceHidden bool                    `json:"service_hidden,omitempty"` // left out: a web page with no login
 	Diagnostics   []DiagEntry             `json:"diagnostics"`              // the person's own entries from before the report's end, newest first (#100)
@@ -550,6 +553,8 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 		case "speedtest":
 			if e.Speed != nil {
 				rep.SpeedTests = append(rep.SpeedTests, e.Speed)
+			} else if e.Missed != nil {
+				rep.SpeedMissed = append(rep.SpeedMissed, *e.Missed)
 			}
 			continue
 		case "dropout":
@@ -601,6 +606,9 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	}
 	rep.Facts, rep.FactsNote = facts(rep.Events), FactsNote
 	rep.Patterns, rep.PatternsNote = patterns(busy, rest, rep.Events, now.Unix()), PatternsNote
+	if rep.SpeedRanges = speedRanges(rep.SpeedTests); len(rep.SpeedRanges) > 0 {
+		rep.SpeedNote = SpeedRangesNote
+	}
 	rep.TracesTotal = len(rep.Traces)
 	if len(rep.Traces) > 200 {
 		rep.Traces = rep.Traces[len(rep.Traces)-200:]

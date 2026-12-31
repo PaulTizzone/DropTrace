@@ -113,7 +113,7 @@ func cmdPreview(_ string, opts []string) int {
 	config.SaveConfigSet(cfgPath, map[string]string{"ALERT_1_TYPE": "ntfy", "ALERT_1_NAME": "Phone", "ALERT_1_URL": "https://ntfy.sh/example-topic",
 		"ALERT_2_TYPE": "email", "ALERT_2_NAME": "Email", "ALERT_2_SEVERITY": "medium", "ALERT_2_SEND": "daily 08:00",
 		"ALERT_2_SMTP_HOST": "smtp.example.com", "ALERT_2_SMTP_USER": "me@example.com", "ALERT_2_PASSWORD": "example",
-		"ALERT_2_FROM": "DropTrace <me@example.com>", "ALERT_2_TO": "me@example.com", "KEEP_DAYS": "60", "SPEEDTEST_OOKLA": "on"}, true)
+		"ALERT_2_FROM": "DropTrace <me@example.com>", "ALERT_2_TO": "me@example.com", "KEEP_DAYS": "60", "SPEEDTEST_OOKLA": "on", "SPEEDTEST_SCHEDULE": "on", "PLAN_DOWN": "100", "PLAN_UP": "40"}, true)
 	if _, err := config.CreateProfile("Work", ""); err == nil {
 		wdir := config.ProfileLogDir("Work")
 		os.MkdirAll(wdir, 0o755)
@@ -294,6 +294,24 @@ func cmdPreview(_ string, opts []string) int {
 	}()
 	engine.SaveSpeedTest(logDir, &logstore.SpeedResult{At: now.Add(-26 * time.Hour).Unix(), Mode: "full", DownMbps: 91.3, UpMbps: 36.9, DownMB: 88, UpMB: 32,
 		IdleMs: 12, DownLoadMs: 48, UpLoadMs: 66, Connection: "wired", Provider: "Cloudflare", Server: "SYD"})
+	// The scheduled tests of the last two days (#162), slower in the evening.
+	for d := 2; d >= 0; d-- {
+		for _, s := range []struct {
+			min      int
+			down, up float64
+		}{{450, 94.1, 38.4}, {780, 92.7, 37.9}, {1170, 41.3, 33.0}, {1290, 58.8, 35.2}} {
+			at := human.StartOfDay(now).AddDate(0, 0, -d).Add(time.Duration(s.min+3) * time.Minute)
+			if at.After(now) {
+				continue
+			}
+			if d == 1 && s.min == 1290 {
+				m.Store.Raw(at.Add(30*time.Minute), logstore.SpeedMissedLine(logstore.SpeedMissed{Scheduled: config.SpeedTimeText(s.min), Why: "the internet connection was down"}))
+				continue
+			}
+			engine.SaveSpeedTest(logDir, &logstore.SpeedResult{At: at.Unix(), Mode: "quick", Scheduled: config.SpeedTimeText(s.min), DownMbps: s.down - float64(d), UpMbps: s.up,
+				DownMB: 30, UpMB: 14, Secs: 14, IdleMs: 12, DownLoadMs: 44, UpLoadMs: 63, Connection: "wired", Provider: "Cloudflare", Server: "SYD"})
+		}
+	}
 	a := web.NewApp(cfgPath)
 	a.Fixed = false
 	// The speed test goes through a requests folder, as with the service.
