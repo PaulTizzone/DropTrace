@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Changed
+
+- The TrueNAS SCALE guide turns on DropTrace's own update banner (`DT_UPDATE_CHECK`, optional), as TrueNAS doesn't always show that a custom app has an update ([TrueNAS SCALE](docs/truenas.md), #174).
+
 ## v0.11.1-beta - 2027-01-01
 
 ### Added
