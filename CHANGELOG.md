@@ -29,6 +29,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Fixed
 
 - Reports made in the Viewer no longer give the Viewer's own network link and version as the monitored computer's: the link says "not known" when the export doesn't have it, and the version is the one that recorded the logs (#169).
+- In the Viewer, a dropout or problem that was still going when the logs end is timed up to then, not up to when you open the file (#169).
 - Two Viewers open in the browser at once no longer shut each other out (#155).
 - Settings: the notes about the config file, and problems with settings the page doesn't show, are lists with one item to a line, instead of one block of text (#149).
 

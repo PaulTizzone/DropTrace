@@ -176,7 +176,7 @@ func reportIncidents(rep *Report) []IncidentRow {
 			continue
 		}
 		row := IncidentRow{Rec: e}
-		end := incEnd(e, rep.Generated)
+		end := incEnd(e, rep.AsAt)
 		for _, d := range drops {
 			if d.Start >= e.Start-10 && d.Start <= end {
 				row.Location, row.Verdict, row.Evidence, row.Hops = d.Layer, d.Verdict, d.Evidence, d.Hops
@@ -193,7 +193,7 @@ func reportIncidents(rep *Report) []IncidentRow {
 	for _, d := range drops {
 		covered := false
 		for _, in := range out {
-			if d.Start >= in.Start-10 && d.Start <= incEnd(in.Rec, rep.Generated) {
+			if d.Start >= in.Start-10 && d.Start <= incEnd(in.Rec, rep.AsAt) {
 				covered = true
 				break
 			}
@@ -251,7 +251,7 @@ func faultSummary(rep *Report, incs []IncidentRow) FaultSummary {
 		if d.Type != "dropout" {
 			continue
 		}
-		start, end := max(d.Start, rep.From), min(incEnd(d, rep.Generated), rep.To)
+		start, end := max(d.Start, rep.From), min(incEnd(d, rep.AsAt), rep.To)
 		for t := unitStart(UnitHour, time.Unix(start, 0)); t.Unix() < end; {
 			next := unitNext(UnitHour, t)
 			down := float64(overlap(start, end, t.Unix(), next.Unix()))
@@ -353,7 +353,7 @@ func WriteCSV(w io.Writer, table string, rep *Report, cfg *config.Config, store 
 	case "incidents":
 		c.Write([]string{"start", "end", "duration_s", "severity", "title", "steps", "location", "verdict", "evidence", "failing", "traceroute", "note"})
 		for _, in := range reportIncidents(rep) {
-			end := incEnd(in.Rec, rep.Generated)
+			end := incEnd(in.Rec, rep.AsAt)
 			var hops []string
 			for _, h := range in.Hops {
 				hops = append(hops, strings.TrimSpace(fmt.Sprintf("%d %s", h.TTL, h.IP)))

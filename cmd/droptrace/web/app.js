@@ -904,7 +904,7 @@ function renderIncidents() {
   const r = state.dtReport;
   if (!r) return;
   const min = Number($("#inc-filter").value);
-  const now = r.generated;
+  const now = r.as_at;
   const incs = detailIncidents(r).filter(i => SEV_RANK[i.sev] >= min);
   const drops = (r.events || []).filter(e => e.type === "dropout");
   shortList("dt-incidents", incs, { few: 5, empty: "No incidents of this severity in this period.",
@@ -927,14 +927,14 @@ function renderInsights() {
     el("span", null, el("span", { class: "sev-dot sev-" + k }), " " + k + " " + counts[k])));
 
   // Heatmap rows: each day of the period (up to a month), or else days of the week.
-  const days = Math.round((Math.min(r.to, r.generated) - r.from) / 86400);
+  const days = Math.round((Math.min(r.to, r.as_at) - r.from) / 86400);
   const byDate = days <= 31;
   const rows = new Map();
   const rowKey = t => byDate ? isoDay(t) : String((wall(t).getUTCDay() + 6) % 7);
   const rowLabel = k => byDate ? dayLabel(k) : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Number(k)];
   // Step by calendar day, not 24 hours, so daylight saving changes don't skip or repeat one.
   if (byDate) {
-    const last = isoDay(Math.min(r.to, r.generated) - 1);
+    const last = isoDay(Math.min(r.to, r.as_at) - 1);
     for (let d = isoDay(r.from); d <= last; d = addDays(d, 1)) rows.set(d, []);
   }
   else for (let i = 0; i < 7; i++) rows.set(String(i), []);
@@ -950,7 +950,7 @@ function renderInsights() {
   for (const p of r.series || []) if (p.has) for (let t = p.t; t < p.t + r.step; t = nextHour(t)) cell(t).has = true;
   for (const e of r.events || []) {
     if (e.type !== "dropout") continue;
-    const end = Math.min(e.end || r.generated, r.to);
+    const end = Math.min(e.end || r.as_at, r.to);
     for (let t = Math.max(e.start, r.from); t < end; t = nextHour(t)) cell(t).down += Math.min(nextHour(t), end) - t;
   }
   for (const i of incs) if (SEV_RANK[i.sev] >= 2) cell(i.start).inc++;
@@ -1252,7 +1252,7 @@ function renderDetails() {
   const r = state.dtReport;
   if (!r) return;
   const t = r.totals;
-  $("#range-label").textContent = r.period || fmtWhen(r.from) + " → " + fmtWhen(Math.min(r.to, r.generated));
+  $("#range-label").textContent = r.period || fmtWhen(r.from) + " → " + fmtWhen(Math.min(r.to, r.as_at));
   $("#dt-tiles").replaceChildren(
     tile("Uptime", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
     tile("Dropouts", String(t.dropouts), "", t.ipv6_dropouts ? "+ " + t.ipv6_dropouts + " IPv6" : "all targets unreachable", t.dropouts ? "bad" : "ok"),
@@ -1385,7 +1385,7 @@ function renderDetailEvents() {
   else if (f === "other") evs = evs.filter(e => !known.includes(e.type));
   else if (f) evs = evs.filter(e => e.type === f);
   shortList("dt-events", evs, { few: 5, empty: "No events of this kind in this period.",
-    draw: (box, shown) => box.append(...shown.map(e => eventRow(e, r.generated))) });
+    draw: (box, shown) => box.append(...shown.map(e => eventRow(e, r.as_at))) });
 }
 
 /* ---------- logs ---------- */

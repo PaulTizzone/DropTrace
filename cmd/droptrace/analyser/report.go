@@ -159,6 +159,7 @@ type Report struct {
 	From          int64                   `json:"from"`
 	To            int64                   `json:"to"`
 	Generated     int64                   `json:"generated"`
+	AsAt          int64                   `json:"as_at"`           // the end of what's known: now, or in the Viewer the end of its logs
 	Host          string                  `json:"host"`            // the computers that recorded it, as text
 	Hosts         []HostRun               `json:"hosts,omitempty"` // each computer, from when it took over
 	Version       string                  `json:"version"`
@@ -251,10 +252,8 @@ func chooseStep(span int64) int64 {
 func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, live LiveView) *Report {
 	mins, events, hosts, unread, drops := records(cfg, store.Dir, from, to, live != nil)
 	f, t := from.Unix(), to.Unix()
-	now := time.Now()
-	if c := human.ClockNow(); t > c.Unix() {
-		t = c.Unix()
-	}
+	now := human.ClockNow() // in the Viewer, when its logs end: what was still going then is timed up to that
+	t = min(t, now.Unix())
 	// The computers the logs say recorded the period; without a DROPTRACE
 	// line, the one the Viewer was told, or this one. In the Viewer the
 	// version is the one that recorded the logs too, not the Viewer's.
@@ -273,7 +272,7 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	for i := range unread {
 		unread[i].Text = UnreadText(unread[i])
 	}
-	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: now.Unix(), Host: host, Hosts: hosts, Unread: unread, Version: version, TZ: time.Local.String() + " (" + zone + ")",
+	rep := &Report{From: from.Unix(), To: to.Unix(), Generated: time.Now().Unix(), AsAt: now.Unix(), Host: host, Hosts: hosts, Unread: unread, Version: version, TZ: time.Local.String() + " (" + zone + ")",
 		ProbeData: map[string][]ProbePoint{}, Thresholds: map[string]float64{"loss": cfg.DegLoss, "latency": cfg.DegLatency, "jitter": cfg.DegJitter}}
 	if rep.TZ == "Local ("+zone+")" {
 		rep.TZ = zone

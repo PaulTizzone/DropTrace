@@ -82,7 +82,7 @@ func TestFaultSummaryBars(t *testing.T) {
 	useZone(t, "Australia/Sydney")
 	from, to := localAt("2026-12-10 00:00").Unix(), localAt("2026-12-12 00:00").Unix()
 	d := localAt("2026-12-10 20:50").Unix()
-	rep := &Report{Unit: UnitHour, From: from, To: to, Generated: to, Step: 6 * 3600, Bars: newBars(UnitHour, from, to),
+	rep := &Report{Unit: UnitHour, From: from, To: to, Generated: to, AsAt: to, Step: 6 * 3600, Bars: newBars(UnitHour, from, to),
 		Series: []Point{{T: localAt("2026-12-10 18:00").Unix(), Has: true, Down: 1200}},
 		Events: []logstore.Rec{{Type: "dropout", ID: "1", Start: d, End: d + 1200}}}
 	fs := faultSummary(rep, reportIncidents(rep))
