@@ -134,6 +134,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: release-* # release-files and release-provenance
           path: files
       - name: They're the files built, and their provenance names build-release.yml
         env:
@@ -179,6 +180,7 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: release-* # release-files and release-provenance
           path: files
       # Checked again: this is the job that publishes them, and the approval
       # can come days after the check.
