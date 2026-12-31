@@ -6,14 +6,32 @@ choose **More info → Run anyway**. Installs pushed by an RMM agent (NinjaOne a
 others) aren't affected, because SmartScreen only checks files downloaded in a
 browser. Check any download against the release's signed `SHA256SUMS`
 ([below](#signed-checksums)), or against its signed build provenance, which proves it was built by this
-repository's release workflow from the tagged source:
-`gh attestation verify FILE --repo PaulTizzone/droptrace` (for the Docker image,
-`gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/droptrace`).
+repository's build workflow from the tagged source ([below](#build-provenance)).
 Releases are also immutable, so their files can't be swapped after publishing,
 and `gh release verify-asset vX.Y.Z FILE --repo PaulTizzone/droptrace` checks a
 download against GitHub's signed list of the release's files.
 That's not the same as code signing: Windows and application control don't
 read it.
+
+## Build provenance
+
+Every release file and the Docker image carry provenance signed with Sigstore:
+which workflow built them, from which commit. They're built, and the
+provenance signed, in workflows used for nothing else (`build-release.yml` and
+`build-image.yml`), and the signing runs in a job of its own that the build
+steps can't reach (SLSA Build L3). With the [GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify FILE --repo PaulTizzone/DropTrace \
+  --signer-workflow PaulTizzone/DropTrace/.github/workflows/build-release.yml
+gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/DropTrace \
+  --signer-workflow PaulTizzone/DropTrace/.github/workflows/build-image.yml
+```
+
+Type `PaulTizzone/DropTrace` exactly so: `--signer-workflow` minds the capitals.
+Releases up to v0.10.0-beta were built before this (Build L2): leave
+`--signer-workflow` out for those. `SHA256SUMS.sig` has no provenance: it's
+made after the build, and is a signature itself.
 
 ## Signed checksums
 
@@ -73,7 +91,7 @@ MSI installed by hand. Say so in the release notes.
    for every release, MFA on the GitHub and SignPath accounts, a code signing
    policy section on the README, and an existing release to apply with.
    Apply at https://signpath.org once v1.0.0 is out.
-2. When approved, add the signing step in `.github/workflows/release.yml` (the
+2. When approved, add the signing step in `.github/workflows/build-release.yml` (the
    placeholder step marks the spot) and set the repository variable
    `SIGNING_ENABLED=true`. Sign the two `.exe` files before `wix build` (`WebView2Loader.dll`
    is already signed by Microsoft), then sign the MSIs.

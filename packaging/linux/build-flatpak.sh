@@ -15,7 +15,7 @@
 # sandbox gets no network and no access to the person's files.
 #
 # Go is Go's own release, used only if its SHA-256 matches the one pinned
-# here, at the version release.yml builds with. To update it, change GO_VERSION
+# here, at the version build-release.yml builds with. To update it, change GO_VERSION
 # and both digests (https://go.dev/dl/ lists them). RUNTIME is the GNOME
 # runtime (GTK 3 and WebKitGTK 4.1); move it to a newer one before Flathub
 # ends this one's support.

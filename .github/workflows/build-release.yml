@@ -1,0 +1,284 @@
+name: Build the release files
+
+# Builds every file of a release and signs its build provenance. release.yml
+# calls it, for a release and for a rehearsal; it publishes nothing itself.
+#
+# It's a workflow of its own for SLSA Build L3 (#163): the provenance names
+# this file as the builder, and it's signed in a job of its own (provenance),
+# which runs no build steps. The jobs that build can only read the repository:
+# they have no way to sign, so nothing that goes wrong in a build can make
+# provenance that says something else. To check a download was built here:
+#   gh attestation verify FILE --repo PaulTizzone/DropTrace \
+#     --signer-workflow PaulTizzone/DropTrace/.github/workflows/build-release.yml
+# The files pass between the jobs as artifacts; each job also hands over
+# their SHA-256 as an output, which another job can't change, and the next
+# one checks them.
+# It builds the commit the run is for, which is the one the provenance names:
+# there's no input to build another.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The version, like v0.5.1-beta"
+        required: true
+        type: string
+    outputs:
+      sums:
+        description: "The files' SHA-256, as SHA256SUMS"
+        value: ${{ jobs.collect.outputs.sums }}
+
+permissions:
+  contents: read
+
+jobs:
+  cli-server:
+    name: CLI (Linux, every CPU) and the Viewer's Linux packages
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5' # pinned for reproducible releases; ci.yml's govulncheck job uses the same
+          cache: false # no build cache in releases: a poisoned cache could reach a release build
+      - name: Test
+        run: go test ./...
+      - name: Build
+        run: VERSION="$TAG" sh build.sh --all
+      # The scripts and RMM scripts are on hold for a complete rewrite, so
+      # releases don't include them for now.
+      - name: The Viewer as a portable AppImage, and as .deb, .rpm and Arch packages
+        run: |
+          sudo apt-get update && sudo apt-get install -y rpm
+          for arch in amd64 arm64; do
+            bash packaging/linux/build-appimage.sh "$TAG" "$arch"
+            bash packaging/linux/build-packages.sh "$TAG" "$arch"
+          done
+      - name: What this job made (the collect job checks its files are these)
+        id: sums
+        shell: bash
+        run: |
+          { echo "sums<<EOF"; cd dist; sha256sum DropTrace-Viewer-*.{AppImage,deb,rpm,pkg.tar.zst} droptrace-linux-*; echo EOF; } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-linux
+          path: |
+            dist/DropTrace-Viewer-*.AppImage
+            dist/DropTrace-Viewer-*.deb
+            dist/DropTrace-Viewer-*.rpm
+            dist/DropTrace-Viewer-*.pkg.tar.zst
+            dist/droptrace-linux-*
+
+  gui-linux:
+    name: Linux desktop app (${{ matrix.arch }})
+    env:
+      TAG: ${{ inputs.tag }}
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    # Built on the oldest supported Ubuntu, so it runs on newer distros too.
+    runs-on: ${{ matrix.runner }}
+    outputs:
+      amd64: ${{ steps.sums.outputs.amd64 }}
+      arm64: ${{ steps.sums.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5' # pinned for reproducible releases; ci.yml's govulncheck job uses the same
+          cache: false # no build cache in releases: a poisoned cache could reach a release build
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+      - name: Build
+        run: |
+          VERSION="$TAG" sh build.sh gui
+          mv dist/droptrace-gui "dist/droptrace-gui-linux-${{ matrix.arch }}"
+      - name: What this job made (the collect job checks its files are these)
+        id: sums
+        shell: bash
+        run: |
+          { echo "${{ matrix.arch }}<<EOF"; cd dist; sha256sum droptrace-gui-linux-*; echo EOF; } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-gui-linux-${{ matrix.arch }}
+          path: dist/droptrace-gui-linux-*
+
+  flatpak:
+    name: The Viewer's Flatpak (${{ matrix.arch }})
+    env:
+      TAG: ${{ inputs.tag }}
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    # Built on each CPU itself; the GNOME runtime comes from Flathub.
+    runs-on: ${{ matrix.runner }}
+    outputs:
+      amd64: ${{ steps.sums.outputs.amd64 }}
+      arm64: ${{ steps.sums.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+      # Ubuntu 24.04 stops programs making user namespaces, which Flatpak's
+      # sandbox (bwrap) builds in: allowed for this throwaway runner only.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build
+        run: bash packaging/linux/build-flatpak.sh "$TAG" ${{ matrix.arch }}
+      - name: What this job made (the collect job checks its files are these)
+        id: sums
+        shell: bash
+        run: |
+          { echo "${{ matrix.arch }}<<EOF"; cd dist; sha256sum DropTrace-Viewer-*.flatpak; echo EOF; } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-flatpak-${{ matrix.arch }}
+          path: dist/DropTrace-Viewer-*.flatpak
+
+  windows:
+    name: Windows (CLI, desktop app, MSI)
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5' # pinned for reproducible releases; ci.yml's govulncheck job uses the same
+          cache: false # no build cache in releases: a poisoned cache could reach a release build
+      - name: Test
+        run: go test ./...
+      - name: Install WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.Util.wixext/5.0.2
+      - name: Build x64 and ARM64
+        shell: pwsh
+        run: |
+          ./packaging/windows/build.ps1 -Version $env:TAG -Arch x64
+          ./packaging/windows/build.ps1 -Version $env:TAG -Arch arm64
+          Copy-Item packaging/windows/install.ps1 dist/
+
+      # Code signing isn't set up yet, so releases are unsigned (see
+      # docs/SIGNING.md). When it is, set the repository variable
+      # SIGNING_ENABLED=true and replace this step with the signing service's
+      # action, signing the .exe files before the MSIs are built and the MSIs after.
+      - name: Sign (not set up yet)
+        if: ${{ vars.SIGNING_ENABLED == 'true' }}
+        shell: pwsh
+        run: |
+          Write-Host 'SIGNING_ENABLED is true, but no signing step has been added yet. See docs/SIGNING.md.'
+          exit 1
+      - name: What this job made (the collect job checks its files are these)
+        id: sums
+        shell: bash
+        run: |
+          { echo "sums<<EOF"; cd dist; sha256sum -- *.msi DropTrace-*.zip droptrace-windows-*.exe droptrace-viewer-windows-*.exe *.ps1; echo EOF; } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-windows
+          path: |
+            dist/*.msi
+            dist/DropTrace-*.zip
+            dist/droptrace-windows-*.exe
+            dist/droptrace-viewer-windows-*.exe
+            dist/*.ps1
+
+  collect:
+    name: Collect the files (SBOM, checksums)
+    needs: [cli-server, gui-linux, flatpak, windows]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: built-* # a rehearsal's Docker image leaves files in the same run
+          path: out
+          merge-multiple: true
+      - name: Check they're the files the jobs made
+        env:
+          MADE: |
+            ${{ needs.cli-server.outputs.sums }}
+            ${{ needs.gui-linux.outputs.amd64 }}
+            ${{ needs.gui-linux.outputs.arm64 }}
+            ${{ needs.flatpak.outputs.amd64 }}
+            ${{ needs.flatpak.outputs.arm64 }}
+            ${{ needs.windows.outputs.sums }}
+        run: |
+          # Windows' sha256sum marks a binary file with a *.
+          printf '%s\n' "$MADE" | sed '/^[[:space:]]*$/d; s/ \*/  /' | sort -k2 > "$RUNNER_TEMP/made"
+          cd out
+          sha256sum -- * | sort -k2 | diff "$RUNNER_TEMP/made" - || { echo "::error::The files aren't the ones the build jobs made."; exit 1; }
+      - run: cp install.sh out/
+      - name: SBOM (what's in the programs, DropTrace and Go's standard library)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: out
+          format: spdx-json
+          output-file: out/droptrace-${{ env.TAG }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Checksums
+        id: sums
+        run: |
+          (cd out && sha256sum -- * | sort -k2 > "$RUNNER_TEMP/SHA256SUMS")
+          mv "$RUNNER_TEMP/SHA256SUMS" out/
+          { echo "sums<<EOF"; cat out/SHA256SUMS; echo EOF; } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: out/
+
+  # The only job that can sign. It runs nothing from the repository and
+  # nothing the build made: it checks the files and signs what they are.
+  provenance:
+    name: Sign the build provenance
+    needs: collect
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write      # to sign the build provenance (Sigstore)
+      attestations: write  # to store it on GitHub
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: out
+      - name: Check they're the files the collect job made
+        env:
+          SUMS: ${{ needs.collect.outputs.sums }}
+        run: |
+          cd out
+          printf '%s\n' "$SUMS" | cmp - SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+      - name: Signed build provenance for every file
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/*
+      - run: cp "${{ steps.attest.outputs.bundle-path }}" provenance.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-provenance
+          path: provenance.sigstore.json

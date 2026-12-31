@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   droptrace MSI (WiX Toolset v5). Built by GitHub Actions on
-  Windows; see .github/workflows/release.yml and packaging/windows/build.ps1.
+  Windows; see .github/workflows/build-release.yml and packaging/windows/build.ps1.
 
   Install quietly with settings, e.g.:
     msiexec /i DropTrace-v0.1.0-x64.msi /qn TARGETS="1.1.1.1 Cloudflare" KEEP_DAYS=180

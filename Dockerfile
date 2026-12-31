@@ -16,7 +16,7 @@
 # is much faster than emulating ARM.
 # The build image is pinned by digest as well as version, so a rebuild uses
 # exactly the same compiler; Dependabot updates the digest. Bump the version
-# together with release.yml, ci.yml and install.sh (docs/building.md).
+# together with build-release.yml, ci.yml and install.sh (docs/building.md).
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 RUN apk add --no-cache ca-certificates
 WORKDIR /src

@@ -1,0 +1,158 @@
+name: Build the Docker image
+
+# Builds the image for amd64, arm64 and armv7 and signs its build provenance.
+# docker.yml calls it: to publish the image for a version tag, or only to
+# build it for a pull request. release.yml's rehearsal calls it to build and
+# sign one without publishing it.
+#
+# It's a workflow of its own for SLSA Build L3 (#163), as build-release.yml
+# is: the provenance names this file as the builder, and it's signed in a job
+# of its own, which runs no build steps. The build job has no way to sign.
+# To check an image was built here:
+#   gh attestation verify oci://ghcr.io/paultizzone/droptrace:<version> --repo PaulTizzone/DropTrace \
+#     --signer-workflow PaulTizzone/DropTrace/.github/workflows/build-image.yml
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "The version the program says it is"
+        required: true
+        type: string
+      publish:
+        description: "Push the image to ghcr.io"
+        required: true
+        type: boolean
+      sign:
+        description: "Sign the build provenance (an unpublished image's names its digest alone)"
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write      # to publish the image
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to the GitHub Container Registry
+        if: inputs.publish
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Work out the image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/droptrace
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            # Every release is "latest", pre-release versions included (v0.5.0-beta):
+            # the metadata action's automatic latest leaves those out.
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
+            type=ref,event=pr
+            type=raw,value=manual-${{ github.run_number }},enable=${{ github.event_name == 'workflow_dispatch' && github.ref_type != 'tag' }}
+          labels: |
+            org.opencontainers.image.title=DropTrace
+            org.opencontainers.image.description=DropTrace: logs internet dropouts, works out where they happened, and serves a read-only report page with graphs and PDF/ZIP exports
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+      - name: Build (and publish on a version tag)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          # Pushed, or kept as a file only when it's to be signed.
+          outputs: ${{ inputs.publish && 'type=registry' || inputs.sign && 'type=oci,dest=/tmp/image.tar' || 'type=cacheonly' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ inputs.version }}
+          # Only pull request builds use GitHub's build cache: an image that's
+          # published is built from scratch, so a poisoned cache can't reach
+          # it (as in build-release.yml).
+          cache-from: ${{ github.event_name == 'pull_request' && 'type=gha' || '' }}
+          cache-to: ${{ github.event_name == 'pull_request' && 'type=gha,mode=max' || '' }}
+          no-cache: ${{ github.event_name != 'pull_request' }}
+          # An SBOM and BuildKit's provenance go with the image.
+          sbom: true
+          provenance: mode=max
+      # The digest is the SHA-256 of the image's index, so an unpublished
+      # image's provenance can be checked against that file.
+      - name: Keep the unpublished image's index
+        if: inputs.sign && !inputs.publish
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: tar -xOf /tmp/image.tar "blobs/sha256/${DIGEST#sha256:}" > "$RUNNER_TEMP/image-index.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.sign && !inputs.publish
+        with:
+          name: image-index
+          path: ${{ runner.temp }}/image-index.json
+
+  # The only job that can sign. It runs nothing from the repository and
+  # nothing the build made.
+  provenance:
+    name: Sign the build provenance
+    if: inputs.sign
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write      # to put it beside the image
+      id-token: write      # to sign the build provenance (Sigstore)
+      attestations: write  # to store it on GitHub
+    steps:
+      - name: Log in to the GitHub Container Registry
+        if: inputs.publish
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Signed build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/paultizzone/droptrace
+          subject-digest: ${{ needs.build.outputs.digest }}
+          push-to-registry: ${{ inputs.publish }}
+
+  check:
+    name: Check the provenance
+    if: inputs.sign
+    needs: [build, provenance]
+    runs-on: ubuntu-latest
+    permissions:
+      attestations: read
+      contents: read
+      packages: read
+    steps:
+      - name: Log in to the GitHub Container Registry
+        if: inputs.publish
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !inputs.publish }}
+        with:
+          name: image-index
+      - name: Its provenance names this workflow and this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          IMAGE: ${{ inputs.publish && format('oci://ghcr.io/paultizzone/droptrace@{0}', needs.build.outputs.digest) || 'image-index.json' }}
+        run: |
+          case $IMAGE in *.json) echo "${DIGEST#sha256:}  $IMAGE" | sha256sum -c ;; esac
+          gh attestation verify "$IMAGE" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build-image.yml" \
+            --source-digest "$GITHUB_SHA" --deny-self-hosted-runners

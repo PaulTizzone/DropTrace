@@ -31,7 +31,7 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 
 ## Releases aren't code-signed
 
-**What:** the programs and the MSI carry no Authenticode signature, so application control can only allow them by hash and SmartScreen warns about downloads. Every release file does carry signed build provenance (`gh attestation verify FILE --repo PaulTizzone/droptrace`), which proves where it was built, but Windows and application control don't read it.
+**What:** the programs and the MSI carry no Authenticode signature, so application control can only allow them by hash and SmartScreen warns about downloads. Every release file does carry signed build provenance ([how to check it](SIGNING.md#build-provenance)), which proves where it was built, but Windows and application control don't read it.
 **Why:** signing costs money or needs a sponsor; the plan is in [SIGNING.md](SIGNING.md).
 **Meanwhile:** allow releases by hash, or sign builds you've reviewed with your own certificate. See [Hardened and managed installs](hardening.md#application-control).
 
