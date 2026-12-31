@@ -107,6 +107,17 @@ func TestViewerExportRoundTrip(t *testing.T) {
 	if rep.Method.Partial {
 		t.Error("an export with its settings isn't partial")
 	}
+	// The report names the computer that monitored, not the Viewer's: its
+	// link isn't known here, and its version is the one that recorded.
+	src.Cfg.Origin.Version = "v0.0.1-other"
+	bl := *rep.Baseline
+	bl.Connection = ""
+	if m := reportMethod(src.Cfg, &bl, nil); m.Connection != "" {
+		t.Errorf("the Viewer gave its own link: %q", m.Connection)
+	}
+	if v := BuildReport(src.Cfg, &logstore.Store{Dir: src.LogDir}, from, to, nil).Version; v != "v0.0.1-other" {
+		t.Errorf("version %q isn't the one that recorded the logs", v)
+	}
 	// The Viewer can make every export again, its own included.
 	if !bytes.HasPrefix(RenderPDF(rep), []byte("%PDF")) {
 		t.Error("no PDF")
@@ -306,5 +317,53 @@ func TestLimitViewer(t *testing.T) {
 	LimitViewer(31, 100, "use the other one")
 	if _, err := OpenViewerSource(z(2)); err == nil || !strings.HasSuffix(err.Error(), "unpacked: use the other one") {
 		t.Errorf("too much unpacked: %v", err)
+	}
+}
+
+// A dropout still going when the logs end is timed up to then, not up to
+// when the Viewer opens them (#169).
+func TestViewerTimesOpenDropoutToTheEnd(t *testing.T) {
+	keepZone(t)
+	cfg, _, _ := viewerTestData(t)
+	cfg.LogDir = t.TempDir()
+	end := time.Now().Add(-5 * time.Hour).Truncate(time.Minute)
+	store, err := logstore.NewStore(cfg.LogDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := end.Add(-20 * time.Minute)
+	store.StartRaw(at, logstore.SettingsLine(cfg, false))
+	for at = at.Add(cfg.PingEvery); !at.After(end); at = at.Add(cfg.PingEvery) {
+		var rs []logstore.Reply
+		for _, tg := range cfg.Targets {
+			r := logstore.Reply{IP: tg.IP.String(), RTT: 12}
+			if at.After(end.Add(-5 * time.Minute)) {
+				r.RTT, r.Fail = 0, logstore.NoReply
+			}
+			rs = append(rs, r)
+		}
+		store.Raw(at, logstore.PingLine(rs))
+	}
+	store.Close()
+	old := human.ClockNow
+	human.ClockNow = func() time.Time { return end }
+	defer func() { human.ClockNow = old }()
+
+	rep := BuildReport(cfg, &logstore.Store{Dir: cfg.LogDir}, end.Add(-time.Hour), end.Add(time.Minute), nil)
+	if rep.Totals.Dropouts != 1 || rep.Totals.LongestSec < 290 || rep.Totals.LongestSec > 310 {
+		t.Errorf("%d dropouts, longest %v s", rep.Totals.Dropouts, rep.Totals.LongestSec)
+	}
+	if d := time.Since(time.Unix(rep.Generated, 0)); rep.AsAt != end.Unix() || d > time.Minute {
+		t.Errorf("as at %d (the logs end %d), generated %v ago", rep.AsAt, end.Unix(), d)
+	}
+	var csv bytes.Buffer
+	WriteCSV(&csv, "incidents", rep, cfg, store)
+	for name, out := range map[string]string{"summary": SummaryText(rep), "CSV": csv.String()} {
+		if strings.Contains(out, "5h") || strings.Contains(out, ",18") {
+			t.Errorf("the %s times it up to now:\n%s", name, out)
+		}
+	}
+	if !strings.Contains(csv.String(), ",299,high,Dropout") {
+		t.Errorf("CSV:\n%s", csv.String())
 	}
 }

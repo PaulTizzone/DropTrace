@@ -160,7 +160,7 @@ func TestDiagParts(t *testing.T) {
 // always as the person's own account (#100).
 func TestDiagInSummary(t *testing.T) {
 	at := time.Date(2026, 12, 14, 14, 0, 0, 0, time.Local)
-	rep := &Report{Host: "pc", From: at.Add(-time.Hour).Unix(), To: at.Add(time.Hour).Unix(), Generated: at.Add(time.Hour).Unix(),
+	rep := &Report{Host: "pc", From: at.Add(-time.Hour).Unix(), To: at.Add(time.Hour).Unix(), Generated: at.Add(time.Hour).Unix(), AsAt: at.Add(time.Hour).Unix(),
 		Diagnostics: []DiagEntry{
 			{ID: 2, When: at.Unix(), Until: at.Add(30 * time.Minute).Unix(), Conditions: []string{"rain"}, Notes: "heavy"},
 			{ID: 1, When: at.Add(-50 * time.Minute).Unix(), Steps: []string{"restarted"}}}}

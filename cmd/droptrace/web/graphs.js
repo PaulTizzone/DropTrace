@@ -86,7 +86,7 @@ const MIN_SPAN = 600; // the shortest period to zoom to, in seconds
 let view = null;      // the open graph
 
 // repEnd is where a report's data ends: its period's end, or when it was made.
-function repEnd(r) { return Math.min(r.to, r.generated); }
+function repEnd(r) { return Math.min(r.to, r.as_at); }
 
 function openGraph(id) {
   const g = GRAPHS[id], base = g.tab === "ov" ? state.ovReport : state.dtReport;
@@ -457,7 +457,7 @@ function goToEvent(e) {
 function showWanted() {
   const w = state.wanted;
   if (!w || !state.dtReport) return;
-  const inc = w.e.type === "incident", now = state.dtReport.generated;
+  const inc = w.e.type === "incident", now = state.dtReport.as_at;
   const f = $(inc ? "#inc-filter" : "#ev-filter");
   if (inc ? SEV_RANK[w.e.sev] < Number(f.value) : f.value && f.value !== w.e.type) { f.value = inc ? "0" : ""; if (inc) renderIncidents(); else renderDetailEvents(); }
   openListAt(inc ? "dt-incidents" : "dt-events", e => evKey(e) === evKey(w.e));
