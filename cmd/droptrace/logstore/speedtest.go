@@ -19,6 +19,7 @@ type SpeedResult struct {
 	UpMB       float64 `json:"up_mb"`
 	DownCapped bool    `json:"down_capped,omitempty"` // stopped at its data cap before the speed settled
 	UpCapped   bool    `json:"up_capped,omitempty"`
+	Scheduled  string  `json:"scheduled,omitempty"`  // the time it was scheduled for ("19:30"), when nobody asked for it (#162)
 	Secs       int     `json:"secs,omitempty"`       // how long the whole test took (#75)
 	IdleMs     float64 `json:"idle_ms"`              // latency before the test; 0: not measured
 	DownLoadMs float64 `json:"down_load_ms"`         // latency while downloading; 0: not measured (#75)
@@ -50,6 +51,9 @@ func (r *SpeedResult) Span() (from, to int64) {
 func (r *SpeedResult) Summary() string {
 	s := fmt.Sprintf("%s down, %s up", human.Mbps(r.DownMbps, r.DownCapped), human.Mbps(r.UpMbps, r.UpCapped))
 	s += fmt.Sprintf(" (%s test", r.Mode)
+	if r.Scheduled != "" {
+		s += ", scheduled for " + r.Scheduled
+	}
 	if r.Connection != "" {
 		s += ", " + r.Connection
 	}
@@ -72,4 +76,21 @@ func (r *SpeedResult) Summary() string {
 // Via is the provider and server, e.g. "Cloudflare SYD".
 func (r *SpeedResult) Via() string {
 	return strings.TrimSpace(r.Provider + " " + r.Server)
+}
+
+// SpeedMissed is a scheduled speed test that gave no result (#162).
+type SpeedMissed struct {
+	At        int64  `json:"at"`        // when it was given up on
+	Scheduled string `json:"scheduled"` // the time it was scheduled for
+	Started   bool   `json:"started"`   // it began, but didn't finish
+	Why       string `json:"why"`
+}
+
+// Text is the one-line form: "19:30 not run: the internet connection was down".
+func (m SpeedMissed) Text() string {
+	what := " not run: "
+	if m.Started {
+		what = " not finished: "
+	}
+	return m.Scheduled + what + m.Why
 }

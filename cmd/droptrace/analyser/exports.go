@@ -124,7 +124,9 @@ func LogMatcher(kind, q string) func(logstore.LogEntry) bool {
 			return prefix(body, "PUBLIC IP", "ROUTER ", "ROUTE CHANGED", "CGNAT", "NO CGNAT", "NETWORK ", "MTU ", "PATH MTU") || contains(body, "Public IP", "Route changed", "Path MTU")
 		}
 	case "speedtests":
-		keep = func(_, body string) bool { return prefix(body, "SPEEDTEST ") || contains(body, "Speed test") }
+		keep = func(_, body string) bool {
+			return prefix(body, "SPEEDTEST ") || contains(body, "Speed test", "speed test scheduled")
+		}
 	case "adapter":
 		keep = func(_, body string) bool {
 			return prefix(body, "ADAPTER", "ADDRESS ", "WIFI", "SLEEP", "RESUME") || contains(body, "Network adapter", "Wi-Fi disconnected", "Address changed", "IPv6 prefix changed")
@@ -221,7 +223,7 @@ func SummaryText(rep *Report) string {
 	line := strings.Repeat("=", 72)
 	fmt.Fprintf(&b, "%s\nINTERNET FAULT REPORT\n%s\n\n", line, line)
 	sv := rep.Service
-	for _, kv := range [][2]string{{"Account holder", sv.Customer}, {"Provider", sv.ISP}, {"Service number", sv.ServiceID}, {"Connection", sv.Connection}} {
+	for _, kv := range [][2]string{{"Account holder", sv.Customer}, {"Provider", sv.ISP}, {"Service number", sv.ServiceID}, {"Connection", sv.Connection}, {"Plan speed", sv.Plan()}} {
 		if kv[1] != "" {
 			fmt.Fprintf(&b, "%-15s%s\n", kv[0]+":", kv[1])
 		}
@@ -366,12 +368,28 @@ func SummaryText(rep *Report) string {
 			}
 		}
 	}
-	if len(rep.SpeedTests) > 0 {
+	if len(rep.SpeedTests)+len(rep.SpeedMissed) > 0 {
 		fmt.Fprintf(&b, "\nSPEED TESTS\n-----------\n")
 		for _, st := range rep.SpeedTests {
 			fmt.Fprintf(&b, "%s  %s\n", time.Unix(st.At, 0).Format("2006-01-02 15:04"), st.Summary())
 			if st.ResultURL != "" {
 				fmt.Fprintf(&b, "    Ookla's result page: %s\n", st.ResultURL)
+			}
+		}
+		if len(rep.SpeedRanges) > 0 {
+			fmt.Fprintf(&b, "\n%s\n\n", wrap("Slowest / middle / fastest. "+rep.SpeedNote, 72, ""))
+			for _, r := range rep.SpeedRanges {
+				down, up := r.Text()
+				fmt.Fprintf(&b, "%s, tests: %s\n    down %s; up %s\n", r.Name, r.Count(), down, up)
+			}
+			if plan := sv.Plan(); plan != "" {
+				fmt.Fprintf(&b, "Your plan: %s\n", plan)
+			}
+		}
+		if t := SpeedMissedText(rep.SpeedMissed); t != "" {
+			fmt.Fprintf(&b, "\n%s\n", wrap(t, 72, ""))
+			for _, m := range rep.SpeedMissed {
+				fmt.Fprintf(&b, "%s  %s\n", time.Unix(m.At, 0).Format("2006-01-02 15:04"), wrap("scheduled for "+m.Text(), 54, "                  "))
 			}
 		}
 	}

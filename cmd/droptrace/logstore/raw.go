@@ -423,7 +423,8 @@ func AddressLine(a Address) string {
 
 // SpeedTestLine is a speed test's result, stamped when the test started and
 // saying how long it took. It ends with the provider and its server: "server
-// Cloudflare SYD" (the provider is one word).
+// Cloudflare SYD" (the provider is one word). One nobody asked for says the
+// time it was scheduled for (#162).
 func SpeedTestLine(r *SpeedResult) string {
 	f := func(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) }
 	capped := func(c bool) string {
@@ -440,8 +441,12 @@ func SpeedTestLine(r *SpeedResult) string {
 		}
 		return f(v)
 	}
-	s := fmt.Sprintf("SPEEDTEST %s test: %s Mbps down%s, %s Mbps up%s; latency %s ms idle, %s ms downloading, %s ms uploading; used %s MB down, %s MB up",
-		strings.ReplaceAll(clean(r.Mode), " ", ""), f(r.DownMbps), capped(r.DownCapped), f(r.UpMbps), capped(r.UpCapped), ms(r.IdleMs), ms(r.DownLoadMs), ms(r.UpLoadMs), f(r.DownMB), f(r.UpMB))
+	sched := ""
+	if r.Scheduled != "" {
+		sched = " (scheduled " + clean(r.Scheduled) + ")"
+	}
+	s := fmt.Sprintf("SPEEDTEST %s test%s: %s Mbps down%s, %s Mbps up%s; latency %s ms idle, %s ms downloading, %s ms uploading; used %s MB down, %s MB up",
+		strings.ReplaceAll(clean(r.Mode), " ", ""), sched, f(r.DownMbps), capped(r.DownCapped), f(r.UpMbps), capped(r.UpCapped), ms(r.IdleMs), ms(r.DownLoadMs), ms(r.UpLoadMs), f(r.DownMB), f(r.UpMB))
 	if r.Secs > 0 {
 		s += fmt.Sprintf("; took %ds", r.Secs)
 	}
@@ -465,6 +470,10 @@ func SpeedTestLine(r *SpeedResult) string {
 	}
 	return s
 }
+
+// SpeedMissedLine is a scheduled speed test that gave no result: put off
+// until it was too late, or begun and not finished.
+func SpeedMissedLine(m SpeedMissed) string { return "SPEEDTEST scheduled " + clean(m.Text()) }
 
 // The engine's triggers: a dropout starts extra measuring, and its end
 // stops it. Each says what it saw and what it started.

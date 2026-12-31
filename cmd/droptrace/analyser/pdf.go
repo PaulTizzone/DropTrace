@@ -625,6 +625,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	add("Internet provider", sv.ISP)
 	add("Service / account number", sv.ServiceID)
 	add("Connection type", sv.Connection)
+	add("Plan speed", sv.Plan())
 	add("Monitored from", rep.Host+" (droptrace "+rep.Version+")")
 	add("Period", fmt.Sprintf("%s to %s, %s", from.Format("Mon 2 Jan 2006 15:04"), to.Format("Mon 2 Jan 2006 15:04"), rep.TZ))
 	p.kvTable(kv)
@@ -1040,7 +1041,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	}
 	p.subhead("Speed tests")
 	if len(rep.SpeedTests) == 0 {
-		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "None run in this period. Speed tests only run on request (droptrace speedtest, or the buttons in the app).")
+		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "None run in this period. Speed tests run when someone asks for one, and at set times of day only while that's turned on (SPEEDTEST_SCHEDULE).")
 	} else {
 		rows = nil
 		for i := len(rep.SpeedTests) - 1; i >= 0; i-- {
@@ -1059,10 +1060,27 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			if s.LossPct != nil {
 				lat += fmt.Sprintf(", loss %g%%", human.Round1(*s.LossPct))
 			}
-			rows = append(rows, []string{time.Unix(s.At, 0).Format("2006-01-02 15:04"), mb(s.DownMbps, s.DownCapped), mb(s.UpMbps, s.UpCapped), lat, via + " · " + s.Mode})
+			mode := s.Mode
+			if s.Scheduled != "" {
+				mode += ", scheduled"
+			}
+			rows = append(rows, []string{time.Unix(s.At, 0).Format("2006-01-02 15:04"), mb(s.DownMbps, s.DownCapped), mb(s.UpMbps, s.UpCapped), lat, via + " · " + mode})
 		}
 		p.table([]string{"When", "Download", "Upload", "Latency idle / loaded", "Via"}, []float64{.15, .15, .15, .27, .28}, rows, nil, false)
 		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, speedNote(rep.SpeedTests))
+		if len(rep.SpeedRanges) > 0 {
+			p.y += 4
+			rows = nil
+			for _, r := range rep.SpeedRanges {
+				down, up := r.Text()
+				rows = append(rows, []string{r.Name, r.Count(), down, up})
+			}
+			if sv := rep.Service; sv.Plan() != "" {
+				rows = append(rows, []string{"Your plan", "", planCell(sv.PlanDown), planCell(sv.PlanUp)})
+			}
+			p.table([]string{"When", "Tests", "Download: slowest / middle / fastest", "Upload: slowest / middle / fastest"}, []float64{.24, .14, .31, .31}, rows, nil, false)
+			p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, rep.SpeedNote)
+		}
 		var ookla []*logstore.SpeedResult
 		for _, s := range rep.SpeedTests {
 			if s.ResultURL != "" {
@@ -1077,6 +1095,19 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 				p.webLink(margin, 8, at+"   ", s.ResultURL, "Ookla's result page for the test at "+at)
 			}
 		}
+	}
+	if len(rep.SpeedMissed) > 0 {
+		p.y += 4
+		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, SpeedMissedText(rep.SpeedMissed))
+		rows = nil
+		for i := len(rep.SpeedMissed) - 1; i >= 0 && len(rows) < speedMissedMax; i-- {
+			m := rep.SpeedMissed[i]
+			rows = append(rows, []string{time.Unix(m.At, 0).Format("2006-01-02 15:04"), human.CapFirst(m.Text())})
+		}
+		if more := len(rep.SpeedMissed) - len(rows); more > 0 {
+			rows = append(rows, []string{"", fmt.Sprintf("And %d earlier, in the raw logs.", more)})
+		}
+		p.table([]string{"Given up on", "Scheduled for"}, []float64{.2, .8}, rows, nil, false)
 	}
 
 	// 8 Appendix
@@ -1213,6 +1244,17 @@ func (p *pdf) mark(name, title string, sub bool) {
 		name = fmt.Sprintf("%s-%d", base, n)
 	}
 	p.toc = append(p.toc, tocEntry{title: title, sub: sub, name: name, page: len(p.pages) - 1, y: p.y})
+}
+
+// speedMissedMax is how many scheduled tests without a result are listed.
+const speedMissedMax = 20
+
+// planCell is one of the plan's speeds, or a dash when it isn't given.
+func planCell(v float64) string {
+	if v <= 0 {
+		return "–"
+	}
+	return human.Num(v) + " Mbps"
 }
 
 // speedNote says how the tests in the table were run, for the providers

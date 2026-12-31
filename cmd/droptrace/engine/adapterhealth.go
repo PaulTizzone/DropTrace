@@ -277,7 +277,8 @@ func sameList(a, b []string) bool { return strings.Join(a, ",") == strings.Join(
 // adapterWatch follows the adapters carrying the internet for the traffic,
 // health and address lines.
 type adapterWatch struct {
-	traffic, health, addrs bool
+	traffic, health, addrs bool // the lines to write
+	watch                  bool // sample the traffic: for its lines, or for the scheduled speed tests (#162)
 
 	mu       sync.Mutex
 	watching []adapterState // tracked and up: the traffic sampler's adapters
@@ -333,8 +334,12 @@ func (aw *adapterWatch) sampleTraffic(now time.Time, m *Monitor, tt *trafficTrac
 		}
 	}
 	var lines []string
-	for _, t := range tt.due(now) {
-		lines = append(lines, logstore.TrafficLine(t))
+	due := tt.due(now)
+	m.noteTraffic(now, due)
+	if aw.traffic {
+		for _, t := range due {
+			lines = append(lines, logstore.TrafficLine(t))
+		}
 	}
 	m.RawLines(now, lines)
 }
