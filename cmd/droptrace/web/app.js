@@ -551,7 +551,8 @@ function hideAbout() {
   about.tile = null;
   about.box.hidden = true;
 }
-// Under its block, or over it when there's more room there.
+// Under its block, or over it when there's more room there. clientWidth leaves
+// out the scrollbar, which innerWidth counts.
 function placeAbout() {
   if (!about.tile) return;
   const t = about.tile.getBoundingClientRect();
@@ -559,7 +560,7 @@ function placeAbout() {
   const b = about.box.getBoundingClientRect();
   const over = t.bottom + 6 + b.height > innerHeight - 8 && t.top > innerHeight - t.bottom;
   const top = over ? t.top - 6 - b.height : t.bottom + 6;
-  about.box.style.left = Math.max(8, Math.min(t.left, innerWidth - 8 - b.width)) + "px";
+  about.box.style.left = Math.max(8, Math.min(t.left, document.documentElement.clientWidth - 8 - b.width)) + "px";
   about.box.style.top = Math.max(8, Math.min(top, innerHeight - 8 - b.height)) + "px";
 }
 addEventListener("scroll", placeAbout, { passive: true });
@@ -602,6 +603,18 @@ function aboutTile(key, label, r) {
     jitter: ["How much the reply time changes from one ping to the next, for the same target, averaged over the targets and then over the minutes.",
       "A steady connection has low jitter even when its latency is high. Pings with no reply are left out.",
       "judging calls, video meetings and games, which need replies to arrive evenly."],
+    incidents: ["Spells of trouble, each made of the events that happened together: a dropout, high latency, packet loss, or a check failing.",
+      "Which events make one, and how severe it is, are set by the profile's event rules. Ones set off only by one of DropTrace's own speed tests aren't counted.",
+      "seeing how many separate times something went wrong. Each one is listed further down with what was measured."],
+    maxlat: ["The slowest single reply from any internet target, with the fastest one under it.",
+      "One slow ping sets this figure, so read it beside Latency's average and 95% figure. Pings with no reply" + (m.ping_timeout ? " within " + m.ping_timeout + (m.ping_timeout === 1 ? " second" : " seconds") : "") + " have no time, so they're left out.",
+      "seeing how bad the spikes were, which an average hides."],
+    target: ["Times one internet target stopped answering while another still did: one starts after " + lost + ", and ends when it answers again.",
+      "These aren't dropouts, as the connection was still up. When every target stops, it's counted in Dropouts instead.",
+      "telling trouble reaching one target from trouble with the whole connection."],
+    route: ["Times a step (hop) near the start of the route to the internet answered from a different address than before, comparing one traceroute with the next. " + often(m.partial ? 0 : m.trace_every, "Checked"),
+      "Hops that don't answer are skipped, and traceroutes during a dropout aren't compared. A route can change without anything being wrong.",
+      "comparing the times of changes with the times of dropouts and latency jumps."],
     degraded: ["Minutes in which the connection was up but one of the profile's quality rules was active, for high latency, packet loss or jitter. A period is one spell of it, start to end.",
       "The rules and their limits are the profile's event rules. A spell only during one of DropTrace's own speed tests isn't counted as a period, but its minutes are.",
       "showing trouble that never became a dropout."],
@@ -1388,21 +1401,30 @@ function renderDetails() {
   if (!r) return;
   const t = r.totals;
   $("#range-label").textContent = r.period || fmtWhen(r.from) + " → " + fmtWhen(Math.min(r.to, r.as_at));
+  // 18 blocks fill whole rows at 6, 3 and 2 across. A row each: was it up, how
+  // good was it, and what else failed or changed.
+  const incs = detailIncidents(r).filter(i => !i.not_counted); // as Insights counts them
   setTiles($("#dt-tiles"), r, [
     tile("uptime", "Uptime", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
     tile("dropouts", "Dropouts", String(t.dropouts), "", t.ipv6_dropouts ? "+ " + t.ipv6_dropouts + " IPv6" : "all targets unreachable", t.dropouts ? "bad" : "ok"),
     tile("down", "Time down", fmtDur(t.down_sec), "", "longest " + fmtDur(t.longest_sec)),
-    tile("latency", "Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
-    tile("loss", "Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
-    tile("jitter", "Jitter", fmtMs(t.avg_jitter), "ms", "average"),
+    tile("incidents", "Incidents", String(incs.length), "", incs.length ? incs.filter(i => SEV_RANK[i.sev] >= SEV_RANK.medium).length + " medium or worse" : "none"),
     tile("degraded", "Degraded", String(t.degraded_min), "min", t.degraded + (t.degraded === 1 ? " period" : " periods")),
+    tile("nodata", "Not monitored", fmtDur(t.no_data_sec), "", t.no_data_sec ? "off or asleep" : (r.unread || []).length ? "the rest is left out (below)" : "no gaps"),
+
+    tile("latency", "Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
+    tile("maxlat", "Highest latency", fmtMs(t.max_latency || undefined), "ms", "lowest " + fmtMs(t.min_latency || undefined) + " ms"),
+    tile("jitter", "Jitter", fmtMs(t.avg_jitter), "ms", "average"),
+    tile("loss", "Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
     tile("dns", "DNS", fmtMs(t.dns_avg_ms), "ms", t.dns_outages + " outages · " + fmtPct(t.dns_fail_pct, 1) + " failed"),
     tile("tcp", "TCP connect", fmtMs(t.tcp_avg_ms), "ms", t.tcp_outages + " outages"),
+
+    tile("router", "Router outages", String(t.gateway_downs), "", "stopped answering"),
+    tile("target", "Target outages", String(t.target_downs), "", "others still answered"),
     tile("tls", "TLS outages", String(t.tls_outages || 0), "", "handshakes failing"),
+    tile("route", "Route changes", String(t.route_changes), "", "path to the internet"),
     tile("mtu", "Path MTU changes", String(t.mtu_changes || 0), "", "largest packet"),
-    tile("ip", "Public IP changes", String(t.ip_changes), "", t.ip_changes ? "a new address seen" : "none"),
-    tile("router", "Router outages", String(t.gateway_downs), "", "times it stopped answering"),
-    tile("nodata", "No data", fmtDur(t.no_data_sec), "", t.no_data_sec ? "monitor wasn't running" : (r.unread || []).length ? "the rest is left out (below)" : "monitored the whole time")]);
+    tile("ip", "Public IP changes", String(t.ip_changes), "", t.ip_changes ? "a new address seen" : "none")]);
   $("#dt-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
 
   // verdicts

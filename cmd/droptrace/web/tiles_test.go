@@ -21,8 +21,9 @@ func TestTilesExplained(t *testing.T) {
 	for _, m := range regexp.MustCompile(`(?m)^    (\w+): \["`).FindAllSubmatch(b, -1) {
 		about[string(m[1])] = true
 	}
-	if len(shown) < 14 {
-		t.Fatalf("found %d blocks, want at least 14", len(shown))
+	// Details shows them all, 6, 3 or 2 across: 18 leaves no short row.
+	if len(shown) != 18 {
+		t.Errorf("Details has %d blocks, want 18 so that every row is full", len(shown))
 	}
 	for k := range shown {
 		if !about[k] {
