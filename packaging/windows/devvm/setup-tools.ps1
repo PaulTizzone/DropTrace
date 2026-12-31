@@ -8,15 +8,15 @@
     powershell -ExecutionPolicy Bypass -File .\setup-tools.ps1
   Safe to run again: what is already installed is skipped.
   Installs Git, Go (the release's version) and PowerShell 7 (both checksum-checked),
-  the .NET 8 SDK and WiX 5.0.2 with the Util extension (as release.yml does).
+  the .NET 8 SDK and WiX 5.0.2 with the Util extension (as build-release.yml does).
   Also sets git's line endings to stay as committed and enables long paths.
 #>
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell's progress bar makes downloads many times slower
 
-$GoVersion = '1.27.5'   # as release.yml
+$GoVersion = '1.27.5'   # as build-release.yml
 $GoMsiSha256 = 'aa4ca18ae9a33bf7b2ef598cd761df627b8b20f1eca38b9e45ea57e65fd3d164'
-$WixVersion = '5.0.2'   # as release.yml
+$WixVersion = '5.0.2'   # as build-release.yml
 # PowerShell 7 ships no MSI any more, so its ZIP goes where an MSI would put it.
 $PwshVersion = '7.7.1'
 $PwshZipSha256 = '8F4C3878C8DA9A5A599C23294FD585AB3C4269A4EC140CF18B7904CDCA132A48'   # from the release's notes
@@ -78,7 +78,7 @@ if (-not $haveGo) {
     Update-PathFromRegistry
 }
 
-# WiX, as a .NET global tool for this account (dtdev), as release.yml does.
+# WiX, as a .NET global tool for this account (dtdev), as build-release.yml does.
 Write-Host "== WiX $WixVersion"
 $tools = dotnet tool list --global
 $wixHave = $tools -match "^wix\s+$([regex]::Escape($WixVersion))\s"
