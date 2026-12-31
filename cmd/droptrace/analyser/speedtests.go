@@ -47,6 +47,32 @@ func LoadSpeedTests(logDir string) []*logstore.SpeedResult {
 	return list
 }
 
+// SpeedTests lists the speed tests in the file the Viewer opened. An
+// evidence ZIP or a ZIP of logs has no speedtests.json: the newest day in its
+// raw logs with a result is read instead, for the Speed test card.
+func (v *ViewerSource) SpeedTests() []*logstore.SpeedResult {
+	list := LoadSpeedTests(v.LogDir)
+	if len(list) > 0 || v.Info.Kind == "Viewer export" {
+		return list
+	}
+	days := logstore.ListDays(v.LogDir)
+	for i := len(days) - 1; i >= 0 && len(list) == 0; i-- {
+		eachLine(v.LogDir, days[i].Day, logstore.RawExt, func(l string) bool {
+			if !strings.Contains(l, "] SPEEDTEST ") {
+				return true
+			}
+			if e, ok := logstore.ParseRawLine(l); ok {
+				if r, err := logstore.ParseSpeedTest(e.Text); err == nil {
+					r.At = e.T.Unix()
+					list = append(list, r)
+				}
+			}
+			return true
+		})
+	}
+	return list
+}
+
 // AppendSpeedTest adds a result to speedtests.json. A file in another format
 // is never written over.
 func AppendSpeedTest(logDir string, r *logstore.SpeedResult) error {

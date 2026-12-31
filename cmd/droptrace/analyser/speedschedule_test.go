@@ -4,6 +4,7 @@ package analyser
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 )
 
@@ -93,5 +95,64 @@ func TestReportScheduledSpeedTests(t *testing.T) {
 	defer v.Close()
 	if v.Cfg.Service.Plan() != "100 Mbps down, 20 Mbps up" || v.Cfg.Raw["PLAN_DOWN"] != "100" {
 		t.Errorf("the Viewer's plan: %q %q", v.Cfg.Service.Plan(), v.Cfg.Raw["PLAN_DOWN"])
+	}
+}
+
+// A speed test, a link change and an address change are over when they're
+// logged: none is a problem still going (#171). The Viewer's card finds an
+// evidence ZIP's tests in its raw logs.
+func TestMomentsArentStillGoing(t *testing.T) {
+	keepZone(t)
+	dir := t.TempDir()
+	cfg, err := config.BuildConfig(map[string]string{"LOG_DIR": dir}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := logstore.NewStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	at := now.Add(-time.Hour)
+	store.StartRaw(at, logstore.SettingsLine(cfg, false))
+	store.Raw(at.Add(time.Minute), logstore.SpeedTestLine(&logstore.SpeedResult{Mode: "quick", Scheduled: "07:30", DownMbps: 94, UpMbps: 18}))
+	store.Raw(at.Add(2*time.Minute), logstore.SpeedMissedLine(logstore.SpeedMissed{Scheduled: "08:00", Why: "it was busy"}))
+	store.Raw(at.Add(3*time.Minute), logstore.AddressLine(logstore.Address{Adapter: "eth0", IPv6: true, Now: []string{"2001:db8:2::/64"}, Was: []string{"2001:db8:1::/64"}, Changed: true}))
+	store.Close()
+
+	_, events, _, _ := Records(cfg, dir, at, now, false)
+	n := 0
+	for _, e := range events {
+		if e.Type == "speedtest" || e.Type == "address" {
+			n++
+			if e.Start != 0 || logstore.EvStart(e) == 0 {
+				t.Errorf("%s has a start and no end: %+v", e.Title, e)
+			}
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d events, not 3: %+v", n, events)
+	}
+	rep := BuildReport(cfg, &logstore.Store{Dir: dir}, at, now, nil)
+	for _, f := range rep.Facts {
+		if f.Lasted != "" {
+			t.Errorf("%s lasted %q", f.What, f.Lasted)
+		}
+	}
+	if s := SummaryText(rep); !strings.Contains(s, "2001:db8:2::") || strings.Contains(s, "still going") {
+		t.Errorf("summary:\n%s", s)
+	}
+
+	out := filepath.Join(t.TempDir(), "evidence.zip")
+	if err := human.WriteOutput(out, func(w io.Writer) error { return WriteZip(w, cfg, &logstore.Store{Dir: dir}, rep) }); err != nil {
+		t.Fatal(err)
+	}
+	src, err := OpenViewerSource(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if l := src.SpeedTests(); len(l) != 1 || l[0].DownMbps != 94 || l[0].Scheduled != "07:30" || l[0].At != at.Add(time.Minute).Unix() {
+		t.Errorf("the evidence ZIP's speed tests: %+v", l)
 	}
 }
