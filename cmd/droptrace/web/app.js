@@ -486,16 +486,149 @@ const ICONS = {
   ok: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>',
   warn: '<svg viewBox="0 0 24 24"><path d="M12 4v10M12 18.5v.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+  info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7v.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   arrow: '<svg viewBox="0 0 24 24"><path d="M4 12h15M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-function tile(label, value, unit, sub, status) {
+// key says which of TILE_ABOUT explains the block, for its (i) (#168).
+function tile(key, label, value, unit, sub, status) {
   const lab = el("div", { class: "tile-label" });
   if (status) lab.append(el("span", { class: "status-dot " + (status === "bad" ? "bad" : status === "idle" ? "idle" : "") }));
   lab.append(label);
-  return el("div", { class: "tile" }, lab,
+  return { key, label, parts: [lab,
     el("div", { class: "tile-value" }, value, unit ? el("small", { text: unit }) : null),
-    el("div", { class: "tile-sub", text: sub || " " }));
+    el("div", { class: "tile-sub", text: sub || "\u00a0" })] };
+}
+
+// setTiles fills a row of blocks. They're kept from one refresh to the next, so
+// an explanation being read, and the keyboard's place, survive it.
+function setTiles(box, r, tiles) {
+  if (box.children.length !== tiles.length) box.replaceChildren(...tiles.map(newTile));
+  tiles.forEach((t, i) => {
+    const n = box.children[i];
+    n.about = () => aboutTile(t.key, t.label, r);
+    n.querySelector(".tile-body").replaceChildren(...t.parts);
+    n.querySelector(".tile-info").setAttribute("aria-label", "About " + t.label);
+    if (about.tile === n) showAbout(n);
+  });
+}
+
+function newTile() {
+  const info = el("button", { type: "button", class: "tile-info", "aria-expanded": "false", html: ICONS.info });
+  const n = el("div", { class: "tile" }, el("div", { class: "tile-body" }), info);
+  // A mouse opens it by hovering, a finger by tapping, the keyboard by reaching
+  // the (i); Enter and Escape close it.
+  let touch = false;
+  n.addEventListener("pointerenter", ev => { if (ev.pointerType === "mouse") showAbout(n); });
+  n.addEventListener("pointerleave", ev => { if (ev.pointerType === "mouse" && about.tile === n && !info.matches(":focus-visible")) hideAbout(); });
+  n.addEventListener("pointerdown", ev => { touch = ev.pointerType !== "mouse"; });
+  n.addEventListener("click", ev => {
+    const key = ev.detail === 0;
+    if (!touch && !key) return;
+    if (about.tile === n) hideAbout(); else showAbout(n);
+  });
+  info.addEventListener("focus", () => { if (info.matches(":focus-visible")) showAbout(n); });
+  info.addEventListener("blur", () => { if (about.tile === n) hideAbout(); });
+  return n;
+}
+
+const about = { box: $("#about"), tile: null };
+function showAbout(n) {
+  if (about.tile && about.tile !== n) hideAbout();
+  about.tile = n;
+  about.box.replaceChildren(...n.about());
+  about.box.hidden = false;
+  const info = n.querySelector(".tile-info");
+  info.setAttribute("aria-expanded", "true");
+  info.setAttribute("aria-describedby", "about");
+  placeAbout();
+}
+function hideAbout() {
+  if (!about.tile) return;
+  const info = about.tile.querySelector(".tile-info");
+  info.setAttribute("aria-expanded", "false");
+  info.removeAttribute("aria-describedby");
+  about.tile = null;
+  about.box.hidden = true;
+}
+// Under its block, or over it when there's more room there.
+function placeAbout() {
+  if (!about.tile) return;
+  const t = about.tile.getBoundingClientRect();
+  if (!t.width || t.bottom < 0 || t.top > innerHeight) { hideAbout(); return; }
+  const b = about.box.getBoundingClientRect();
+  const over = t.bottom + 6 + b.height > innerHeight - 8 && t.top > innerHeight - t.bottom;
+  const top = over ? t.top - 6 - b.height : t.bottom + 6;
+  about.box.style.left = Math.max(8, Math.min(t.left, innerWidth - 8 - b.width)) + "px";
+  about.box.style.top = Math.max(8, Math.min(top, innerHeight - 8 - b.height)) + "px";
+}
+addEventListener("scroll", placeAbout, { passive: true });
+addEventListener("resize", placeAbout);
+document.addEventListener("pointerdown", ev => { if (about.tile && !about.tile.contains(ev.target)) hideAbout(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") hideAbout(); });
+
+function everyText(sec) {
+  for (const [n, unit] of [[3600, "hour"], [60, "minute"], [1, "second"]]) {
+    if (sec >= n && sec % n === 0) return "every " + (sec === n ? unit : sec / n + " " + unit + "s");
+  }
+  return "every " + sec + " seconds";
+}
+
+// aboutTile explains a block: what's counted, how, what's left out, and what the
+// figure is useful for. It has to match how analyser/report.go works it out.
+function aboutTile(key, label, r) {
+  const m = r.method || {}, n = m.drop_after || 3;
+  const inRow = k => k === 1 ? "1 lost ping" : k + " pings lost in a row";
+  const lost = inRow(n) + ((m.drop_after_changes || []).length > 1
+    ? " (" + m.drop_after_changes.map((d, i) => d.after + (i ? " from " + fmtWhen(d.from) : " at first")).join(", ") + ")" : "");
+  // How often a check runs: the Viewer may not know, and a check can be off.
+  const often = (sec, what) => sec ? what + " " + everyText(sec) + "." : m.partial ? "" : "This check is off in the settings now.";
+  const [counted, left, use] = {
+    uptime: ["The share of the monitored time that wasn't in a dropout: the monitored time less the time down, divided by the monitored time.",
+      "Time with nothing recorded (the monitor off, or the computer asleep) counts as neither up nor down. Slow or lossy minutes still count as up.",
+      "comparing one period with another, or with an uptime figure your ISP gives."],
+    dropouts: ["Times every internet target stopped answering at once. One starts after " + lost + ", and ends when a target answers again.",
+      "One target or only the router going quiet isn't counted here, and IPv6 dropouts are counted separately.",
+      "showing how often the connection drops. Each one is listed with its times in the fault report."],
+    down: ["The length of every dropout added together, each from its first lost ping until a target answered again. Only the part inside this period is added.",
+      "Pings lost in a shorter run than makes a dropout aren't in it: they're in Packet loss. IPv6 dropouts aren't added.",
+      "showing how much time was lost: a few long dropouts and many short ones can have the same count."],
+    latency: ["How long a ping takes to reach an internet target and come back, averaged over every reply from all of the targets" + (m.ping_every ? " (each is pinged " + everyText(m.ping_every) + ")." : "."),
+      "\u201c95% under\u201d takes each minute's average: 95% of the minutes were at or under it. Pings with no reply have no time, so they're left out.",
+      "seeing how quickly the connection responds, which calls, games and remote desktops depend on."],
+    loss: ["The share of pings to the internet targets that got no reply" + (m.ping_timeout ? " within " + m.ping_timeout + (m.ping_timeout === 1 ? " second." : " seconds.") : "."),
+      "Pings lost in a dropout are left out, as Time down covers those. Shorter runs of lost pings are counted here.",
+      "finding a connection that stays up but loses data, which can make calls choppy and pages stall."],
+    jitter: ["How much the reply time changes from one ping to the next, for the same target, averaged over the targets and then over the minutes.",
+      "A steady connection has low jitter even when its latency is high. Pings with no reply are left out.",
+      "judging calls, video meetings and games, which need replies to arrive evenly."],
+    degraded: ["Minutes in which the connection was up but one of the profile's quality rules was active, for high latency, packet loss or jitter. A period is one spell of it, start to end.",
+      "The rules and their limits are the profile's event rules. A spell only during one of DropTrace's own speed tests isn't counted as a period, but its minutes are.",
+      "showing trouble that never became a dropout."],
+    dns: ["The average time to look up a name, over the lookups that worked. " + often(m.dns_every, "Checked"),
+      "An outage is every lookup failing on every server, or this computer's usual DNS server failing by itself. Outages during a dropout aren't counted. \u201cFailed\u201d is the share of all lookups with no answer.",
+      "telling a DNS fault from a dropout: when names can't be looked up, websites don't open even with the connection up."],
+    tcp: ["The average time to open a connection to the servers checked, over the ones that opened. " + often(m.tcp_every, "Checked"),
+      "An outage is every one failing while pings still got replies. Ones during a dropout aren't counted.",
+      "finding times when pings got through but connections, which websites and apps use, didn't open."],
+    tls: ["Times connections opened but no secure (TLS) handshake finished with any server checked. " + often(m.tls_every, "Checked"),
+      "Ones during a dropout aren't counted.",
+      "finding times when secure websites and apps couldn't load while the simpler checks still passed."],
+    mtu: ["Times the largest packet that gets through to the first internet target changed, up to 1500 bytes. " + often(m.mtu_every, "Tested"),
+      "It's measured with pings that aren't allowed to be split up, over IPv4.",
+      "spotting a change in the path that can stop large packets while small ones, like pings, still get through."],
+    ip: ["Times the address the internet sees for this connection changed. " + often(m.public_ip_every, "Checked") + (m.public_ip_every ? " Also checked as a dropout ends." : ""),
+      "It can change when the connection is set up again, when the ISP gives out a new address, or when a VPN or backup connection starts or stops.",
+      "comparing the times of changes with the times of dropouts."],
+    router: ["Times your router stopped answering pings: one starts after " + lost + ", and ends when it answers again.",
+      "This is measured inside your own network, so it isn't a count of internet dropouts. A router can leave pings unanswered while busy.",
+      "seeing whether the router could still be reached during other trouble."],
+    nodata: ["Time in this period with nothing recorded: gaps of more than 3 minutes, with the monitor not running or the computer asleep.",
+      "It counts as neither up nor down. Time in logs of another format is left out here and listed below the blocks.",
+      "knowing how complete the record is: a dropout in this time wouldn't have been seen."],
+  }[key];
+  return [el("div", { class: "about-title", text: label }), el("p", { text: counted.trim() }), el("p", { text: left }),
+    el("p", null, el("b", { text: "Useful for " }), use)];
 }
 
 function eventColor(e) {
@@ -1140,13 +1273,13 @@ function renderOverview() {
   const r = state.ovReport;
   if (r) {
     const t = r.totals;
-    $("#ov-tiles").replaceChildren(
-      tile("Uptime · 24h", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", "of " + fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
-      tile("Dropouts · 24h", String(t.dropouts), "", t.dropouts ? "longest " + fmtDur(t.longest_sec) : "none", t.dropouts ? "bad" : "ok"),
-      tile("Time down · 24h", fmtDur(t.down_sec), "", t.ipv6_dropouts ? t.ipv6_dropouts + " IPv6 dropouts" : "all targets unreachable"),
-      tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
-      tile("Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
-      tile("Jitter", fmtMs(t.avg_jitter), "ms", t.degraded_min ? t.degraded_min + " min degraded" : "no degraded minutes"));
+    setTiles($("#ov-tiles"), r, [
+      tile("uptime", "Uptime · 24h", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", "of " + fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
+      tile("dropouts", "Dropouts · 24h", String(t.dropouts), "", t.dropouts ? "longest " + fmtDur(t.longest_sec) : "none", t.dropouts ? "bad" : "ok"),
+      tile("down", "Time down · 24h", fmtDur(t.down_sec), "", t.ipv6_dropouts ? t.ipv6_dropouts + " IPv6 dropouts" : "all targets unreachable"),
+      tile("latency", "Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
+      tile("loss", "Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
+      tile("jitter", "Jitter", fmtMs(t.avg_jitter), "ms", t.degraded_min ? t.degraded_min + " min degraded" : "no degraded minutes")]);
     $("#ov-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
     drawGraphs("ov", r);
     $("#ov-lat-note").textContent = "red = dropout";
@@ -1255,21 +1388,21 @@ function renderDetails() {
   if (!r) return;
   const t = r.totals;
   $("#range-label").textContent = r.period || fmtWhen(r.from) + " → " + fmtWhen(Math.min(r.to, r.as_at));
-  $("#dt-tiles").replaceChildren(
-    tile("Uptime", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
-    tile("Dropouts", String(t.dropouts), "", t.ipv6_dropouts ? "+ " + t.ipv6_dropouts + " IPv6" : "all targets unreachable", t.dropouts ? "bad" : "ok"),
-    tile("Time down", fmtDur(t.down_sec), "", "longest " + fmtDur(t.longest_sec)),
-    tile("Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
-    tile("Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
-    tile("Jitter", fmtMs(t.avg_jitter), "ms", "average"),
-    tile("Degraded", String(t.degraded_min), "min", t.degraded + (t.degraded === 1 ? " period" : " periods")),
-    tile("DNS", fmtMs(t.dns_avg_ms), "ms", t.dns_outages + " outages · " + fmtPct(t.dns_fail_pct, 1) + " failed"),
-    tile("TCP connect", fmtMs(t.tcp_avg_ms), "ms", t.tcp_outages + " outages"),
-    tile("TLS outages", String(t.tls_outages || 0), "", "handshakes failing"),
-    tile("Path MTU changes", String(t.mtu_changes || 0), "", "largest packet"),
-    tile("Public IP changes", String(t.ip_changes), "", t.ip_changes ? "a new address seen" : "none"),
-    tile("Router outages", String(t.gateway_downs), "", "times it stopped answering"),
-    tile("No data", fmtDur(t.no_data_sec), "", t.no_data_sec ? "monitor wasn't running" : (r.unread || []).length ? "the rest is left out (below)" : "monitored the whole time"));
+  setTiles($("#dt-tiles"), r, [
+    tile("uptime", "Uptime", t.monitored_sec ? t.uptime_pct.toFixed(3) : "–", t.monitored_sec ? "%" : "", fmtDur(t.monitored_sec) + " monitored", t.dropouts ? "bad" : "ok"),
+    tile("dropouts", "Dropouts", String(t.dropouts), "", t.ipv6_dropouts ? "+ " + t.ipv6_dropouts + " IPv6" : "all targets unreachable", t.dropouts ? "bad" : "ok"),
+    tile("down", "Time down", fmtDur(t.down_sec), "", "longest " + fmtDur(t.longest_sec)),
+    tile("latency", "Latency", fmtMs(t.avg_latency), "ms", "95% under " + fmtMs(t.p95_latency) + " ms"),
+    tile("loss", "Packet loss", fmtPct(t.avg_loss), "", "outside dropouts"),
+    tile("jitter", "Jitter", fmtMs(t.avg_jitter), "ms", "average"),
+    tile("degraded", "Degraded", String(t.degraded_min), "min", t.degraded + (t.degraded === 1 ? " period" : " periods")),
+    tile("dns", "DNS", fmtMs(t.dns_avg_ms), "ms", t.dns_outages + " outages · " + fmtPct(t.dns_fail_pct, 1) + " failed"),
+    tile("tcp", "TCP connect", fmtMs(t.tcp_avg_ms), "ms", t.tcp_outages + " outages"),
+    tile("tls", "TLS outages", String(t.tls_outages || 0), "", "handshakes failing"),
+    tile("mtu", "Path MTU changes", String(t.mtu_changes || 0), "", "largest packet"),
+    tile("ip", "Public IP changes", String(t.ip_changes), "", t.ip_changes ? "a new address seen" : "none"),
+    tile("router", "Router outages", String(t.gateway_downs), "", "times it stopped answering"),
+    tile("nodata", "No data", fmtDur(t.no_data_sec), "", t.no_data_sec ? "monitor wasn't running" : (r.unread || []).length ? "the rest is left out (below)" : "monitored the whole time")]);
   $("#dt-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
 
   // verdicts

@@ -36,6 +36,7 @@ Once it's published, before the release counts as done:
 - [ ] Install from a release (`install.sh --gui`) and from source (`--from-source --gui`); uninstall with `--purge` leaves no `/etc/droptrace`, `/var/lib/droptrace` or `droptrace-logs` group
 - [ ] The systemd service as the `droptrace` user, with its sandboxing and two capabilities
 - [ ] Desktop app on KDE: tray icon and notifications, the window, welcome wizard, Re-measure, speed test card (Quick and Full, against Cloudflare, with no password prompt: the service runs it; Stop; a second test within 5 minutes asks first; a user not in `droptrace-logs` is told they can't ask)
+- [ ] Overview and Details: hovering over a summary block, and Tab to its (i), opens what it counts; it stays open as the numbers refresh; on a phone (the web page) a tap opens and closes it
 - [ ] Saving settings through pkexec (a password every time; only the app's own commands); `secrets.conf` shown as set / not set; **Test the saved one**
 - [ ] Profiles: new, switch with the service running (also from the tray's **Profiles** menu), rename, delete
 - [ ] Settings → **Web page**: turn it on with a user name and password (one pkexec prompt), the address and **Open** work from another machine, ufw/firewalld ports opened; turning it off closes them
