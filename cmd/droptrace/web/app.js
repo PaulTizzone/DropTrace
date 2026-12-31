@@ -551,7 +551,8 @@ function hideAbout() {
   about.tile = null;
   about.box.hidden = true;
 }
-// Under its block, or over it when there's more room there.
+// Under its block, or over it when there's more room there. clientWidth leaves
+// out the scrollbar, which innerWidth counts.
 function placeAbout() {
   if (!about.tile) return;
   const t = about.tile.getBoundingClientRect();
@@ -559,7 +560,7 @@ function placeAbout() {
   const b = about.box.getBoundingClientRect();
   const over = t.bottom + 6 + b.height > innerHeight - 8 && t.top > innerHeight - t.bottom;
   const top = over ? t.top - 6 - b.height : t.bottom + 6;
-  about.box.style.left = Math.max(8, Math.min(t.left, innerWidth - 8 - b.width)) + "px";
+  about.box.style.left = Math.max(8, Math.min(t.left, document.documentElement.clientWidth - 8 - b.width)) + "px";
   about.box.style.top = Math.max(8, Math.min(top, innerHeight - 8 - b.height)) + "px";
 }
 addEventListener("scroll", placeAbout, { passive: true });
