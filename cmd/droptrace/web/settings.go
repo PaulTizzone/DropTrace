@@ -79,6 +79,7 @@ type SettingsPayload struct {
 type WebSavePayload struct {
 	Fixed   map[string]string `json:"fixed"`    // settings it can't change, and why
 	Secrets bool              `json:"secrets"`  // secrets can be changed: the page is HTTPS
+	Print   bool              `json:"print"`    // in Docker: nothing is saved, the changes are printed to copy (#176)
 	LogRoot string            `json:"log_root"` // LOG_DIR may only be a folder directly inside it
 	MFA     *MFAState         `json:"mfa"`      // two-step sign-in (#109)
 }
@@ -194,7 +195,43 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 		// What config.WebSaveCheck allows only one way (it's that way here).
 		p.Web.Fixed["WEB_NO_LOGIN"] = "the login can be turned off only on the computer itself"
 	}
+	if a.webSave.Print {
+		p.running(cfg)
+	}
 	WriteJSON(rw, p)
+}
+
+// printFixed are the settings Docker's Settings page doesn't print, and why.
+var printFixed = map[string]string{
+	"LOG_DIR":         "in Docker the logs are always in /data, in the profile's own folder",
+	"WEB_FIREWALL":    "in Docker the host's firewall is left to you",
+	"SPEEDTEST_OOKLA": "Ookla's program isn't in the Docker image (its licence doesn't allow it)",
+}
+
+// running shows the settings the monitor is running with, from the
+// environment and any files together: in Docker those are what the printed
+// lines change (#176). Never a secret, only whether it's set.
+func (p *SettingsPayload) running(cfg *config.Config) {
+	p.Values, p.InFile, p.Env, p.Errors = map[string]string{}, map[string]bool{}, nil, map[string]string{}
+	p.Removed, p.RemovedNotes = nil, nil
+	p.Rules = map[string]config.RuleInfo{}
+	for k, v := range cfg.Raw {
+		if !config.IsKnownKey(k) || config.IsSecretKey(k) {
+			continue
+		}
+		p.Values[k], p.FileOf[k] = v, config.KeyFile(k)
+		if config.IsEventKey(k) {
+			p.Rules[k] = config.RuleInfoOf(k, v)
+		}
+	}
+	for _, k := range config.SecretKeys() {
+		p.Secrets[k] = map[bool]string{true: "set", false: "not set"}[strings.TrimSpace(cfg.Raw[k]) != ""]
+	}
+	if cfg.WebHasLogin() { // DT_WEB_PASSWORD is hashed in memory
+		p.Secrets["WEB_PASSWORD_HASH"] = "set"
+	}
+	p.WebState, p.WebURL = "on", WebPageURL(cfg)
+	p.Web = &WebSavePayload{Fixed: printFixed, Print: true}
 }
 
 // PreviewWebPage lets `preview` (which runs in user mode for its profiles)
@@ -239,6 +276,9 @@ func (a *App) settingsCheck(rw http.ResponseWriter, r *http.Request) {
 		Changes map[string]string `json:"changes"`
 	}{Errors: map[string]string{}}
 	changes, check := config.PendingSettings(a.Path(), req.Values)
+	if cfg, _ := a.Config(); a.webSave.Print && cfg != nil {
+		changes, check = cfg.RunningChanges(req.Values)
+	}
 	out.Changes = changes
 	if _, err := config.BuildConfig(check, false); err != nil {
 		out.Errors = config.ErrorsByKey(err)

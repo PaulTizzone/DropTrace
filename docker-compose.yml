@@ -88,6 +88,9 @@ services:
       # gives two lines for .env; then here:
       # DT_WEB_TOTP_SECRET: "${DROPTRACE_TOTP_SECRET}"
       # DT_WEB_RECOVERY_CODES: "${DROPTRACE_RECOVERY_CODES}"
+      # Speed tests, Re-measure and a Settings page for anyone signed in. Settings
+      # saves nothing: it shows the lines to copy into this file:
+      # DT_WEB_SETTINGS: "on"
       # DT_WEB_LOGIN_ATTEMPTS: "5"
       # DT_WEB_LOGIN_LOCKOUT: "1h"
       # DT_WEB_SESSION_IDLE: "15m"

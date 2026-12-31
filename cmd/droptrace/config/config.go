@@ -199,7 +199,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "WEB_NO_LOGIN", Default: "no", Section: "Web page",
 		Help: "yes serves the web page without a login, to anyone who can reach it (it shows\nyour public IP, router and route). Its reports then leave your service details\n(report.conf) out. no (the default) keeps the page off until there's a login."},
 	{Key: "WEB_SETTINGS", Default: "on", Section: "Web page",
-		Help: "on or off. On lets someone signed in to the web page change the settings and\nprofiles, run a speed test and re-measure the baseline, as in the desktop app.\nThe web login then counts like an administrator's password: keep it as safe.\nNever without a login (WEB_NO_LOGIN), nor from Docker or a Linux without\nsystemd. A few settings can't be changed from the page: this one, WEB_TLS,\nWEB_PORT, WEB_REDIRECT_PORT, WEB_FIREWALL, WEB_NO_LOGIN, WEB_CERT, WEB_KEY, and\na LOG_DIR outside the standard logs folder. Off keeps the page read-only. Change it with `droptrace set` or the desktop\napp, never from the web page."},
+		Help: "on or off. On lets someone signed in to the web page change the settings and\nprofiles, run a speed test and re-measure the baseline, as in the desktop app.\nThe web login then counts like an administrator's password: keep it as safe.\nNever without a login (WEB_NO_LOGIN), nor from a Linux without systemd. A few\nsettings can't be changed from the page: this one, WEB_TLS, WEB_PORT,\nWEB_REDIRECT_PORT, WEB_FIREWALL, WEB_NO_LOGIN, WEB_CERT, WEB_KEY, and a LOG_DIR\noutside the standard logs folder. Off keeps the page read-only. Change it with\n`droptrace set` or the desktop app, never from the web page. In Docker the page\nis read-only until DT_WEB_SETTINGS is set to on; Settings then saves nothing,\nbut shows the lines to copy into docker-compose.yml."},
 	{Key: "WEB_LOGIN_ATTEMPTS", Default: "5", Section: "Web page",
 		Help: "Wrong logins from one address before it's locked out for WEB_LOGIN_LOCKOUT.\n0 turns the lockout off."},
 	{Key: "WEB_LOGIN_LOCKOUT", Default: "1h", Section: "Web page",
@@ -383,7 +383,6 @@ func UnusedKeys() map[string]string {
 		out["NOTIFY_SEVERITY"] = "only the desktop app shows notifications"
 	}
 	if platform.Docker() {
-		out["WEB_SETTINGS"] = "in Docker the web page can't save: the settings come from docker-compose.yml"
 		out["WEB_FIREWALL"] = "in Docker the host's firewall is left to you"
 	}
 	if platform.UserMode() {
