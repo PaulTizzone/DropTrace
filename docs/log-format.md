@@ -83,4 +83,4 @@ Logs are never rewritten: they're the evidence. Each file's `DROPTRACE` line, an
 |---|---|
 | 1 | The first test release (withdrawn) |
 | 2 | The test releases before v0.4.0-beta (withdrawn) and the old scripts: `MONITOR STARTED`, `MISSED`, `SUMMARY` and others, with a `.hits.log` beside it ([described here](https://github.com/PaulTizzone/droptrace/blob/eabcdb50aa52a58fc44ce6694b8b81278e91c529/docs/log-format.md)) |
-| 3 | v0.4.0-beta and later. v0.7.1-beta added the `DIAGNOSTICS` line, which earlier versions skip; v0.10.0-beta added its `upgraded` |
+| 3 | v0.4.0-beta and later. v0.7.1-beta added the `DIAGNOSTICS` line, which earlier versions skip; v0.10.0-beta added its `upgraded`. v0.11.0-beta added a scheduled speed test's `SPEEDTEST` lines, which earlier versions skip |
