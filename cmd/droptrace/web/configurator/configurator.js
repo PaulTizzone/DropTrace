@@ -69,7 +69,7 @@ const humanBytes = n => n + " bytes";
     const base = (name || "").toLowerCase().replace(/\s*\(\d+\)(?=\.conf$)/, "");
     if (["droptrace.conf", "events.conf", "report.conf", "secrets.conf"].includes(base)) return base;
     if (/^\s*(WEBHOOK_URL|WEB_PASSWORD_HASH)\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "secrets.conf";
-    if (/^\s*(CUSTOMER_NAME|ISP_NAME|SERVICE_ID|CONNECTION_TYPE)\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "report.conf";
+    if (/^\s*(CUSTOMER_NAME|ISP_NAME|SERVICE_ID|CONNECTION_TYPE|PLAN_DOWN|PLAN_UP)\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "report.conf";
     if (/^\s*EVENT_\w+\s*=/m.test(text) && !/^\s*TARGETS\s*=/m.test(text)) return "events.conf";
     return "droptrace.conf";
   }

@@ -37,6 +37,12 @@
   const isOn = s => ["on", "yes", "true", "1"].includes(String(s || "").trim().toLowerCase());
   const libreOn = v => isOn(v.SPEEDTEST_LIBRESPEED);
   const ooklaOn = v => isOn(v.SPEEDTEST_OOKLA);
+  const scheduleOn = v => isOn(v.SPEEDTEST_SCHEDULE);
+  // The most data the scheduled speed tests can use, in a 30-day month.
+  const speedData = v => {
+    const n = split(v.SPEEDTEST_TIMES).length, mb = v.SPEEDTEST_SCHEDULE_TEST === "full" ? 250 : 50;
+    return "Up to " + +(n * mb * 30 / 1000).toFixed(1) + " GB a month: " + n + (n === 1 ? " test" : " tests") + " a day of up to " + mb + " MB.";
+  };
 
   const SECTIONS = [
     { id: "targets", title: "Targets", intro: "What gets pinged to tell whether the internet is up. A dropout is only recorded when every target stops answering at once, so use a few independent ones.",
@@ -71,7 +77,7 @@
         { key: "PUBLIC_IP_URLS", label: "Services to ask", type: "list", placeholder: "https://api.ipify.org", test: "publicip", showIf: v => v.PUBLIC_IP_CHECK === "on" },
         { key: "PUBLIC_IP_EVERY", label: "Ask every", type: "seconds", min: 60, max: 86400, showIf: v => v.PUBLIC_IP_CHECK === "on" },
       ] },
-    { id: "speed", title: "Speed test", intro: "Speed tests only run when you ask: the Overview's card, or droptrace speedtest. Cloudflare is always there, with nothing to set up: it tests to Cloudflare's nearest server. LibreSpeed tests to a server you run or one you trust. Ookla is speedtest.net, whose results many ISPs know: you install Ookla's program and accept its licence (personal use only). Each provider tests to its own servers, so results can differ: a second provider helps tell whether a slowdown is on the line or with one provider.",
+    { id: "speed", title: "Speed test", intro: "Speed tests run when you ask (the Overview's card, or droptrace speedtest), and at set times of day if you turn on scheduled tests. Cloudflare is always there, with nothing to set up: it tests to Cloudflare's nearest server. LibreSpeed tests to a server you run or one you trust. Ookla is speedtest.net, whose results many ISPs know: you install Ookla's program and accept its licence (personal use only). Each provider tests to its own servers, so results can differ: a second provider helps tell whether a slowdown is on the line or with one provider.",
       fields: [
         { key: "SPEEDTEST_LIBRESPEED", label: "LibreSpeed", type: "provider", provider: "librespeed",
           note: "A LibreSpeed server, your own or one you trust. On, the speed test card offers it beside Cloudflare." },
@@ -86,7 +92,13 @@
         { key: "SPEEDTEST_PROVIDER", label: "Default provider", type: "seg",
           options: v => [["cloudflare", "Cloudflare"]].concat(libreOn(v) ? [["librespeed", "LibreSpeed"]] : [], ooklaOn(v) ? [["ookla", "Ookla"]] : []),
           showIf: v => libreOn(v) || ooklaOn(v) || v.SPEEDTEST_PROVIDER !== "cloudflare",
-          note: "What the speed test card picks first, and what droptrace speedtest uses without --provider." },
+          note: "What the speed test card picks first, and what scheduled tests and droptrace speedtest without --provider use." },
+        { key: "SPEEDTEST_SCHEDULE", label: "Scheduled tests", type: "toggle",
+          note: "Runs a speed test by itself at the times you choose, so the report shows how the speed changes over the day. It uses data every day: not for a small plan." },
+        { key: "SPEEDTEST_TIMES", label: "Times", type: "times", showIf: scheduleOn,
+          note: "In the logs' time zone, at least 30 minutes apart. Busy hours are 7 to 11 pm. Each test starts at a random point in the 10 minutes after its time. During a dropout, or while this computer is using the connection, it waits up to 30 minutes, then is skipped." },
+        { key: "SPEEDTEST_SCHEDULE_TEST", label: "Which test", type: "speeddata", options: [["quick", "Quick"], ["full", "Full"]], showIf: scheduleOn,
+          note: v => "Quick stops too soon to measure a fast line. Full is accurate up to gigabit." + (v.SPEEDTEST_PROVIDER === "ookla" ? " Scheduled tests use Cloudflare while Ookla is the default provider: Ookla's test has no data limit." : "") },
       ] },
     { id: "timing", title: "Timing & thresholds", intro: "How often everything is pinged, and what counts as slow or unsteady. Automatic latency and jitter limits come from measuring your connection when it's healthy.",
       fields: [
@@ -112,6 +124,8 @@
         { key: "ISP_NAME", label: "Internet provider", type: "text", placeholder: "Your ISP" },
         { key: "SERVICE_ID", label: "Service or account number", type: "text", placeholder: "On your bill" },
         { key: "CONNECTION_TYPE", label: "Connection type", type: "connection" },
+        { key: "PLAN_DOWN", label: "Plan download speed", type: "text", unit: "Mbps", placeholder: "100", note: "Your plan's speeds are printed beside the speed tests." },
+        { key: "PLAN_UP", label: "Plan upload speed", type: "text", unit: "Mbps", placeholder: "20" },
       ] },
     { id: "storage", title: "Storage", intro: "Logs are kept as one pair of files per day. Today's are never deleted.",
       fields: [
@@ -486,7 +500,7 @@
     return h("div", { class: "set-field", "data-key": f.key },
       h("div", { class: "set-label" },
         h("label", { text: f.label }),
-        h("div", { class: "set-help small muted", text: f.note || helpFor(f.key) }),
+        h("div", { class: "set-help small muted", text: (typeof f.note === "function" ? f.note(S.values) : f.note) || helpFor(f.key) }),
         reset),
       h("div", { class: "set-control" }, control, f.action === "update" ? updateButton() : null, env, h("div", { class: "set-error small", "data-err": f.key })));
   }
@@ -1188,9 +1202,9 @@
     },
 
     text(f, v) {
-      const i = h("input", { type: "text", value: v, placeholder: f.placeholder || "", class: "wide" });
+      const i = h("input", { type: "text", value: v, placeholder: f.placeholder || "", class: f.unit ? null : "wide" });
       i.addEventListener("input", () => set(f.key, i.value));
-      return i;
+      return f.unit ? h("div", { class: "row" }, i, h("span", { class: "muted", text: f.unit })) : i;
     },
 
     connection(f, v) {
@@ -1229,6 +1243,32 @@
         return h("div", { class: "row" }, inp, test,
           h("button", { class: "icon-x", title: "Remove", "aria-label": "Remove", onclick: () => { items.splice(i, 1); commit(true); } }, "×"));
       }, "Add", () => { items.push(""); render(); });
+    },
+
+    // SPEEDTEST_TIMES: up to 8 times of day.
+    times(f, v) {
+      const st = rowsFor(f.key, v, split);
+      const items = st.rows;
+      if (!items.length) items.push("");
+      const commit = rerender => {
+        st.ser = join(items);
+        set(f.key, st.ser, rerender);
+        const data = document.getElementById("speed-data");
+        if (data) data.textContent = speedData(S.values);
+      };
+      const box = rowList(items, (it, i) => {
+        const inp = h("input", { type: "time", value: it.padStart(5, "0"), required: true, "aria-label": "Time of day" });
+        inp.addEventListener("input", () => { items[i] = inp.value; commit(false); });
+        return h("div", { class: "row" }, inp,
+          h("button", { class: "icon-x", title: "Remove", "aria-label": "Remove", onclick: () => { items.splice(i, 1); commit(true); } }, "×"));
+      }, "Add a time", () => { items.push(""); render(); });
+      if (items.length >= 8) box.lastChild.remove();
+      return box;
+    },
+
+    // SPEEDTEST_SCHEDULE_TEST, with what the schedule can use in a month.
+    speeddata(f, v) {
+      return h("div", null, CONTROLS.seg(f, v), h("div", { class: "small muted", id: "speed-data", text: speedData(S.values) }));
     },
 
     dns(f, v) {

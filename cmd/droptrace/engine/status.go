@@ -84,7 +84,9 @@ type StatusSnapshot struct {
 	Today         DaySoFar              `json:"today"`
 	Cleanup       CleanupResult         `json:"cleanup"`
 	Alerts        analyser.NotifyStatus `json:"alerts"`
-	Analyser      string                `json:"analyser,omitempty"` // the analyser stopped after errors: why
+	Analyser      string                `json:"analyser,omitempty"`      // the analyser stopped after errors: why
+	SpeedRunning  bool                  `json:"speed_running,omitempty"` // a speed test is running
+	SpeedEnded    int64                 `json:"speed_ended,omitempty"`   // when the last one since the start ended: the page loads the results again
 	Settings      map[string]string     `json:"settings"`
 	TZ            string                `json:"tz"`
 	Day           string                `json:"day,omitempty"` // today in the logs' time zone (the Viewer: the logs' last day), for the page's date pickers
@@ -160,6 +162,20 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 	}
 	if m.Cfg.MaxLogSize > 0 {
 		s.Settings["max_log_size"] = human.Bytes(m.Cfg.MaxLogSize)
+	}
+	if m.Cfg.SpeedSchedule {
+		var times []string
+		for _, min := range m.Cfg.SpeedTimes {
+			times = append(times, config.SpeedTimeText(min))
+		}
+		s.Settings["speed_times"], s.Settings["speed_test"] = strings.Join(times, ", "), "quick"
+		if m.Cfg.SpeedFull {
+			s.Settings["speed_test"] = "full"
+		}
+	}
+	if m.Speed != nil {
+		st := m.Speed.Status()
+		s.SpeedRunning, s.SpeedEnded = st.State == "running", st.End
 	}
 	return s
 }

@@ -71,7 +71,7 @@ Made by fixed rules from the measurements. Check them against the measurements r
 - **Time.** Times come from this computer's clock; `CLOCK` lines say whether it was synchronised. Every line carries its UTC offset. A `PING` line has the time its round was sent, so lines aren't always in time order.
 - **No data isn't downtime.** While the monitor wasn't running or the computer slept, nothing was measured: `gaps` in `report.json`, and the `START`, `STOP`, `SLEEP` and `RESUME` lines.
 - **Public IP changes** can mean the connection to the ISP was set up again; they can also come from the ISP reassigning the address, or a VPN or a backup connection.
-- **Speed tests** ran from this computer when the person asked; its link and other traffic on the network change their results.
+- **Speed tests** ran from this computer, when the person asked or at a scheduled time (`scheduled` holds that time); its link and other traffic on the network change their results.
 - **Not seen:** other devices on the network, the router's and modem's own logs and line statistics, the ISP's side, and anything outside the period.
 
 ### 5. The person's own account
@@ -120,7 +120,7 @@ Times are Unix seconds. Durations are seconds (`_sec`), latency and jitter milli
 - `events`: DropTrace's events and incidents: `type`, `start`, `end`, `dur`, `title`, `detail`, `layer`, `verdict`, `evidence`, `hops` (a traceroute), `sev` and `steps` (incidents), `reason` (`during-dropout` for a check that failed during a dropout).
 - `facts`: each dropout and event, with its `start` and `end` (none for a moment, or one still going), `what` happened and what was `measured`.
 - `patterns`: when the dropouts happened, as sentences worked out from the per-minute figures and the dropouts' times (busy hours of 7–11 pm against the rest, dropouts at the same clock time on different days, the time between dropouts). Calculated, not measured; empty with fewer than 3 dropouts.
-- `traces`: the latest traceroutes. `speed_tests`. `baseline`. `thresholds` (the limits in use).
+- `traces`: the latest traceroutes. `speed_tests`, `speed_ranges` (3 or more tests: `down` and `up` are the slowest, middle and fastest Mbps in the busy hours and at other times) and `speed_missed` (scheduled tests that gave no result, and why; times the monitor wasn't running aren't in it). The plan's speeds, when given, are `plan_down` and `plan_up` in `service`. `baseline`. `thresholds` (the limits in use).
 - `gaps`: times with no data. `why` is `asleep` (the computer slept), `unread` (a log in another format), or empty (the monitor wasn't running).
 - `service`: the internet provider and connection type, if given.
 - `diagnostics`: the person's own entries (part 5): not measured. `compare` true: the person asked for the figures either side of it.
