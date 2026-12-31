@@ -99,6 +99,7 @@ type StatusSnapshot struct {
 	WebLogin      bool                  `json:"web_login,omitempty"`       // that page asks for a login
 	WebSettings   bool                  `json:"web_settings,omitempty"`    // that page may save settings and profiles (#80)
 	WebSettingsNo string                `json:"web_settings_no,omitempty"` // why it can't, though WEB_SETTINGS is on
+	WebPrint      bool                  `json:"web_print,omitempty"`       // in Docker: its Settings print lines to copy instead of saving (#176)
 	Secrets       map[string]bool       `json:"secrets,omitempty"`         // which of secrets.conf's settings are set (never their values)
 	OS            string                `json:"os"`                        // linux, windows, darwin
 	Metrics       bool                  `json:"metrics,omitempty"`         // the server is serving /metrics

@@ -169,7 +169,7 @@ Click **Save**, then [open it](#open-it). An app made from YAML has no button fo
 
 ## Open it
 
-Go to `https://<TrueNAS's IP>:8443/`, accept the self-signed certificate once, and sign in as `droptrace` with your password. Pings should appear within a few seconds. The page is read-only, as in any [Docker](docker.md) install: settings change in the app.
+Go to `https://<TrueNAS's IP>:8443/`, accept the self-signed certificate once, and sign in as `droptrace` with your password. Pings should appear within a few seconds. The page is read-only, as in any [Docker](docker.md) install: settings change in the app. One more variable lets it run speed tests, and gives it a Settings page that works out the variables to change for you: [Speed tests and Settings on the web page](docker.md#speed-tests-and-settings-on-the-web-page).
 
 If the app doesn't stay running, its log (the log button under **Workloads**) says why:
 

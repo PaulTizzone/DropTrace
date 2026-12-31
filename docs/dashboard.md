@@ -11,7 +11,7 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 | **Diagnostics** | Your own record: what you tried, what was going on, and notes, as a history ([below](#diagnostics)). |
 | **Logs** | The raw, events and system logs for any period, filtered and searchable, with a download of what's shown. |
 | **Export** | Every download below, for any period. |
-| **Settings** | Desktop apps only: [Windows: Settings](windows.md#settings). |
+| **Settings** | The desktop apps ([Windows: Settings](windows.md#settings)), and the web page while `WEB_SETTINGS` is on ([server](server.md#settings-from-the-web-page), [Docker](docker.md#speed-tests-and-settings-on-the-web-page)). |
 
 **Profiles** (desktop apps): the top-right button names the [profile](configuration.md#profiles) the window shows and lists them all, to show, monitor, make, rename or delete one, or **Import…** a [Viewer export](configuration.md#moving-to-another-computer). Showing another profile changes nothing that's monitored; **Monitor** switches the service to it (administrator prompt).
 
