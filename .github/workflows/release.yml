@@ -119,7 +119,6 @@ jobs:
     uses: ./.github/workflows/build-release.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}
-      sha: ${{ needs.prepare.outputs.sha }}
 
   check:
     name: Check every file's provenance
