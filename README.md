@@ -48,7 +48,7 @@ The programs (CLI, server and desktop app) are one program and read the **same c
 | Edition | What you get | Linux | Windows | macOS |
 |---|---|:---:|:---:|:---:|
 | **[CLI](docs/commands.md)** | The `droptrace` command: the monitor and its analysis in one file with no dependencies, part of every install. Runs the monitor in a window, changes settings and makes every export. | ✓ | ✓ | |
-| **[Server](docs/server.md)** | The CLI installed as a service, recording from boot, with alerts to your phone or email and, when you turn it on, a **web page** (HTTPS): graphs, every incident and its verdict, every export and, signed in, Settings and Profiles. Also as a **[Docker image](docs/docker.md)**. | ✓ | ✓ | |
+| **[Server](docs/server.md)** | The CLI installed as a service, recording from boot, with alerts to your phone or email and, when you turn it on, a **web page** (HTTPS): graphs, every incident and its verdict, every export and, signed in, Settings and Profiles. Also as a **[Docker image](docs/docker.md)**, and on **[TrueNAS SCALE](docs/truenas.md)**. | ✓ | ✓ | |
 | **[Desktop app](docs/gui-linux.md)** | The server, plus a **tray icon**, a **dashboard window** (the same page), a **welcome wizard** and a **Settings** page that edits the config for you. | [✓](docs/gui-linux.md) | [✓](docs/windows.md) | |
 | **[Viewer](docs/viewer.md)** | The analysis and window without the monitor. Installed (an MSI on Windows; .deb, .rpm, Arch packages or a Flatpak on Linux) or portable: shows a **Viewer export** (or evidence ZIP, or a folder of logs) from another computer in the same dashboard, read-only. Portable: a single `.exe` on Windows, an AppImage on Linux. Or [in your browser](docs/viewer.md#in-your-browser), with nothing to install. | ✓ | ✓ | |
 | **[Scripts](docs/scripts.md)** | Planned: a lighter version of the app, written from scratch near v1.0, with RMM scripts (for NinjaOne and similar) designed last, to work with them. Not available yet. | | | |
@@ -107,6 +107,7 @@ Each edition's page has the full steps, every installer option, and how to insta
 - **Windows**: [the MSI and its options](docs/windows.md#install) (silent installs, `WEB_PORT`, `TRAY=0` ...), or the CLI's portable `.exe` (`droptrace install --no-tray` installs it as the server).
 - **Managed fleets** (RMM, EDR, application control): [Hardened and managed installs](docs/hardening.md).
 - **Docker**: [Docker](docs/docker.md).
+- **TrueNAS SCALE**: [as a custom app](docs/truenas.md), with the wizard or by pasting YAML.
 
 Then check it's working with `droptrace status` and `droptrace check`, and see [Configuration](docs/configuration.md) to change anything.
 
@@ -132,7 +133,7 @@ The short guides are in [`docs/`](docs/). Longer explanations, alternatives, eve
 | | Here | More in the Wiki |
 |---|---|---|
 | Choosing an edition | [Editions](docs/editions.md) | [Editions](https://github.com/PaulTizzone/droptrace/wiki/Editions) |
-| Install | [Server](docs/server.md) · [Docker](docs/docker.md) · [Windows](docs/windows.md) · [Linux desktop](docs/gui-linux.md) | [Server](https://github.com/PaulTizzone/droptrace/wiki/Server) · [Docker](https://github.com/PaulTizzone/droptrace/wiki/Docker) · [Windows](https://github.com/PaulTizzone/droptrace/wiki/Windows) · [Linux desktop](https://github.com/PaulTizzone/droptrace/wiki/Desktop-App-Linux) |
+| Install | [Server](docs/server.md) · [Docker](docs/docker.md) · [TrueNAS](docs/truenas.md) · [Windows](docs/windows.md) · [Linux desktop](docs/gui-linux.md) | [Server](https://github.com/PaulTizzone/droptrace/wiki/Server) · [Docker](https://github.com/PaulTizzone/droptrace/wiki/Docker) · [TrueNAS](https://github.com/PaulTizzone/droptrace/wiki/TrueNAS) · [Windows](https://github.com/PaulTizzone/droptrace/wiki/Windows) · [Linux desktop](https://github.com/PaulTizzone/droptrace/wiki/Desktop-App-Linux) |
 | Using it | [Commands](docs/commands.md) · [Dashboard, exports and alerts](docs/dashboard.md) · [Viewer](docs/viewer.md) | [Dashboard and exports](https://github.com/PaulTizzone/droptrace/wiki/Dashboard-and-Exports) · [Viewer](https://github.com/PaulTizzone/droptrace/wiki/Viewer) |
 | Settings | [Configuration](docs/configuration.md) · [Configurator](docs/configurator.md) | [Configuration](https://github.com/PaulTizzone/droptrace/wiki/Configuration) |
 | Logs and evidence | [Logs](docs/logs.md) · [Log file format](docs/log-format.md) | |

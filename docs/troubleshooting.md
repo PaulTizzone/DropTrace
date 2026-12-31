@@ -20,6 +20,8 @@ sudo chown -R root:root ./data
 docker compose up -d
 ```
 
+On TrueNAS, set the dataset's owner to `root` instead ([guide](truenas.md#open-it)).
+
 Or delete the empty folder and let Docker make it (`rmdir ./data`). Make profile folders and copy log files in with `sudo` (`sudo mkdir -p data/work`, `sudo cp ...`) so they're root's from the start. Why the container runs as root: [Known limitations](known-limitations.md#docker-needs-host-networking-and-runs-as-root-inside-by-default). Running it [as another user](docker.md#running-as-another-user) instead, the folder belongs to that user: `sudo chown -R 1000:1000 ./data`.
 
 ## Docker: the container restarts, or an export stops, on a long report

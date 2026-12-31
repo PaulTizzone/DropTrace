@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- **A guide to installing on TrueNAS SCALE** as a custom app, with the wizard or by pasting YAML: the dataset to make, a port that doesn't clash with TrueNAS's own, and limits on the logs (90 days and 1024 MiB, both easy to change) ([TrueNAS SCALE](docs/truenas.md), #174).
+
 ## v0.11.0-beta - 2026-12-31
 
 **Formats:** the raw log's `SPEEDTEST` line can say when a test was scheduled, and there's one for a scheduled test that gave no result ([log format](docs/log-format.md)).
