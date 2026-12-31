@@ -27,7 +27,7 @@ Each edition builds on the one before it.
 | CLI | Engine + analyser | Portable binary; in every install |
 | Server | CLI + web page + alert channels | Linux service, Windows service, Docker |
 | GUI | Server + window, tray, notifications | MSI, Linux desktop install, Flatpak |
-| Viewer | Analyser + window, no engine | A mode of GUI and CLI; portable exe, AppImage |
+| Viewer | Analyser + window, no engine | A mode of GUI and CLI; portable exe, AppImage; in the browser (WebAssembly, #164) |
 
 They are one binary told apart by how it's started, not separate builds (step 5): `about.Edition()` says `server` for the `service` command every service definition and Docker use, and `cli` for anything else. There's no AppImage of the full program. What a platform can't do (Flatpak: no traceroute, so no hop features, verdicts or CGNAT check) is a limitation of that packaging, not an edition.
 

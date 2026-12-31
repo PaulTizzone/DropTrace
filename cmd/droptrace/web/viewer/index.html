@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No requests go anywhere but the page's own address. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>DropTrace Viewer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 18h5l3-8 5 14 3-6h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="static/app.css">
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" class="brand-bg"/><path d="M5 18h5l3-8 5 14 3-6h6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div>
+      <div class="brand-name">DropTrace Viewer</div>
+      <div class="brand-host" id="v-version">Loading…</div>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="card v-open">
+    <h1>Look at DropTrace logs in your browser</h1>
+    <p>Open a <b>DropTrace Viewer export</b> or an <b>evidence ZIP</b> (from the Export page or <code>droptrace export</code>), or a ZIP or .tar.gz of logs.</p>
+    <label class="v-drop" id="v-drop">
+      <input type="file" id="v-file" accept=".zip,.gz,.tgz">
+      <span class="btn primary" id="v-pick">Choose a file…</span>
+      <span class="muted small">or drop it here</span>
+    </label>
+    <div class="v-msg" id="v-msg" role="status" hidden></div>
+    <ul class="v-notes muted small">
+      <li><b>The file stays in this browser.</b> It's read into this page's memory, never uploaded or saved, and it's gone when you close the page.</li>
+      <li>Up to 31 days of logs and a 100 MB file. For more, use the <a href="https://github.com/PaulTizzone/droptrace/blob/main/docs/viewer.md">DropTrace Viewer for Windows or Linux</a>, which is also many times faster.</li>
+      <li>Opening a file can take up to a minute. A report or graph of more than 7 days takes several minutes the first time.</li>
+    </ul>
+  </div>
+</main>
+<noscript><p class="empty-note">The Viewer needs JavaScript.</p></noscript>
+<script src="viewer.js"></script>
+</body>
+</html>
