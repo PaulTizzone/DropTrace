@@ -590,7 +590,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 	p := newPDF()
 	tt := rep.Totals
 	from, to := time.Unix(rep.From, 0), time.Unix(rep.To, 0)
-	if g := time.Unix(rep.Generated, 0); to.After(g) {
+	if g := time.Unix(rep.AsAt, 0); to.After(g) {
 		to = g
 	}
 
@@ -947,7 +947,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 		if d := DuringText(in.Rec); d != "" {
 			what += "\n" + d
 		}
-		for _, n := range DiagBeside(rep.Diagnostics, in.Start, incEnd(in.Rec, rep.Generated)) {
+		for _, n := range DiagBeside(rep.Diagnostics, in.Start, incEnd(in.Rec, rep.AsAt)) {
 			what += "\n" + n
 		}
 		where := ""
@@ -974,7 +974,7 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 			}
 			where += "\nTraceroute: " + strings.Join(hs, " · ")
 		}
-		dur := human.Dur(time.Duration(incEnd(in.Rec, rep.Generated)-in.Start) * time.Second)
+		dur := human.Dur(time.Duration(incEnd(in.Rec, rep.AsAt)-in.Start) * time.Second)
 		rows = append(rows, []string{time.Unix(in.Start, 0).Format("2006-01-02 15:04:05") + "\nto " + end, dur, human.CapFirst(in.Sev), what, where})
 		marks = append(marks, rowMark{c: sevColor[in.Sev]})
 	}

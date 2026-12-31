@@ -352,7 +352,7 @@ func SummaryText(rep *Report) string {
 		for i := len(incs) - 1; i >= 0; i-- {
 			in := incs[i]
 			fmt.Fprintf(&b, "%s  %-8s %s (%s)", time.Unix(in.Start, 0).Format("2006-01-02 15:04:05"), in.Sev, in.Title,
-				human.Dur(time.Duration(incEnd(in.Rec, rep.Generated)-in.Start)*time.Second))
+				human.Dur(time.Duration(incEnd(in.Rec, rep.AsAt)-in.Start)*time.Second))
 			if c := in.chain(); c != in.Title && c != "" {
 				fmt.Fprintf(&b, ": %s", c)
 			}
@@ -363,7 +363,7 @@ func SummaryText(rep *Report) string {
 			if d := DuringText(in.Rec); d != "" {
 				fmt.Fprintf(&b, "    %s\n", wrap(d, 68, "    "))
 			}
-			for _, n := range DiagBeside(rep.Diagnostics, in.Start, incEnd(in.Rec, rep.Generated)) {
+			for _, n := range DiagBeside(rep.Diagnostics, in.Start, incEnd(in.Rec, rep.AsAt)) {
 				fmt.Fprintf(&b, "    %s\n", wrap(n, 68, "    "))
 			}
 		}
