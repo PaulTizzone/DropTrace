@@ -6,6 +6,8 @@ The [server edition](server.md) as a container: `ghcr.io/paultizzone/droptrace`,
 
 > **More detail:** the [Docker page in the Wiki](https://github.com/PaulTizzone/droptrace/wiki/Docker) covers plain `docker run`, running a second profile, moving from before profiles, and image tags.
 
+On TrueNAS SCALE, follow [its own guide](truenas.md) instead: it takes the same image as an app.
+
 ## Prerequisites
 
 Docker Engine with the Compose plugin, on Linux. Arch and CachyOS: `sudo pacman -S --needed docker docker-compose && sudo systemctl enable --now docker`. Others: [docs.docker.com/engine/install](https://docs.docker.com/engine/install/).

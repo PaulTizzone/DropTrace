@@ -38,7 +38,7 @@ The CLI installed as a service (systemd, OpenRC, runit or SysV on Linux; a Windo
 
 ### Docker
 
-The server in a container (`ghcr.io/paultizzone/droptrace`, amd64, arm64 and armv7) on a Linux host with host networking, with the web page on. Settings come from `DT_` environment variables or a read-only `/config` folder, and each container monitors one profile. It doesn't run on Docker Desktop (no real host networking). More: [Docker](docker.md).
+The server in a container (`ghcr.io/paultizzone/droptrace`, amd64, arm64 and armv7) on a Linux host with host networking, with the web page on. Settings come from `DT_` environment variables or a read-only `/config` folder, and each container monitors one profile. It doesn't run on Docker Desktop (no real host networking). More: [Docker](docker.md), or [as an app on TrueNAS SCALE](truenas.md).
 
 ## Desktop app
 
