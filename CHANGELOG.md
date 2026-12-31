@@ -6,6 +6,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+## v0.11.1-beta - 2026-12-31
+
 ### Added
 
 - **Docker: speed tests and Settings on the web page**, off until you set `DT_WEB_SETTINGS: "on"`. Signed in, you can run a speed test, Re-measure, and try out any setting with its Test button. A container can't save its own settings, so **Show the lines to copy** lists just the variables to add, replace or remove: for `docker-compose.yml`, for a form such as TrueNAS's or Portainer's, or for `docker run`. Secrets are never shown ([Docker](docs/docker.md#speed-tests-and-settings-on-the-web-page), #176).
