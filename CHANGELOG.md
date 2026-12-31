@@ -6,6 +6,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+## v0.11.0-beta - 2026-12-31
+
 **Formats:** the raw log's `SPEEDTEST` line can say when a test was scheduled, and there's one for a scheduled test that gave no result ([log format](docs/log-format.md)).
 
 ### Added
