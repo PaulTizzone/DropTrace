@@ -75,14 +75,14 @@ The service runs as its own **`droptrace` user** with only `CAP_NET_RAW` and `CA
 | runit | Void, Artix (runit) |
 | SysV init | Devuan, Slackware and other `/etc/init.d` systems |
 
-**Tested on** Debian 13, Arch Linux and RHEL 10 (SELinux enforcing), all systemd, x64; the rest should work but aren't tested ([Testing status](testing.md)). Anything else can run `droptrace service` from its own startup scripts, or use [Docker](docker.md).
+**Tested on** Debian 13, Arch Linux and RHEL 10 (SELinux enforcing), all systemd, x64. Alpine, Void and Devuan have only been tried in containers (installing, starting and recording); the rest should work but aren't tested ([Testing status](testing.md)). Anything else can run `droptrace service` from its own startup scripts, or use [Docker](docker.md).
 
 ## Troubleshooting
 
 - **The page doesn't load:** run `droptrace status` and `droptrace check`. Another program may hold port 443 or 80 (set `WEB_PORT` / `WEB_REDIRECT_PORT`), or the firewall blocks them. A "not private" warning is the self-signed certificate.
 - **"Too many wrong logins":** `sudo droptrace restart` clears the lockout.
 - **Two-step sign-in's codes are always wrong, or the phone is lost:** [Troubleshooting](troubleshooting.md#web-page-two-step-sign-in-says-wrong-code).
-- **The service won't start:** `droptrace check`, then `journalctl -u droptrace -n 50` (systemd) or `/var/log/droptrace.service.log`.
+- **The service won't start, or the install says the monitor isn't recording:** `droptrace check`, then `journalctl -u droptrace -n 50` (systemd) or `/var/log/droptrace.service.log`. On OpenRC up to v0.12.0-beta: [Troubleshooting](troubleshooting.md#openrc-alpine-the-service-runs-but-nothing-is-recorded).
 - **Wrong time zone:** `sudo droptrace set TIMEZONE=Australia/Sydney` ([Time zone](configuration.md#time-zone)).
 
 More causes and fixes (raw ICMP socket errors, `status` can't read the logs, "Unknown" verdicts, hops with loss, DNS checks failing): [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Server#troubleshooting).
