@@ -233,7 +233,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 })
 
 var eventDefs = withFile(FileEvents, append([]settingDef{
-	{Key: "NOTIFY_SEVERITY", Default: "medium", Section: "Alerts",
+	{Key: "NOTIFY_SEVERITY", Default: "high", Section: "Alerts",
 		Help: "Desktop notifications from the app for events of this severity or worse:\ninfo, low, medium, high, critical, or off."},
 }, inSection("Event rules", defaultRuleDefs)...))
 

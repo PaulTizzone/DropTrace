@@ -324,7 +324,7 @@
     const w = {
       step: 0,
       CUSTOMER_NAME: v.CUSTOMER_NAME || "", ISP_NAME: v.ISP_NAME || "", SERVICE_ID: v.SERVICE_ID || "", CONNECTION_TYPE: v.CONNECTION_TYPE || "", PLAN_DOWN: v.PLAN_DOWN || "", PLAN_UP: v.PLAN_UP || "",
-      measure: "measure", NOTIFY_SEVERITY: v.NOTIFY_SEVERITY || "medium", channel: null,
+      measure: "measure", NOTIFY_SEVERITY: v.NOTIFY_SEVERITY || "high", channel: null,
     };
     if (v.LATENCY_HIGH && v.LATENCY_HIGH !== "auto") w.measure = "standard";
     // Alert channels already set up are changed in Settings; with none, the
