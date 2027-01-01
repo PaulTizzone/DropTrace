@@ -15,11 +15,13 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 )
 
@@ -85,7 +87,24 @@ func linuxAssetArch() string {
 	return "armv7"
 }
 
+// installRelease is `droptrace update`'s install: it says how it went, and a
+// failure ends the program.
 func installRelease(cfgPath string, info *update.ReleaseInfo, _ updateOpts) int {
+	if f := installFiles(cfgPath, info, updateFrom()); f != nil {
+		f.tell(info.Version)
+		platform.Die("%v", f)
+	}
+	fmt.Printf("\n%s\n", updatedText(info.Version))
+	if human.FileExists(guiBinPath) && os.Getenv("PKEXEC_UID") == "" {
+		fmt.Println("If the desktop app is open, quit it from the tray menu and open it again to use the new version.")
+	}
+	return 0
+}
+
+// installFiles downloads a release, checks it and installs it, from the
+// command line, the desktop app or automatic updates (from). nil when it was
+// installed. The caller holds the update lock.
+func installFiles(cfgPath string, info *update.ReleaseInfo, from string) *updateFailure {
 	arch := linuxAssetArch()
 	core, guiName := "droptrace-linux-"+arch, "droptrace-gui-linux-"+arch
 	names := []string{core}
@@ -94,24 +113,31 @@ func installRelease(cfgPath string, info *update.ReleaseInfo, _ updateOpts) int 
 		names = append(names, guiName)
 	}
 	to := info.Version
+	failed := func(reason, format string, a ...any) *updateFailure {
+		return &updateFailure{reason: reason, err: fmt.Errorf(format, a...)}
+	}
 	dir, err := updateFolder()
 	if err != nil {
-		updateFailed(to, "other", "can't make a folder for the download: %v", err)
+		return failed("other", "can't make a folder for the download: %w", err)
 	}
 	defer os.RemoveAll(dir)
 	say("Downloading DropTrace %s and checking it against the release's signed SHA256SUMS", info.Version)
 	if err := update.DownloadVerified(info, dir, names...); err != nil {
-		updateFailed(to, update.FailReason(err), "nothing was changed: %v", err)
+		return failed(update.FailReason(err), "nothing was changed: %w", err)
 	}
 	say("Release signature and checksums OK")
 	newCore := filepath.Join(dir, core)
 	for _, n := range names {
 		if err := os.Chmod(filepath.Join(dir, n), 0o755); err != nil {
-			updateFailed(to, "other", "%v", err)
+			return failed("other", "%w", err)
 		}
 	}
-	if err := newRuns(newCore); err != nil {
-		updateFailed(to, "wont-run", "nothing was changed: the downloaded program won't run on this machine (%v)", err)
+	got, err := newRuns(newCore)
+	if err != nil {
+		return failed("wont-run", "nothing was changed: the downloaded program won't run on this machine (%w)", err)
+	}
+	if err := isVersion(got, to); err != nil {
+		return failed("check", "nothing was changed: %w", err)
 	}
 
 	// The new program installs itself, as install.sh has it do: copied to
@@ -125,31 +151,28 @@ func installRelease(cfgPath string, info *update.ReleaseInfo, _ updateOpts) int 
 			args = append([]string{"--config", cfg}, args...)
 			svcCfg = cfg
 		}
-		at := updateNote(svcCfg, to)
+		at := config.NoteUpdate(svcCfg, from, to, updatedBy(from))
 		if err := runNew(newCore, args...); err != nil {
-			installerFailed(svcCfg, at, to, "installer")
-			platform.Die("the update stopped: %v. The service may still be on the old version: run %s update again, or install.sh", err, about.Name)
+			f := failed("installer", "the update stopped: %w. The service may still be on the old version: run %s update again, or install.sh", err, about.Name)
+			f.cfgPath, f.noted = svcCfg, at
+			return f
 		}
 	} else {
 		say("Replacing %s", platform.BinPath)
 		if err := platform.CopyFile(newCore, platform.BinPath, 0o755); err != nil {
-			platform.Die("can't replace the program: %v", err)
+			return failed("installer", "can't replace the program: %w", err)
 		}
 	}
 	if withGUI {
 		say("Updating the desktop app")
 		if err := platform.CopyFile(filepath.Join(dir, guiName), guiBinPath, 0o755); err != nil {
-			platform.Die("can't replace the desktop app: %v", err)
+			return failed("installer", "can't replace the desktop app: %w", err)
 		}
 		if err := runNew(platform.BinPath, "desktop-install", "--update"); err != nil {
 			fmt.Println("warning: setting up the desktop app's menu entry:", err)
 		}
 	}
-	fmt.Printf("\n%s\n", updatedText(info.Version))
-	if withGUI && os.Getenv("PKEXEC_UID") == "" {
-		fmt.Println("If the desktop app is open, quit it from the tray menu and open it again to use the new version.")
-	}
-	return 0
+	return nil
 }
 
 // runNew runs the new program with this command's output. It isn't run
@@ -163,10 +186,11 @@ func runNew(bin string, args ...string) error {
 }
 
 // newRuns checks that the downloaded program starts on this machine.
-func newRuns(bin string) error {
+func newRuns(bin string) (string, error) {
 	cmd := exec.Command(bin, "version") // #nosec G204 -- the checked download, a fixed argument, no shell
 	cmd.Env = newProgramEnv()
-	return cmd.Run()
+	out, err := cmd.Output()
+	return versionSaid(out), err
 }
 
 // newProgramEnv is this environment without PKEXEC_UID and SUDO_USER: from
@@ -222,6 +246,26 @@ func updateFolder() (string, error) {
 	return os.MkdirTemp(parent, "update-")
 }
 
+// lockUpdates takes the lock that keeps updates one at a time: this command,
+// the desktop app's Install update (which runs it) and automatic updates. ok
+// is false while another has it.
+func lockUpdates() (unlock func(), ok bool, err error) {
+	dir, err := updateFolder() // makes and checks the folder it's in
+	if err != nil {
+		return nil, false, err
+	}
+	os.Remove(dir)
+	f, err := platform.OpenNoFollow(filepath.Join(filepath.Dir(dir), updateLockName), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil { // #nosec G115 -- a file descriptor
+		f.Close()
+		return nil, false, nil
+	}
+	return func() { f.Close() }, true, nil
+}
+
 // installedService says whether install set up a service here (any init
 // system's definition).
 func installedService() bool {
@@ -250,3 +294,22 @@ func installedServiceConfig() string {
 	}
 	return ""
 }
+
+// Automatic updates (update_auto.go) -------------------------------------------
+
+func updaterMayRun() bool { return os.Geteuid() == 0 }
+
+// startAutoInstall installs a release from the updater. running is false:
+// it's done when this returns.
+func startAutoInstall(cfgPath string, info *update.ReleaseInfo) (running bool, f *updateFailure) {
+	return false, installFiles(cfgPath, info, config.UpdateFromAuto)
+}
+
+// autoInstalling says an update started at at is still being installed:
+// never, since the updater that started it holds the lock until it's done.
+func autoInstalling(time.Time) bool { return false }
+
+func restartService() error { return system.ServiceControl("restart") }
+
+// installedVersion is the version of the program that's installed.
+func installedVersion() string { return programVersion(platform.BinPath) }

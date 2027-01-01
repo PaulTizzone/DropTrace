@@ -11,9 +11,14 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - **An alert when a newer release fixes a security issue.** With `UPDATE_CHECK` on, a new event rule, `EVENT_SECURITY_UPDATE` (critical), sends a desktop notification and goes to your alert channels, and the dashboard's banner turns red and says what the release fixes. It's raised once for each such release, only when the fix is for your platform and newer than your version, and is never an incident or part of the fault report. What a release fixes comes from its new `release.json`, checked against the signed `SHA256SUMS`; if it can't be checked, DropTrace says so ([Update checks](docs/updating.md#update-checks), #147).
 - Setting up a new install asks whether to check for updates: in the Welcome wizard, `install.sh` and `install.ps1`. A silent install still leaves `UPDATE_CHECK` off (#147).
 
+- **Automatic updates**, off until you turn them on: DropTrace can install security updates, or every release, by itself (`UPDATE_AUTO`, or Settings → Updates). You choose when (`UPDATE_WHEN`), whether security updates wait (`UPDATE_SECURITY_NOW`) and how long a release must have been out (`UPDATE_DELAY`, 3 days). An update never interrupts an incident, a speed test or a baseline measurement, a release that changes a file format it can't upgrade from is held back, and DropTrace checks that the monitor is recording again afterwards. It works for installs made with `install.sh` on systemd and with the Windows MSI, from this version on, and can only be changed on the computer itself ([Automatic updates](docs/automatic-updates.md), #148).
+- Three event rules for it: `EVENT_UPDATE_INSTALLED` (info), `EVENT_UPDATE_FAILED` (high) and `EVENT_UPDATE_HELD` (medium). `droptrace status` and the system log say what it's doing (#148).
+- [A guide](docs/automatic-updates.md) to updating every other kind of install on a timer: Docker from its host, Linux without systemd, Windows without the MSI, and an RMM. It replaces the link to Watchtower, which is no longer maintained (#148).
+
 ### Changed
 
 - With `UPDATE_CHECK` on, the service checks for updates whether or not its web page is on, and a check also reads the newer release's `release.json` from `github.com`, which redirects to `release-assets.githubusercontent.com`: allow both if you limit what DropTrace may reach ([Network lockdown](docs/network-lockdown.md), #147).
+- An install now records what installed it (`installed-by` beside the config), so DropTrace knows what should update it. An update adds it to an older install (#148).
 
 ## v0.12.0-beta - 2027-01-01
 

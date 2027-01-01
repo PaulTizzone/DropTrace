@@ -61,6 +61,7 @@ go run -tags preview ./cmd/droptrace preview   # the dashboard with simulated da
 ```powershell
 .\packaging\windows\build.ps1 -Version v1.0.0 -Arch x64     # -> dist\ (MSI, ZIP, programs)
 .\packaging\windows\build.ps1 -Version v1.0.0 -Arch arm64
+.\packaging\windows\build.ps1 -Version v0.99.0 -TestRelease    # for packaging/testrelease only, never a release
 ```
 
 **The Docker image:** `docker build -t droptrace .`
@@ -144,7 +145,7 @@ Inside `cmd/droptrace/`, one Go package per folder. Each one uses only the packa
 | `logstore/` | The daily log files: writing, reading, compressing; the raw log's lines, made and read back in one place ([format](log-format.md)) |
 | `trigger/` | The dropout rule the engine and the analyser share: which ping rounds count (not while asleep, not while waiting for the network after a pause) and when rounds in a row with no answer make a dropout |
 | `system/` | The installed service's side that needs the settings: the service account and folder permissions, profiles' admin actions, the web page's certificate and firewall ports (`WEB_FIREWALL`), the install layout |
-| `update/` | Checking for, downloading and verifying releases |
+| `update/` | Checking for, downloading and verifying releases, and deciding what automatic updates install and when |
 | `analyser/` | What was measured, from the raw log alone: the analyser (dropouts and verdicts, outages, changes, the per-minute figures) the live follower that runs it in the monitor (and the status's picture of the connection), the batch analysis (a day at a time, cached) that reports and the Viewer read, the rules engine and incidents, the baseline's limits, reports, the PDF, CSV, text and ZIP exports, the alert channels (webhooks and email), and the [Viewer](viewer.md)'s reading of other computers' logs |
 | `engine/` | The measuring, written to the raw log: pings, traceroutes, the dropout trigger, DNS / TCP / TLS / public IP checks, the path MTU test, adapters and Wi-Fi, speed tests, the baseline's measuring; the live status file, log cleanup |
 | `web/` | The dashboard: the page (HTML, CSS, JavaScript) and its API, shared by the web page, both desktop apps and the Viewer; the web page's server, login, HTTPS and Prometheus metrics |

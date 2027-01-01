@@ -29,6 +29,8 @@ Once it's published, before the release counts as done:
 - [x] The Configurator page is live for the new version (v0.5.1-beta)
 - [x] `install.sh` (Debian and RHEL) and `install.ps1` (Windows 11) install the new version (v0.5.1-beta)
 - [x] Upgrades with `droptrace update` on all six test machines (Windows run elevated; Docker with `docker compose pull`) (v0.6.0-beta to v0.7.0-beta)
+- [x] [Automatic updates](automatic-updates.md) with test releases, before v0.13.0-beta: an update by itself on the Debian container, RHEL 10, CachyOS, Windows 11 and Server 2022; on Windows 11 and a Linux container, an installer that fails, a monitor that doesn't start afterwards, and the alerts; the guide's timers on the Docker host, Alpine (OpenRC) and Windows
+- [ ] Automatic updates from a real release
 - [ ] Upgrades the other ways: Windows by running the new MSI (double-clicked, as most people do) and through the tray's **Install update**; Linux through the desktop app's **Install update** and by running `install.sh` again
 
 ### Arch Linux / CachyOS

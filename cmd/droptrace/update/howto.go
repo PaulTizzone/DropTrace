@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
@@ -43,6 +44,17 @@ type HowTo struct {
 	Text string `json:"text"`
 }
 
+// InstalledByOther is the package manager that installed this DropTrace, when
+// one says it did (config.InstalledBy), or "".
+func InstalledByOther() string {
+	switch by := config.InstalledBy(); by {
+	case config.ByInstaller, config.ByMSI, config.ByExe:
+		return ""
+	default:
+		return by
+	}
+}
+
 // HowToUpdate says how to update the install this program is part of.
 func HowToUpdate() HowTo {
 	switch {
@@ -50,6 +62,8 @@ func HowToUpdate() HowTo {
 		return HowTo{"docker", DockerText}
 	case platform.Flatpak():
 		return HowTo{"flatpak", FlatpakText}
+	case InstalledByOther() != "":
+		return HowTo{"package", "DropTrace was installed with " + InstalledByOther() + ", which has to do the updating.\n"}
 	case runtime.GOOS == "windows":
 		return HowTo{"windows", windowsText}
 	}

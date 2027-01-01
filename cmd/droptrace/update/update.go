@@ -59,58 +59,69 @@ type ReleaseInfo struct {
 var httpClient = &http.Client{Timeout: 60 * time.Second, CheckRedirect: netprobe.NoDowngrade}
 
 type ghRelease struct {
-	Tag    string `json:"tag_name"`
-	URL    string `json:"html_url"`
-	Draft  bool   `json:"draft"`
-	Assets []struct {
+	Tag       string    `json:"tag_name"`
+	URL       string    `json:"html_url"`
+	Draft     bool      `json:"draft"`
+	Published time.Time `json:"published_at"`
+	Assets    []struct {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
 	} `json:"assets"`
 }
 
 func FetchLatestRelease() (*ReleaseInfo, error) {
-	api := releasesAPI + "/latest"
-	pre := preRelease(about.Version) != ""
-	if pre {
-		api = releasesAPI + "?per_page=30"
+	var r ghRelease
+	if preRelease(about.Version) == "" {
+		if err := askReleases("/latest", &r); err != nil {
+			return nil, err
+		}
+		return releaseInfo(r, msiArch()), nil
 	}
-	req, err := http.NewRequest("GET", api, nil)
+	list, err := fetchReleases()
 	if err != nil {
 		return nil, err
+	}
+	found := false
+	for _, rel := range list {
+		if !rel.Draft && (!found || NewerVersion(rel.Tag, r.Tag)) {
+			r, found = rel, true
+		}
+	}
+	if !found {
+		return nil, errors.New("GitHub lists no releases")
+	}
+	return releaseInfo(r, msiArch()), nil
+}
+
+// fetchReleases asks GitHub for the newest 30 releases, drafts and
+// pre-releases included.
+func fetchReleases() ([]ghRelease, error) {
+	var list []ghRelease
+	err := askReleases("?per_page=30", &list)
+	return list, err
+}
+
+// askReleases asks GitHub's releases API for what (after its address) into
+// answer.
+func askReleases(what string, answer any) error {
+	req, err := http.NewRequest("GET", releasesAPI+what, nil)
+	if err != nil {
+		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", about.Name+"/"+about.Version)
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		if (resp.StatusCode == 403 || resp.StatusCode == 429) && resp.Header.Get("X-RateLimit-Remaining") == "0" {
-			return nil, errors.New("GitHub's limit on checks from this address was reached: try again in an hour")
+			return errors.New("GitHub's limit on checks from this address was reached: try again in an hour")
 		}
-		return nil, fmt.Errorf("GitHub answered %s", resp.Status)
+		return fmt.Errorf("GitHub answered %s", resp.Status)
 	}
-	var r ghRelease
-	body := io.LimitReader(resp.Body, 8<<20)
-	if pre {
-		var list []ghRelease
-		if err := json.NewDecoder(body).Decode(&list); err != nil {
-			return nil, err
-		}
-		found := false
-		for _, rel := range list {
-			if !rel.Draft && (!found || NewerVersion(rel.Tag, r.Tag)) {
-				r, found = rel, true
-			}
-		}
-		if !found {
-			return nil, errors.New("GitHub lists no releases")
-		}
-	} else if err := json.NewDecoder(body).Decode(&r); err != nil {
-		return nil, err
-	}
-	return releaseInfo(r, msiArch()), nil
+	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(answer)
 }
 
 // MSIName is the name of DropTrace's own MSI in a release (build.ps1's), by

@@ -48,7 +48,7 @@ func TestNewProgramWithoutPkexec(t *testing.T) {
 	}
 	t.Setenv("PKEXEC_UID", "1001")
 	t.Setenv("SUDO_USER", "someone")
-	if err := newRuns(bin); err != nil {
+	if _, err := newRuns(bin); err != nil {
 		t.Errorf("the new program saw pkexec's variables: %v", err)
 	}
 	if err := runNew(bin); err != nil {

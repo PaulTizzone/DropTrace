@@ -342,9 +342,9 @@ func reportUpdateStep(step, to, reason string) { update.ReportStep(step, to, rea
 
 // canInstallUpdates says whether this desktop app installs updates itself:
 // the system install, with pkexec. The Flatpak (user mode) is updated by
-// Flatpak.
+// Flatpak, and an install a package manager made by that.
 func canInstallUpdates() bool {
-	return installUpdateUI != nil && !platform.UserMode() && PkexecPath() != ""
+	return installUpdateUI != nil && update.InstalledByOther() == "" && !platform.UserMode() && PkexecPath() != ""
 }
 
 // LastLines is the end of a command's output, for a message.

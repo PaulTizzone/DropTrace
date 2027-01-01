@@ -324,10 +324,17 @@ func cmdPreview(_ string, opts []string) int {
 	os.MkdirAll(a.RequestsDir, 0o700)
 	go engine.WatchSpeedRequests(context.Background(), m.Speed, a.RequestsDir, logDir, m)
 	web.PreviewWebPage = true
+	// `preview updates-elsewhere`: automatic updates greyed out (#148).
+	web.PreviewAuto = &web.AutoPayload{Available: true, Text: "The update to v0.6.0-beta is installed on Sun 3 Jan 03:00 or soon after. Last check Sat 2 Jan 21:14; the next is after Sun 3 Jan 03:14."}
+	for _, o := range opts {
+		if o == "updates-elsewhere" {
+			web.PreviewAuto = &web.AutoPayload{Why: "Automatic updates aren't available: DropTrace was installed from the bare program or the portable ZIP. Install the Windows installer (the MSI) over it. See docs/automatic-updates.md."}
+		}
+	}
 	a.Native = previewNative(a)
 	addr := "127.0.0.1:8765"
 	for _, o := range opts {
-		if o != "update-available" && o != "security-update" && o != "lan" {
+		if o != "update-available" && o != "security-update" && o != "updates-elsewhere" && o != "lan" {
 			addr = o
 		}
 	}

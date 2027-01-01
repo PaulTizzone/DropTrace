@@ -1013,6 +1013,30 @@ func (m *Monitor) UpdateStepped(t time.Time, u UpdateStep) {
 	}
 	m.updateSteps = append(m.updateSteps, t)
 	m.Systemf(t, "%s", UpdateStepLine(u, about.Version))
+	if u.From != UpdateFromAuto {
+		return
+	}
+	switch u.Step {
+	case UpdateFailed:
+		m.signal(t, config.WatchSystem, config.CondUpdateFailed, false, true, UpdateFailedText(about.Version, u.To, u.Reason))
+	case UpdateHeld:
+		m.signal(t, config.WatchSystem, config.CondUpdateHeld, false, true,
+			UpdateHeldText(u.To, u.Reason))
+	}
+}
+
+// UpdateFailedText is EVENT_UPDATE_FAILED's detail.
+func UpdateFailedText(from, to, reason string) string {
+	again := ". It isn't tried again by itself; a newer release will be"
+	if reason == "download" {
+		again = ". It's tried again every hour"
+	}
+	return "The automatic update of DropTrace from " + from + " to " + to + " failed: " + UpdateFailReasons[reason] + again
+}
+
+// UpdateHeldText is EVENT_UPDATE_HELD's detail.
+func UpdateHeldText(to, reason string) string {
+	return "DropTrace " + to + " won't be installed by itself: " + UpdateHeldReasons[reason] + updateHeldAdvice[reason]
 }
 
 // UpdateStepLine is the system log's line for an update's step.
@@ -1022,14 +1046,21 @@ func UpdateStepLine(u UpdateStep, running string) string {
 		what = "reinstalling DropTrace " + running
 	}
 	where := "from the command line"
-	if u.From == UpdateFromApp {
+	switch u.From {
+	case UpdateFromApp:
 		where = "from the desktop app's Install update"
+	case UpdateFromAuto:
+		where = "automatically"
 	}
 	switch u.Step {
 	case UpdateStarted:
 		return "UPDATE STARTED " + what + " (" + where + ")"
 	case UpdateCancelled:
 		return "UPDATE CANCELLED " + what + " (" + where + "): the administrator prompt was cancelled; nothing was changed"
+	case UpdateWaiting:
+		return "UPDATE WAITING " + what + " (" + where + "): " + UpdateWaitReasons[u.Reason]
+	case UpdateHeld:
+		return "UPDATE HELD " + what + " (" + where + "): " + UpdateHeldReasons[u.Reason] + updateHeldAdvice[u.Reason]
 	}
 	return "UPDATE FAILED " + what + " (" + where + "): " + UpdateFailReasons[u.Reason]
 }

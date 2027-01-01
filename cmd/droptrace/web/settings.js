@@ -37,6 +37,9 @@
   const isOn = s => ["on", "yes", "true", "1"].includes(String(s || "").trim().toLowerCase());
   const libreOn = v => isOn(v.SPEEDTEST_LIBRESPEED);
   const ooklaOn = v => isOn(v.SPEEDTEST_OOKLA);
+  // Automatic updates (#148).
+  const AUTO_KEYS = ["UPDATE_AUTO", "UPDATE_WHEN", "UPDATE_SECURITY_NOW", "UPDATE_DELAY"];
+  const autoOn = v => ["security", "all"].includes(String(v.UPDATE_AUTO || "").trim().toLowerCase());
   const scheduleOn = v => isOn(v.SPEEDTEST_SCHEDULE);
   // The most data the scheduled speed tests can use, in a 30-day month.
   const speedData = v => {
@@ -146,7 +149,11 @@
       ] },
     { id: "updates", title: "Updates",
       fields: [
-        { key: "UPDATE_CHECK", label: "Check for updates and warn about security fixes", type: "toggle", action: "update", note: "Asks GitHub for the latest release every six hours. One that fixes a security issue raises a critical alert (Events, Security update); any newer one shows a banner, and the desktop app offers to install it, with an administrator's OK. Nothing is installed by itself. Off by default." },
+        { key: "UPDATE_CHECK", label: "Check for updates and warn about security fixes", type: "toggle", action: "update", note: "Asks GitHub for the latest release every six hours. One that fixes a security issue raises a critical alert (Events, Security update); any newer one shows a banner, and the desktop app offers to install it, with an administrator's OK. Checking installs nothing. Off by default." },
+        { key: "UPDATE_AUTO", label: "Automatic updates", type: "autoupdate", options: [["off", "Off"], ["security", "Security updates only"], ["all", "All updates"]], note: "Installs a release by itself, after the same checks as Install update, and sees that the monitor is recording again. The monitor stops for a few seconds while it does, which the logs show as a gap. The desktop app isn't opened again after one." },
+        { key: "UPDATE_WHEN", label: "Install them", type: "updatewhen", showIf: autoOn, note: "In the logs' time zone, within the hour after the time. An incident or a speed test is never cut short: the update waits for it to end. If the computer is off at the time, soon after it's back." },
+        { key: "UPDATE_SECURITY_NOW", label: "Security updates straight away", type: "toggle", showIf: autoOn, note: "Installs a release that fixes a security issue once it's found (GitHub is asked every six hours), not at the time above." },
+        { key: "UPDATE_DELAY", label: "Wait after a release", type: "updatedelay", showIf: v => autoOn(v) && v.UPDATE_AUTO.trim().toLowerCase() === "all", note: "How long a release must have been out first, so a bad one can be noticed and replaced. Never holds back a security update." },
       ] },
   ];
 
@@ -303,6 +310,8 @@
   const PRINT = () => !!(WEB() && WEB().print);
   const SECRET_FIELDS = ["WEB_PASSWORD"];
   function webLocked(key) {
+    const a = S.data && S.data.auto;
+    if (a && !a.available && AUTO_KEYS.includes(key)) return a.why;
     const w = WEB();
     if (!w) return "";
     if (w.print) {
@@ -1220,6 +1229,40 @@
   }
 
   const CONTROLS = {
+    // UPDATE_AUTO (#148), and what automatic updates are doing, as saved.
+    autoupdate(f, v) {
+      const a = S.data.auto || {};
+      return h("div", null, CONTROLS.seg(f, (v || "off").toLowerCase()),
+        a.text ? h("div", { class: "small muted set-now", text: a.text }) : null,
+        CONF && autoOn(S.values) ? h("div", { class: "small muted set-now", text: "Works on Linux installed with install.sh on systemd, and on Windows installed with the MSI. Left out of the Docker Compose file: the host updates a container." }) : null);
+    },
+
+    // UPDATE_WHEN: now, daily 03:00 or weekly sun 03:00.
+    updatewhen(f, v) {
+      const p = (v || "daily 03:00").toLowerCase().split(/\s+/);
+      const mode = ["now", "daily", "weekly"].includes(p[0]) ? p[0] : "daily";
+      let day = mode === "weekly" ? (p[1] || "sun").slice(0, 3) : "sun", at = (mode === "weekly" ? p[2] : p[1]) || "03:00";
+      const put = (m, redraw) => set(f.key, m === "now" ? "now" : m === "daily" ? "daily " + at : "weekly " + day + " " + at, redraw);
+      const parts = [segmented([["now", "Once found"], ["daily", "Daily"], ["weekly", "Weekly"]], mode, m => put(m, true))];
+      if (mode === "weekly") {
+        const s = h("select", { "aria-label": "Day" }, CH_DAYS.map(([d, t]) => h("option", { value: d, selected: d === day }, t)));
+        s.addEventListener("change", () => { day = s.value; put(mode); });
+        parts.push(s);
+      }
+      if (mode !== "now") {
+        const t = h("input", { type: "time", value: at.padStart(5, "0"), class: "num", "aria-label": "Time" });
+        t.addEventListener("input", () => { at = t.value; put(mode); });
+        parts.push(h("span", { class: "muted", text: "at" }), t);
+      }
+      return h("div", { class: "row" }, parts);
+    },
+
+    // UPDATE_DELAY: 0, or days as 3d.
+    updatedelay(f, v) {
+      const i = numberInput(String(v || "0").replace(/d$/i, ""), { min: 0, max: 30, step: 1, class: "num" }, val => set(f.key, val === "0" || val === "" ? "0" : val + "d"));
+      return h("div", { class: "row" }, i, h("span", { class: "muted", text: "days" }));
+    },
+
     // The web page on or off: WEB_PORT 0, or back to its last port (443, or
     // 80 with HTTPS off).
     webon() {

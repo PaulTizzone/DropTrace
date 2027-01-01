@@ -76,6 +76,20 @@ Or run it as root (comment `user:` out again). More: [Wiki](https://github.com/P
 
 **Fix:** update once in a terminal: `sudo droptrace update`. Later versions update from the app again. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#linux-desktop-app-install-update-says-the-downloaded-program-wont-run-on-this-machine).
 
+## An automatic update failed
+
+**What you see:** the alert or system log line `UPDATE FAILED … (automatically)`, and Settings → Updates says a version "failed to install".
+
+**Cause:** the line says: the download failed three times in a row, it didn't pass its check against the signed `SHA256SUMS`, the installer stopped, or the monitor wasn't recording afterwards.
+
+**Fix:** run `sudo droptrace update` (Windows: as administrator) and read what it says, then `droptrace status`. That release isn't tried again by itself, except after a failed download; the next one is. If it failed its check, don't install it by hand from anywhere else: wait for the next release. Where to look for each cause: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#an-automatic-update-failed).
+
+## An automatic update never installs
+
+**Cause:** it's waiting, and `droptrace status` says for what. Most often an incident is open: an update never interrupts one, however long it lasts. Or the release is held back, is younger than `UPDATE_DELAY`, or the monitor is stopped.
+
+**Fix:** run `sudo droptrace update` yourself. If Settings says automatic updates aren't available, it says why and what to use instead ([Automatic updates](automatic-updates.md)).
+
 ## 0% uptime, or a dropout hours long, on a computer that sleeps
 
 **You see** a very low uptime over a day or more, while the last hours are near 100%, and one dropout about as long as the computer slept.

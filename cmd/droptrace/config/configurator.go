@@ -305,7 +305,9 @@ func (s *ConfSession) Output(values map[string]string) confOutput {
 // composeSkip are settings the Compose file never carries: Docker's own
 // place for logs (/data/<profile>), the secrets, and what the file writes
 // itself.
-var composeSkip = map[string]bool{"LOG_DIR": true, "TIMEZONE": true, "WEB_PORT": true, "WEB_REDIRECT_PORT": true, "WEB_USER": true, "WEB_NO_LOGIN": true, "WEB_TLS": true, "WEB_FIREWALL": true, VersionKey: true}
+var composeSkip = map[string]bool{"LOG_DIR": true, "TIMEZONE": true, "WEB_PORT": true, "WEB_REDIRECT_PORT": true, "WEB_USER": true, "WEB_NO_LOGIN": true, "WEB_TLS": true, "WEB_FIREWALL": true, VersionKey: true,
+	// A container can't update itself: the host does it (docs/automatic-updates.md).
+	"UPDATE_AUTO": true, "UPDATE_WHEN": true, "UPDATE_SECURITY_NOW": true, "UPDATE_DELAY": true}
 
 // composeHints are shown, commented out, when they're at their defaults.
 var composeHints = []struct{ Key, Comment string }{

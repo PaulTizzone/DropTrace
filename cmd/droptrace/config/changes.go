@@ -39,6 +39,7 @@ const (
 const (
 	UpdateFromApp     = "app"     // the desktop app's Install update
 	UpdateFromCommand = "command" // `droptrace update`
+	UpdateFromAuto    = "auto"    // automatic updates (#148)
 )
 
 // ChangeNote is one save or install.
@@ -55,9 +56,10 @@ type ChangeNote struct {
 	LogDirWas string `json:"log_dir_was,omitempty"`
 
 	// An update's own note, left just before the installer runs:
-	From     string `json:"from,omitempty"`     // UpdateFromApp or UpdateFromCommand
+	From     string `json:"from,omitempty"`     // UpdateFromApp, UpdateFromCommand or UpdateFromAuto
 	To       string `json:"to,omitempty"`       // the version being installed
 	Reported bool   `json:"reported,omitempty"` // its failure is already in the system log
+	Failed   string `json:"failed,omitempty"`   // an automatic update that failed with nothing running to log it: a key of the engine's UpdateFailReasons
 }
 
 type changesState struct {
@@ -126,13 +128,23 @@ func NoteUpdate(cfgPath, from, to, by string) int64 {
 // MarkUpdateReported marks the update noted at at as already logged as
 // failed, so the next start doesn't say so again.
 func MarkUpdateReported(cfgPath string, at int64) error {
+	return markUpdate(cfgPath, at, func(n *ChangeNote) { n.Reported = true })
+}
+
+// MarkUpdateFailed marks the update noted at at as failed, for the next
+// start to log: the service wasn't running to be told.
+func MarkUpdateFailed(cfgPath string, at int64, reason string) error {
+	return markUpdate(cfgPath, at, func(n *ChangeNote) { n.Failed = reason })
+}
+
+func markUpdate(cfgPath string, at int64, mark func(*ChangeNote)) error {
 	notes, err := ReadChangeNotes(cfgPath)
 	if err != nil {
 		return err
 	}
 	for i := range notes {
 		if notes[i].At == at && notes[i].How == ChangeUpdate && notes[i].To != "" {
-			notes[i].Reported = true
+			mark(&notes[i])
 		}
 	}
 	b, _ := json.MarshalIndent(changesState{Format: StateFormat, Notes: notes}, "", "  ")

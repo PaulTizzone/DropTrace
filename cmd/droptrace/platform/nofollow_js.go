@@ -16,3 +16,5 @@ func CheckLogFolder(dir string) error { return nil }
 
 // ChangedBy can't tell who's using the browser build.
 func ChangedBy() string { return "" }
+
+func MadeByAdmin(*os.File) bool { return false }

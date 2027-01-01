@@ -590,3 +590,46 @@ func TestChannel(n int, vals map[string]string) error {
 	}
 	return nil
 }
+
+// SendNow sends an event through every channel that alerts on it, straight
+// away, digest channels included: for the updater (#148), when the service
+// isn't running to raise the event itself. cond is a system condition; its
+// rules in events.conf give the severity and whether it alerts. report hears
+// how each went, in words fit for a log.
+func SendNow(cfg *config.Config, cond, detail string, report func(string)) {
+	sendNow(cfg, cond, detail, report, sendAlert, 20*time.Second)
+}
+
+func sendNow(cfg *config.Config, cond, detail string, report func(string), send func(config.AlertChannel, string, *alert) error, wait time.Duration) {
+	host, _ := os.Hostname()
+	now := time.Now().Unix()
+	for _, r := range cfg.Rules {
+		if r.Off() || r.Watch.Kind != config.WatchSystem || r.Cond.Kind != cond {
+			continue
+		}
+		note := Note{T: now, Rule: r.Key, Sev: r.Severity.String(), Title: r.Title, Detail: detail, Alert: r.Alert}
+		for _, a := range cfg.Alerts {
+			if !note.Alerts(a.Min) {
+				continue
+			}
+			if m := a.Missing(false); m != "" {
+				report("no alert through " + a.Title() + ": " + m + " isn't set")
+				continue
+			}
+			var err error
+			for try := 0; try < 3; try++ {
+				if try > 0 {
+					time.Sleep(wait)
+				}
+				if err = send(a, host, noteAlert(note)); err == nil {
+					break
+				}
+			}
+			if err != nil {
+				report("the alert through " + a.Title() + " failed: " + AlertErrText(err, a))
+			} else {
+				report("alert sent through " + a.Title())
+			}
+		}
+	}
+}

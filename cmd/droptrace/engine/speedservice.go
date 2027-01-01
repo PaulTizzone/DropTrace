@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -90,15 +91,17 @@ const (
 )
 
 // UpdateStep is a step of an update, as whatever runs it reports it: the
-// desktop app's Install update or `droptrace update`. Like UpdateCheck, only
+// desktop app's Install update, `droptrace update`, or automatic updates
+// (#148), whose word is taken only from a request an administrator's or
+// root's process made (readRequest), since it raises alerts. Like UpdateCheck, only
 // fixed values are taken and the service words the line. What an update
 // ended in is told at the next start instead, from the change notes the
 // elevated update leaves (changes.go), since the service is replaced.
 type UpdateStep struct {
-	Step   string `json:"step"`             // UpdateStarted, UpdateCancelled or UpdateFailed
-	From   string `json:"from"`             // UpdateFromApp or UpdateFromCommand
+	Step   string `json:"step"`             // UpdateStarted, UpdateCancelled or UpdateFailed; from UpdateFromAuto, UpdateWaiting or UpdateHeld too
+	From   string `json:"from"`             // UpdateFromApp, UpdateFromCommand or UpdateFromAuto
 	To     string `json:"to"`               // the version being installed
-	Reason string `json:"reason,omitempty"` // UpdateFailed: a key of UpdateFailReasons
+	Reason string `json:"reason,omitempty"` // UpdateFailed, UpdateWaiting and UpdateHeld: a key of updateReasons
 }
 
 // What an UpdateStep says.
@@ -106,9 +109,12 @@ const (
 	UpdateStarted   = "started"
 	UpdateCancelled = "cancelled" // the administrator prompt (UAC, pkexec) was cancelled
 	UpdateFailed    = "failed"
+	UpdateWaiting   = "waiting" // an automatic update is due, but not now
+	UpdateHeld      = "held"    // an automatic update won't be installed by itself
 
 	UpdateFromApp     = config.UpdateFromApp     // the desktop app's Install update
 	UpdateFromCommand = config.UpdateFromCommand // `droptrace update`
+	UpdateFromAuto    = config.UpdateFromAuto    // automatic updates
 	// UpdateFromService is the service's own check (#81, #147): logged by the
 	// service itself, never taken from a request.
 	UpdateFromService = "service"
@@ -127,7 +133,32 @@ var UpdateFailReasons = map[string]string{
 	"installer-start": "the installer didn't start; nothing was changed",
 	"installer":       "the installer stopped before it finished",
 	"other":           "it stopped before installing (the message where it was run says why); nothing was changed",
+	"not-running":     "the new version was installed, but the service wasn't running after it",
 }
+
+// UpdateWaitReasons words what an automatic update that's due waits for.
+var UpdateWaitReasons = map[string]string{
+	"incident":    "an incident is open",
+	"speedtest":   "a speed test is running",
+	"baseline":    "the connection is being measured for its baseline",
+	"not-running": "the monitor isn't running",
+}
+
+// UpdateHeldReasons words why an automatic update is held back.
+var UpdateHeldReasons = map[string]string{
+	"format":  "it changes a file format with no upgrade from this version's",
+	"release": "its release.json is missing or failed its check",
+}
+
+// updateHeldAdvice is what to do about one: never to install a release that
+// can't be checked.
+var updateHeldAdvice = map[string]string{
+	"format":  ". Read its release notes, then install it by hand",
+	"release": ", so it can't be told from a false one. Wait for it to be put right, or for the next release",
+}
+
+// updateReasons are the reasons each step may give: none for the others.
+var updateReasons = map[string]map[string]string{UpdateFailed: UpdateFailReasons, UpdateWaiting: UpdateWaitReasons, UpdateHeld: UpdateHeldReasons}
 
 var versionLike = regexp.MustCompile(`^v\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.]{1,24})?$`)
 
@@ -152,13 +183,14 @@ func ParseSpeedRequest(b []byte) (SpeedRequest, error) {
 		switch {
 		case r.Test != "" || r.Provider != "" || r.Update != nil:
 			return r, errors.New("the request mixes an update step with something else")
-		case u.Step != UpdateStarted && u.Step != UpdateCancelled && u.Step != UpdateFailed:
+		case u.Step != UpdateStarted && u.Step != UpdateCancelled && u.Step != UpdateFailed &&
+			(u.From != UpdateFromAuto || (u.Step != UpdateWaiting && u.Step != UpdateHeld)):
 			return r, errors.New("the request's update step is unknown")
-		case u.From != UpdateFromApp && u.From != UpdateFromCommand:
+		case u.From != UpdateFromApp && u.From != UpdateFromCommand && u.From != UpdateFromAuto:
 			return r, errors.New("the request's update step says nothing of where it ran")
 		case !versionLike.MatchString(u.To):
 			return r, errors.New("the request's update step names no version")
-		case (u.Step == UpdateFailed) != (UpdateFailReasons[u.Reason] != ""):
+		case (updateReasons[u.Step] != nil || u.Reason != "") && updateReasons[u.Step][u.Reason] == "":
 			return r, errors.New("the request's update step has an unknown reason")
 		}
 		return r, nil
@@ -436,6 +468,15 @@ func takeRequests(dir string, now time.Time, seen map[string]bool) []SpeedReques
 	if err != nil {
 		return nil
 	}
+	// Oldest first, so an update that fails at once is logged after it
+	// started.
+	made := func(e os.DirEntry) int64 {
+		if fi, err := e.Info(); err == nil {
+			return fi.ModTime().UnixNano()
+		}
+		return 0
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return made(entries[i]) < made(entries[j]) })
 	var out []SpeedRequest
 	here := map[string]bool{}
 	large := false
@@ -498,6 +539,9 @@ func readRequest(path, name string, now time.Time, large bool) (req SpeedRequest
 	req, err = ParseSpeedRequest(b)
 	if err == nil && len(b) > diagRequestMax && (req.Diagnostics == nil || len(req.Diagnostics.Photo) == 0) {
 		err = errors.New("the request is too long") // only a photo makes one this long
+	}
+	if err == nil && req.Step != nil && req.Step.From == UpdateFromAuto && !platform.MadeByAdmin(f) {
+		err = errors.New("only the updater says what automatic updates did") // it raises alerts
 	}
 	req.ID = strings.TrimSuffix(name, ".json")
 	return req, err == nil, big

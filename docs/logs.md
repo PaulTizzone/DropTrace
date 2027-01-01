@@ -48,13 +48,15 @@ Lines in the system log:
 |---|---|
 | `MONITOR STARTED` / `MONITOR STOPPED` | The monitor itself |
 | `SETTINGS CHANGED` | The monitor started with different settings from the last time: each one that changed, from what to what, and how it was changed (the desktop app's Settings page, `droptrace set` or the installer, and by whom), that DropTrace's version changed (for a setting new in it, or no longer one), or that it wasn't saved through DropTrace (the files were edited or replaced, or Docker's environment changed). A secret (an alert channel's URL, token or password, the web page's password) only says set, changed or cleared, never its value. A `LOG_DIR` change saved through DropTrace is in both folders' system logs |
-| `UPDATED` | The monitor started on a different version of DropTrace, and how it was installed when that's known (the desktop app's Install update, `droptrace update` or the installer, by whom and when) |
+| `UPDATED` | The monitor started on a different version of DropTrace, and how it was installed when that's known (the desktop app's Install update, `droptrace update` or the installer, by whom and when, or "automatically") |
 | `REINSTALLED` | The monitor started again after an update installed the same version again (`droptrace update --reinstall`) |
 | `UPDATE CHECK` | The desktop app, `droptrace update` or the service checked for updates (automatically or because you asked) and what it found: a newer version, whether it's a security update, or that this couldn't be checked. With `UPDATE_CHECK` off, nothing checks by itself |
 | `SECURITY UPDATE` | A newer release fixes a security issue, and what it is. Logged and alerted once for each such release (`EVENT_SECURITY_UPDATE`) |
-| `UPDATE STARTED` | Someone started an update from the desktop app's Install update or `droptrace update`, and to which version |
+| `UPDATE STARTED` | An update was started, and to which version: from the desktop app's Install update, with `droptrace update`, or automatically ([Automatic updates](automatic-updates.md)) |
+| `UPDATE WAITING` | An automatic update is due but waits, and for what: an open incident, a speed test or a baseline measurement to end, or a monitor someone stopped. Logged once for each reason |
+| `UPDATE HELD` | An automatic update won't be installed by itself, and why: the release changes a file format it can't upgrade from, or its `release.json` can't be checked. Logged and alerted once for each release (`EVENT_UPDATE_HELD`) |
 | `UPDATE CANCELLED` | The administrator prompt for an update (UAC or the password prompt) was cancelled, so nothing was changed |
-| `UPDATE FAILED` | An update didn't install, and why: the download failed, it didn't pass its check against the release's signed `SHA256SUMS`, the downloaded program wouldn't run, or the installer didn't start or stopped. An update whose installer ran but didn't install is noted when the monitor next starts ("DropTrace started again on" the old version) |
+| `UPDATE FAILED` | An update didn't install, or an automatic one left the monitor not recording, and why: the download failed, it didn't pass its check against the release's signed `SHA256SUMS`, the downloaded program wouldn't run, or the installer didn't start or stopped. An update whose installer ran but didn't install is noted when the monitor next starts ("DropTrace started again on" the old version) |
 | `BASELINE`, `WARNING`, `NOTE` | Measuring the baseline, and anything that needs your attention |
 | `CLEANUP` | A day's logs were deleted, and why |
 | `NETWORK` | Only in logs from v0.8.0-beta and earlier: the network a [profile](configuration.md#profiles) recognised, by its router (with the router's MAC address and the Wi-Fi name) |

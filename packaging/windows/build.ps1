@@ -6,11 +6,16 @@
 .EXAMPLE
   .\packaging\windows\build.ps1 -Version v1.0.0 -Arch x64
   .\packaging\windows\build.ps1 -Version v1.0.0 -Arch arm64
+.EXAMPLE
+  .\packaging\windows\build.ps1 -Version v0.13.0 -TestRelease
+  Programs that trust packaging/testrelease's key and ask it for releases, to
+  test updates with (see make.sh there). Never for a real release.
 #>
 param(
     [string] $Version = 'v0.0.0-dev',
     [ValidateSet('x64', 'arm64')] [string] $Arch = 'x64',
-    [string] $OutDir = 'dist'
+    [string] $OutDir = 'dist',
+    [switch] $TestRelease
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)   # the repo root
@@ -43,11 +48,12 @@ $wasmExec = 'lib', 'misc' | ForEach-Object { "$goroot\$_\wasm\wasm_exec.js" } | 
 Copy-Item -Force $wasmExec $saved
 
 $env:GOOS = 'windows'; $env:GOARCH = $goarch
-go build -trimpath -tags configurator -ldflags "$ld" -o "$bin\droptrace.exe" ./cmd/droptrace
+go build -trimpath -tags $(if ($TestRelease) { 'configurator,testrelease' } else { 'configurator' }) -ldflags "$ld" -o "$bin\droptrace.exe" ./cmd/droptrace
 if ($LASTEXITCODE) { throw 'go build (service) failed' }
 # The tray app is the same program built as a Windows app (no console window)
 # that opens the tray by default.
-go build -trimpath -ldflags "$ld -H=windowsgui -X main.defaultCommand=tray" -o "$bin\droptrace-gui.exe" ./cmd/droptrace
+$trayTags = @(if ($TestRelease) { '-tags', 'testrelease' })
+go build -trimpath @trayTags -ldflags "$ld -H=windowsgui -X main.defaultCommand=tray" -o "$bin\droptrace-gui.exe" ./cmd/droptrace
 if ($LASTEXITCODE) { throw 'go build (tray) failed' }
 # The DropTrace Viewer: the same program again, opening the Viewer by default.
 # Not in DropTrace's MSI: it has its own (below), and runs portable too.

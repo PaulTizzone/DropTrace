@@ -48,3 +48,13 @@ func CheckLogFolder(dir string) error {
 	}
 	return &LinkError{dir}
 }
+
+// MadeByAdmin says whether an open file is root's.
+func MadeByAdmin(f *os.File) bool {
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == 0
+}

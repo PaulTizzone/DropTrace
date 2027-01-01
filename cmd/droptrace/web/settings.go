@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
@@ -17,6 +18,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 )
 
 // The Settings page. It reads the config file, checks changes with exactly
@@ -73,7 +75,38 @@ type SettingsPayload struct {
 	// Saving from the service's web page (#80): what it can't change, and
 	// whether secrets can be (only over HTTPS). Nil in the desktop apps.
 	Web *WebSavePayload `json:"web,omitempty"`
+	// Automatic updates (#148): whether this install can have them, why not,
+	// and what they're doing. Not in the Configurator.
+	Auto *AutoPayload `json:"auto,omitempty"`
 }
+
+// AutoPayload is what the Settings page shows of automatic updates.
+type AutoPayload struct {
+	Available bool   `json:"available"`
+	Why       string `json:"why,omitempty"`  // why they aren't, and what does the updating instead
+	Text      string `json:"text,omitempty"` // what's next, as saved
+}
+
+// autoPayload is AutoPayload for the settings saved in path. The updater
+// goes by the monitored profile's.
+func autoPayload(path string, saved *config.Config) *AutoPayload {
+	p := &AutoPayload{}
+	if PreviewAuto != nil {
+		return PreviewAuto
+	}
+	if p.Available, p.Why = update.AutoAvailable(); !p.Available || saved == nil || !saved.AutoUpdate.On() {
+		return p
+	}
+	if !config.IsActiveConfig(path) {
+		p.Text = "The monitored profile's settings are the ones used: these start when this profile is monitored."
+		return p
+	}
+	p.Text = update.AutoText(saved.AutoUpdate, update.ReadAutoState(), about.Version, time.Now())
+	return p
+}
+
+// PreviewAuto is what `preview` shows instead (no install to ask).
+var PreviewAuto *AutoPayload
 
 // WebSavePayload is what the Settings page needs to know on the web page.
 type WebSavePayload struct {
@@ -179,6 +212,7 @@ func (a *App) settingsGet(rw http.ResponseWriter, r *http.Request) {
 			p.WebURL = WebPageURL(saved)
 		}
 	}
+	p.Auto = autoPayload(path, saved)
 	p.Adapters = engine.PlatformAdapters()
 	o := ooklaInfo()
 	p.Ookla = &o

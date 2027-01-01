@@ -419,7 +419,7 @@ func nativeHandler() http.Handler {
 				a.Text = "DropTrace " + a.Info.Version + " is out, but its release has no installer for this computer."
 				a.Newer = false
 			}
-			if a.Newer {
+			if a.Newer && canInstall(a.Info) { // another tool's install (#148) is only told
 				offerUpdate(a.Info)
 				out["install"] = true
 			}
@@ -514,7 +514,7 @@ func nativeHandler() http.Handler {
 				break
 			}
 			out["current"], out["latest"], out["url"] = about.Version, info.Version, info.URL
-			out["available"] = update.NewerVersion(info.Version, about.Version) && info.MSI != ""
+			out["available"] = update.NewerVersion(info.Version, about.Version) && canInstall(info)
 			if out["available"] == true {
 				onUI(func() { tray.update = info })
 			}
@@ -539,10 +539,16 @@ func checkForUpdate(force bool) {
 		return
 	}
 	info, err := update.Check(force)
-	if err != nil || !update.NewerVersion(info.Version, about.Version) || info.MSI == "" {
+	if err != nil || !update.NewerVersion(info.Version, about.Version) || !canInstall(info) {
 		return
 	}
 	offerUpdate(info)
+}
+
+// canInstall says whether this app can install a release: it has an MSI for
+// this computer, and no package manager does the updating.
+func canInstall(info *update.ReleaseInfo) bool {
+	return info.MSI != "" && update.InstalledByOther() == ""
 }
 
 // offerUpdate puts "Install update" in the tray menu and says so once per
@@ -565,7 +571,7 @@ func offerUpdate(info *update.ReleaseInfo) {
 func checkUpdateMenu() {
 	a := update.CheckUpdateNow()
 	switch {
-	case a.Newer && a.Info.MSI != "":
+	case a.Newer && canInstall(a.Info):
 		offerUpdate(a.Info)
 		installUpdate() // asks "Install DropTrace X?" first
 	case a.Newer:

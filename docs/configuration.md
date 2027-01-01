@@ -145,6 +145,12 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | Setting | Default | What it does |
 |---|---|---|
 | `UPDATE_CHECK` | `off` | Check for updates and warn about security fixes. `on`: the service and the desktop app ask GitHub every six hours for the latest release. One that fixes a security issue raises the `EVENT_SECURITY_UPDATE` alert; any newer one shows on the dashboard's banner, and the desktop app offers to install it. Checking installs nothing. Setting up a new install asks. See [Updating](updating.md#update-checks). |
+| `UPDATE_AUTO` | `off` | Install updates automatically: `security` (only releases that fix a security issue) or `all`. Only for installs made with `install.sh` on systemd or with the Windows MSI; anywhere else it can't be turned on, and DropTrace says why. See [Automatic updates](automatic-updates.md). |
+| `UPDATE_WHEN` | `daily 03:00` | When to install: `now` (once found), `daily 03:00` or `weekly sun 03:00`, in the logs' time zone. |
+| `UPDATE_SECURITY_NOW` | `on` | Install a security update once it's found, not at `UPDATE_WHEN`. |
+| `UPDATE_DELAY` | `3d` | How long a release must have been out before it's installed, `0` to `30d`. Security updates don't wait. |
+
+The four settings of automatic updates are changed only on the computer itself: the web page shows them but can't save them, an imported profile doesn't bring them, and a new profile takes them from the monitored one.
 
 ## Time zone
 
@@ -206,10 +212,10 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 |---|---|
 | severity | `info`, `low`, `medium`, `high`, `critical`, `off` |
 | watch | `any target`, `all targets`, `target <ip>`, `router`, `lan <ip>`, `any lan`, `hop <n>`, `any hop`, `internet`, `ipv6`, `dns`, `tcp`, `tls`, `public ip`, `mtu`, `route`, `adapter`, `system` |
-| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [...]`, `loss over X% for T`, `latency over ... for T`, `jitter over ... for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `re-measure suggested`, `not this profile's network` |
+| condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [...]`, `loss over X% for T`, `latency over ... for T`, `jitter over ... for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `re-measure suggested`, `security update available`, `update installed`, `update failed`, `update held back`, `not this profile's network` |
 | options | `alert=always` or `alert=never`, `cooldown=T` |
 
-Times look like `30s`, `5m`, `1h`. 27 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP and TLS failures, public IP, path MTU and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts, a suggested re-measure and a security update. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
+Times look like `30s`, `5m`, `1h`. 30 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP and TLS failures, public IP, path MTU and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts, a suggested re-measure, a security update, and an automatic update installed, failed or held back. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row` (3 unless you change it). Only a logged dropout counts as time down: fewer lost in a row is packet loss.
 
@@ -265,6 +271,9 @@ In the desktop app, **Profiles → Import…** does the same. Logs are copied by
 | Logs and data (the service's; readable by the `droptrace-logs` group) | `/var/log/droptrace/<profile>/` | `C:\ProgramData\DropTrace\logs\<profile>\` |
 | Program | `/usr/local/bin/droptrace` (and `droptrace-gui`; OpenRC, runit and SysV services run `/usr/local/lib/droptrace/droptrace-service`) | `C:\Program Files\DropTrace\` (`droptrace.exe`, `droptrace-gui.exe`, `WebView2Loader.dll`) |
 | Service | `/etc/systemd/system/droptrace.service`, `/etc/init.d/droptrace` or `/etc/sv/droptrace/` | Windows service `droptrace` |
+| What installed DropTrace (`installed-by`) | `/etc/droptrace/installed-by` | `C:\ProgramData\DropTrace\installed-by` |
+| [Automatic updates](automatic-updates.md), only while they're on | `/etc/systemd/system/droptrace-update.timer`, `droptrace-update.service` | Scheduled task `DropTrace automatic updates` |
+| What the updater knows | `/var/lib/droptrace/auto-update.json` | `C:\ProgramData\DropTrace\auto-update.json` |
 | Service output (OpenRC, SysV) | `/var/log/droptrace.service.log` | Event log: Application, source `droptrace` |
 | Docker | `/config/profiles/<profile>/` (optional, read-only), logs in `/data/<profile>/`, the web page's certificate in `/data`; `DT_PROFILE` picks the profile ([Docker](docker.md#profiles)) | |
 | Desktop app in user mode (Flatpak) | `~/.config/droptrace/profiles/<profile>/`, logs in `~/.local/state/droptrace/<profile>/` | |

@@ -80,3 +80,5 @@ docker exec -i droptrace droptrace diagnostics photo 1 - < lights.jpg           
 docker logs droptrace                         # its start-up messages
 docker compose pull && docker compose up -d   # update to the latest version (DT_UPDATE_CHECK=on says when one is out, and alerts for a security fix)
 ```
+
+To update by itself, run that last line on [a timer on the host](automatic-updates.md#docker). The container never updates itself, so `UPDATE_AUTO` does nothing here.

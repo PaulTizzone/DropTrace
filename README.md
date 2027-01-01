@@ -138,7 +138,7 @@ The short guides are in [`docs/`](docs/). Longer explanations, alternatives, eve
 | Settings | [Configuration](docs/configuration.md) · [Configurator](docs/configurator.md) | [Configuration](https://github.com/PaulTizzone/droptrace/wiki/Configuration) |
 | Logs and evidence | [Logs](docs/logs.md) · [Log file format](docs/log-format.md) | |
 | Security | [Hardened and managed installs](docs/hardening.md) · [Network lockdown](docs/network-lockdown.md) · [Security baselines](docs/security-baselines.md) | [Hardened installs](https://github.com/PaulTizzone/droptrace/wiki/Hardened-and-Managed-Installs) · [Network lockdown](https://github.com/PaulTizzone/droptrace/wiki/Network-Lockdown) · [Baselines](https://github.com/PaulTizzone/droptrace/wiki/Security-Baselines) |
-| Keeping up | [Updating and uninstalling](docs/updating.md) · [Changelog](CHANGELOG.md) | [Updating](https://github.com/PaulTizzone/droptrace/wiki/Updating-and-Uninstalling) |
+| Keeping up | [Updating and uninstalling](docs/updating.md) · [Automatic updates](docs/automatic-updates.md) · [Changelog](CHANGELOG.md) | [Updating](https://github.com/PaulTizzone/droptrace/wiki/Updating-and-Uninstalling) · [Automatic updates](https://github.com/PaulTizzone/droptrace/wiki/Automatic-Updates) |
 | Problems | [Troubleshooting](docs/troubleshooting.md) | [Troubleshooting](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting) |
 | Limits and status | [Known limitations](docs/known-limitations.md) · [Testing status](docs/testing.md) | |
 | Scripts | [Scripts](docs/scripts.md) | [Scripts](https://github.com/PaulTizzone/droptrace/wiki/Scripts) |
