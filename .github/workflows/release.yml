@@ -33,7 +33,9 @@ name: Release
 # Releases are never marked pre-release: the installers and update checks use
 # "latest". A pre-release is named as one instead (v0.5.0-beta).
 # The release notes are the tag's section of CHANGELOG.md
-# (.github/release-notes.sh): a tag without one is refused before building.
+# (.github/release-notes.sh): a tag without one is refused before building,
+# and so is one with a "### Security" heading and no "**Security update:**"
+# line, which release.json is made from (#147).
 on:
   push:
     tags: ["v*"]
@@ -103,7 +105,7 @@ jobs:
         run: |
           if [ "$REHEARSAL" = true ]; then echo "A rehearsal needs none."; exit 0; fi
           if ! .github/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"; then
-            echo "::error::CHANGELOG.md has no section for $TAG. Rename its '## Unreleased' heading to '## $TAG - YYYY-MM-DD' on main, then run this again (docs/building.md, Releasing)."
+            echo "::error::CHANGELOG.md isn't ready for $TAG (the step's output says why). Fix it on main, then run this again (docs/building.md, Releasing)."
             exit 1
           fi
           cat "$RUNNER_TEMP/notes.md"

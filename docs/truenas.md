@@ -69,7 +69,7 @@ Then **Add** beside **Environment Variables**, once for each of these:
 | `DT_KEEP_DAYS` | `90` | Deletes days older than this |
 | `DT_MAX_LOG_SIZE` | `1024M` | The most space the logs may use |
 | `DT_DISK_MIN_FREE` | `1G` | Deletes the oldest days if the pool has less free space than this |
-| `DT_UPDATE_CHECK` | `on` | Optional: a banner on the web page when a newer version is out. It asks GitHub every six hours, and installs nothing |
+| `DT_UPDATE_CHECK` | `on` | Optional: a banner on the web page when a newer version is out, and an alert when it fixes a security issue. It asks GitHub every six hours, and installs nothing |
 
 [The logs' size](#how-much-space-the-logs-use) explains the three before the last. Any other [setting](configuration.md) works the same way, as `DT_` and its name.
 
@@ -165,7 +165,7 @@ services:
       DT_MAX_LOG_SIZE: "1024M"                # e.g. 500M or 5G, or 0 for no limit
       DT_DISK_MIN_FREE: "1G"                  # free space to leave on the pool
 
-      # Optional: a banner on the web page when a newer version is out. It asks
+      # Optional: a banner on the web page when a newer version is out, and an alert when it fixes a security issue. It asks
       # GitHub every six hours, and installs nothing. Take it out to turn it off.
       DT_UPDATE_CHECK: "on"
 ```

@@ -384,7 +384,10 @@ func (d *linuxDesktop) backgroundUpdateCheck() {
 		if !canInstallUpdates() {
 			what = "for the release page"
 		}
-		notifyDesktop("DropTrace "+info.Version+" is available", "Choose \"Update available\" in the tray menu "+what+".")
+		s, cfg := d.app.TrayStatus()
+		if title, show := updatePopup(info, s, cfg); show {
+			notifyDesktop(title, "Choose the update in the tray menu "+what+".")
+		}
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
@@ -70,6 +71,11 @@ func StartMonitor(cfg *config.Config) (*Runner, error) {
 		}
 	}
 	engine.StartPlatformWatchers(ctx, mon, cfg)
+	// A desktop app running the monitor itself (the Flatpak) makes the checks
+	// and hands them over (web.App.NoteUpdateCheck).
+	if cfg.UpdateCheck && update.Reporter == nil {
+		go updateChecks(ctx, mon)
+	}
 	// A web page that can't start (say, the port is taken) is logged, but the
 	// monitor keeps recording: the evidence matters more than the page.
 	if stop, err := web.StartWebServer(cfg, r.Mon); err != nil {

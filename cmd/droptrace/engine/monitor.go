@@ -960,7 +960,7 @@ func updateFrom(from string) string {
 	case UpdateFromCommand:
 		return "from the command line"
 	case UpdateFromService:
-		return "by the service, for the web page"
+		return "by the service"
 	}
 	return "from the desktop app"
 }
@@ -974,7 +974,14 @@ func UpdateCheckLine(u UpdateCheck, running string) string {
 	s := "UPDATE CHECK (" + how + ", " + updateFrom(u.From) + "): "
 	switch u.Result {
 	case "available":
-		return s + u.Latest + " is available (running " + running + ")"
+		s += u.Latest + " is available (running " + running + ")"
+		switch u.Security {
+		case SecurityYes:
+			s += ", a security update"
+		case SecurityUnknown:
+			s += "; whether it fixes a security issue couldn't be checked"
+		}
+		return s
 	case "current":
 		if u.Latest != running {
 			return s + "up to date (running " + running + "; the newest release is " + u.Latest + ")"

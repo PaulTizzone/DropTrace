@@ -517,16 +517,16 @@ func SaveRecordNative(what string, in map[string]any, cfgPath string, direct, vi
 // result goes to the system log (#48), through this app's own monitor in user
 // mode, or else asking the service. It's best-effort: a check that can't be
 // logged still answers.
-func (a *App) NoteUpdateCheck(asked bool, latest string, failed bool) {
-	u := engine.UpdateCheck{Asked: asked, Latest: latest, Result: "current"}
-	switch {
-	case failed:
-		u.Result, u.Latest = "failed", ""
-	case update.NewerVersion(latest, about.Version):
-		u.Result = "available"
-	}
+//
+// The service alerts for a security update itself, from its own check; the
+// app only does when it runs the monitor.
+func (a *App) NoteUpdateCheck(asked bool, info *update.ReleaseInfo, err error) {
+	u := engine.UpdateCheckResult(asked, "", info, err)
 	if mon := a.monitor(); mon != nil {
 		mon.UpdateChecked(time.Now(), u)
+		if err == nil {
+			mon.SecurityUpdate(time.Now(), info)
+		}
 		return
 	}
 	if a.RequestsDir != "" {

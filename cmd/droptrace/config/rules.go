@@ -125,6 +125,8 @@ const (
 	CondMonitorStart = "monitor starts or stops"
 	CondWebLockout   = "web login locked out"
 	CondRemeasure    = "re-measure suggested"
+
+	CondSecurityUpdate = "security update available"
 )
 
 // phraseWatches says which watches each fixed phrase makes sense for.
@@ -140,6 +142,8 @@ var phraseWatches = map[string][]string{
 	CondMonitorStart: {WatchSystem},
 	CondWebLockout:   {WatchSystem},
 	CondRemeasure:    {WatchSystem},
+
+	CondSecurityUpdate: {WatchSystem},
 }
 
 // Latency and jitter limits can name LATENCY_HIGH, LATENCY_SEVERE or
@@ -668,6 +672,8 @@ func (r Rule) sentence() string {
 		what = "locks someone out of the web page after too many wrong passwords"
 	case CondRemeasure:
 		what = "suggests measuring the baseline again"
+	case CondSecurityUpdate:
+		what = "finds a newer release that fixes a security issue"
 	default:
 		what = c.Kind
 	}

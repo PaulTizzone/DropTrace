@@ -18,4 +18,11 @@ if [ -z "$notes" ]; then
 	echo "release-notes: CHANGELOG.md has no section for $tag. Before releasing, rename its '## Unreleased' heading to '## $tag - $(date -u +%Y-%m-%d)' (docs/building.md, Releasing)." >&2
 	exit 1
 fi
+# A section with security changes says whether they fix a security issue: that
+# goes into release.json, which installed versions read to warn people (#147).
+# The line's form is checked by cmd/droptrace/releasetool's tests.
+if printf '%s\n' "$notes" | grep -q '^### Security' && ! printf '%s\n' "$notes" | grep -Eq '^\*\*Security update:\*\* (no$|yes)'; then
+	echo "release-notes: $tag has a '### Security' heading, so its section needs a line saying '**Security update:** yes: one sentence' or '**Security update:** no' (docs/building.md, Releasing)." >&2
+	exit 1
+fi
 printf '%s\n' "$notes"

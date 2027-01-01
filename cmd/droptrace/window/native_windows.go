@@ -552,7 +552,10 @@ func offerUpdate(info *update.ReleaseInfo) {
 		tray.update = info
 		if tray.updateSeen != info.Version {
 			tray.updateSeen = info.Version
-			notify("DropTrace "+info.Version+" is available", "Right-click the tray icon and choose Install update.")
+			s, cfg := tray.app.TrayStatus()
+			if title, show := updatePopup(info, s, cfg); show {
+				notify(title, "Right-click the tray icon and choose Install update.")
+			}
 		}
 	})
 }
@@ -580,7 +583,7 @@ func installUpdate() {
 	if info == nil {
 		return
 	}
-	if messageBox(0, "Install DropTrace "+info.Version+"? (You have "+about.Version+".)\n\nThe monitor pauses for a few seconds while it updates, and this window closes. Open DropTrace from the Start menu afterwards.", mbYesNo|mbIconInfo) != idYes {
+	if messageBox(0, "Install DropTrace "+info.Version+"? (You have "+about.Version+".)"+updateFixes(info)+"\n\nThe monitor pauses for a few seconds while it updates, and this window closes. Open DropTrace from the Start menu afterwards.", mbYesNo|mbIconInfo) != idYes {
 		return
 	}
 	// Each step goes in the system log (UPDATE STARTED, CANCELLED, FAILED);

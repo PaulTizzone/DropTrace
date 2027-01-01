@@ -6,6 +6,15 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- **An alert when a newer release fixes a security issue.** With `UPDATE_CHECK` on, a new event rule, `EVENT_SECURITY_UPDATE` (critical), sends a desktop notification and goes to your alert channels, and the dashboard's banner turns red and says what the release fixes. It's raised once for each such release, only when the fix is for your platform and newer than your version, and is never an incident or part of the fault report. What a release fixes comes from its new `release.json`, checked against the signed `SHA256SUMS`; if it can't be checked, DropTrace says so ([Update checks](docs/updating.md#update-checks), #147).
+- Setting up a new install asks whether to check for updates: in the Welcome wizard, `install.sh` and `install.ps1`. A silent install still leaves `UPDATE_CHECK` off (#147).
+
+### Changed
+
+- With `UPDATE_CHECK` on, the service checks for updates whether or not its web page is on, and a check also reads the newer release's `release.json` from `github.com`, which redirects to `release-assets.githubusercontent.com`: allow both if you limit what DropTrace may reach ([Network lockdown](docs/network-lockdown.md), #147).
+
 ## v0.12.0-beta - 2027-01-01
 
 ### Added
@@ -33,6 +42,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - **Four more blocks on Details:** incidents, highest latency, target outages and route changes. The blocks are in rows by subject, and **No data** is now called **Not monitored** (#168).
 
 ## v0.11.0-beta - 2026-12-31
+
+**Security update:** no
 
 **Formats:** the raw log's `SPEEDTEST` line can say when a test was scheduled, and there's one for a scheduled test that gave no result ([log format](docs/log-format.md)).
 
@@ -158,6 +169,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## v0.7.2-beta - 2026-12-14
 
+**Security update:** yes (Windows): Log files already there when LOGS_READABLE_BY was switched to admins could still be read by other users of the computer.
+
 ### Security
 
 - Windows: switching to `LOGS_READABLE_BY=admins` now takes every user's read access off the log files already there, not only the folder: when the change was made in the signed-in desktop session (tested with an elevated task there), Windows left them readable, today's log included, by anyone who knew a file's name. Every install, update and settings save now resets them, so updating repairs a machine already switched (#108).
@@ -264,6 +277,8 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - The test releases before v0.4.0-beta were withdrawn, with their Docker images. The messages and docs that pointed to them are gone, including the v0.3.0-alpha Viewer for log format 2 (#69).
 
 ## v0.5.0-beta - 2026-12-11
+
+**Security update:** yes: Saves by root or an administrator into a log folder could write through a link left there by the service's account.
 
 ### Added
 
