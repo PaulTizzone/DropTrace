@@ -748,51 +748,29 @@ func layoutPDF(rep *Report, tocRows int) *pdf {
 
 	// 3 Baseline vs observed
 	p.heading("normal-vs-seen", "3  Normal for this connection vs what was seen")
-	if bl := rep.Baseline; bl != nil {
-		var rows [][]string
-		var marks []rowMark
-		obs := map[string]ProbeInfo{}
-		for _, pr := range rep.Probes {
-			obs[pr.Key] = pr
+	if len(rep.Baselines) > 0 {
+		for _, n := range rep.BaselineNotes {
+			p.para(margin, pageW-2*margin, 8.5, "F1", cInk, n)
 		}
-		order := map[string]int{"internet": 0, "target": 1, "target6": 2, "gateway": 3, "lan": 4, "hop": 5}
-		keys := human.SortedKeys(bl.Probes)
-		sort.SliceStable(keys, func(a, b int) bool { return order[bl.Probes[keys[a]].Kind] < order[bl.Probes[keys[b]].Kind] })
-		for _, k := range keys {
-			b := bl.Probes[k]
-			if b.Kind == "ipv6" || (b.Kind == "hop" && k != bl.ISPHop) || b.Median == 0 {
-				continue
+		for i, u := range rep.Baselines {
+			if len(rep.Baselines) > 1 {
+				when := whenText(rep.Baselines, i)
+				p.subheadAs(when+" (measured "+time.Unix(u.Baseline.Measured, 0).Format("2 Jan 2006")+")", when)
 			}
-			name := b.Name
-			switch {
-			case b.Kind == "internet":
-				name = "Internet (all targets)"
-			case b.Kind == "gateway":
-				name = "Your router"
-			case b.Kind == "lan":
-				name = "LAN address " + strings.TrimPrefix(b.Name, "LAN ")
-			case k == bl.ISPHop:
-				name = "ISP's first router (" + b.Name + ")"
+			rows, marks := normalVsSeen(u)
+			p.table([]string{"|Probe", "Normal", "Slow / severe", "Jitter", "Seen", "Seen loss", "Seen jitter"}, []float64{.26, .1, .16, .1, .12, .13, .13}, rows, marks, true)
+			bl := u.Baseline
+			text := fmt.Sprintf("\"Normal\" and its jitter were measured over %s on %s while the connection was healthy%s, from %d pings to each target.",
+				human.Dur(time.Duration(bl.Seconds)*time.Second), time.Unix(bl.Measured, 0).Format(reportTime), map[bool]string{true: " over " + bl.Connection, false: ""}[bl.Connection != ""], bl.targetPings())
+			if i == len(rep.Baselines)-1 {
+				over := "this report's period"
+				if i > 0 {
+					over = "the time each baseline was in force"
+				}
+				text += " \"Seen\" is the average over " + over + ", including slow times; loss for each probe includes dropouts. Green: within normal; amber: above the slow limit, 1% loss or the jitter limit; red: above the severe limit or 5% loss."
 			}
-			var lat, loss, jit float64
-			has := false
-			if b.Kind == "internet" {
-				lat, loss, jit, has = tt.AvgLatency, tt.AvgLoss, tt.AvgJitter, tt.MonitoredSec > 0
-			} else if o, ok := obs[k]; ok {
-				lat, loss, jit, has = o.Avg, o.Loss, o.Jit, o.Sent > 0
-			}
-			seen := []string{"no data", "", ""}
-			mark := rowMark{cMuted, "Grey: no data"}
-			if has {
-				seen = []string{human.Ms(lat) + " ms", fmt.Sprintf("%.2f%%", loss), human.Ms(jit) + " ms"}
-				mark = baselineMark(lat, loss, jit, b)
-			}
-			rows = append(rows, []string{name, human.Ms(b.Median) + " ms", human.Ms(b.High) + " / " + human.Ms(b.Severe) + " ms", human.Ms(b.Jitter) + " ms", seen[0], seen[1], seen[2]})
-			marks = append(marks, mark)
+			p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, text)
 		}
-		p.table([]string{"|Probe", "Normal", "Slow / severe", "Jitter", "Seen", "Seen loss", "Seen jitter"}, []float64{.26, .1, .16, .1, .12, .13, .13}, rows, marks, true)
-		p.para(margin, pageW-2*margin, 7.5, "F1", cMuted, fmt.Sprintf("\"Normal\" and its jitter were measured over %s on %s while the connection was healthy%s, from %d pings to each target. \"Seen\" is the average over this report's period, including slow times; loss for each probe includes dropouts. Green: within normal; amber: above the slow limit, 1%% loss or the jitter limit; red: above the severe limit or 5%% loss.",
-			human.Dur(time.Duration(bl.Seconds)*time.Second), time.Unix(bl.Measured, 0).Format("2 Jan 2006 15:04"), map[bool]string{true: " over " + bl.Connection, false: ""}[bl.Connection != ""], bl.targetPings()))
 	} else {
 		p.para(margin, pageW-2*margin, 8.5, "F1", cInk, "The connection hasn't been measured, so standard limits were used (slow from 150 ms, severe from 400 ms). Averages for this period: latency "+human.Ms(tt.AvgLatency)+" ms, loss "+fmt.Sprintf("%.2f%%", tt.AvgLoss)+", jitter "+human.Ms(tt.AvgJitter)+" ms.")
 	}
@@ -1663,4 +1641,39 @@ func (p *pdf) outline(obj func(string), num func(int) int, dests map[string]stri
 		}
 		obj(b + " >>")
 	}
+}
+
+// normalVsSeen is the table of a baseline against what was seen while it was
+// in force.
+func normalVsSeen(u BaselineUse) (rows [][]string, marks []rowMark) {
+	bl := u.Baseline
+	order := map[string]int{"internet": 0, "target": 1, "target6": 2, "gateway": 3, "lan": 4, "hop": 5}
+	keys := human.SortedKeys(bl.Probes)
+	sort.SliceStable(keys, func(a, b int) bool { return order[bl.Probes[keys[a]].Kind] < order[bl.Probes[keys[b]].Kind] })
+	for _, k := range keys {
+		b := bl.Probes[k]
+		if b.Kind == "ipv6" || (b.Kind == "hop" && k != bl.ISPHop) || b.Median == 0 {
+			continue
+		}
+		name := b.Name
+		switch {
+		case b.Kind == "internet":
+			name = "Internet (all targets)"
+		case b.Kind == "gateway":
+			name = "Your router"
+		case b.Kind == "lan":
+			name = "LAN address " + strings.TrimPrefix(b.Name, "LAN ")
+		case k == bl.ISPHop:
+			name = "ISP's first router (" + b.Name + ")"
+		}
+		seen := []string{"no data", "", ""}
+		mark := rowMark{cMuted, "Grey: no data"}
+		if o, ok := u.Seen[k]; ok && o.Sent > 0 {
+			seen = []string{human.Ms(o.Avg) + " ms", fmt.Sprintf("%.2f%%", o.Loss), human.Ms(o.Jit) + " ms"}
+			mark = baselineMark(o.Avg, o.Loss, o.Jit, b)
+		}
+		rows = append(rows, []string{name, human.Ms(b.Median) + " ms", human.Ms(b.High) + " / " + human.Ms(b.Severe) + " ms", human.Ms(b.Jitter) + " ms", seen[0], seen[1], seen[2]})
+		marks = append(marks, mark)
+	}
+	return rows, marks
 }

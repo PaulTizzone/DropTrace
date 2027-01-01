@@ -192,7 +192,9 @@ type Report struct {
 	BeforeSince     []BeforeSince      `json:"before_since,omitempty"`
 	BeforeSinceMore int                `json:"before_since_more,omitempty"`
 	Method          ReportMethod       `json:"method"`
-	Baseline        *Baseline          `json:"baseline,omitempty"`
+	Baseline        *Baseline          `json:"baseline,omitempty"`       // the one in force as the period ends
+	Baselines       []BaselineUse      `json:"baselines,omitempty"`      // each in force in the period, oldest first (#151)
+	BaselineNotes   []string           `json:"baseline_notes,omitempty"` // when it changed, in words
 	Gaps            []Gap              `json:"gaps"`
 	Unread          []Unread           `json:"unread,omitempty"` // the log left out: it's in another format
 	Thresholds      map[string]float64 `json:"thresholds"`
@@ -237,6 +239,20 @@ func (b *bucket) addStat(s *logstore.Stat) {
 		b.jitSum += s.Jit
 		b.jitN++
 	}
+}
+
+func probeSeen(sent, recv int, latSum, jitSum float64, jitN int) ProbeSeen {
+	s := ProbeSeen{Sent: sent}
+	if recv > 0 {
+		s.Avg = human.Round1(latSum / float64(recv))
+	}
+	if sent > 0 {
+		s.Loss = human.Round2(human.Pct(sent-recv, sent))
+	}
+	if jitN > 0 {
+		s.Jit = human.Round1(jitSum / float64(jitN))
+	}
+	return s
 }
 
 func chooseStep(span int64) int64 {
@@ -289,8 +305,11 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	if rep.Diagnostics == nil {
 		rep.Diagnostics = []DiagEntry{}
 	}
-	rep.Baseline, _ = LoadBaseline(cfg.LogDir)
-	rep.Method = reportMethod(cfg, rep.Baseline, events)
+	if bl, _ := LoadBaseline(cfg.LogDir); bl != nil {
+		rep.Baselines = bl.InForce(f, t)
+		rep.Baseline = rep.Baselines[len(rep.Baselines)-1].Baseline
+	}
+	rep.Method = reportMethod(cfg, rep.Baselines, events)
 	rep.Method.setDrops(drops)
 
 	// Live, still-open events from the running monitor (they have no end record yet).
@@ -335,10 +354,24 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 	var total bucket
 	var busy, rest hourSplit // the busy hours and the rest, for the patterns
 	var lats []float64
+	useTot, useB := make([]map[string]*pacc, len(rep.Baselines)), make([]bucket, len(rep.Baselines))
+	for i := range useTot {
+		useTot[i] = map[string]*pacc{}
+	}
+	use := 0 // the baseline in force
 	for _, r := range mins {
 		i := int((r.U - start) / step)
 		if i < 0 || i >= nb {
 			continue
+		}
+		for use+1 < len(rep.Baselines) && r.U >= rep.Baselines[use+1].From {
+			use++
+		}
+		if use < len(useB) {
+			useB[use].addStat(r.I)
+			if r.U < rep.Baselines[use].Baseline.Measured {
+				rep.Baselines[use].Before++
+			}
 		}
 		b := &buckets[i]
 		hs := &rest
@@ -392,7 +425,16 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 				pt = &pacc{}
 				probeTot[k] = pt
 			}
-			for _, a := range []*pacc{&pb[i], pt} {
+			into := []*pacc{&pb[i], pt}
+			if use < len(useTot) {
+				ut := useTot[use][k]
+				if ut == nil {
+					ut = &pacc{}
+					useTot[use][k] = ut
+				}
+				into = append(into, ut)
+			}
+			for _, a := range into {
 				a.sent += s.Sent
 				a.recv += s.Recv
 				a.latSum += s.Avg * float64(s.Recv)
@@ -403,6 +445,16 @@ func BuildReport(cfg *config.Config, store *logstore.Store, from, to time.Time, 
 			}
 		}
 	}
+	for i := range rep.Baselines {
+		seen := rep.Baselines[i].Seen
+		for k, a := range useTot[i] {
+			seen[k] = probeSeen(a.sent, a.recv, a.latSum, a.jitSum, a.jitN)
+		}
+		if b := &useB[i]; b.has {
+			seen["internet"] = probeSeen(b.sent, b.recv, b.latSum, b.jitSum, b.jitN)
+		}
+	}
+	rep.BaselineNotes = baselineNotes(rep.Baselines)
 	rep.Series = make([]Point, nb)
 	for i := range buckets {
 		b := &buckets[i]

@@ -68,6 +68,9 @@ func cmdSetup(cfgPath string, opts []string) int {
 	}
 	fmt.Println("\nNow:")
 	fmt.Print(bl.Describe())
+	if old != nil {
+		fmt.Println("\nIf you save it, it applies from now on. Earlier days keep the baseline they had.")
+	}
 	if cfg.LatencyHigh > 0 || cfg.LatencySevere > 0 || cfg.JitterHigh > 0 {
 		fmt.Println("\nNote: LATENCY_HIGH, LATENCY_SEVERE or JITTER_HIGH is set to a number, which wins over the measured limits.")
 	}

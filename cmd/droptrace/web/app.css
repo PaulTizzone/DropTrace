@@ -348,6 +348,7 @@ td.num, th.num { text-align: right; }
 tr:last-child td { border-bottom: 0; }
 td.wrap { white-space: normal; }
 .facts-note { margin: 0 0 8px; }
+#dt-unread:not(:empty) { margin-bottom: 14px; }
 
 /* ---- traceroutes ---- */
 #tab-details .card { scroll-margin-top: 84px; } /* under the header */

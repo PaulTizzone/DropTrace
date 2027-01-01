@@ -39,7 +39,7 @@ The fault report shows the latest entry in full under the service details, its p
 
 | File | What's in it |
 |---|---|
-| **Fault report (PDF)** | The technical fault report for your ISP, in eight sections: service details (with your latest [Diagnostics](#diagnostics) entry and the earlier ones), how it was tested, baseline against what was seen, fault summary (with time down by hour, day, week or month, whichever suits the period, and the time of day over 3 days), every incident with its verdict and traceroute, what was measured (facts only), supporting evidence, and appendices per hop and by hour, day, week or month. Tagged for screen readers (not PDF/UA: [known limitations](known-limitations.md#the-fault-report-isnt-pdfua)). The one to send. |
+| **Fault report (PDF)** | The technical fault report for your ISP, in eight sections: service details (with your latest [Diagnostics](#diagnostics) entry and the earlier ones), how it was tested, baseline against what was seen (each baseline, if it changed in the period), fault summary (with time down by hour, day, week or month, whichever suits the period, and the time of day over 3 days), every incident with its verdict and traceroute, what was measured (facts only), supporting evidence, and appendices per hop and by hour, day, week or month. Tagged for screen readers (not PDF/UA: [known limitations](known-limitations.md#the-fault-report-isnt-pdfua)). The one to send. |
 | **Evidence pack (ZIP)** | The PDF, a text summary, the tables as CSV and each day's raw and events logs. |
 | **AI analysis export (ZIP)** | For a second opinion from an AI assistant: [below](#ai-analysis-export). |
 | **DropTrace Viewer export (ZIP)** | The files the [Viewer](viewer.md) needs to show this dashboard on another computer, each with a SHA-256. |
@@ -57,7 +57,7 @@ Left out: your name and service number, passwords, the alert channels, the web p
 
 ## Welcome wizard
 
-The desktop apps open a short wizard the first time each administrator starts them (an account in Administrators on Windows, or wheel, sudo or admin on Linux; anyone with a user-mode install): **Welcome**, **Your service** (the report's details), **Measure** (the [baseline](configuration.md#baseline), or standard limits of 150 / 400 ms) and **Alerts**. Everything is saved once at **Finish**, with one administrator prompt. **Skip setup** keeps the defaults; reopen it from the top of Settings. **Re-measure** on the Overview measures again and shows the old and new numbers before you save.
+The desktop apps open a short wizard the first time each administrator starts them (an account in Administrators on Windows, or wheel, sudo or admin on Linux; anyone with a user-mode install): **Welcome**, **Your service** (the report's details), **Measure** (the [baseline](configuration.md#baseline), or standard limits of 150 / 400 ms) and **Alerts**. Everything is saved once at **Finish**, with one administrator prompt. **Skip setup** keeps the defaults; reopen it from the top of Settings. **Re-measure** on the Overview measures again and shows the old and new numbers before you save. Earlier days keep the baseline they had; Details and the reports say when it changed.
 
 ## Speed test
 

@@ -46,7 +46,7 @@ type Analyser struct {
 	cfg  *config.Config // &conf: the rules engine shares it
 	out  Out
 	Eng  *RulesEngine
-	Base *Baseline // the measured normal, for "auto" limits
+	Base *Baseline // the measured normal, for "auto" limits, with those it replaced
 
 	refused *Unread   // entries are being skipped: they're in another log format
 	skipped []Unread  // the stretches skipped since resetSkipped
@@ -163,14 +163,12 @@ func (a *Analyser) resetRun(t time.Time) {
 			a.rec(r)
 		},
 	})
-	a.Eng.Base = a.Base
+	a.Eng.Base = a.Base.At(t.Unix())
 }
 
-// SetBaseline changes the baseline the rules' "auto" limits use.
-func (a *Analyser) SetBaseline(b *Baseline) {
-	a.Base = b
-	a.Eng.Base = b
-}
+// SetBaseline changes the baseline, with its history, that the rules' "auto"
+// limits come from. Each entry is judged by the one in force at its time.
+func (a *Analyser) SetBaseline(b *Baseline) { a.Base = b }
 
 // Skipped is what was left out since resetSkipped: the stretches of the log
 // in a format this version doesn't read, oldest first.
@@ -377,6 +375,7 @@ func (a *Analyser) Feed(e logstore.RawEntry) {
 }
 
 func (a *Analyser) seen(t time.Time) {
+	a.Eng.Base = a.Base.At(t.Unix())
 	if t.After(a.last) {
 		a.last = t
 	}

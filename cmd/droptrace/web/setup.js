@@ -293,10 +293,11 @@
           else if (r.error) toast("Not saved: " + r.error, "bad");
         } }, "Save the new one");
         const st = state.status || {};
-        m.box.replaceChildren(head, compareGrid(j.old, j.result),
+        m.box.replaceChildren(...[head, compareGrid(j.old, j.result),
           st.settings && [st.settings.latency_high, st.settings.latency_severe, st.settings.jitter_high].some(v => v && !/^auto/.test(v)) ? el("div", { class: "note small", text: "Some latency or jitter limits are set to numbers in Settings, which win over measured limits." }) : null,
+          j.old ? el("div", { class: "muted small", text: "The new one applies from when you save it. Earlier days keep the one they had, so their reports don't change." }) : null,
           el("div", { class: "muted small", text: userMode || st.web_page ? "" : "Saving asks for an administrator, because the baseline belongs to the service." }),
-          el("div", { class: "dlg-btns" }, el("button", { class: "btn", onclick: m.close }, "Keep the old one"), save));
+          el("div", { class: "dlg-btns" }, el("button", { class: "btn", onclick: m.close }, "Keep the old one"), save)].filter(Boolean)); // replaceChildren writes out a null
       }
     };
     async function poll() {

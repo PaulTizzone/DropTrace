@@ -85,6 +85,8 @@ type Baseline struct {
 	IPv6       bool                 `json:"ipv6"`                  // IPv6 targets answered
 	CGNATCheck string               `json:"cgnat_check,omitempty"` // "yes" or "no": tracing the public IP (checkCGNAT)
 	Connection string               `json:"connection,omitempty"`
+	From       int64                `json:"from,omitempty"`    // when it came into force; 0 for the first, which covers the days before it too
+	Earlier    []*Baseline          `json:"earlier,omitempty"` // the ones it replaced, oldest first (baselines.go)
 }
 
 // targetPings is the fewest pings any internet target got while measuring.
@@ -100,22 +102,27 @@ func (bl *Baseline) targetPings() int {
 
 func BaselinePath(logDir string) string { return filepath.Join(logDir, config.BaselineFile) }
 
+// LoadBaseline reads the current baseline, with those it replaced.
 func LoadBaseline(logDir string) (*Baseline, error) {
 	b, err := os.ReadFile(BaselinePath(logDir))
 	if err != nil {
 		return nil, err
 	}
-	var bl Baseline
-	if err := json.Unmarshal(b, &bl); err != nil {
-		return nil, fmt.Errorf("%s is damaged: %v", BaselinePath(logDir), err)
-	}
-	if err := config.StateFormatError(BaselinePath(logDir), bl.Format); err != nil {
-		return nil, err
-	}
-	return &bl, nil
+	return parseBaseline(BaselinePath(logDir), b)
 }
 
+// SaveBaseline makes bl the baseline from now on. The one it replaces is kept
+// with it, for the days it was in force (baselines.go).
 func SaveBaseline(logDir string, bl *Baseline) error {
+	return saveBaseline(logDir, bl, time.Now())
+}
+
+func saveBaseline(logDir string, bl *Baseline, now time.Time) error {
+	old, err := readBaseline(logDir)
+	if err != nil {
+		return fmt.Errorf("couldn't read the baseline it replaces, which has to be kept: %w", err)
+	}
+	bl.replaces(old, now)
 	bl.Format = config.StateFormat
 	b, err := json.MarshalIndent(bl, "", "  ")
 	if err != nil {

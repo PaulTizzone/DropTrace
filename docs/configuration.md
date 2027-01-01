@@ -158,7 +158,9 @@ Lines already written keep their times and offsets: logs are never rewritten.
 
 With `DYNAMIC_SETUP="on"` (the default), the monitor measures the connection for its first 5 minutes, only while it's healthy (every target answering, under 2% loss), and saves it as `baseline.json` beside the logs. If it isn't healthy it logs `BASELINE postponed` and tries again an hour later. Once measured it **locks in** and never measures again by itself: `droptrace setup` (or Re-measure in the app) shows the old and new numbers and asks first.
 
-`LATENCY_HIGH`, `LATENCY_SEVERE` and `JITTER_HIGH` set to `auto` use it per target, so "slow" means slow for that target; a number always wins. High latency is the largest of 1.5 × the 95th percentile, the median + 30 ms, or 40 ms; severe is the larger of 2.5 × high or 100 ms; high jitter is the larger of 3 × the jitter or 10 ms. What else it records, and how to turn it off: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#baseline).
+**Measuring again never changes earlier days.** Every baseline is kept with when it came into force, and each day is judged by the one in force at the time. The first also covers any days before it. Reports say when the baseline changed and compare what was seen with each. Up to v0.11.1-beta a replaced baseline wasn't kept, so the oldest one left covers those days.
+
+`LATENCY_HIGH`, `LATENCY_SEVERE` and `JITTER_HIGH` set to `auto` use it per target, so "slow" means slow for that target; a number always wins, and isn't dated: changing it changes how reports judge every day, as changing an [event rule](#event-rules) does. High latency is the largest of 1.5 × the 95th percentile, the median + 30 ms, or 40 ms; severe is the larger of 2.5 × high or 100 ms; high jitter is the larger of 3 × the jitter or 10 ms. What else it records, and how to turn it off: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#baseline).
 
 ## Alerts
 

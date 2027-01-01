@@ -176,17 +176,14 @@ func (l *Live) run(ctx context.Context) {
 	defer close(l.done)
 	tk := time.NewTicker(time.Second)
 	defer tk.Stop()
-	n := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tk.C:
 		}
+		l.checkBaseline() // first, so entries from when it came into force are judged by it
 		l.poll()
-		if n++; n%60 == 0 {
-			l.checkBaseline()
-		}
 	}
 }
 
@@ -197,6 +194,7 @@ func (l *Live) Stop() {
 		l.cancel()
 		<-l.done
 	}
+	l.checkBaseline()
 	l.poll()
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -101,7 +101,7 @@ If you're also given router or modem logs, SIEM events, outage notices or anythi
 | `tables/minutes.csv` | One row per minute (times with their UTC offset) | 2 |
 | `tables/events.csv`, `tables/incidents.csv` | DropTrace's events and incidents | 3 |
 | `tables/speedtests.csv` | Each speed test | 1 |
-| `data/baseline.json` | The connection's normal latency and jitter, and the limits made from them | 1 and 2 |
+| `data/baseline.json` | The connection's normal latency and jitter, and the limits made from them: the current one, with those it replaced in `earlier`. `from` is when each came into force (none: the first, which covers the time before it too) | 1 and 2 |
 | `data/speedtests.json` | Each speed test in full | 1 |
 | `data/diagnostics.json` | The person's Diagnostics entries, in full (left out when the export came from a web page with no login) | 5 |
 | `config/` | The settings in use, each with its explanation; no secrets | settings |
@@ -120,7 +120,7 @@ Times are Unix seconds. Durations are seconds (`_sec`), latency and jitter milli
 - `events`: DropTrace's events and incidents: `type`, `start`, `end`, `dur`, `title`, `detail`, `layer`, `verdict`, `evidence`, `hops` (a traceroute), `sev` and `steps` (incidents), `reason` (`during-dropout` for a check that failed during a dropout).
 - `facts`: each dropout and event, with its `start` and `end` (none for a moment, or one still going), `what` happened and what was `measured`.
 - `patterns`: when the dropouts happened, as sentences worked out from the per-minute figures and the dropouts' times (busy hours of 7–11 pm against the rest, dropouts at the same clock time on different days, the time between dropouts). Calculated, not measured; empty with fewer than 3 dropouts.
-- `traces`: the latest traceroutes. `speed_tests`, `speed_ranges` (3 or more tests: `down` and `up` are the slowest, middle and fastest Mbps in the busy hours and at other times) and `speed_missed` (scheduled tests that gave no result, and why; times the monitor wasn't running aren't in it). The plan's speeds, when given, are `plan_down` and `plan_up` in `service`. `baseline`. `thresholds` (the limits in use).
+- `traces`: the latest traceroutes. `speed_tests`, `speed_ranges` (3 or more tests: `down` and `up` are the slowest, middle and fastest Mbps in the busy hours and at other times) and `speed_missed` (scheduled tests that gave no result, and why; times the monitor wasn't running aren't in it). The plan's speeds, when given, are `plan_down` and `plan_up` in `service`. `baseline` is the one in force as the period ended. `baselines` has each one in force in the period, `from` when `to` when, with what was `seen` then for each probe (`avg`, `loss`, `jit`, `sent`; `internet` is the targets together) and `minutes_before` (minutes it was used for from before it was measured); `baseline_notes` says in words when it changed. Events are judged by the baseline in force at the time, but limits set by hand (`latency_limits` in `method`) apply to the whole period. `thresholds` (the limits in use).
 - `gaps`: times with no data. `why` is `asleep` (the computer slept), `unread` (a log in another format), or empty (the monitor wasn't running).
 - `service`: the internet provider and connection type, if given.
 - `diagnostics`: the person's own entries (part 5): not measured. `compare` true: the person asked for the figures either side of it.

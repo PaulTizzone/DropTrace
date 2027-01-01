@@ -123,11 +123,11 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "PING_TIMEOUT", Default: "2", Section: "Timing and thresholds",
 		Help: "Seconds to wait for each reply before it counts as lost (0.1 to 10). It can be\nlonger than PING_EVERY, so a busy link's slow replies aren't counted as lost."},
 	{Key: "LATENCY_HIGH", Default: "auto", Section: "Timing and thresholds",
-		Help: "Latency (ms) that counts as high, used by rules that say LATENCY_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n150 ms until there is one. A number always wins."},
+		Help: "Latency (ms) that counts as high, used by rules that say LATENCY_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n150 ms until there is one. A number always wins, and applies to the days already\nrecorded too."},
 	{Key: "LATENCY_SEVERE", Default: "auto", Section: "Timing and thresholds",
 		Help: "Latency (ms) that counts as severe, used by rules that say LATENCY_SEVERE.\n\"auto\" works it out from the baseline, or uses 400 ms until there is one."},
 	{Key: "JITTER_HIGH", Default: "auto", Section: "Timing and thresholds",
-		Help: "Jitter (ms) that counts as high, used by rules that say JITTER_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n30 ms until there is one. A number always wins."},
+		Help: "Jitter (ms) that counts as high, used by rules that say JITTER_HIGH. \"auto\"\nworks it out per target from the measured baseline (DYNAMIC_SETUP), or uses\n30 ms until there is one. A number always wins, and applies to the days already\nrecorded too."},
 	{Key: "DYNAMIC_SETUP", Default: "on", Section: "Timing and thresholds",
 		Help: "on or off. When on, the first start measures the connection for 5 minutes (only\nwhile it's healthy) and saves a baseline that \"auto\" thresholds use. It never\nre-runs by itself: run \"droptrace setup\" (or Re-measure in the app) for that."},
 
