@@ -17,6 +17,7 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
@@ -384,6 +385,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 			daemon = platform.SvcBinPath
 		}
 	}
+	starting := time.Now()
 	switch initSys {
 	case "systemd":
 		say("Setting up the systemd service")
@@ -401,23 +403,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 		syncAutoUpdate()
 	case "openrc":
 		say("Setting up the OpenRC service")
-		script := fmt.Sprintf(`#!/sbin/openrc-run
-name="%[1]s"
-description="DropTrace: internet dropout monitor"
-command="%[2]s"
-command_args="service%[3]s"%[5]s
-supervisor="supervise-daemon"
-respawn_delay=5
-respawn_max=0
-output_log="%[4]s"
-error_log="%[4]s"
-
-depend() {
-	need net
-	after firewall
-}
-`, about.Name, daemon, cfgArg, platform.ServiceLog, map[bool]string{true: "\ncommand_user=\"" + platform.SvcUser + ":" + platform.SvcUser + "\"", false: ""}[asUser])
-		must(os.WriteFile(platform.OpenrcScript, []byte(script), 0o755))
+		must(os.WriteFile(platform.OpenrcScript, []byte(openrcScriptText(daemon, cfgArg, asUser)), 0o755))
 		must(platform.RunQuiet("rc-update", "add", about.Name, "default"))
 		if !noStart {
 			platform.RunQuiet("rc-service", about.Name, "stop")
@@ -464,10 +450,13 @@ depend() {
 		return 0
 	}
 	fmt.Println()
-	if noStart {
+	switch {
+	case noStart:
 		fmt.Println("Installed. Start it with:", about.Name, "start")
-	} else {
+	case waitRecording(cfg.LogDir, starting, recordingWait):
 		fmt.Println("Installed and running.")
+	default:
+		fmt.Println(notRecordingText(initSys))
 	}
 	if line := web.WebPageLine(cfg); line != "" {
 		fmt.Println(line)
@@ -493,6 +482,66 @@ func runitServiceDir() string {
 		}
 	}
 	return ""
+}
+
+// recordingWait is how long an install waits for the service it started to
+// be recording before it says that it isn't.
+const recordingWait = 20 * time.Second
+
+// waitRecording waits for a monitor of this version, started since at, to be
+// recording to logDir (#189): an init system can start a service that never
+// gets that far, and keep retrying it.
+func waitRecording(logDir string, at time.Time, wait time.Duration) bool {
+	for end := time.Now().Add(wait); ; time.Sleep(250 * time.Millisecond) {
+		if st, fresh := engine.ReadStatus(logDir); fresh && st.Version == about.Version && st.Started >= at.Unix()-1 {
+			return true
+		}
+		if !time.Now().Before(end) {
+			return false
+		}
+	}
+}
+
+// notRecordingText is what an install says of a service that was started but
+// isn't recording, and where to look.
+func notRecordingText(initSys string) string {
+	look := about.Name + " check"
+	switch initSys {
+	case "systemd":
+		look += ", then journalctl -u " + about.Name + " -n 50"
+	case "openrc", "sysv":
+		look += ", then " + platform.ServiceLog
+	}
+	return fmt.Sprintf("Warning: installed, but the monitor isn't recording %d seconds after it was started.\n"+
+		"See whether it is now: %s status\nIf it still isn't:     %s\n", int(recordingWait.Seconds()), about.Name, look)
+}
+
+// openrcScriptText is the OpenRC service. supervise-daemon opens the output
+// log as command_user, who can't make a file in /var/log, so root makes it
+// first, before every start (#189).
+func openrcScriptText(daemon, cfgArg string, asUser bool) string {
+	user, pre := "", ""
+	if asUser {
+		owner := platform.SvcUser + ":" + platform.SvcUser
+		user = "\ncommand_user=\"" + owner + "\""
+		pre = "\nstart_pre() {\n\tcheckpath -f -o " + owner + " -m 0640 \"$output_log\"\n}\n"
+	}
+	return fmt.Sprintf(`#!/sbin/openrc-run
+name="%[1]s"
+description="DropTrace: internet dropout monitor"
+command="%[2]s"
+command_args="service%[3]s"%[5]s
+supervisor="supervise-daemon"
+respawn_delay=5
+respawn_max=0
+output_log="%[4]s"
+error_log="%[4]s"
+
+depend() {
+	need net
+	after firewall
+}
+%[6]s`, about.Name, daemon, cfgArg, platform.ServiceLog, user, pre)
 }
 
 func sysvScriptText(daemon, cfgArg string, asUser bool) string {

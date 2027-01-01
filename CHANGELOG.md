@@ -19,9 +19,11 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - With `UPDATE_CHECK` on, the service checks for updates whether or not its web page is on, and a check also reads the newer release's `release.json` from `github.com`, which redirects to `release-assets.githubusercontent.com`: allow both if you limit what DropTrace may reach ([Network lockdown](docs/network-lockdown.md), #147).
 - An install now records what installed it (`installed-by` beside the config), so DropTrace knows what should update it. An update adds it to an older install (#148).
+- On Linux, `install` and `install.sh` wait until the monitor is recording before they say "Installed and running". If it isn't after 20 seconds, they say so and where to look (#189).
 
 ### Fixed
 
+- On OpenRC (Alpine, Gentoo, Artix), the service started but never recorded: its output log couldn't be made. Installing this version over an older one repairs it ([Troubleshooting](docs/troubleshooting.md#openrc-alpine-the-service-runs-but-nothing-is-recorded), #189).
 - The system log's `SETTINGS CHANGED` no longer says "new in this version" of a setting that was only set for the first time, like a first alert channel's, or "no longer a setting" of one that was removed: it says `set to …` or `removed (was …)` (#190).
 
 ## v0.12.0-beta - 2027-01-01
