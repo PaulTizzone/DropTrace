@@ -395,7 +395,7 @@ func cmdCheck(cfgPath string) int {
 		switch bl, err := analyser.LoadBaseline(cfg.LogDir); {
 		case bl != nil:
 			fmt.Println("Baseline (\"auto\" latency and jitter limits come from it; \"droptrace setup\" measures again):")
-			fmt.Println(bl.Describe())
+			fmt.Println(bl.Describe() + bl.HistoryText())
 		case err != nil && !os.IsNotExist(err):
 			fmt.Printf("Baseline: %v\n\n", err)
 		case cfg.DynamicSetup:

@@ -279,6 +279,29 @@ func SummaryText(rep *Report) string {
 		}
 	}
 
+	if us := rep.Baselines; len(us) > 0 {
+		fmt.Fprintf(&b, "NORMAL FOR THIS CONNECTION\n--------------------------\n")
+		for i, u := range us {
+			if len(us) > 1 {
+				fmt.Fprintf(&b, "%s:\n", whenText(us, i))
+			}
+			text := "Measured " + time.Unix(u.Baseline.Measured, 0).Format("2006-01-02 15:04")
+			if in, ok := u.Baseline.Probes["internet"]; ok {
+				text += fmt.Sprintf(": latency %s ms (slow from %s, severe from %s), jitter %s ms (high from %s)", human.Ms(in.Median), human.Ms(in.High), human.Ms(in.Severe), human.Ms(in.Jitter), human.Ms(in.JitLimit))
+			}
+			if o, ok := u.Seen["internet"]; ok && o.Sent > 0 {
+				text += fmt.Sprintf(". Seen: latency %s ms, jitter %s ms", human.Ms(o.Avg), human.Ms(o.Jit))
+			}
+			fmt.Fprintf(&b, "  %s\n", wrap(text, 70, "  "))
+		}
+		for _, n := range rep.BaselineNotes {
+			fmt.Fprintf(&b, "%s\n", wrap(n, 72, ""))
+		}
+		b.WriteString("\n")
+	}
+	if l := rep.Method.LatencyLimits; l != "" {
+		fmt.Fprintf(&b, "%s\n\n", wrap("Latency and jitter limits: "+l+".", 72, ""))
+	}
 	fmt.Fprintf(&b, "SUMMARY\n-------\n")
 	fmt.Fprintf(&b, "Uptime:                 %.3f%%\n", tt.UptimePct)
 	fmt.Fprintf(&b, "Internet dropouts:      %d\n", tt.Dropouts)

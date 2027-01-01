@@ -373,16 +373,13 @@ func fileID(path string) string {
 }
 
 // settingsKey is what of the settings the analysis depends on.
-func settingsKey(cfg *config.Config, base *Baseline) string {
+func settingsKey(cfg *config.Config) string {
 	var b strings.Builder
 	for _, r := range cfg.Rules {
 		fmt.Fprintf(&b, "%s=%s|", r.Key, r.String())
 	}
 	fmt.Fprintf(&b, "%v|%v|%d|%v|%v|%v|%v|%v|%v|%d|%v|%d|%v|%v|", cfg.PingEvery, cfg.PingTimeout, cfg.DropAfter, cfg.LatencyHigh, cfg.LatencySevere,
 		cfg.JitterHigh, cfg.DegLoss, cfg.DegLatency, cfg.DegJitter, cfg.HopCount, cfg.HopAuto, cfg.TraceMaxHops, cfg.Targets, cfg.Targets6)
-	if base != nil {
-		fmt.Fprintf(&b, "baseline %d|", base.Measured)
-	}
 	zone, off := time.Now().Zone()
 	fmt.Fprintf(&b, "%s %s %d", time.Local, zone, off)
 	return b.String()
@@ -392,17 +389,45 @@ func settingsKey(cfg *config.Config, base *Baseline) string {
 // a cache made by a build with the same version number isn't read wrongly.
 const dayResultFormat = 5
 
-// dayKey stamps a day's result: the analyser's version, the settings, and
-// the files read for it. ok is false when the day has no raw log.
-func dayKey(cfg *config.Config, base *Baseline, day string, warm []string) (key string, ok bool) {
+// baselineKey is which baselines a day and its warm-up days are judged by, and
+// from when: only those, so measuring again leaves the days before it kept.
+func baselineKey(base *Baseline, day string, warm []string) string {
+	first := day
+	if len(warm) > 0 {
+		first = warm[0]
+	}
+	from, err1 := time.ParseInLocation(human.DayFormat, first, time.Local)
+	to, err2 := time.ParseInLocation(human.DayFormat, day, time.Local)
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	// A day's last entries can be from a few minutes after midnight.
+	var b strings.Builder
+	for i, u := range base.InForce(from.Unix(), to.AddDate(0, 0, 1).Add(time.Hour).Unix()) {
+		at := int64(0)
+		if i > 0 {
+			at = u.From
+		}
+		fmt.Fprintf(&b, "baseline %d from %d|", u.Baseline.Measured, at)
+	}
+	return b.String()
+}
+
+// dayKey stamps a day's result: the analyser's version, the settings, the
+// baselines and the files read for it, without the day's own file unless own.
+// ok is false when own and the day has no raw log.
+func dayKey(cfg *config.Config, base *Baseline, day string, warm []string, own bool) (key string, ok bool) {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%d|%s|%s|", about.Version, dayResultFormat, settingsKey(cfg, base), day)
-	for _, d := range append(append([]string(nil), warm...), day) {
-		id := fileID(rawPath(cfg.LogDir, d))
-		if id == "" && d == day {
+	fmt.Fprintf(h, "%s|%d|%s|%s|%s|", about.Version, dayResultFormat, settingsKey(cfg), baselineKey(base, day, warm), day)
+	for _, d := range warm {
+		fmt.Fprintf(h, "%s=%s|", d, fileID(rawPath(cfg.LogDir, d)))
+	}
+	if own {
+		id := fileID(rawPath(cfg.LogDir, day))
+		if id == "" {
 			return "", false
 		}
-		fmt.Fprintf(h, "%s=%s|", d, id)
+		fmt.Fprintf(h, "%s=%s|", day, id)
 	}
 	return hex.EncodeToString(h.Sum(nil)), true
 }
@@ -523,7 +548,7 @@ func (c *dayCache) day(cfg *config.Config, base *Baseline, day string) *DayResul
 	defer lk.Unlock()
 
 	warm := WarmDays(dir, day)
-	key, ok := dayKey(cfg, base, day, warm)
+	key, ok := dayKey(cfg, base, day, warm, true)
 	if !ok {
 		return &DayResult{Day: day}
 	}
@@ -546,7 +571,7 @@ func (c *dayCache) day(cfg *config.Config, base *Baseline, day string) *DayResul
 // again when what it was warmed up on has changed.
 func (c *dayCache) growing(cfg *config.Config, base *Baseline, day string, warm []string) *DayResult {
 	dir := cfg.LogDir
-	wk, _ := dayKey(cfg, base, "", warm) // the warm-up and settings, without the day's own file
+	wk, _ := dayKey(cfg, base, day, warm, false) // the warm-up and settings, without the day's own file
 	c.mu.Lock()
 	r := c.runs[dir+"|"+day]
 	c.mu.Unlock()

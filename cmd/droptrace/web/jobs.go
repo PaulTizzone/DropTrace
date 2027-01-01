@@ -354,7 +354,7 @@ func (a *App) speedTestStatus() engine.SpeedStatus {
 func (a *App) runMeasure(ctx context.Context, j *job) (any, error) {
 	cfg, _ := a.Config()
 	old, _ := analyser.LoadBaseline(cfg.LogDir)
-	j.set(func(j *job) { j.Old, j.Secs = old, int64(analyser.BaselineFor(cfg).Seconds()) })
+	j.set(func(j *job) { j.Old, j.Secs = old.Alone(), int64(analyser.BaselineFor(cfg).Seconds()) })
 	// A speed test while it measures would skew the connection's normal, so
 	// it measures again, as the monitor's own baseline does (#75).
 	again := ""

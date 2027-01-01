@@ -112,7 +112,7 @@ func TestViewerExportRoundTrip(t *testing.T) {
 	src.Cfg.Origin.Version = "v0.0.1-other"
 	bl := *rep.Baseline
 	bl.Connection = ""
-	if m := reportMethod(src.Cfg, &bl, nil); m.Connection != "" {
+	if m := reportMethod(src.Cfg, []BaselineUse{{Baseline: &bl}}, nil); m.Connection != "" {
 		t.Errorf("the Viewer gave its own link: %q", m.Connection)
 	}
 	if v := BuildReport(src.Cfg, &logstore.Store{Dir: src.LogDir}, from, to, nil).Version; v != "v0.0.1-other" {

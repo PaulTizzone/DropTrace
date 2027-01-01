@@ -1425,7 +1425,8 @@ function renderDetails() {
     tile("route", "Route changes", String(t.route_changes), "", "path to the internet"),
     tile("mtu", "Path MTU changes", String(t.mtu_changes || 0), "", "largest packet"),
     tile("ip", "Public IP changes", String(t.ip_changes), "", t.ip_changes ? "a new address seen" : "none")]);
-  $("#dt-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })));
+  $("#dt-unread").replaceChildren(...(r.unread || []).map(u => el("div", { class: "note warn", text: u.text })),
+    ...(r.baseline_notes || []).map(n => el("div", { class: "note small", text: n })));
 
   // verdicts
   const vc = $("#verdict-card");

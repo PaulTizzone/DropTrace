@@ -143,7 +143,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		s.Wifi = &w
 	}
 	s.Ongoing, s.Incidents, s.Notes, s.Recent = an.Open, an.Incidents, an.Notes, an.Recent
-	s.Baseline = m.Base
+	s.Baseline = m.Base.Alone()
 	switch {
 	case m.Coll != nil:
 		s.BaseState, s.BaseAt, s.BaseSecs = "measuring", m.Coll.start.Add(m.Coll.dur).Unix(), int64(m.Coll.dur.Seconds())

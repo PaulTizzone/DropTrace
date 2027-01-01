@@ -23,6 +23,7 @@ type liveLog struct {
 	cfg    *config.Config
 	store  *logstore.Store
 	now    time.Time
+	rtt    float64 // the targets' reply time (12 ms when 0)
 	events []string
 	system []string
 }
@@ -66,8 +67,12 @@ func (lg *liveLog) rounds(n int, ok bool) {
 	for range n {
 		lg.now = lg.now.Add(lg.cfg.PingEvery)
 		var rs []logstore.Reply
+		rtt := lg.rtt
+		if rtt == 0 {
+			rtt = 12
+		}
 		for _, tg := range lg.cfg.Targets {
-			r := logstore.Reply{IP: tg.IP.String(), RTT: 12}
+			r := logstore.Reply{IP: tg.IP.String(), RTT: rtt}
 			if !ok {
 				r = logstore.Reply{IP: tg.IP.String(), Fail: logstore.NoReply}
 			}

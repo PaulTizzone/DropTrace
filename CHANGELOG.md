@@ -8,7 +8,13 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ### Changed
 
+- **Every baseline is kept, with its date.** The PDF's section 3 compares what was seen with each baseline in force in the period, and Details, the text summary and the AI export say when it changed. `droptrace check` lists the earlier ones. Reports also say that a latency or jitter limit typed as a number is used for the whole period ([Baseline](docs/configuration.md#baseline), #151).
 - The TrueNAS SCALE guide turns on DropTrace's own update banner (`DT_UPDATE_CHECK`, optional), as TrueNAS doesn't always show that a custom app has an update ([TrueNAS SCALE](docs/truenas.md), #174).
+
+### Fixed
+
+- **Measuring the baseline again no longer changes older days.** Reports judged every day by the newest baseline, so latency and jitter incidents from before it could appear, disappear or change severity. Each day is now judged by the baseline in force at the time. Baselines replaced before this version weren't kept, so the oldest one left covers those days (#151).
+- Re-measure's window no longer shows the word "null" above its buttons (#151).
 
 ## v0.11.1-beta - 2027-01-01
 

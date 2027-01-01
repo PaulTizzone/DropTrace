@@ -69,7 +69,7 @@ func (m ReportMethod) DropText(unit string) string {
 	return human.Plural(unit, m.Drops[0].After) + " in a row (" + strings.Join(later, ", ") + ")"
 }
 
-func reportMethod(cfg *config.Config, bl *Baseline, events []logstore.Rec) ReportMethod {
+func reportMethod(cfg *config.Config, uses []BaselineUse, events []logstore.Rec) ReportMethod {
 	m := ReportMethod{PingEvery: cfg.PingEvery.Seconds(), PingTimeout: cfg.PingTimeout.Seconds(), DropAfter: cfg.DropAfter,
 		HopCount: cfg.HopCount, HopAuto: cfg.HopAuto, Gateway: cfg.Gateway, TraceEvery: cfg.TraceEvery.Seconds(), DNSEvery: cfg.DNSEvery.Seconds(), TCPEvery: cfg.TCPEvery.Seconds()}
 	if len(cfg.TLSChecks) > 0 {
@@ -79,20 +79,13 @@ func reportMethod(cfg *config.Config, bl *Baseline, events []logstore.Rec) Repor
 	if cfg.PublicIP {
 		m.PublicIPEvery = cfg.PublicIPEvery.Seconds()
 	}
-	if bl != nil {
-		m.Connection = bl.Connection
+	if n := len(uses); n > 0 {
+		m.Connection = uses[n-1].Baseline.Connection
 	}
 	if m.Connection == "" && cfg.Origin == nil { // in the Viewer, this computer isn't the one that monitored
 		m.Connection = platform.WiredOrWifi(cfg.Interface)
 	}
-	switch {
-	case cfg.LatencyHigh > 0 || cfg.LatencySevere > 0 || cfg.JitterHigh > 0:
-		m.LatencyLimits = "set by hand"
-	case bl != nil:
-		m.LatencyLimits = "measured from this connection on " + time.Unix(bl.Measured, 0).Format("2 Jan 2006")
-	default:
-		m.LatencyLimits = "standard (latency 150 / 400 ms, jitter 30 ms)"
-	}
+	m.LatencyLimits = limitsText(cfg, uses)
 	for _, e := range events {
 		if e.Type == "clock" {
 			m.ClockWarnings++
@@ -103,7 +96,7 @@ func reportMethod(cfg *config.Config, bl *Baseline, events []logstore.Rec) Repor
 		m.Partial = true
 		m.Gateway, m.HopCount, m.HopAuto, m.DNSEvery, m.TCPEvery, m.PublicIPEvery = "", 0, false, 0, 0, 0
 		m.TLSEvery, m.MTUEvery = 0, 0
-		if bl == nil {
+		if len(uses) == 0 {
 			m.LatencyLimits = ""
 		}
 	}

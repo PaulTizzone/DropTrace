@@ -40,7 +40,7 @@ func (a *App) viewerStatus() *engine.StatusSnapshot {
 		Internet: an.Internet, IPv6On: slices.ContainsFunc(an.Probes, func(p analyser.ProbeLive) bool { return p.Kind == "target6" }), IPv6: an.IPv6, Probes: an.Probes,
 		Ongoing: an.Open, Incidents: an.Incidents, Recent: an.Recent, LastTrace: an.LastTrace, DNS: an.DNS, TCP: an.TCP,
 		PublicIP: an.PublicIP, PublicIPAt: an.PublicIPAt, CGNAT: an.CGNAT, CGNATDetail: an.CGNATDetail, Clock: an.Clock, ClockWhy: an.ClockWhy,
-		Settings: map[string]string{"ping_every": human.Secs(v.Cfg.PingEvery)}, OS: runtime.GOOS, Edition: "viewer", Service: "viewer", Viewer: &info, Baseline: bl}
+		Settings: map[string]string{"ping_every": human.Secs(v.Cfg.PingEvery)}, OS: runtime.GOOS, Edition: "viewer", Service: "viewer", Viewer: &info, Baseline: bl.At(v.AsAt.Unix()).Alone()}
 }
 
 // viewerRoutes are the Viewer's only actions: open another file (in a new
