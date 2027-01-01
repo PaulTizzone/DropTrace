@@ -34,7 +34,9 @@ From what kept answering; hops must have answered reliably in the 10 minutes bef
 - options: `alert=always|never`, `cooldown=5m`
 - EVENT_DROPOUT defines when the internet counts as down (uptime, reports, verdicts); it can't be off and must be `all targets | N lost in a row` (default 3 since #127; the analyser uses the count in each log's SETTINGS line). Time down, in every chart and figure, is the logged dropouts' own time. A round every target missed that didn't become a dropout is packet loss, in the figures and the loss rules, and so are misses still undecided when the pings stop or pause.
 
-The 26 defaults are written by `default-config events` (events.conf in the repo shows them).
+**EVENT_SECURITY_UPDATE** (#147): critical, system, `security update available`, raised only by the process running the monitor, from its own check (`engine/securityupdate.go`), never from a request. Once per fix: the newest fix's version is kept in `.updates.json` beside the logs, so a later release with no fix of its own doesn't alert again. Like every system rule it isn't an incident, isn't in the raw log and isn't in a report.
+
+The 27 defaults are written by `default-config events` (events.conf in the repo shows them).
 
 Behaviour: incidents escalate (packet lost → consecutive loss → dropout → extended outage) and show as one incident at its highest severity with the steps listed. Low and info events don't open an incident: they join an open one, or are held 2 minutes and become its opening steps if something medium or worse follows. Incidents close 60 s after the last event. Target losses during a dropout aren't separate events. Every event is logged; the dashboard and alerts are throttled by cooldown (default 5 m). Event lines: `[2026-12-04 10:15:02 +1100] EVENT medium Consecutive loss: 8.8.8.8, 4 lost in a row (4s)` and `EVENT END high Dropout: down for 42s, verdict: router to isp`.
 

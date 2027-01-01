@@ -143,9 +143,14 @@ func cmdPreview(_ string, opts []string) int {
 	m.PublicIP = "203.0.113.77"
 	m.Wifi = engine.WifiLive{Adapter: "Wi-Fi", SSID: "HomeNet", Quality: 78, Connected: true}
 	for _, o := range opts {
-		if o == "update-available" { // `preview update-available`: the update banner (#81)
+		// `preview update-available` or `security-update`: the update banner (#81, #147)
+		if o == "update-available" || o == "security-update" {
 			about.Version = "v0.5.1-beta"
-			update.Remember(&update.ReleaseInfo{Version: "v0.6.0-beta", URL: "https://github.com/PaulTizzone/droptrace/releases/tag/v0.6.0-beta"})
+			info := &update.ReleaseInfo{Version: "v0.6.0-beta", URL: "https://github.com/PaulTizzone/droptrace/releases/tag/v0.6.0-beta"}
+			if o == "security-update" {
+				info.Fixes = []update.SecurityFix{{Version: "v0.6.0-beta", Text: "An example of what a security update fixes, in one sentence."}}
+			}
+			update.Remember(info)
 		}
 	}
 
@@ -322,7 +327,7 @@ func cmdPreview(_ string, opts []string) int {
 	a.Native = previewNative(a)
 	addr := "127.0.0.1:8765"
 	for _, o := range opts {
-		if o != "update-available" && o != "lan" {
+		if o != "update-available" && o != "security-update" && o != "lan" {
 			addr = o
 		}
 	}

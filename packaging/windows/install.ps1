@@ -99,6 +99,24 @@ function Test-NewerVersion([string] $A, [string] $B) {
     return $x -gt [version]$Matches[1]
 }
 
+# Read-UpdateAnswer says what an answer to the update question means: Enter is
+# yes, and $null asks again. CI tests it (test-install-ps1.ps1).
+function Read-UpdateAnswer([string] $Answer) {
+    switch -Regex ($Answer.Trim()) {
+        '^(|y|yes)$' { return 'on' }
+        '^(n|no)$' { return 'off' }
+    }
+    return $null
+}
+
+# Test-CanAsk says whether someone's there to answer: not an RMM (SYSTEM, no
+# desktop), a remote command, or PowerShell started with -NonInteractive.
+function Test-CanAsk {
+    if (-not [Environment]::UserInteractive -or [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { return $false }
+    if ([Environment]::GetCommandLineArgs() | Where-Object { $_ -match '^[-/]noni' }) { return $false }
+    try { return -not ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) } catch { return $false }
+}
+
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { Write-Host 'Please run PowerShell as administrator (right-click > Run as administrator) and try again.' -ForegroundColor Yellow; return }
 
@@ -129,6 +147,17 @@ $asset = $rel.assets | Where-Object { $_.name -eq $msiName } | Select-Object -Fi
 $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS' } | Select-Object -First 1
 $sumsSig = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS.sig' } | Select-Object -First 1
 if (-not $asset -or -not $sums -or -not $sumsSig) { throw "The release $($rel.tag_name) is missing the $arch MSI, SHA256SUMS or SHA256SUMS.sig, so it can't be checked. Nothing was installed." }
+
+# A new install asks about update checks; one that has settings keeps them (the
+# MSI writes UPDATE_CHECK only to a new config).
+$settingKeys = @($Settings.Keys | ForEach-Object { ([string]$_).ToUpper().Trim() })
+if ($settingKeys -notcontains 'UPDATE_CHECK' -and $settingKeys -notcontains 'CONFIG_FILE' -and -not (Test-Path -LiteralPath "$env:ProgramData\DropTrace\profiles") -and (Test-CanAsk)) {
+    Write-Host "`nIt asks GitHub for the latest release every six hours. Nothing is installed without you."
+    for ($i = 0; $i -lt 3; $i++) {
+        $answer = Read-UpdateAnswer (Read-Host 'Check for updates and warn about security fixes? [Y/n]')
+        if ($answer) { $Settings = $Settings.Clone(); $Settings['UPDATE_CHECK'] = $answer; break }
+    }
+}
 
 # A download folder only SYSTEM and Administrators can change, so nothing else
 # running on the machine can swap a file between checking it and running it.

@@ -11,11 +11,11 @@ import (
 )
 
 // The dashboard's update banner (#81): a newer release, from the last check
-// this process made (the desktop app's, or the service's for the web page,
-// both only with UPDATE_CHECK on), and how to update this install. The
-// Viewer never checks, so it never has one.
+// this process made (the desktop app's or the service's, both only with
+// UPDATE_CHECK on), which security issues it fixes (#147), and how to update
+// this install. The Viewer never checks, so it never has one.
 //
-//	GET /app/update   {available:false} or {available, current, latest, url, how, install}
+//	GET /app/update   {available:false} or {available, current, latest, url, how, install, security, unchecked, package_note}
 
 // releasesPage is where the banner's release link may point: GitHub's answer
 // is only passed on when it's one of DropTrace's own release pages.
@@ -28,6 +28,10 @@ type updateBannerInfo struct {
 	URL       string        `json:"url,omitempty"` // the release page
 	How       *update.HowTo `json:"how,omitempty"`
 	Install   bool          `json:"install,omitempty"` // the desktop app can install it now
+
+	Security    string `json:"security,omitempty"`     // what it fixes, when it's a security update for this install
+	Unchecked   bool   `json:"unchecked,omitempty"`    // whether it's one couldn't be checked
+	PackageNote string `json:"package_note,omitempty"` // where a package manager does the updating
 }
 
 func (a *App) updateBanner(rw http.ResponseWriter, r *http.Request) {
@@ -41,7 +45,8 @@ func (a *App) updateBanner(rw http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(info.URL, releasesPage) {
 		page = info.URL
 	}
-	out := updateBannerInfo{Available: true, Current: about.Version, Latest: info.Version, URL: page, How: &how}
+	out := updateBannerInfo{Available: true, Current: about.Version, Latest: info.Version, URL: page, How: &how,
+		Security: info.SecurityText(), Unchecked: info.FixesUnknown != nil, PackageNote: update.PackageNote()}
 	if a.Native != nil && a.UpdateReady != nil {
 		out.Install = a.UpdateReady()
 	}

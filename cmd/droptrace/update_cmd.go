@@ -65,6 +65,9 @@ func cmdUpdate(cfgPath string, opts []string) int {
 		return 1
 	}
 	info, err := update.FetchLatestRelease()
+	if err == nil {
+		update.LoadFixes(info)
+	}
 	noteUpdateCheck(info, err, o.yes)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: the check for updates didn't work: %v\n", about.Name, err)
@@ -74,7 +77,7 @@ func cmdUpdate(cfgPath string, opts []string) int {
 	same := !newer && !update.NewerVersion(about.Version, info.Version)
 	switch {
 	case newer:
-		fmt.Printf("DropTrace %s is available (you have %s).\n", info.Version, about.Version)
+		fmt.Println(update.AvailableText(info))
 	case same:
 		fmt.Printf("You have the newest version (%s).\n", about.Version)
 	default:
@@ -137,17 +140,8 @@ func noteUpdateCheck(info *update.ReleaseInfo, err error, yes bool) {
 	if yes && updateFrom() == engine.UpdateFromApp {
 		return
 	}
-	u := engine.UpdateCheck{Asked: true, Result: "current", From: updateFrom()}
-	switch {
-	case err != nil:
-		u.Result = "failed"
-	case update.NewerVersion(info.Version, about.Version):
-		u.Result, u.Latest = "available", info.Version
-	default:
-		u.Latest = info.Version
-	}
 	if dir := requestsDir(); dir != "" {
-		engine.ReportUpdateCheck(dir, u)
+		engine.ReportUpdateCheck(dir, engine.UpdateCheckResult(true, updateFrom(), info, err))
 	}
 }
 

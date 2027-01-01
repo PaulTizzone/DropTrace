@@ -78,7 +78,16 @@ type UpdateCheck struct {
 	Result string `json:"result"`           // current, available or failed
 	Latest string `json:"latest,omitempty"` // the newest release's version (current, available)
 	From   string `json:"from,omitempty"`   // UpdateFromApp (or empty) or UpdateFromCommand
+	// Security, for a newer release: SecurityYes, SecurityUnknown, or empty
+	// for an ordinary one.
+	Security string `json:"security,omitempty"`
 }
+
+// What an UpdateCheck says of security fixes.
+const (
+	SecurityYes     = "yes"     // the release fixes a security issue for this install
+	SecurityUnknown = "unknown" // its release.json is missing or failed its check
+)
 
 // UpdateStep is a step of an update, as whatever runs it reports it: the
 // desktop app's Install update or `droptrace update`. Like UpdateCheck, only
@@ -100,8 +109,8 @@ const (
 
 	UpdateFromApp     = config.UpdateFromApp     // the desktop app's Install update
 	UpdateFromCommand = config.UpdateFromCommand // `droptrace update`
-	// UpdateFromService is the service's own check for the web page's banner
-	// (#81): logged by the service itself, never taken from a request.
+	// UpdateFromService is the service's own check (#81, #147): logged by the
+	// service itself, never taken from a request.
 	UpdateFromService = "service"
 )
 
@@ -165,6 +174,8 @@ func ParseSpeedRequest(b []byte) (SpeedRequest, error) {
 			return r, errors.New("the request's update check has an unknown result")
 		case u.Result == "failed" && u.Latest != "":
 			return r, errors.New("a failed update check names no version")
+		case u.Security != "" && (u.Result != "available" || (u.Security != SecurityYes && u.Security != SecurityUnknown)):
+			return r, errors.New("the request's update check says something unknown about security")
 		case u.Result != "failed" && !versionLike.MatchString(u.Latest):
 			return r, errors.New("the request's update check names no version")
 		}

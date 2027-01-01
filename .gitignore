@@ -10,3 +10,6 @@ dist/
 
 # configurator/build.sh leaves these for builds with -tags configurator
 /cmd/droptrace/web/configurator-saved/
+
+# packaging/testrelease/make.sh leaves the stand-in release source here
+/cmd/droptrace/testrelease/

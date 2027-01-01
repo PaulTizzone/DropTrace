@@ -4,6 +4,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -46,6 +47,16 @@ func TestUpdateBanner(t *testing.T) {
 	update.Remember(&update.ReleaseInfo{Version: "v0.6.0-beta", URL: "https://example.com/evil"})
 	if u := get(web); u.URL != releasesPage+"latest" {
 		t.Errorf("a release link elsewhere was passed on: %q", u.URL)
+	}
+	// A security update says what it fixes (#147); one that couldn't be
+	// checked says so.
+	update.Remember(&update.ReleaseInfo{Version: "v0.6.0-beta", Fixes: []update.SecurityFix{{Version: "v0.6.0-beta", Text: "What was wrong."}}})
+	if u := get(web); u.Security != "What was wrong." || u.Unchecked {
+		t.Errorf("a security update: %+v", u)
+	}
+	update.Remember(&update.ReleaseInfo{Version: "v0.6.0-beta", FixesUnknown: errors.New("no file")})
+	if u := get(web); u.Security != "" || !u.Unchecked {
+		t.Errorf("one that couldn't be checked: %+v", u)
 	}
 
 	// The desktop app offers Install update only when it can run it.

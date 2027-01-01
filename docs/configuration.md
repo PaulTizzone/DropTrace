@@ -140,11 +140,11 @@ Tools that change the files (the Configurator too) only touch the lines for the 
 | `TIMEZONE` | *(empty)* | Time zone for timestamps, e.g. `Australia/Sydney`. Empty uses the system's. See [Time zone](#time-zone). |
 | `LOGS_READABLE_BY` | `users` | Who can read the logs, live status and settings (they hold your public IP, router and route): `users` (every local user; on Linux the `droptrace-logs` group) or `admins` (only administrators and the service; pair with `TRAY=0`). |
 
-**Updates** *(desktop apps only)*
+**Updates**
 
 | Setting | Default | What it does |
 |---|---|---|
-| `UPDATE_CHECK` | `off` | `on`: the desktop app asks GitHub every six hours for a new release and offers it; with the web page on, the service asks too, for the dashboard's update banner (it installs nothing). See [Updating](updating.md). |
+| `UPDATE_CHECK` | `off` | Check for updates and warn about security fixes. `on`: the service and the desktop app ask GitHub every six hours for the latest release. One that fixes a security issue raises the `EVENT_SECURITY_UPDATE` alert; any newer one shows on the dashboard's banner, and the desktop app offers to install it. Checking installs nothing. Setting up a new install asks. See [Updating](updating.md#update-checks). |
 
 ## Time zone
 
@@ -209,7 +209,7 @@ The name becomes the title (`EVENT_CONSECUTIVE_LOSS` is "Consecutive loss"), so 
 | condition | `N lost [in a row \| within T]`, `N replies over <ms \| LATENCY_HIGH \| LATENCY_SEVERE> [...]`, `loss over X% for T`, `latency over ... for T`, `jitter over ... for T`, `down for T`, `N dropouts within T`, `fails`, `all lookups fail`, `system fails`, `any check fails`, `changes`, `goes down`, `clock not synced`, `disk below DISK_MIN_FREE`, `monitor starts or stops`, `web login locked out`, `re-measure suggested`, `not this profile's network` |
 | options | `alert=always` or `alert=never`, `cooldown=T` |
 
-Times look like `30s`, `5m`, `1h`. 26 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP and TLS failures, public IP, path MTU and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts and a suggested re-measure. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
+Times look like `30s`, `5m`, `1h`. 27 rules ship: lost pings, losses in a row, latency spikes, severe latency, heavy packet loss, high jitter, dropouts, extended outages, repeated dropouts, router unreachable, LAN address unreachable (`LAN_ADDRESSES`), IPv6 down, DNS outages, TCP and TLS failures, public IP, path MTU and route changes, adapter down, clock not synced, low disk space, monitor start/stop, web lockouts, a suggested re-measure and a security update. The full list with each rule's default line: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Configuration#event-rules).
 
 `EVENT_DROPOUT` is special: it decides when the internet counts as down (uptime, the report's dropout list, the verdicts), so it can't be turned off and must be `all targets | N lost in a row` (3 unless you change it). Only a logged dropout counts as time down: fewer lost in a row is packet loss.
 

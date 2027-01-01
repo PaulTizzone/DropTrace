@@ -376,7 +376,11 @@ func showMenu() {
 	}
 	add(sep, 0, "")
 	if tray.update != nil {
-		add(0, cmdUpdate, "Install update "+tray.update.Version+" (admin)")
+		what := "Install update "
+		if len(tray.update.Fixes) > 0 {
+			what = "Install security update "
+		}
+		add(0, cmdUpdate, what+tray.update.Version+" (admin)")
 	} else {
 		add(0, cmdCheckUpdate, "Check for updates now")
 	}

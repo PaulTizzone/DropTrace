@@ -35,6 +35,8 @@ const (
 	// SettingsRecordFile is the last run's settings and version, to tell
 	// what changed at the next start (engine/changes.go).
 	SettingsRecordFile = ".settings.json"
+	// UpdatesFile is which security update has been alerted (#147).
+	UpdatesFile = ".updates.json"
 )
 
 // Profiles: separate settings and logs for different tests on one computer (a

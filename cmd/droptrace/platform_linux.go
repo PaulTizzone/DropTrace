@@ -295,6 +295,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 	how := config.ChangeUpdate
 	if !updating {
 		how = config.ChangeInstall
+		askUpdateCheckAtInstall(cfgPath, overrides)
 		askWebLoginAtInstall(cfgPath, overrides)
 	}
 	if err := config.SaveConfigSet(cfgPath, overrides, true); err != nil {

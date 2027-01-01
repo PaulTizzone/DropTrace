@@ -318,7 +318,9 @@
 
   const STEPS = ["Welcome", "Your service", "Measure", "Alerts"];
 
-  window.openWizard = async function () {
+  // first: shown by itself on a new install, where the update check starts on
+  // for the person to leave or turn off (#147). Opened again, it starts as set.
+  window.openWizard = async function (first) {
     let settings = {};
     try { settings = await NT.get("/app/settings"); } catch (e) { /* defaults below */ }
     const v = settings.values || {};
@@ -326,6 +328,7 @@
       step: 0,
       CUSTOMER_NAME: v.CUSTOMER_NAME || "", ISP_NAME: v.ISP_NAME || "", SERVICE_ID: v.SERVICE_ID || "", CONNECTION_TYPE: v.CONNECTION_TYPE || "", PLAN_DOWN: v.PLAN_DOWN || "", PLAN_UP: v.PLAN_UP || "",
       measure: "measure", NOTIFY_SEVERITY: v.NOTIFY_SEVERITY || "high", channel: null,
+      UPDATE_CHECK: first === true || /^(on|yes|true|1)$/i.test((v.UPDATE_CHECK || "").trim()) ? "on" : "off",
     };
     if (v.LATENCY_HIGH && v.LATENCY_HIGH !== "auto") w.measure = "standard";
     // Alert channels already set up are changed in Settings; with none, the
@@ -357,6 +360,15 @@
       }
       if (s.baseline_state === "postponed") return el("div", { class: "muted small wz-sub", text: "The connection wasn't steady at first; the monitor tries again at " + fmtClock(s.baseline_at) + ". Standard limits apply until then." });
       return el("div", { class: "muted small wz-sub", text: "The monitor measures for about 5 minutes after you finish, while the connection is healthy." });
+    }
+
+    function updateCheck() {
+      const box = el("input", { type: "checkbox", id: "wz-update" });
+      box.checked = w.UPDATE_CHECK === "on";
+      box.addEventListener("change", () => { w.UPDATE_CHECK = box.checked ? "on" : "off"; });
+      return el("div", { class: "wz-update" },
+        el("label", { class: "row", for: "wz-update" }, box, el("span", { text: "Check for updates and warn about security fixes" })),
+        el("div", { class: "muted small", text: "Asks GitHub for the latest release every six hours. Nothing is installed without you." }));
     }
 
     function stepBody() {
@@ -407,14 +419,15 @@
             el("p", { class: "muted small", text: "Every event is logged either way. These decide which ones interrupt you." }),
             field("Notifications", sev("NOTIFY_SEVERITY", levels)),
             field("Alerts", alerts),
-            el("div", { class: "muted small", text: "Optional: alerts to your phone or inbox, through ntfy, Discord, Slack, Gotify, a JSON webhook or email. They wait in a queue during a dropout. Up to five channels, in Settings." })];
+            el("div", { class: "muted small", text: "Optional: alerts to your phone or inbox, through ntfy, Discord, Slack, Gotify, a JSON webhook or email. They wait in a queue during a dropout. Up to five channels, in Settings." }),
+            updateCheck()];
         }
       }
     }
 
     async function finish(btn) {
       const values = {};
-      for (const k of ["CUSTOMER_NAME", "ISP_NAME", "SERVICE_ID", "CONNECTION_TYPE", "PLAN_DOWN", "PLAN_UP", "NOTIFY_SEVERITY"]) values[k] = w[k].trim();
+      for (const k of ["CUSTOMER_NAME", "ISP_NAME", "SERVICE_ID", "CONNECTION_TYPE", "PLAN_DOWN", "PLAN_UP", "NOTIFY_SEVERITY", "UPDATE_CHECK"]) values[k] = w[k].trim();
       if (w.channel) Object.assign(values, w.channel); // its secrets only as typed: they're never shown
       if (w.measure === "standard") Object.assign(values, { LATENCY_HIGH: "150", LATENCY_SEVERE: "400", JITTER_HIGH: "30", DYNAMIC_SETUP: "off" });
       else Object.assign(values, { LATENCY_HIGH: "auto", LATENCY_SEVERE: "auto", JITTER_HIGH: "auto", DYNAMIC_SETUP: "on" });
@@ -452,7 +465,7 @@
     let r;
     try { r = await NT.get("/app/wizard"); } catch (e) { return; }
     userMode = !!r.user_mode;
-    if (r.show && (NT.inApp || /[?&]wizard\b/.test(location.search))) window.openWizard();
+    if (r.show && (NT.inApp || /[?&]wizard\b/.test(location.search))) window.openWizard(true);
   }
 
   // The service restarting (after `droptrace set`, or a settings change made

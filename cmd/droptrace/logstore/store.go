@@ -59,7 +59,7 @@ func PurgeLogs(dirs []string) {
 // LOG_DIR as someone else's folder, stay root's on Linux, and be left behind
 // by a purge (#121).
 var ownFiles = []string{
-	config.StatusFileName, config.SpeedStatus, config.DiagStatus, config.SettingsRecordFile, ".state.json",
+	config.StatusFileName, config.SpeedStatus, config.DiagStatus, config.SettingsRecordFile, config.UpdatesFile, ".state.json",
 	config.BaselineFile, config.SpeedFile, config.NetworksFile, config.DiagnosticsFile, config.ImportedFile,
 	config.CertFileName, config.KeyFileName,
 }

@@ -91,6 +91,9 @@ services:
       # Speed tests, Re-measure and a Settings page for anyone signed in. Settings
       # saves nothing: it shows the lines to copy into this file:
       # DT_WEB_SETTINGS: "on"
+      # Check for updates and warn about security fixes: asks GitHub for the latest
+      # release every six hours. It installs nothing:
+      # DT_UPDATE_CHECK: "on"
       # DT_WEB_LOGIN_ATTEMPTS: "5"
       # DT_WEB_LOGIN_LOCKOUT: "1h"
       # DT_WEB_SESSION_IDLE: "15m"

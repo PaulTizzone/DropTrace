@@ -310,6 +310,7 @@ var composeSkip = map[string]bool{"LOG_DIR": true, "TIMEZONE": true, "WEB_PORT":
 // composeHints are shown, commented out, when they're at their defaults.
 var composeHints = []struct{ Key, Comment string }{
 	{"WEB_SETTINGS", "Speed tests, Re-measure and a Settings page for anyone signed in. Settings\nsaves nothing: it shows the lines to copy into this file:"},
+	{"UPDATE_CHECK", "Check for updates and warn about security fixes: asks GitHub for the latest\nrelease every six hours. It installs nothing:"},
 	{"WEB_LOGIN_ATTEMPTS", ""},
 	{"WEB_LOGIN_LOCKOUT", ""},
 	{"WEB_SESSION_IDLE", ""},
@@ -322,7 +323,7 @@ var composeHints = []struct{ Key, Comment string }{
 // composeExamples are commented examples when no other setting is changed.
 var composeExamples = []string{"TARGETS", "GATEWAY", "HOP_COUNT", "KEEP_DAYS", "DISK_MIN_FREE", "METRICS"}
 
-var composeExampleValues = map[string]string{"WEB_TRUSTED_PROXY": "192.168.1.2", "WEB_CERT": "/config/cert.pem", "WEB_KEY": "/config/key.pem", "METRICS": "on"}
+var composeExampleValues = map[string]string{"WEB_TRUSTED_PROXY": "192.168.1.2", "WEB_CERT": "/config/cert.pem", "WEB_KEY": "/config/key.pem", "METRICS": "on", "UPDATE_CHECK": "on"}
 
 // composeQuote writes a value as a YAML double-quoted string that Compose
 // leaves alone ($ would start a variable).

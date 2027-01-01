@@ -11,6 +11,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/engine"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
@@ -130,4 +131,24 @@ func trayUseProfile(a *web.App, name string, direct bool, asAdmin func(args ...s
 		return "Switching to " + name + " didn't work: " + e
 	}
 	return ""
+}
+
+// updatePopup is the app's own notification for a newer release, and whether
+// to show it. With UPDATE_CHECK on, a monitor that's running raises
+// EVENT_SECURITY_UPDATE for a security update, which is shown like any other
+// event: the app doesn't say it a second time (#147).
+func updatePopup(info *update.ReleaseInfo, s *engine.StatusSnapshot, cfg *config.Config) (title string, show bool) {
+	if len(info.Fixes) == 0 {
+		return "DropTrace " + info.Version + " is available", true
+	}
+	alerted := cfg != nil && cfg.UpdateCheck && s != nil && !s.Stale && !s.NoAccess
+	return "Security update: DropTrace " + info.Version, !alerted
+}
+
+// updateFixes is what a security update fixes, for the install question.
+func updateFixes(info *update.ReleaseInfo) string {
+	if len(info.Fixes) == 0 {
+		return ""
+	}
+	return "\n\nIt's a security update. It fixes: " + info.SecurityText()
 }

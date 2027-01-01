@@ -229,7 +229,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 
 	// Updates
 	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",
-		Help: "On or off. When on, the desktop app checks GitHub every six hours for a new\nrelease and offers to install it (Check for updates now in its menu asks\nstraight away, on or off). With the web page on, the service checks too, every\nsix hours, for the dashboard's update banner: it only asks GitHub for the\nlatest version, and installs nothing."},
+		Help: "Check for updates and warn about security fixes: on or off. When on, the\nservice and the desktop app ask GitHub every six hours for the latest release.\nOne that fixes a security issue raises EVENT_SECURITY_UPDATE (events.conf), the\ndashboard shows a banner, and the desktop app offers to install it. Checking\ninstalls nothing. Check for updates now in the app's menu asks straight away,\non or off."},
 })
 
 var eventDefs = withFile(FileEvents, append([]settingDef{
@@ -267,6 +267,7 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_MONITOR", Default: "info | system | monitor starts or stops", Help: "The monitor started or stopped."},
 	{Key: "EVENT_WEB_LOCKOUT", Default: "medium | system | web login locked out", Help: "Someone (an address) got the web page's password wrong WEB_LOGIN_ATTEMPTS times and is locked out."},
 	{Key: "EVENT_REMEASURE_SUGGESTED", Default: "info | system | re-measure suggested", Help: "A target's latency has been well above or below its baseline for 7 days, or it has no baseline of its own. Once per change; nothing is measured again by itself."},
+	{Key: "EVENT_SECURITY_UPDATE", Default: "critical | system | security update available", Help: "A newer DropTrace release fixes a security issue (needs UPDATE_CHECK on). Once per release that does. Never an incident, and never in the fault report."},
 }
 
 func inSection(section string, defs []settingDef) []settingDef {
@@ -380,7 +381,6 @@ func (set *configSet) Removed() []string {
 func UnusedKeys() map[string]string {
 	out := map[string]string{}
 	if !about.HasGUI {
-		out["UPDATE_CHECK"] = "without the desktop app, only the web page's update banner uses it, and the web page is off"
 		out["NOTIFY_SEVERITY"] = "only the desktop app shows notifications"
 	}
 	if platform.Docker() {
@@ -398,9 +398,6 @@ func UnusedKeys() map[string]string {
 // list every setting, so being in a file says nothing.)
 func (c *Config) Unused() []string {
 	unused := UnusedKeys()
-	if c.WebPort != 0 {
-		delete(unused, "UPDATE_CHECK") // the service checks for the web page's banner (#81)
-	}
 	var keys []string
 	for _, d := range SettingDefs {
 		if _, skip := unused[d.Key]; skip && !strings.EqualFold(strings.TrimSpace(c.Raw[d.Key]), d.Default) {
@@ -1453,8 +1450,7 @@ var configHeaders = map[string]string{ // #nosec G101 -- config file headers tha
 #            fails, all lookups fail, system fails, any check fails, changes,
 #            goes down, clock not synced, disk below DISK_MIN_FREE,
 #            monitor starts or stops, web login locked out,
-#            re-measure suggested,
-#            not this profile's network
+#            re-measure suggested, security update available
 # options:   alert=always or alert=never (ignore the severity settings),
 #            cooldown=<time> (quiet time before this rule shows or alerts again)
 #

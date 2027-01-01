@@ -30,24 +30,17 @@ func TestUnusedSettings(t *testing.T) {
 	}
 	t.Setenv("DT_USER_MODE", "")
 	os.Unsetenv("DT_USER_MODE")
-	if got, want := unused(), []string{"UPDATE_CHECK"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("installed: %v, want %v", got, want)
+	if got := unused(); len(got) != 0 { // the service checks for updates, web page or not (#147)
+		t.Errorf("installed: %v, want none", got)
 	}
-
-	// With the web page on, the service checks for its banner (#81).
-	vals["WEB_PORT"] = "8443"
-	if got := unused(); len(got) != 0 {
-		t.Errorf("installed, with the web page: %v, want none", got)
-	}
-	delete(vals, "WEB_PORT")
 
 	t.Setenv("DT_USER_MODE", "1")
-	if got, want := unused(), []string{"WEB_FIREWALL", "UPDATE_CHECK"}; !reflect.DeepEqual(got, want) { // user mode traces through ping sockets (#110)
+	if got, want := unused(), []string{"WEB_FIREWALL"}; !reflect.DeepEqual(got, want) { // user mode traces through ping sockets (#110)
 		t.Errorf("user mode: %v, want %v", got, want)
 	}
 
 	dockerEnv(t)
-	if got, want := unused(), []string{"WEB_FIREWALL", "UPDATE_CHECK"}; !reflect.DeepEqual(got, want) {
+	if got, want := unused(), []string{"WEB_FIREWALL"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Docker: %v, want %v", got, want)
 	}
 	for k, why := range UnusedKeys() {

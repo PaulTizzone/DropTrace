@@ -17,7 +17,7 @@ The web page (on when `WEB_PORT` is set) and the desktop apps' window are **the 
 
 **Profiles** (desktop apps): the top-right button names the [profile](configuration.md#profiles) the window shows and lists them all, to show, monitor, make, rename or delete one, or **Import…** a [Viewer export](configuration.md#moving-to-another-computer). Showing another profile changes nothing that's monitored; **Monitor** switches the service to it (administrator prompt).
 
-**Update banner:** with update checks on (`UPDATE_CHECK=on`), the Overview shows a banner while a newer release is out, until DropTrace is updated. **More info** says how to update this install (the package, the MSI, Docker or the Flatpak) and links to the release notes; in the desktop app it has **Install update** too. The web page's banner comes from the service's own check ([Updating](updating.md)).
+**Update banner:** with update checks on (`UPDATE_CHECK=on`), the Overview shows a banner while a newer release is out, until DropTrace is updated. **More info** says how to update this install (the package, the MSI, Docker or the Flatpak) and links to the release notes; in the desktop app it has **Install update** too. For a release that fixes a security issue the banner is red and says what it fixes. The web page's banner comes from the service's own check ([Update checks](updating.md#update-checks)).
 
 ## Graphs
 

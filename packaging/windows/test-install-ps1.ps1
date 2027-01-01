@@ -1,12 +1,12 @@
 # Tests install.ps1's Test-SumsSignature with SHA256SUMS signed by openssl, as
 # release.yml signs releases, with a throwaway test key
 # (cmd/droptrace/testdata/release-sig), and its -Version choice (Select-Release,
-# Test-NewerVersion). CI runs it under Windows PowerShell 5.1 and PowerShell 7;
+# Test-NewerVersion) and the update question's answers. CI runs it under Windows PowerShell 5.1 and PowerShell 7;
 # it exits 1 if any case fails.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'install.ps1'), [ref]$null, [ref]$null)
-foreach ($name in 'Test-SumsSignature', 'Select-Release', 'Test-NewerVersion') {
+foreach ($name in 'Test-SumsSignature', 'Select-Release', 'Test-NewerVersion', 'Read-UpdateAnswer') {
     $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     if (-not $fn) { throw "install.ps1 has no $name function." }
     . ([scriptblock]::Create($fn.Extent.Text))
@@ -72,6 +72,10 @@ $newer = @(
 foreach ($c in $newer) {
     $got = Test-NewerVersion $c.A $c.B
     if ($got -ne $c.Want) { Write-Host "FAIL: $($c.A) newer than $($c.B): got $got"; $bad++ } else { Write-Host "ok: $($c.A) newer than $($c.B): $got" }
+}
+foreach ($c in @(@{ In = ''; Want = 'on' }, @{ In = ' Y '; Want = 'on' }, @{ In = 'yes'; Want = 'on' }, @{ In = 'N'; Want = 'off' }, @{ In = 'no'; Want = 'off' }, @{ In = 'maybe'; Want = $null })) {
+    $got = Read-UpdateAnswer $c.In
+    if ($got -ne $c.Want) { Write-Host "FAIL: update answer '$($c.In)': got '$got'"; $bad++ } else { Write-Host "ok: update answer '$($c.In)' -> '$got'" }
 }
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 if ($bad) { exit 1 }

@@ -266,6 +266,10 @@ func TestUpdateCheckRequests(t *testing.T) {
 		{`{"update":{"result":"failed","from":"command"}}`, true},
 		{`{"update":{"result":"failed","from":"somewhere"}}`, false},
 		{`{"update":{"result":"failed","from":"service"}}`, false}, // only the service itself logs its own (#81)
+		{`{"update":{"result":"available","latest":"v1.0.0","security":"yes"}}`, true},
+		{`{"update":{"result":"available","latest":"v1.0.0","security":"unknown"}}`, true},
+		{`{"update":{"result":"available","latest":"v1.0.0","security":"fixes a bug in"}}`, false},
+		{`{"update":{"result":"current","latest":"v1.0.0","security":"yes"}}`, false},
 	} {
 		_, err := ParseSpeedRequest([]byte(tc.body))
 		if (err == nil) != tc.ok {
@@ -277,7 +281,7 @@ func TestUpdateCheckRequests(t *testing.T) {
 		{Asked: true, Result: "current", Latest: "v0.4.0-beta"}:               "UPDATE CHECK (asked, from the desktop app): up to date (running v0.4.0-beta)",
 		{Asked: true, Result: "failed"}:                                       "UPDATE CHECK (asked, from the desktop app): failed: GitHub couldn't be asked",
 		{Asked: true, Result: "failed", From: UpdateFromCommand}:              "UPDATE CHECK (asked, from the command line): failed: GitHub couldn't be asked",
-		{Result: "available", Latest: "v0.4.1-beta", From: UpdateFromService}: "UPDATE CHECK (automatic, by the service, for the web page): v0.4.1-beta is available (running v0.4.0-beta)",
+		{Result: "available", Latest: "v0.4.1-beta", From: UpdateFromService}: "UPDATE CHECK (automatic, by the service): v0.4.1-beta is available (running v0.4.0-beta)",
 	} {
 		if got := UpdateCheckLine(u, "v0.4.0-beta"); got != want {
 			t.Errorf("got %q, want %q", got, want)

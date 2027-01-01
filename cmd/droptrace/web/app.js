@@ -1658,15 +1658,18 @@ for (const [p, go] of [["cr", "#cr-go"], ["lg", "#lg-go"]]) {
 /* ---------- the update banner (#81) ---------- */
 
 // Shown on the Overview while a newer release is out, from the last update
-// check (the desktop app's, or the service's for the web page; both only with
-// UPDATE_CHECK on). It stays until DropTrace is updated.
+// check (the desktop app's or the service's; both only with UPDATE_CHECK on),
+// red when it fixes a security issue (#147). It stays until DropTrace is
+// updated.
 async function loadUpdateBanner() {
   const b = $("#update-banner");
   let u = null;
   try { u = await NT.get("/app/update"); } catch (e) { u = null; }
   if (!u || !u.available) { b.hidden = true; return; }
-  $("#update-title").textContent = "DropTrace " + u.latest + " is available";
-  $("#update-sub").textContent = "You have " + u.current + ".";
+  b.classList.toggle("security", !!u.security);
+  $("#update-title").textContent = u.security ? "Security update: DropTrace " + u.latest : "DropTrace " + u.latest + " is available";
+  $("#update-sub").textContent = (u.security ? "It fixes: " + u.security + " " : "") + "You have " + u.current + "." +
+    (u.unchecked ? " Whether it fixes a security issue couldn't be checked." : "") + (u.package_note ? " " + u.package_note : "");
   const btns = $("#update-btns");
   btns.replaceChildren(el("button", { class: "btn", onclick: () => updateInfo(u) }, "More info"));
   if (u.install) btns.append(el("button", { class: "btn primary", onclick: () => NT.native("install-update") }, "Install update"));

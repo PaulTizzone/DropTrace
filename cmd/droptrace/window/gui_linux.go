@@ -107,7 +107,11 @@ func refreshTray() {
 		C.dt_set_visible(menuUpdate, cbool(up != nil))
 		C.dt_set_visible(menuCheckUpdate, cbool(up == nil))
 		if up != nil {
-			l := C.CString("Update available: " + up.Version + "...")
+			what := "Update available: "
+			if len(up.Fixes) > 0 {
+				what = "Security update available: "
+			}
+			l := C.CString(what + up.Version + "...")
 			C.dt_set_label(menuUpdate, l)
 			C.free(unsafe.Pointer(l))
 		}
@@ -198,7 +202,7 @@ func installUpdateFlow() {
 		return
 	}
 	defer updating.Store(false)
-	if !confirm("Install DropTrace " + up.Version + "? (You have " + about.Version + ".)\n\nYou'll be asked for an administrator's password. The monitor pauses for a few seconds while it updates, then DropTrace opens again on the new version.") {
+	if !confirm("Install DropTrace " + up.Version + "? (You have " + about.Version + ".)" + updateFixes(up) + "\n\nYou'll be asked for an administrator's password. The monitor pauses for a few seconds while it updates, then DropTrace opens again on the new version.") {
 		return
 	}
 	// Each step goes in the system log: started and a cancelled prompt from

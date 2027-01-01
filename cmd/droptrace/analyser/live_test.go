@@ -367,3 +367,18 @@ func TestDropoutPublicIPBeforeAndAfter(t *testing.T) {
 		t.Fatalf("after 90 s the second dropout's record should be out, without a public IP: %+v", d)
 	}
 }
+
+// #147: a security update is one alert note: no record of an event and no
+// incident, so there's nothing for a fault report to count.
+func TestSecurityUpdateIsOnlyANote(t *testing.T) {
+	lg := newLiveLog(t, time.Now().Add(-time.Minute))
+	l := lg.live()
+	l.Signal(time.Now(), config.WatchSystem, config.CondSecurityUpdate, false, true, "DropTrace v9.9.9 is available")
+	st := l.State(time.Now())
+	if len(st.Notes) != 1 || st.Notes[0].Sev != "critical" || !strings.Contains(st.Notes[0].Detail, "v9.9.9") {
+		t.Errorf("notes: %+v", st.Notes)
+	}
+	if len(st.Incidents) != 0 || len(st.Open) != 0 || len(st.Recent) != 0 || strings.Contains(strings.Join(lg.events, "\n"), "INCIDENT") {
+		t.Errorf("it made an event or incident: %+v, %q", st, lg.events)
+	}
+}

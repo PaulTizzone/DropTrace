@@ -78,5 +78,5 @@ docker exec droptrace droptrace check         # every setting and where it came 
 docker exec droptrace droptrace diagnostics add --condition rain --notes "..."   # a Diagnostics entry
 docker exec -i droptrace droptrace diagnostics photo 1 - < lights.jpg              # a photo on entry 1
 docker logs droptrace                         # its start-up messages
-docker compose pull && docker compose up -d   # update to the latest version (DT_UPDATE_CHECK=on shows a banner when one is out)
+docker compose pull && docker compose up -d   # update to the latest version (DT_UPDATE_CHECK=on says when one is out, and alerts for a security fix)
 ```

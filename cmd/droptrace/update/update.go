@@ -27,18 +27,18 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 )
 
-// Update checks. Only the tray app does this, only when UPDATE_CHECK is on,
-// and only by asking GitHub for the latest release (the newest one,
-// pre-releases included, when this is a pre-release such as v1.0.0-beta.1:
-// someone testing those wants the next one). Installing an update
+// Update checks. The desktop app and the service do this, only when
+// UPDATE_CHECK is on, by asking GitHub for the latest release (the newest
+// one, pre-releases included, when this is a pre-release such as
+// v1.0.0-beta.1: someone testing those wants the next one), and for a newer
+// one which security issues it fixes (releasefile.go). Installing an update
 // downloads the MSI, checks SHA256SUMS's signature (SHA256SUMS.sig) and the
 // MSI against SHA256SUMS, and runs it through UAC: nothing is installed
 // without an administrator saying yes.
 
-const (
-	releasesAPI    = "https://api.github.com/repos/PaulTizzone/droptrace/releases/latest"
-	allReleasesAPI = "https://api.github.com/repos/PaulTizzone/droptrace/releases?per_page=30"
-)
+// releasesAPI is GitHub's list of DropTrace's releases. Only a test build
+// (testsource.go) changes it.
+var releasesAPI = "https://api.github.com/repos/PaulTizzone/droptrace/releases"
 
 type ReleaseInfo struct {
 	Version string // e.g. v0.2.0
@@ -48,6 +48,11 @@ type ReleaseInfo struct {
 	Sums    string            // download URL of SHA256SUMS
 	SumsSig string            // download URL of SHA256SUMS.sig
 	Assets  map[string]string // every file in the release, by name: its download URL
+
+	// From its release.json (LoadFixes, releasefile.go), for a newer release:
+	File         *ReleaseFile  // nil until it's been read and has passed its checks
+	Fixes        []SecurityFix // the security fixes this install is missing, newest first
+	FixesUnknown error         // why release.json couldn't be used
 }
 
 // httpClient never follows a redirect from HTTPS to plain HTTP.
@@ -64,10 +69,10 @@ type ghRelease struct {
 }
 
 func FetchLatestRelease() (*ReleaseInfo, error) {
-	api := releasesAPI
+	api := releasesAPI + "/latest"
 	pre := preRelease(about.Version) != ""
 	if pre {
-		api = allReleasesAPI
+		api = releasesAPI + "?per_page=30"
 	}
 	req, err := http.NewRequest("GET", api, nil)
 	if err != nil {
@@ -154,23 +159,21 @@ func ReportStep(step, to, reason string) {
 }
 
 // Reporter hears each check's result: the desktop app passes it on to the
-// monitor for the system log (#48). asked is a check someone asked for;
-// latest is the newest release's version when the check worked.
-var Reporter func(asked bool, latest string, failed bool)
+// monitor for the system log (#48). asked is a check someone asked for; info
+// is the newest release, nil when err says why the check didn't work.
+var Reporter func(asked bool, info *ReleaseInfo, err error)
 
-// Check asks GitHub for the latest release, like FetchLatestRelease, keeps
-// it for the dashboard's banner (Available) and tells Reporter how it went.
+// Check asks GitHub for the latest release, like FetchLatestRelease, and for
+// a newer one which security issues it fixes (LoadFixes). It keeps the answer
+// for the dashboard's banner (Available) and tells Reporter how it went.
 func Check(asked bool) (*ReleaseInfo, error) {
 	info, err := FetchLatestRelease()
 	if err == nil {
+		LoadFixes(info)
 		Remember(info)
 	}
 	if Reporter != nil {
-		latest := ""
-		if err == nil {
-			latest = info.Version
-		}
-		Reporter(asked, latest, err != nil)
+		Reporter(asked, info, err)
 	}
 	return info, err
 }
@@ -188,8 +191,24 @@ func CheckUpdateNow() UpdateAnswer {
 	if !NewerVersion(info.Version, about.Version) {
 		return UpdateAnswer{Info: info, Text: "You have the newest version (" + about.Version + ")."}
 	}
-	return UpdateAnswer{Info: info, Newer: true, Text: "DropTrace " + info.Version + " is available (you have " + about.Version + ")."}
+	return UpdateAnswer{Info: info, Newer: true, Text: AvailableText(info)}
 }
+
+// AvailableText says a newer release is out, and the security issues it
+// fixes, or that whether it fixes any couldn't be checked.
+func AvailableText(info *ReleaseInfo) string {
+	s := "DropTrace " + info.Version + " is available (you have " + about.Version + ")."
+	switch {
+	case len(info.Fixes) > 0:
+		return "Security update: " + s + " It fixes: " + info.SecurityText()
+	case info.FixesUnknown != nil:
+		return s + " Whether it fixes a security issue couldn't be checked: " + info.FixesUnknown.Error() + "."
+	}
+	return s
+}
+
+// Newer says whether this release is newer than the running version.
+func (r *ReleaseInfo) Newer() bool { return NewerVersion(r.Version, about.Version) }
 
 func msiArch() string {
 	if runtime.GOARCH == "arm64" {
@@ -339,8 +358,8 @@ func DownloadFile(url, path string, max int64) error {
 	return nil
 }
 
-// checkSHA256 checks a file against the line for name in a SHA256SUMS file.
-func checkSHA256(path, name, sums string) (string, error) {
+// wantedSum is the checksum SHA256SUMS lists for name.
+func wantedSum(name, sums string) (string, error) {
 	want := ""
 	sc := bufio.NewScanner(strings.NewReader(sums))
 	for sc.Scan() {
@@ -351,6 +370,27 @@ func checkSHA256(path, name, sums string) (string, error) {
 	}
 	if want == "" {
 		return "", fmt.Errorf("%s isn't listed in SHA256SUMS", name)
+	}
+	return want, nil
+}
+
+// checkSum checks a file already in memory against SHA256SUMS.
+func checkSum(b []byte, name, sums string) error {
+	want, err := wantedSum(name, sums)
+	if err != nil {
+		return err
+	}
+	if h := sha256.Sum256(b); hex.EncodeToString(h[:]) != want {
+		return fmt.Errorf("%s's checksum doesn't match", name)
+	}
+	return nil
+}
+
+// checkSHA256 checks a file against the line for name in a SHA256SUMS file.
+func checkSHA256(path, name, sums string) (string, error) {
+	want, err := wantedSum(name, sums)
+	if err != nil {
+		return "", err
 	}
 	f, err := os.Open(path)
 	if err != nil {
