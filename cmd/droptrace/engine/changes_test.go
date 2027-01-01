@@ -106,7 +106,7 @@ func TestChangeLines(t *testing.T) {
 		Settings: map[string]string{"TARGETS": "1.1.1.1 Cloudflare", "OLD_KEY": "x"},
 		Secrets:  map[string]bool{"ALERT_1_URL": true, "WEB_PASSWORD_HASH": true}, SecretsFile: &fileStamp{Size: 10, Mod: 1}}
 	cur := &settingsRecord{Version: "v0.4.1-beta",
-		Settings: map[string]string{"TARGETS": "1.1.1.1 Cloudflare, 9.9.9.9 Quad9", "NEW_KEY": ""},
+		Settings: map[string]string{"TARGETS": "1.1.1.1 Cloudflare, 9.9.9.9 Quad9", "UPDATE_AUTO": ""},
 		Secrets:  map[string]bool{"ALERT_1_URL": true, "WEB_PASSWORD_HASH": false}, SecretsFile: &fileStamp{Size: 12, Mod: 2}}
 	notes := []config.ChangeNote{
 		{At: at.Unix(), How: config.ChangeUpdate, By: "paul"},
@@ -118,7 +118,7 @@ func TestChangeLines(t *testing.T) {
 		"saved from the command line by root at 2026-12-11 09:58",
 		"not saved through DropTrace", // TARGETS has no note
 		`TARGETS: "1.1.1.1 Cloudflare" → "1.1.1.1 Cloudflare, 9.9.9.9 Quad9"`,
-		"NEW_KEY: (empty) (new in this version)",
+		"UPDATE_AUTO: (empty) (new in this version)",
 		"OLD_KEY: was x (no longer a setting)",
 		"ALERT_1_URL: changed (a secret: not shown)",
 		"WEB_PASSWORD_HASH: cleared",
@@ -140,6 +140,24 @@ func TestChangeLines(t *testing.T) {
 	if !strings.Contains(got, "SETTINGS CHANGED since the last start (DropTrace's version changed: v0.5.1-beta → v0.6.0-beta):\n  WEB_SETTINGS: on (new in this version)") ||
 		strings.Contains(got, "not saved through DropTrace") {
 		t.Errorf("a setting new in the version:\n%s", got)
+	}
+
+	// Settings that are only recorded while they're set (#190): set and
+	// removed, whether or not the version changed too.
+	alert := map[string]string{"A": "1", "ALERT_1_TYPE": "ntfy", "EVENT_MY_RULE": "high | any target | down 30 s"}
+	for _, version := range []string{"v0.12.0-beta", "v0.13.0-beta"} {
+		without, with := &settingsRecord{Version: "v0.12.0-beta", Settings: map[string]string{"A": "1"}}, &settingsRecord{Version: version, Settings: alert}
+		got = strings.Join(changeLines(without, with, nil), "\n")
+		if !strings.Contains(got, "ALERT_1_TYPE: set to ntfy\n  EVENT_MY_RULE: set to \"high | any target | down 30 s\"") || strings.Contains(got, "new in this version") ||
+			!strings.Contains(got, "since the last start (not saved through DropTrace") {
+			t.Errorf("settings set for the first time on %s:\n%s", version, got)
+		}
+		with.Version, without.Version = "v0.12.0-beta", version
+		got = strings.Join(changeLines(with, without, nil), "\n")
+		if !strings.Contains(got, "ALERT_1_TYPE: removed (was ntfy)\n  EVENT_MY_RULE: removed (was ") || strings.Contains(got, "no longer a setting") ||
+			!strings.Contains(got, "since the last start (not saved through DropTrace") {
+			t.Errorf("settings removed on %s:\n%s", version, got)
+		}
 	}
 
 	// secrets.conf changed with no note: it says the file changed, not which.

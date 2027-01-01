@@ -20,6 +20,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 - With `UPDATE_CHECK` on, the service checks for updates whether or not its web page is on, and a check also reads the newer release's `release.json` from `github.com`, which redirects to `release-assets.githubusercontent.com`: allow both if you limit what DropTrace may reach ([Network lockdown](docs/network-lockdown.md), #147).
 - An install now records what installed it (`installed-by` beside the config), so DropTrace knows what should update it. An update adds it to an older install (#148).
 
+### Fixed
+
+- The system log's `SETTINGS CHANGED` no longer says "new in this version" of a setting that was only set for the first time, like a first alert channel's, or "no longer a setting" of one that was removed: it says `set to …` or `removed (was …)` (#190).
+
 ## v0.12.0-beta - 2027-01-01
 
 ### Added

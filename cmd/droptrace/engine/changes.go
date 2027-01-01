@@ -246,10 +246,14 @@ func settingsDiff(prev, cur *settingsRecord, notes []config.ChangeNote) (diffs, 
 		was, hadIt := prev.Settings[k]
 		now, hasIt := cur.Settings[k]
 		switch {
-		case !hadIt:
+		case !hadIt && cameOrWent(k, prev, cur):
 			diffs = append(diffs, fmt.Sprintf("%s: %s (new in this version)", k, showValue(now)))
-		case !hasIt:
+		case !hadIt:
+			diffs = append(diffs, fmt.Sprintf("%s: set to %s", k, showValue(now)))
+		case !hasIt && cameOrWent(k, prev, cur):
 			diffs = append(diffs, fmt.Sprintf("%s: was %s (no longer a setting)", k, showValue(was)))
+		case !hasIt:
+			diffs = append(diffs, fmt.Sprintf("%s: removed (was %s)", k, showValue(was)))
 		case was != now:
 			diffs = append(diffs, fmt.Sprintf("%s: %s → %s", k, showValue(was), showValue(now)))
 		default:
@@ -304,6 +308,25 @@ func settingsDiff(prev, cur *settingsRecord, notes []config.ChangeNote) (diffs, 
 	return diffs, keys
 }
 
+// cameOrWent says whether a setting only one of the two runs has came or
+// went with DropTrace's version, rather than being set or removed (#190):
+// alert channels' settings and event rules of the user's own are only
+// recorded while they're set.
+func cameOrWent(k string, prev, cur *settingsRecord) bool {
+	if prev.Version == "" || prev.Version == cur.Version {
+		return false
+	}
+	_, had := prev.Settings[k]
+	_, has := cur.Settings[k]
+	switch {
+	case has && !had:
+		return config.AlwaysHasValue(k)
+	case had && !has:
+		return !config.IsKnownKey(k)
+	}
+	return false
+}
+
 func anyNoted(noted map[string]bool, secrets map[string]bool) bool {
 	for k := range secrets {
 		if noted[k] {
@@ -349,18 +372,14 @@ func describeNote(n config.ChangeNote, how string) string {
 func howSaved(notes []config.ChangeNote, keys []string, prev, cur *settingsRecord) string {
 	covered := map[string]bool{}
 	var parts []string
-	if prev.Version != "" && prev.Version != cur.Version {
-		hit := false
-		for _, k := range keys {
-			_, had := prev.Settings[k]
-			_, has := cur.Settings[k]
-			if had != has {
-				covered[k], hit = true, true
-			}
+	byVersion := false
+	for _, k := range keys {
+		if cameOrWent(k, prev, cur) {
+			covered[k], byVersion = true, true
 		}
-		if hit {
-			parts = append(parts, "DropTrace's version changed: "+prev.Version+" → "+cur.Version)
-		}
+	}
+	if byVersion {
+		parts = append(parts, "DropTrace's version changed: "+prev.Version+" → "+cur.Version)
 	}
 	for _, n := range notes {
 		if n.How == config.ChangeUpdate {
