@@ -6,6 +6,10 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 ## Unreleased
 
+### Added
+
+- **DropTrace says when measuring the baseline again looks worthwhile.** When a target's typical latency has been at least 50% and 10 ms above its baseline, or as far below it, for 7 days in a row, or a target has no baseline of its own, the Overview shows what was measured, with **Re-measure** and **Keep this baseline**. `droptrace status` and `check` say the same, and a new event rule, `EVENT_REMEASURE_SUGGESTED` (info), is raised once per change. Nothing is measured again by itself ([Baseline](docs/configuration.md#baseline), #152).
+
 ### Changed
 
 - **Every baseline is kept, with its date.** The PDF's section 3 compares what was seen with each baseline in force in the period, and Details, the text summary and the AI export say when it changed. `droptrace check` lists the earlier ones. Reports also say that a latency or jitter limit typed as a number is used for the whole period ([Baseline](docs/configuration.md#baseline), #151).

@@ -175,9 +175,9 @@ func (m *Monitor) loadBaselineFile(t time.Time) {
 		m.Systemf(t, "WARNING %v", err)
 		return
 	}
-	first := m.Base == nil
+	same := m.Base == nil || m.Base.Measured == bl.Measured // the first, or only what is kept with it changed
 	m.Base, m.Coll = bl, nil
-	if !first {
+	if !same {
 		m.Systemf(t, "BASELINE loaded the new measurement from %s", time.Unix(bl.Measured, 0).Format("2006-01-02 15:04"))
 	}
 }

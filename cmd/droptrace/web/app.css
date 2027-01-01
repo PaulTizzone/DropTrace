@@ -584,6 +584,8 @@ input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; bor
 .baseline-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; }
 .baseline-strip .meter { flex: 1 1 160px; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
 .baseline-strip .meter div { height: 100%; background: var(--accent); }
+.remeasure { margin-top: 8px; }
+.remeasure-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ins-grid { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 24px; }
 .ins-grid h3 { font-size: 13px; margin: 0 0 8px; }
 .ins-grid h3:not(:first-child) { margin-top: 18px; }

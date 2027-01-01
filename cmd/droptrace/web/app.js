@@ -1011,6 +1011,29 @@ function renderBaseline(s) {
     parts.push(el("span", { class: "grow" }), el("button", { class: "btn small-btn", onclick: () => window.openRemeasure() }, b ? "Re-measure" : "Measure now"));
   box.hidden = !parts || s.stale;
   if (parts) box.replaceChildren(...parts);
+  renderRemeasure(s);
+}
+
+// renderRemeasure is the note that measuring again looks worthwhile (#152).
+let keptNote = ""; // hidden here at once: the monitor takes up to a minute
+function renderRemeasure(s) {
+  const box = $("#ov-remeasure"), r = s.remeasure;
+  const show = !!r && !!s.baseline && !s.stale && s.baseline_state !== "measuring" && r.text !== keptNote;
+  if (!r) keptNote = "";
+  box.hidden = !show;
+  if (!show) { box.dataset.text = ""; return; }
+  const can = canChange(s) && !!window.openRemeasure;
+  if (box.dataset.text === r.text + can) return; // a button being used stays as it is
+  box.dataset.text = r.text + can;
+  const keep = el("button", { class: "btn small-btn", onclick: async () => {
+    keep.disabled = true;
+    const res = await NT.native("keep-baseline", { data: { measured: s.baseline.measured, now: r.now } }).catch(e => ({ error: e.message }));
+    keep.disabled = false;
+    if (res.ok) { keptNote = r.text; box.hidden = true; box.dataset.text = ""; toast("Kept. You'll be told if the figures move again.", "good"); }
+    else if (res.error) toast("Not kept: " + res.error, "bad");
+  } }, "Keep this baseline");
+  box.replaceChildren(...[el("span", { text: r.text }),
+    can ? el("div", { class: "remeasure-btns" }, el("button", { class: "btn small-btn", onclick: () => window.openRemeasure() }, "Re-measure"), keep) : null].filter(Boolean));
 }
 
 function incidentRow(inc, drops, nowSec) {

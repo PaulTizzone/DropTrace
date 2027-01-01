@@ -64,6 +64,14 @@ func (bl *Baseline) Alone() *Baseline {
 	return &b
 }
 
+// measuredOnly is the baseline as one that was replaced: what was kept or said
+// about measuring again no longer matters.
+func (bl *Baseline) measuredOnly() *Baseline {
+	b := *bl
+	b.Earlier, b.Kept, b.Said = nil, nil, nil
+	return &b
+}
+
 // InForce lists the baselines in force between from and to, oldest first,
 // each with its part of it.
 func (bl *Baseline) InForce(from, to int64) []BaselineUse {
@@ -90,16 +98,16 @@ func (bl *Baseline) InForce(from, to int64) []BaselineUse {
 
 // replaces makes bl the baseline from now on, keeping the one it replaces.
 func (bl *Baseline) replaces(old *Baseline, now time.Time) {
-	bl.From, bl.Earlier = 0, nil
+	bl.From, bl.Earlier, bl.Kept, bl.Said = 0, nil, nil, nil
 	switch {
 	case old == nil:
 	case old.Measured == bl.Measured: // the same one saved again
-		bl.From, bl.Earlier = old.From, old.Earlier
+		bl.From, bl.Earlier, bl.Kept, bl.Said = old.From, old.Earlier, old.Kept, old.Said
 	default:
 		// From the next second, so that no entry already judged by the old
 		// one in the live view is judged by the new one in a report.
 		bl.From = now.Unix() + 1
-		bl.Earlier = append(append([]*Baseline(nil), old.Earlier...), old.Alone())
+		bl.Earlier = append(append([]*Baseline(nil), old.Earlier...), old.measuredOnly())
 	}
 }
 
@@ -139,7 +147,7 @@ func parseBaseline(path string, b []byte) (*Baseline, error) {
 	var earlier []*Baseline
 	for _, e := range bl.Earlier {
 		if e != nil {
-			earlier = append(earlier, e.Alone())
+			earlier = append(earlier, e.measuredOnly())
 		}
 	}
 	bl.Earlier = earlier

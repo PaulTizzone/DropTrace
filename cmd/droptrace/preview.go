@@ -362,7 +362,7 @@ func previewNative(a *web.App) http.Handler {
 				return
 			}
 			web.WriteJSON(rw, map[string]any{"ok": true, "changed": len(ch)})
-		case "save-baseline":
+		case "save-baseline", "keep-baseline":
 			var in map[string]any
 			decodeJSON(r, &in)
 			web.WriteJSON(rw, web.SaveRecordNative(what, in, cfgPath, true, false, nil))

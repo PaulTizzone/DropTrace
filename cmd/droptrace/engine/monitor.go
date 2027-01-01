@@ -102,6 +102,7 @@ type Monitor struct {
 	baseMod         time.Time          // baseline.json's time, to notice `droptrace setup` changing it
 	Coll            *collector         `json:"-"` // measuring the baseline
 	collRetry       time.Time          // when to try measuring again
+	week            remeasure          // whether measuring again looks worthwhile (remeasure.go)
 
 	Speed   *SpeedTests `json:"-"` // speed tests people ask for (speedservice.go), and scheduled ones (speedschedule.go)
 	traffic Traffic     // the latest, for the scheduled tests
@@ -762,7 +763,11 @@ func (m *Monitor) maintenance(t time.Time) {
 		m.Coll = NewCollector(t, analyser.BaselineFor(m.Cfg))
 		m.Systemf(t, "BASELINE measuring the connection for %s (trying again)", human.Dur(m.Coll.dur))
 	}
+	due := m.weekDue(t)
 	m.Mu.Unlock()
+	if due {
+		go m.checkWeek(t)
+	}
 }
 
 // ---- traceroutes ----
