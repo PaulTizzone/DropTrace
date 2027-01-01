@@ -31,7 +31,7 @@ It can only be changed on the computer itself: the web page shows these settings
 | `UPDATE_AUTO` | `off` | `security`: only releases that fix a security issue on your platform. `all`: every release. |
 | `UPDATE_WHEN` | `daily 03:00` | When to install: `now` (once found), `daily 03:00` or `weekly sun 03:00`, in the [logs' time zone](configuration.md#time-zone). It happens within the hour after. If the computer was off, soon after it's back. |
 | `UPDATE_SECURITY_NOW` | `on` | Install a security update once it's found, not at `UPDATE_WHEN`. |
-| `UPDATE_DELAY` | `3d` | How long a release must have been out (`0` to `30d`), so a bad one can be noticed and replaced: the newest release that old is installed. Never delays a security update. |
+| `UPDATE_DELAY` | `3d` | How long a release must have been out (`0`, no wait, to `30d`), so a bad one can be noticed and replaced: the newest release that old is installed. Never delays a security update. |
 
 It works whether or not `UPDATE_CHECK` is on. The settings used are the monitored profile's.
 
