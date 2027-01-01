@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,6 +77,20 @@ func TestRemeasureJobAndSave(t *testing.T) {
 	}
 	if bl, err := analyser.LoadBaseline(filepath.Join(dir, "logs")); err != nil || bl.Probes["internet"].Median != 12 {
 		t.Fatalf("saved baseline: %+v %v", bl, err)
+	}
+	// Keeping it, as the note's button does (#152).
+	keep := func(json string) int {
+		return CmdSaveRecord(cfgPath, "keep-baseline", []string{base64.RawURLEncoding.EncodeToString([]byte(json))})
+	}
+	bl, _ := analyser.LoadBaseline(filepath.Join(dir, "logs"))
+	if code := keep(fmt.Sprintf(`{"measured":%d,"now":{"t:1.1.1.1":31}}`, bl.Measured)); code != ApplyOK {
+		t.Errorf("keep-baseline: code %d", code)
+	}
+	if bl, _ := analyser.LoadBaseline(filepath.Join(dir, "logs")); bl.Kept["t:1.1.1.1"] != 31 {
+		t.Errorf("kept: %+v", bl)
+	}
+	if code := keep(`{"measured":1,"now":{"../x":31}}`); code != ApplyInvalid {
+		t.Errorf("a bad keep gave code %d", code)
 	}
 	if code := CmdSaveRecord(cfgPath, "save-baseline", []string{"not-base64!"}); code != ApplyInvalid {
 		t.Errorf("bad input gave code %d", code)

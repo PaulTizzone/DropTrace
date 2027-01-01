@@ -3,7 +3,6 @@
 package analyser
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"net"
@@ -16,7 +15,6 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
-	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
 // Dynamic setup measures the connection once, while it's healthy, and keeps
@@ -87,6 +85,11 @@ type Baseline struct {
 	Connection string               `json:"connection,omitempty"`
 	From       int64                `json:"from,omitempty"`    // when it came into force; 0 for the first, which covers the days before it too
 	Earlier    []*Baseline          `json:"earlier,omitempty"` // the ones it replaced, oldest first (baselines.go)
+
+	// Suggesting to measure again (remeasure.go), by probe key: the latency
+	// when someone chose to keep this baseline, and when the event was raised.
+	Kept map[string]float64 `json:"kept,omitempty"`
+	Said map[string]float64 `json:"said,omitempty"`
 }
 
 // targetPings is the fewest pings any internet target got while measuring.
@@ -123,17 +126,7 @@ func saveBaseline(logDir string, bl *Baseline, now time.Time) error {
 		return fmt.Errorf("couldn't read the baseline it replaces, which has to be kept: %w", err)
 	}
 	bl.replaces(old, now)
-	bl.Format = config.StateFormat
-	b, err := json.MarshalIndent(bl, "", "  ")
-	if err != nil {
-		return err
-	}
-	// This can run as root or an administrator, in a folder the service's
-	// user can change: no write follows a link (platform/nofollow.go, #30).
-	if err := platform.CheckLogFolder(logDir); err != nil {
-		return err
-	}
-	return platform.WriteNewThenReplace(BaselinePath(logDir), append(b, '\n'), 0o640)
+	return writeBaseline(logDir, bl)
 }
 
 // limit is the baseline's high or severe latency for a subject, or 0.

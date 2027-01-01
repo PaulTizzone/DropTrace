@@ -146,7 +146,7 @@ func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		out = s.profile(r.Context(), in, by)
 	case "mfa-start", "mfa-verify", "mfa-codes", "mfa-save", "mfa-off":
 		out = s.mfaStep(r, what, in)
-	case "save-baseline":
+	case "save-baseline", "keep-baseline":
 		out = SaveRecordNative(what, in, s.a.Path(), true, false, nil)
 	case "test-ping":
 		ip := net.ParseIP(strings.Trim(str("ip"), "[] "))
@@ -227,10 +227,10 @@ func (s *webSaver) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 }
 
 // printNative: what the page may ask for besides saving settings, in Docker
-// as anywhere: the tests, and Re-measure's baseline, which the service saves
-// in its own log folder.
+// as anywhere: the tests, and Re-measure's baseline (or keeping the one there is), which
+// the service saves in its own log folder.
 func printNative(what string) bool {
-	return what == "save-baseline" || strings.HasPrefix(what, "test-")
+	return what == "save-baseline" || what == "keep-baseline" || strings.HasPrefix(what, "test-")
 }
 
 // pageValues are the Settings page's values in a request.

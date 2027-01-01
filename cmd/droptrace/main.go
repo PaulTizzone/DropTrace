@@ -141,7 +141,7 @@ More: https://github.com/PaulTizzone/droptrace
 // does only these, and only on a profile's config in the system's config
 // folder: a program running as the person can't use the admin prompt to do
 // anything else as root (write other files, read another config).
-var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "save-diagnostics": true, "profile": true, "test-alert": true, "update": true, "logs-access": true}
+var pkexecCommands = map[string]bool{"apply-config": true, "service-control": true, "cleanup": true, "save-baseline": true, "keep-baseline": true, "save-diagnostics": true, "profile": true, "test-alert": true, "update": true, "logs-access": true}
 
 func pkexecAllowed(cfgPath string, rest []string) error {
 	if len(rest) == 0 || !pkexecCommands[rest[0]] {
@@ -331,6 +331,9 @@ func cmdStatus(cfgPath string) int {
 	if st.PublicIP != "" {
 		fmt.Printf("Public IP: %s\n", st.PublicIP)
 	}
+	if st.Remeasure != nil {
+		fmt.Printf("Baseline:  %s\n", st.Remeasure.Text)
+	}
 	if st.Clock == 0 {
 		fmt.Printf("Clock:     NOT synchronised (%s)\n", st.ClockWhy)
 	} else if st.Clock == -1 && st.ClockWhy != "" {
@@ -396,6 +399,9 @@ func cmdCheck(cfgPath string) int {
 		case bl != nil:
 			fmt.Println("Baseline (\"auto\" latency and jitter limits come from it; \"droptrace setup\" measures again):")
 			fmt.Println(bl.Describe() + bl.HistoryText())
+			if st, fresh := engine.ReadStatus(cfg.LogDir); fresh && st.Remeasure != nil {
+				fmt.Printf("%s\n\n", st.Remeasure.Text)
+			}
 		case err != nil && !os.IsNotExist(err):
 			fmt.Printf("Baseline: %v\n\n", err)
 		case cfg.DynamicSetup:

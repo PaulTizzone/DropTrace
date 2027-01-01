@@ -66,6 +66,7 @@ type StatusSnapshot struct {
 	Incidents     []logstore.Rec        `json:"incidents"` // incidents still going
 	Notes         []analyser.Note       `json:"notes"`     // the latest alert notes, for desktop notifications
 	Baseline      *analyser.Baseline    `json:"baseline,omitempty"`
+	Remeasure     *analyser.Remeasure   `json:"remeasure,omitempty"`      // measuring again looks worthwhile
 	BaseState     string                `json:"baseline_state,omitempty"` // measuring, postponed, off
 	BaseAt        int64                 `json:"baseline_at,omitempty"`    // measuring: when it finishes; postponed: when it tries again
 	BaseSecs      int64                 `json:"baseline_secs,omitempty"`  // measuring: how long it takes in all
@@ -143,7 +144,7 @@ func (m *Monitor) Snapshot() StatusSnapshot {
 		s.Wifi = &w
 	}
 	s.Ongoing, s.Incidents, s.Notes, s.Recent = an.Open, an.Incidents, an.Notes, an.Recent
-	s.Baseline = m.Base.Alone()
+	s.Baseline, s.Remeasure = m.Base.Alone(), m.suggestion()
 	switch {
 	case m.Coll != nil:
 		s.BaseState, s.BaseAt, s.BaseSecs = "measuring", m.Coll.start.Add(m.Coll.dur).Unix(), int64(m.Coll.dur.Seconds())

@@ -435,7 +435,8 @@ func PayloadArg(arg string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(arg)
 }
 
-// CmdSaveRecord is `save-baseline B64`, which the desktop app runs through
+// CmdSaveRecord is `save-baseline B64` or `keep-baseline B64` (an
+// analyser.Keep, #152), which the desktop app runs through
 // the admin prompt. The JSON comes as payloadArg
 // reads it. Exit codes as apply-config.
 func CmdSaveRecord(cfgPath, what string, opts []string) int {
@@ -462,13 +463,25 @@ func CmdSaveRecord(cfgPath, what string, opts []string) int {
 			fmt.Fprintln(os.Stderr, about.Name+":", err)
 			return ApplyWriteFailed
 		}
+	case "keep-baseline":
+		var k analyser.Keep
+		if json.Unmarshal(b, &k) != nil {
+			return ApplyInvalid
+		}
+		if err := analyser.KeepBaseline(cfg.LogDir, k); err != nil {
+			fmt.Fprintln(os.Stderr, about.Name+":", err)
+			if errors.Is(err, analyser.ErrBadKeep) {
+				return ApplyInvalid
+			}
+			return ApplyWriteFailed
+		}
 	default:
 		return ApplyInvalid
 	}
 	return ApplyOK
 }
 
-// SaveRecordNative answers the page's native "save-baseline": directly in
+// SaveRecordNative answers the page's native "save-baseline" and "keep-baseline": directly in
 // user mode, otherwise through asAdmin (one
 // prompt). viewer is true when the app is only showing a system service.
 func SaveRecordNative(what string, in map[string]any, cfgPath string, direct, viewer bool, asAdmin func(args ...string) (int, error)) map[string]any {
