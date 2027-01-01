@@ -12,6 +12,7 @@ import (
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/human"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
@@ -170,6 +171,44 @@ func askWebLoginAtInstall(cfgPath string, overrides map[string]string) {
 		overrides["WEB_USER"] = user
 		overrides[config.PlainPasswordKey] = pw
 	}
+}
+
+// askUpdateCheckAtInstall (#147): a new install with someone at a terminal
+// asks whether to check for updates. An install that already has settings,
+// one given UPDATE_CHECK, and one with no terminal (a script, an RMM) aren't
+// asked, and it stays as it is: off, unless set.
+func askUpdateCheckAtInstall(cfgPath string, overrides map[string]string) {
+	if _, given := overrides["UPDATE_CHECK"]; given || human.FileExists(cfgPath) {
+		return
+	}
+	in, out, closeIt, ok := installTerminal()
+	if !ok {
+		return
+	}
+	defer closeIt()
+	if askUpdateCheck(in, out) {
+		overrides["UPDATE_CHECK"] = "on"
+	}
+}
+
+// askUpdateCheck asks on a terminal. Enter is yes; input that ends is no.
+func askUpdateCheck(in io.Reader, out io.Writer) bool {
+	fmt.Fprintln(out, "\nIt asks GitHub for the latest release every six hours. Nothing is installed without you.")
+	r := bufio.NewReader(in)
+	for try := 0; try < 3; try++ {
+		fmt.Fprint(out, "Check for updates and warn about security fixes? [Y/n] ")
+		line, err := r.ReadString('\n')
+		if err != nil {
+			break
+		}
+		switch strings.ToLower(strings.TrimSpace(line)) {
+		case "", "y", "yes":
+			return true
+		case "n", "no":
+			return false
+		}
+	}
+	return false
 }
 
 // installTerminal is openTerminal; tests swap it so they never wait on a

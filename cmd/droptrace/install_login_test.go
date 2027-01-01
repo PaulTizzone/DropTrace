@@ -113,3 +113,38 @@ func TestAskWebLoginAtInstall(t *testing.T) {
 		t.Fatal("a login already set shouldn't be asked for again")
 	}
 }
+
+// #147: a new install at a terminal asks about update checks, Enter being
+// yes; a silent one, and one with settings already, stay as they are.
+func TestAskUpdateCheckAtInstall(t *testing.T) {
+	for typed, want := range map[string]bool{"\n": true, "y\n": true, "YES\n": true, "n\n": false, "No\n": false, "what\nn\n": false, "what\n\n": true, "a\nb\nc\n": false, "": false} {
+		if got := askUpdateCheck(strings.NewReader(typed), io.Discard); got != want {
+			t.Errorf("%q: %v, want %v", typed, got, want)
+		}
+	}
+	old := installTerminal
+	t.Cleanup(func() { installTerminal = old })
+	typed := ""
+	installTerminal = func() (*os.File, io.Writer, func(), bool) {
+		if typed == "" {
+			return nil, nil, nil, false
+		}
+		return fakeTerminal(t, typed), io.Discard, func() {}, true
+	}
+	path := filepath.Join(t.TempDir(), config.FileCore)
+	ask := func(o map[string]string) string { askUpdateCheckAtInstall(path, o); return o["UPDATE_CHECK"] }
+	if got := ask(map[string]string{}); got != "" {
+		t.Errorf("no terminal: %q", got)
+	}
+	typed = "\n"
+	if got := ask(map[string]string{}); got != "on" {
+		t.Errorf("Enter at a terminal: %q", got)
+	}
+	if got := ask(map[string]string{"UPDATE_CHECK": "off"}); got != "off" {
+		t.Errorf("given on the command line: %q", got)
+	}
+	os.WriteFile(path, nil, 0o600)
+	if got := ask(map[string]string{}); got != "" {
+		t.Errorf("an install with settings: %q", got)
+	}
+}

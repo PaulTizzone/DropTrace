@@ -340,6 +340,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 	how := config.ChangeUpdate
 	if !updating {
 		how = config.ChangeInstall
+		askUpdateCheckAtInstall(cfgPath, overrides)
 		askWebLoginAtInstall(cfgPath, overrides)
 	}
 	if code := configure(cfgPath, overrides, "", how); code != 0 {
