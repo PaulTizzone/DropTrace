@@ -9,6 +9,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 ### Changed
 
 - **Every baseline is kept, with its date.** The PDF's section 3 compares what was seen with each baseline in force in the period, and Details, the text summary and the AI export say when it changed. `droptrace check` lists the earlier ones. Reports also say that a latency or jitter limit typed as a number is used for the whole period ([Baseline](docs/configuration.md#baseline), #151).
+- **Desktop notifications start at High**, not Medium, on a new install or profile (`NOTIFY_SEVERITY`), as alert channels already do. Medium events, such as repeated latency spikes, are still logged, open incidents and are in reports. An `events.conf` you already have keeps its setting ([Alerts](docs/dashboard.md#alerts), #182).
 - The TrueNAS SCALE guide turns on DropTrace's own update banner (`DT_UPDATE_CHECK`, optional), as TrueNAS doesn't always show that a custom app has an update ([TrueNAS SCALE](docs/truenas.md), #174).
 
 ### Fixed

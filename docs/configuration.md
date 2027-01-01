@@ -168,7 +168,7 @@ In `events.conf`. Every event is logged whatever its severity; these decide whic
 
 | Setting | Default | What it does |
 |---|---|---|
-| `NOTIFY_SEVERITY` | `medium` | *Desktop apps:* notifications for events of this severity or worse: `info`, `low`, `medium`, `high`, `critical`, or `off`. |
+| `NOTIFY_SEVERITY` | `high` | *Desktop apps:* notifications for events of this severity or worse: `info`, `low`, `medium`, `high`, `critical`, or `off`. |
 
 ### Alert channels
 

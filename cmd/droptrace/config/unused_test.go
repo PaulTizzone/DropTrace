@@ -17,7 +17,7 @@ func TestUnusedSettings(t *testing.T) {
 		t.Skip("the desktop app's build uses UPDATE_CHECK")
 	}
 	vals := map[string]string{
-		"UPDATE_CHECK": "on", "NOTIFY_SEVERITY": "medium", // changed / left at its default
+		"UPDATE_CHECK": "on", "NOTIFY_SEVERITY": "high", // changed / left at its default
 		"TRACE_EVERY": "600", "HOP_COUNT": "AUTO", "WEB_FIREWALL": "on",
 	}
 	unused := func() []string {
