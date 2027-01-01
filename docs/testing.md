@@ -102,7 +102,7 @@ Once it's published, before the release counts as done:
 
 These are built for, and checked by CI or reasoning where they can be, but nobody has run them:
 
-- **Linux:** openSUSE and SLES, Alpine (OpenRC), Void (runit), Devuan and other SysV systems, Proxmox LXC containers, the desktop app on GNOME, XFCE and Cinnamon, ARM boards (Raspberry Pi), user mode and Flatpak (no Flatpak built yet).
+- **Linux:** openSUSE and SLES, Alpine (OpenRC), Void (runit), Devuan and other SysV systems (on all three, only installing, starting and recording have been tried, in containers), Proxmox LXC containers, the desktop app on GNOME, XFCE and Cinnamon, ARM boards (Raspberry Pi), user mode and Flatpak (no Flatpak built yet).
 - **Windows:** Windows 10, Server 2016, 2019 and 2025, Server Core, ARM64; Huntress and Defender for Endpoint alongside it (the MSP pilot's lab, not ours).
 - **macOS:** the programs aren't supported yet ([below](#macos)).
 

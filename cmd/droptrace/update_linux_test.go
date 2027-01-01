@@ -18,6 +18,7 @@ func TestServiceConfigArgFound(t *testing.T) {
 		"systemd": systemdUnitText(" --config "+cfg, true),
 		"sysv":    sysvScriptText("/usr/local/bin/droptrace", " --config "+cfg, true),
 		"sysv su": sysvScriptText("/usr/local/bin/droptrace", " --config "+cfg, false),
+		"openrc":  openrcScriptText("/usr/local/lib/droptrace/droptrace-service", " --config "+cfg, true),
 		"runit":   "#!/bin/sh\nexec 2>&1\nexec chpst -u droptrace:droptrace /usr/local/lib/droptrace/droptrace-service service --config " + cfg + "\n",
 	} {
 		m := serviceConfigArg.FindStringSubmatch(text)

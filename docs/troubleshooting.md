@@ -60,6 +60,14 @@ Or run it as root (comment `user:` out again). More: [Wiki](https://github.com/P
 
 **Fix:** set Network adapter to Automatic, or update to a later version. DropTrace was sending the lookup out through the adapter, which can't reach a DNS server on the computer itself. More: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#your-usual-dns-server-failing-stays-on-with-a-network-adapter-picked).
 
+## OpenRC (Alpine): the service runs, but nothing is recorded
+
+**You see:** `droptrace status` says `Service: running` but `Monitor: not recording right now`, in v0.12.0-beta and earlier, on Alpine, Gentoo or Artix with OpenRC.
+
+**Cause:** the service couldn't make its own output log in `/var/log`.
+
+**Fix:** update to a later version (run `install.sh` again). To repair an older one without updating: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#openrc-alpine-the-service-runs-but-nothing-is-recorded).
+
 ## Linux desktop app: "This account can't read DropTrace's logs yet"
 
 **You see** a grey tray icon and an empty dashboard with "can't read DropTrace's logs yet" or "Log out and back in to see DropTrace's logs".
