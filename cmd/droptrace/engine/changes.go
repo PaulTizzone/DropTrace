@@ -124,6 +124,9 @@ func (m *Monitor) logChanges(now time.Time) {
 		for _, line := range lines {
 			m.Systemf(now, "%s", line)
 		}
+		if cond, text := autoUpdateEnded(prev.Version, cur.Version, lastUpdate(notes)); cond != "" {
+			m.signal(now, config.WatchSystem, cond, false, true, text)
+		}
 		if movedFrom != "" {
 			// The folder the logs moved from says where they went, and its
 			// record goes: it's this folder's now.
@@ -164,6 +167,13 @@ func changeLines(prev, cur *settingsRecord, notes []config.ChangeNote) []string 
 	if diffs, keys := settingsDiff(prev, cur, notes); len(diffs) > 0 {
 		out = append(out, "SETTINGS CHANGED since the last start ("+howSaved(notes, keys, prev, cur)+"):\n"+human.Indent(strings.Join(diffs, "\n")))
 	}
+	// Automatic updates that failed with no service left running to be told:
+	// more than one, when the next release failed too.
+	for _, n := range notes {
+		if n.How == config.ChangeUpdate && n.Failed != "" && !n.Reported {
+			out = append(out, fmt.Sprintf("UPDATE FAILED DropTrace %s → %s (%s): %s", n.Version, n.To, describeNote(n, updateHow(n)), UpdateFailReasons[n.Failed]))
+		}
+	}
 	up := lastUpdate(notes)
 	switch {
 	case prev.Version == "":
@@ -179,10 +189,24 @@ func changeLines(prev, cur *settingsRecord, notes []config.ChangeNote) []string 
 	case up == nil:
 	case up.To == cur.Version:
 		out = append(out, fmt.Sprintf("REINSTALLED DropTrace %s (%s)", cur.Version, describeNote(*up, updateHow(*up))))
-	case !up.Reported:
+	case !up.Reported && up.Failed == "":
 		out = append(out, fmt.Sprintf("UPDATE FAILED DropTrace %s → %s (%s): DropTrace started again on %s", up.Version, up.To, describeNote(*up, updateHow(*up)), cur.Version))
 	}
 	return out
+}
+
+// autoUpdateEnded is the event for an automatic update (#148) that ended
+// with this start: installed, or failed with the service started again on
+// the old version. "" for none, and for one that's been told already.
+func autoUpdateEnded(was, is string, up *config.ChangeNote) (cond, text string) {
+	switch {
+	case up == nil || up.From != config.UpdateFromAuto || up.Reported || up.Failed != "":
+	case was != is && up.To == is:
+		return config.CondUpdateInstalled, "DropTrace was updated from " + was + " to " + is + " by itself (UPDATE_AUTO)"
+	case was == is && up.To != is:
+		return config.CondUpdateFailed, UpdateFailedText(up.Version, up.To, "installer")
+	}
+	return "", ""
 }
 
 // lastUpdate is the newest note an update left before its installer ran
@@ -203,6 +227,8 @@ func updateHow(n config.ChangeNote) string {
 		return "from the desktop app's Install update"
 	case config.UpdateFromCommand:
 		return "from the command line (droptrace update)"
+	case config.UpdateFromAuto:
+		return "automatically"
 	}
 	return changeHow[config.ChangeUpdate]
 }

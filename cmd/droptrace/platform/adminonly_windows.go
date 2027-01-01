@@ -10,7 +10,28 @@ import (
 	"unsafe"
 )
 
-var procGetNamedSecurityInfoW = modAdvapi32.NewProc("GetNamedSecurityInfoW")
+var (
+	procGetNamedSecurityInfoW = modAdvapi32.NewProc("GetNamedSecurityInfoW")
+	procGetSecurityInfo       = modAdvapi32.NewProc("GetSecurityInfo")
+)
+
+// MadeByAdmin says whether an open file's owner is SYSTEM or the
+// Administrators group: whoever makes a file as anyone else owns it, and
+// giving it to either needs a right only administrators have.
+func MadeByAdmin(f *os.File) bool {
+	var owner, sd uintptr
+	r, _, _ := procGetSecurityInfo.Call(f.Fd(), seFileObject, ownerSecurityInfo,
+		uintptr(unsafe.Pointer(&owner)), 0, 0, 0, uintptr(unsafe.Pointer(&sd)))
+	if r != 0 || sd == 0 {
+		return false
+	}
+	defer syscall.LocalFree(syscall.Handle(sd))
+	if owner == 0 {
+		return false
+	}
+	o, err := (*syscall.SID)(WinPtr(owner)).String()
+	return err == nil && adminSIDs[o]
+}
 
 const (
 	seFileObject          = 1

@@ -126,7 +126,10 @@ const (
 	CondWebLockout   = "web login locked out"
 	CondRemeasure    = "re-measure suggested"
 
-	CondSecurityUpdate = "security update available"
+	CondSecurityUpdate  = "security update available"
+	CondUpdateInstalled = "update installed"
+	CondUpdateFailed    = "update failed"
+	CondUpdateHeld      = "update held back"
 )
 
 // phraseWatches says which watches each fixed phrase makes sense for.
@@ -143,7 +146,10 @@ var phraseWatches = map[string][]string{
 	CondWebLockout:   {WatchSystem},
 	CondRemeasure:    {WatchSystem},
 
-	CondSecurityUpdate: {WatchSystem},
+	CondSecurityUpdate:  {WatchSystem},
+	CondUpdateInstalled: {WatchSystem},
+	CondUpdateFailed:    {WatchSystem},
+	CondUpdateHeld:      {WatchSystem},
 }
 
 // Latency and jitter limits can name LATENCY_HIGH, LATENCY_SEVERE or
@@ -674,6 +680,12 @@ func (r Rule) sentence() string {
 		what = "suggests measuring the baseline again"
 	case CondSecurityUpdate:
 		what = "finds a newer release that fixes a security issue"
+	case CondUpdateInstalled:
+		what = "has been updated by itself"
+	case CondUpdateFailed:
+		what = "fails to update by itself"
+	case CondUpdateHeld:
+		what = "holds back an update it can't install by itself"
 	default:
 		what = c.Kind
 	}

@@ -75,7 +75,7 @@ Every control that isn't met, with its workaround. Details are in the notes unde
 | AC1, CS2, VW1 Allowed by application control | All | 🟡 | Allow by hash (Docker: by digest), or sign it yourself. `install.ps1` is unsigned: deploy the MSI instead |
 | VW2 Viewer runs from a protected folder | Viewer | 🟡 | Copy it to a protected folder, or use `droptrace viewer` from an installed edition |
 | PA1, CS1 Found by scanners | Linux programs | 🟡 | Scan the Go binary (Trivy, Grype, govulncheck), or collect `droptrace version` with your RMM |
-| PA3 Fixes within patch timeframes | All | 🟡 | Watch releases and advisories; build a fix yourself, turn off what's affected, or remove it |
+| PA3 Fixes within patch timeframes | All | 🟡 | Turn on [automatic security updates](automatic-updates.md) or `UPDATE_CHECK`'s alert, or watch releases and advisories; build a fix yourself, turn off what's affected, or remove it |
 | MF2, MF3, WA6 MFA on the web page | Server, Docker | 🟡 | Turn on two-step sign-in (a code from an app); where phishing-resistant MFA is needed, keep it off or behind a reverse proxy with it |
 | RA1 Service least privilege | Docker | 🟡 | A dedicated host, or the server edition on the host |
 | RA3 Administrator prompt shows what changes | GUI | 🟡 | `TRAY=0` and `droptrace set` as an administrator; approve only prompts you started |

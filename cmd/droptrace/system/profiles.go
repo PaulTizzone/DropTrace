@@ -68,7 +68,12 @@ func ProfileImport(name string, fill func(cfgPath, logDir string) error) (string
 		logDir = cfg.LogDir
 	}
 	_, statErr := os.Stat(logDir)
-	if err := fill(path, logDir); err != nil {
+	auto := config.AutoUpdateValues(path) // this install's: never what the export says
+	err = fill(path, logDir)
+	if err == nil {
+		err = config.SaveConfigSet(path, auto, false)
+	}
+	if err != nil {
 		os.RemoveAll(filepath.Dir(path))
 		if os.IsNotExist(statErr) {
 			os.RemoveAll(logDir)

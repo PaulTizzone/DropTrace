@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/about"
@@ -42,6 +43,9 @@ const updateUsage = `  update [--check] [--yes] [--reinstall]
 `
 
 func cmdUpdate(cfgPath string, opts []string) int {
+	if len(opts) == 1 && opts[0] == "--auto" { // the updater's timer (#148)
+		return cmdUpdateAuto(cfgPath)
+	}
 	var o updateOpts
 	for _, a := range opts {
 		switch a {
@@ -93,11 +97,15 @@ func cmdUpdate(cfgPath string, opts []string) int {
 		}
 		return 0
 	}
-	if text := elsewhere; text != "" {
-		fmt.Print("\n" + text)
+	if elsewhere != "" {
+		fmt.Print("\n" + elsewhere)
 		return 1
 	}
 	if !updateAsAdmin() {
+		return 1
+	}
+	if by := update.InstalledByOther(); by != "" {
+		fmt.Printf("\nDropTrace was installed with %s, which has to do the updating.\n", by)
 		return 1
 	}
 	verb := "Install"
@@ -108,6 +116,11 @@ func cmdUpdate(cfgPath string, opts []string) int {
 		fmt.Println("Nothing was changed.")
 		return 1
 	}
+	unlock, ok, err := lockUpdates()
+	if !ok {
+		return anotherUpdate(err)
+	}
+	defer unlock()
 	// The desktop app logged UPDATE STARTED itself before asking for the
 	// administrator (pkexec), so it isn't logged twice.
 	if updateFrom() == engine.UpdateFromCommand {
@@ -157,7 +170,7 @@ func updateFrom() string {
 // noteUpdateStep asks the service to put a step of this update in the
 // system log (UPDATE STARTED, UPDATE FAILED). Best-effort, like
 // noteUpdateCheck. What the update ended in is told when the service next
-// starts, from the note updateNote leaves.
+// starts, from the note the install leaves (config.NoteUpdate).
 func noteUpdateStep(step, to, reason string) {
 	noteUpdateStepFrom(updateFrom(), step, to, reason)
 }
@@ -180,29 +193,81 @@ func requestsDir() string {
 	return dir
 }
 
-// updateFailed logs why the update failed and says so, then exits.
-func updateFailed(to, reason, format string, a ...any) {
-	noteUpdateStep(engine.UpdateFailed, to, reason)
-	platform.Die(format, a...)
+// programVersion is the version a program says it is, or "".
+func programVersion(bin string) string {
+	out, err := exec.Command(bin, "version").Output() // #nosec G204 -- the installed program, a fixed argument, no shell
+	if err != nil {
+		return ""
+	}
+	return versionSaid(out)
 }
 
-// updateNote leaves the note the service reads at its next start, to say
-// whether the update installed (UPDATED, REINSTALLED, UPDATE FAILED), just
-// before the installer runs. It returns the note's time for
-// installerFailed.
-func updateNote(cfgPath, to string) int64 {
-	return config.NoteUpdate(cfgPath, updateFrom(), to, platform.ChangedBy())
+// versionSaid is the version in `droptrace version`'s output, or "".
+func versionSaid(out []byte) string {
+	if f := strings.Fields(string(out)); len(f) > 1 {
+		return f[1]
+	}
+	return ""
 }
 
-// installerFailed logs that the installer stopped: straight away when the
-// service is running to hear it (and the note says so, so the next start
-// doesn't say it again), or else at the next start, from the note.
-func installerFailed(cfgPath string, at int64, to, reason string) {
-	if platform.ServiceStateText() != "running" {
+// isVersion refuses a downloaded program that isn't the version its release
+// says: SHA256SUMS names no version, so an older release's files, signed and
+// all, could be put up as a newer one's. (Windows Installer refuses an older
+// MSI itself, and an MSI's file name has its version.)
+func isVersion(got, want string) error {
+	if got != want {
+		return fmt.Errorf("the release's files are DropTrace %q, not %s", got, want)
+	}
+	return nil
+}
+
+// updatedBy names who ran an update, for its note: nobody did an automatic
+// one.
+func updatedBy(from string) string {
+	if from == engine.UpdateFromAuto {
+		return ""
+	}
+	return platform.ChangedBy()
+}
+
+// updateFailure is why an update didn't install.
+type updateFailure struct {
+	reason string // a key of engine.UpdateFailReasons
+	err    error  // what to say where it ran
+	// The note left for the service's next start (config.NoteUpdate), when
+	// the installer had started: beside which config, and when.
+	cfgPath string
+	noted   int64
+}
+
+func (f *updateFailure) Error() string { return f.err.Error() }
+
+// tell logs why an update to version to failed. Once the installer has
+// started, that's straight away only when the service is running to hear it
+// (and the note says so, so the next start doesn't say it again), or else at
+// the next start, from the note.
+func (f *updateFailure) tell(to string) {
+	if f.noted == 0 {
+		noteUpdateStep(engine.UpdateFailed, to, f.reason)
 		return
 	}
-	noteUpdateStep(engine.UpdateFailed, to, reason)
-	config.MarkUpdateReported(cfgPath, at)
+	if platform.ServiceStateText() == "running" {
+		noteUpdateStep(engine.UpdateFailed, to, f.reason)
+		config.MarkUpdateReported(f.cfgPath, f.noted)
+	}
+}
+
+// updateLockName is the lock file in the updates folder (lockUpdates).
+const updateLockName = "lock"
+
+// anotherUpdate says an update is being installed already.
+func anotherUpdate(err error) int {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: can't start an update: %v\n", about.Name, err)
+	} else {
+		fmt.Fprintf(os.Stderr, "%s: another update is being installed now, so nothing was done. Try again in a few minutes.\n", about.Name)
+	}
+	return 1
 }
 
 // updatedText is the closing line of an update, or of a reinstall of the

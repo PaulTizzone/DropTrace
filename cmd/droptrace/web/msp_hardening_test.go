@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -74,34 +75,56 @@ func TestLogLinksIgnored(t *testing.T) {
 	}
 }
 
-// Every installer setting the MSI passes on is a known, non-secret setting, and
-// every non-secret setting the MSI declares is passed on.
-func TestMSIProperties(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "droptrace.wxs"))
+// droptraceWXS is the MSI's source.
+func droptraceWXS(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "packaging", "windows", "droptrace.wxs"))
 	if err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
-	wxs := string(b)
-	for _, key := range []string{"WEB_PASSWORD", "WEB_PASSWORD_HASH", "ALERT_1_URL"} {
-		if strings.Contains(wxs, "["+key+"]") || strings.Contains(wxs, `Property Id="`+key+`"`) {
-			t.Errorf("the MSI must not take the secret %s", key)
+	return b
+}
+
+// Every installer setting the MSI passes on is a known, non-secret setting, and
+// every setting the MSI declares is passed on.
+func TestMSIProperties(t *testing.T) {
+	wxs := string(droptraceWXS(t))
+	passed := map[string]bool{}
+	for _, m := range regexp.MustCompile(`&quot;([A-Z0-9_]+)=\[([A-Z0-9_]+)\]&quot;`).FindAllStringSubmatch(wxs, -1) {
+		if m[1] != m[2] {
+			t.Errorf("the MSI passes %s on as %s", m[2], m[1])
+		}
+		passed[m[1]] = true
+	}
+	declared := map[string]bool{}
+	for _, m := range regexp.MustCompile(`Property Id="([A-Z0-9_]+)"[^>]* Secure="yes"`).FindAllStringSubmatch(wxs, -1) {
+		declared[m[1]] = true
+	}
+	own := map[string]bool{"CONFIG_FILE": true, "START_SERVICE": true, "INSTALLED_BY": true, "TRAY": true, "SERVICE_ACCOUNT": true, "PURGE": true}
+	for k := range passed {
+		if !declared[k] {
+			t.Errorf("the MSI passes on %s, which isn't a property an administrator can set", k)
+		}
+		if !own[k] && (!config.IsKnownKey(k) || config.IsSecretKey(k)) {
+			t.Errorf("the MSI passes on %s, which isn't a setting it may take", k)
 		}
 	}
-	for _, key := range []string{"WEB_NO_LOGIN", "WEB_SETTINGS", "LOGS_READABLE_BY", "DNS_SERVERS"} {
-		if !strings.Contains(wxs, key+"=["+key+"]") || !strings.Contains(wxs, `Property Id="`+key+`"`) {
-			t.Errorf("the MSI should take %s", key)
+	for k := range declared {
+		if !passed[k] && !own[k] {
+			t.Errorf("the MSI declares %s but never passes it on", k)
+		}
+	}
+	for _, k := range []string{"WEB_NO_LOGIN", "WEB_SETTINGS", "LOGS_READABLE_BY", "DNS_SERVERS", "INSTALLED_BY", "UPDATE_AUTO", "UPDATE_WHEN", "UPDATE_SECURITY_NOW", "UPDATE_DELAY"} {
+		if !passed[k] {
+			t.Errorf("the MSI should take %s", k)
 		}
 	}
 }
 
 // The MSI's source must stay valid XML: WiX refuses a comment holding "--".
 func TestMSISourceIsXML(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "droptrace.wxs"))
-	if err != nil {
-		t.Skip(err)
-	}
 	var v struct{}
-	if err := xml.Unmarshal(b, &v); err != nil {
+	if err := xml.Unmarshal(droptraceWXS(t), &v); err != nil {
 		t.Fatal(err)
 	}
 }

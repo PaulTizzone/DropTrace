@@ -6,17 +6,18 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 |---|---|---|
 | 1 | [The scripts and RMM scripts aren't available yet](#the-scripts-and-rmm-scripts-arent-available-yet) | Temporary |
 | 2 | [The desktop app's update isn't checked for a publisher](#the-desktop-apps-update-isnt-checked-for-a-publisher) | Temporary, until releases are signed |
-| 3 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
-| 4 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned before v1.0 |
-| 5 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
-| 6 | [The web page's second step isn't phishing-resistant](#the-web-pages-second-step-isnt-phishing-resistant) | By design |
-| 7 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
-| 8 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
-| 9 | [Uninstalling leaves what's in each person's own folders](#uninstalling-leaves-whats-in-each-persons-own-folders) | By design |
-| 10 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
-| 11 | [Docker needs host networking, and runs as root inside by default](#docker-needs-host-networking-and-runs-as-root-inside-by-default) | By design |
-| 12 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
-| 13 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
+| 3 | [Automatic updates: what they rely on, and a line that's always faulty](#automatic-updates-what-they-rely-on-and-a-line-thats-always-faulty) | By design; the publisher check waits for signing |
+| 4 | [Releases aren't code-signed](#releases-arent-code-signed) | Temporary |
+| 5 | [The self-signed certificate lasts 10 years](#the-self-signed-certificate-lasts-10-years) | By design; proper certificates planned before v1.0 |
+| 6 | [The web page sends no HSTS header](#the-web-page-sends-no-hsts-header) | By design |
+| 7 | [The web page's second step isn't phishing-resistant](#the-web-pages-second-step-isnt-phishing-resistant) | By design |
+| 8 | [The HTTP redirect uses whatever host name was asked for](#the-http-redirect-uses-whatever-host-name-was-asked-for) | By design |
+| 9 | [The administrator prompt doesn't show what's being saved](#the-administrator-prompt-doesnt-show-whats-being-saved) | Windows' design |
+| 10 | [Uninstalling leaves what's in each person's own folders](#uninstalling-leaves-whats-in-each-persons-own-folders) | By design |
+| 11 | [The speed test ignores INTERFACE](#the-speed-test-ignores-interface) | By design for v1 |
+| 12 | [Docker needs host networking, and runs as root inside by default](#docker-needs-host-networking-and-runs-as-root-inside-by-default) | By design |
+| 13 | [Your config files keep the help of the version that wrote them](#your-config-files-keep-the-help-of-the-version-that-wrote-them) | By design |
+| 14 | [The fault report isn't PDF/UA](#the-fault-report-isnt-pdfua) | Temporary |
 
 ## The scripts and RMM scripts aren't available yet
 
@@ -28,6 +29,12 @@ Things DropTrace deliberately doesn't do, or doesn't do yet, that a review or a 
 **What:** the Windows tray app's **Install update**, and its administrator step (`droptrace install-update`), install only an MSI listed in a release's `SHA256SUMS` signed with DropTrace's release key, and Windows Installer refuses an older version. They can't yet also check the MSI's Authenticode publisher, because nothing is code-signed. So any DropTrace release (the current one, or one newer than what's installed) can be installed this way once an administrator approves the prompt.
 **Why:** the publisher check is written and switches on once releases are signed (`releasePublisher`, [SIGNING.md](SIGNING.md)).
 **Meanwhile:** leave `UPDATE_CHECK` off on managed machines and deploy updates yourself, and never approve a DropTrace administrator prompt you didn't start.
+
+## Automatic updates: what they rely on, and a line that's always faulty
+
+**What:** with [`UPDATE_AUTO`](automatic-updates.md) on (it's off by default), releases are installed as root or SYSTEM with nobody watching, trusted by DropTrace's release key alone until releases are code-signed. An update also waits, for as long as it takes, for an open incident to end, so a connection that always has one may never be updated.
+**Why:** an update restarts the monitor, and the evidence of a fault matters more than the update. The service itself can't install anything: it can hold an update back, never choose one.
+**Meanwhile:** the system log and `droptrace status` say when an update is waiting: run `sudo droptrace update` yourself. On managed machines leave `UPDATE_AUTO` off and deploy updates.
 
 ## Releases aren't code-signed
 

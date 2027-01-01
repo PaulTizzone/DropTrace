@@ -230,6 +230,14 @@ var coreDefs = withFile(FileCore, []settingDef{
 	// Updates
 	{Key: "UPDATE_CHECK", Default: "off", Section: "Updates",
 		Help: "Check for updates and warn about security fixes: on or off. When on, the\nservice and the desktop app ask GitHub every six hours for the latest release.\nOne that fixes a security issue raises EVENT_SECURITY_UPDATE (events.conf), the\ndashboard shows a banner, and the desktop app offers to install it. Checking\ninstalls nothing. Check for updates now in the app's menu asks straight away,\non or off."},
+	{Key: "UPDATE_AUTO", Default: "off", Section: "Updates",
+		Help: "Install updates by themselves (docs/automatic-updates.md): off, security (only\nreleases that fix a security issue) or all. For installs made with install.sh\non systemd or with the Windows installer; anywhere else, the guide says what\ndoes the updating. It works whatever UPDATE_CHECK says, and can't be changed\nfrom the web page."},
+	{Key: "UPDATE_WHEN", Default: "daily 03:00", Section: "Updates",
+		Help: "When automatic updates are installed, in the logs' time zone: now (once one is\nfound), daily 03:00 or weekly sun 03:00. They wait for an incident or a speed\ntest to end. If the computer was off at the time, soon after it's back."},
+	{Key: "UPDATE_SECURITY_NOW", Default: "on", Section: "Updates",
+		Help: "Install security updates once they're found (GitHub is asked every six hours)\ninstead of waiting for UPDATE_WHEN: on or off."},
+	{Key: "UPDATE_DELAY", Default: "3d", Section: "Updates",
+		Help: "How long a release must have been out before it's installed: 0, or days up to\n30d. Never holds back a security update."},
 })
 
 var eventDefs = withFile(FileEvents, append([]settingDef{
@@ -268,6 +276,9 @@ var defaultRuleDefs = []settingDef{
 	{Key: "EVENT_WEB_LOCKOUT", Default: "medium | system | web login locked out", Help: "Someone (an address) got the web page's password wrong WEB_LOGIN_ATTEMPTS times and is locked out."},
 	{Key: "EVENT_REMEASURE_SUGGESTED", Default: "info | system | re-measure suggested", Help: "A target's latency has been well above or below its baseline for 7 days, or it has no baseline of its own. Once per change; nothing is measured again by itself."},
 	{Key: "EVENT_SECURITY_UPDATE", Default: "critical | system | security update available", Help: "A newer DropTrace release fixes a security issue (needs UPDATE_CHECK on). Once per release that does. Never an incident, and never in the fault report."},
+	{Key: "EVENT_UPDATE_INSTALLED", Default: "info | system | update installed", Help: "An automatic update (UPDATE_AUTO) was installed."},
+	{Key: "EVENT_UPDATE_FAILED", Default: "high | system | update failed", Help: "An automatic update failed, or the service isn't running after one."},
+	{Key: "EVENT_UPDATE_HELD", Default: "medium | system | update held back", Help: "An automatic update won't be installed by itself: the release changes a format it can't upgrade from, or its release.json can't be checked. Once per release."},
 }
 
 func inSection(section string, defs []settingDef) []settingDef {
@@ -494,6 +505,7 @@ type Config struct {
 	LogsAdminOnly bool // LOGS_READABLE_BY="admins"
 	Timezone      string
 	UpdateCheck   bool
+	AutoUpdate    AutoUpdate // UPDATE_AUTO and the rest (#148)
 
 	// events.conf
 	Rules          []Rule
@@ -1336,6 +1348,7 @@ func (c *Config) parse() []string {
 		}
 	}
 	c.UpdateCheck = onOff("UPDATE_CHECK")
+	c.AutoUpdate = autoUpdateSettings(c.Raw, onOff, func(k, msg string) { bad(k, msg) })
 	return errs
 }
 

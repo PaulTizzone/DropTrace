@@ -33,7 +33,7 @@ DNS_EVERY=0  TCP_EVERY=0  TLS_EVERY=0  PUBLIC_IP_CHECK=off  UPDATE_CHECK=off  WE
 | Public IP (`PUBLIC_IP_CHECK`) | HTTPS to `api.ipify.org`, `icanhazip.com` (`PUBLIC_IP_URLS`), and a traceroute to the address | A new public IP after a dropout; the CGNAT check |
 | Alerts (`ALERT_n_`) | HTTPS to each webhook channel; SMTP (587 or 465, or 25 on your own network) to each email channel's server | Nothing: alerts only |
 | Speed tests | HTTPS to `speed.cloudflare.com`, your LibreSpeed server, or Ookla's servers | Speed results, only when someone runs one or `SPEEDTEST_SCHEDULE` is on (off by default) |
-| Updates (`UPDATE_CHECK`) | HTTPS to `api.github.com`, `github.com` and `release-assets.githubusercontent.com` (where GitHub keeps release files) | The security update alert: deploy updates with your RMM. With only `api.github.com` allowed, newer versions are still seen, but not whether they fix a security issue |
+| Updates (`UPDATE_CHECK`, `UPDATE_AUTO`) | HTTPS to `api.github.com`, `github.com` and `release-assets.githubusercontent.com` (where GitHub keeps release files) | The security update alert, and automatic updates: deploy updates with your RMM. With only `api.github.com` allowed, newer versions are still seen, but not whether they fix a security issue |
 | Web page (`WEB_PORT`, `WEB_REDIRECT_PORT`) | In: TCP 443 and 80, or the ports you set | Nothing: the desktop app and `droptrace status` still work |
 
 ## Allow only DropTrace

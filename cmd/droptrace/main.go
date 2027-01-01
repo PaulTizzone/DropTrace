@@ -33,6 +33,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
@@ -270,6 +271,13 @@ func cmdStatus(cfgPath string) int {
 	cfg := mustConfig(cfgPath)
 	state := platform.ServiceStateText()
 	fmt.Printf("Service:   %s\n", state)
+	if cfg.AutoUpdate.On() {
+		if ok, why := update.AutoAvailable(); !ok {
+			fmt.Printf("Updates:   %s\n", why)
+		} else if config.IsActiveConfig(cfgPath) {
+			fmt.Printf("Updates:   %s\n", update.AutoText(cfg.AutoUpdate, update.ReadAutoState(), about.Version, time.Now()))
+		}
+	}
 	st, fresh := engine.ReadStatus(cfg.LogDir)
 	if st == nil || !fresh {
 		if st != nil && st.Asleep {
@@ -417,6 +425,14 @@ func cmdCheck(cfgPath string) int {
 	}
 	if w := utcWarning(cfg); w != "" {
 		fmt.Println("warning: " + w)
+	}
+	if cfg != nil && cfg.AutoUpdate.On() {
+		if ok, why := update.AutoAvailable(); !ok {
+			fmt.Println("warning: UPDATE_AUTO is " + cfg.AutoUpdate.Mode + ", but nothing will be installed by itself. " + why)
+		} else if config.IsActiveConfig(cfgPath) {
+			config.ApplyTimezone(cfg)
+			fmt.Println("Automatic updates: " + update.AutoText(cfg.AutoUpdate, update.ReadAutoState(), about.Version, time.Now()) + "\n")
+		}
 	}
 	if cfg != nil && cfg.SpeedLibre && strings.HasPrefix(strings.ToLower(cfg.SpeedServer), "http://") {
 		fmt.Println("warning: SPEEDTEST_SERVER uses plain http://, so anything on the way could change a speed test's result. Use https:// if the server has it.")

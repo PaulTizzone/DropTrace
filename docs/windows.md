@@ -71,6 +71,8 @@ The MSI takes these on the `msiexec` command line (`NAME=value`, uppercase):
 | `SERVICE_ACCOUNT` | `Service` | `Service` is the virtual account `NT SERVICE\droptrace`; `LocalService` or `LocalSystem` if something needs them. |
 | `START_SERVICE` | `1` | `0` installs without starting the service. |
 | `WEB_PORT` | `0` | `443` (or another port) turns on the [web page](server.md) over HTTPS. `WEB_SETTINGS=off` makes it read-only. `WEB_FIREWALL=on` also adds a Windows Firewall rule for private and domain networks. The page stays off until a password is set with `droptrace web-password`. |
+| `UPDATE_AUTO` | `off` | `security` or `all` turns on [automatic updates](automatic-updates.md), with `UPDATE_WHEN`, `UPDATE_SECURITY_NOW` and `UPDATE_DELAY`. New installs only, like any other setting: `droptrace set` changes it later. |
+| `INSTALLED_BY` | `msi` | For package managers: the name of what installed DropTrace and updates it. Automatic updates then stay off. |
 | `DYNAMIC_SETUP` | `on` | `0` or `off` skips measuring the connection on first start ([Baseline](configuration.md#baseline)). |
 | `PURGE` | | On uninstall, `PURGE=1` also deletes the config and logs and your Welcome Wizard marker. |
 
@@ -103,7 +105,8 @@ Windows 7, 8 and Server 2012 aren't supported: Go no longer supports them.
 - **The service runs as its own virtual account**, `NT SERVICE\droptrace`: low-privilege, not SYSTEM, shared with no other service.
 - **Folder permissions** on `C:\ProgramData\DropTrace`: SYSTEM and Administrators change everything; the service reads the config and writes the logs; users read but change nothing (`LOGS_READABLE_BY=admins` stops even that). `secrets.conf` is readable only by administrators, SYSTEM and the service.
 - **Only administrators can change settings**, through UAC to a short-lived helper. The tray app never has administrator rights.
-- **Outgoing connections:** the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your alert channels if set, a speed test only when someone runs one or on a schedule you turn on, and GitHub only if update checks are on (the tray app's and the service's: [update checks](updating.md#update-checks)).
+- **Outgoing connections:** the public IP check (`PUBLIC_IP_CHECK="off"` stops it), your alert channels if set, a speed test only when someone runs one or on a schedule you turn on, and GitHub only if update checks are on (the tray app's and the service's: [update checks](updating.md#update-checks)) or automatic updates are.
+- **Automatic updates** (off unless you turn them on) are a scheduled task run as SYSTEM, `DropTrace automatic updates`, not the service, which can't install anything ([how](automatic-updates.md)).
 
 How permissions are applied, the pending/requests folders and system tools loaded by full path: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Windows#security-and-permissions).
 

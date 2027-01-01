@@ -22,6 +22,7 @@ import (
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/netprobe"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/system"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/update"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/web"
 )
 
@@ -98,6 +99,10 @@ func cmdSet(cfgPath string, opts []string) int {
 		fmt.Println("Nothing was changed.")
 		return 1
 	}
+	if err := autoUpdateRefused(changes); err != nil {
+		fmt.Fprintf(os.Stderr, "Not saved: %v\n", err)
+		return web.ApplyInvalid
+	}
 	b, _ := json.Marshal(changes)
 	code := applyConfig(cfgPath, []string{base64.RawURLEncoding.EncodeToString(b)}, config.ChangeCommand)
 	switch code {
@@ -163,6 +168,10 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 // folder, the certificate, the firewall, the files' owners), without
 // restarting the service: apply-config and the web page's helper (#80).
 func saveSettings(cfgPath string, changes map[string]string, how, by string) int {
+	if err := autoUpdateRefused(changes); err != nil {
+		platform.LogError("Settings weren't saved: " + err.Error())
+		return web.ApplyInvalid
+	}
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		return web.ApplyWriteFailed
@@ -190,6 +199,9 @@ func saveSettings(cfgPath string, changes map[string]string, how, by string) int
 				platform.LogWarn(err.Error())
 			}
 		}
+	}
+	if how != config.ChangeWeb { // the web page can't change them
+		syncAutoUpdate()
 	}
 	// Before the restart, not just on exit: a new log folder or certificate
 	// is root's until then, and the service couldn't write or read it.
@@ -270,6 +282,18 @@ func cmdInstall(cfgPath string, opts []string) int {
 	// The install's layout: written on a new install, refused if another
 	// version set it up (system/layout.go).
 	if err := system.CheckLayout(); err != nil {
+		platform.Die("%v", err)
+	}
+	// What installed it, which says what may update it (#148). An update
+	// keeps it.
+	record := config.WriteInstalledBy
+	if updating {
+		record = config.KeepInstalledBy
+	}
+	if err := record(config.ByInstaller); err != nil {
+		fmt.Println("warning: couldn't note how DropTrace was installed, so automatic updates won't be available:", err)
+	}
+	if err := autoUpdateRefused(overrides); err != nil {
 		platform.Die("%v", err)
 	}
 
@@ -374,6 +398,7 @@ func cmdInstall(cfgPath string, opts []string) int {
 		if !noStart {
 			must(platform.RunQuiet("systemctl", "restart", about.Name))
 		}
+		syncAutoUpdate()
 	case "openrc":
 		say("Setting up the OpenRC service")
 		script := fmt.Sprintf(`#!/sbin/openrc-run
@@ -698,6 +723,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 			os.Remove(platform.SettingsPathUnit)
 			os.Remove(platform.SettingsServiceUnit)
 		}
+		system.SyncAutoUpdate(false, "")
 		platform.RunQuiet("systemctl", "daemon-reload")
 		system.RemoveWebSave()
 	case "openrc":
@@ -745,16 +771,21 @@ func cmdUninstall(cfgPath string, opts []string) int {
 		say("Removed the desktop app")
 	}
 	os.Remove(platform.ServiceLog)
+	if p := update.AutoStateFile(); p != "" {
+		os.Remove(p)
+	}
+	if p := config.InstalledByFile(); p != "" {
+		os.Remove(p)
+	}
+	if d := updatesDir(); d != "" {
+		os.RemoveAll(d) // root's own, 0700: only update folders and their lock
+	}
 	system.RemoveRequests()
 	if purge {
 		say("Deleting the config and logs")
 		config.RemoveConfigs(cfgPath)
 		removeRunnerWelcome() // yours only, so the Welcome Wizard shows again
 		logstore.PurgeLogs(logDirs)
-		if d := updatesDir(); d != "" {
-			os.RemoveAll(d)            // root's own, 0700: only update folders
-			os.Remove(filepath.Dir(d)) // /var/lib/droptrace, if now empty
-		}
 		if _, _, ok := platform.ServiceIDs(); ok {
 			say("Removing the %s user", platform.SvcUser)
 			if platform.HaveCmd("userdel") {

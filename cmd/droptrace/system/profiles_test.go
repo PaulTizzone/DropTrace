@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 )
@@ -113,5 +114,26 @@ func TestProfileLayout(t *testing.T) {
 	}
 	if config.FindProfile(root, "office") != "" {
 		t.Error("the profile is still listed")
+	}
+}
+
+// Another computer's settings can't turn automatic updates on here (#148):
+// an imported profile keeps this install's own.
+func TestProfileImportKeepsAutomaticUpdates(t *testing.T) {
+	profileEnv(t)
+	if err := config.SaveConfigSet(config.DefaultConfigPath(), map[string]string{"UPDATE_AUTO": "off", "UPDATE_DELAY": "7d"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ProfileImport("Theirs", func(cfgPath, _ string) error {
+		return config.SaveConfigSet(cfgPath, map[string]string{"KEEP_DAYS": "30", "UPDATE_AUTO": "all", "UPDATE_WHEN": "now", "UPDATE_DELAY": "0"}, true)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := config.LoadConfig(config.ProfileConfigPath("Theirs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := cfg.AutoUpdate; cfg.KeepDays != 30 || a.On() || a.When.Now || a.Delay != 7*24*time.Hour {
+		t.Errorf("keep %d, automatic updates %+v", cfg.KeepDays, a)
 	}
 }

@@ -494,6 +494,8 @@ a.busy { opacity: 0.6; pointer-events: none; cursor: progress; }
 .row input.label { width: 200px; }
 input.wide { flex: 1; min-width: 220px; }
 input.num { width: 100px; }
+input.num[type="time"] { width: 130px; }
+.set-now { margin-top: 6px; }
 input.bad-input { border-color: var(--bad); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad) 20%, transparent); }
 input:focus, select:focus, .btn:focus-visible, .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type="range"] { width: 220px; accent-color: var(--accent); padding: 0; border: 0; background: transparent; }

@@ -341,7 +341,9 @@ func CreateProfile(name, from string) (string, error) {
 			}
 		}
 	}
-	if err := SaveConfigSet(dst, nil, true); err != nil { // fills in any file that's missing
+	// Automatic updates are the whole install's, so every profile starts with
+	// the monitored one's, one made with the default settings too.
+	if err := SaveConfigSet(dst, AutoUpdateValues(DefaultConfigPath()), true); err != nil { // fills in any file that's missing
 		return fail(err)
 	}
 	return dst, nil
@@ -462,7 +464,8 @@ func RemoveConfigs(cfgPath string) {
 	if !CfgExplicit {
 		os.Remove(filepath.Join(ConfigRoot(), ActiveProfileFile))
 		os.Remove(filepath.Join(ConfigRoot(), LayoutFileName)) // the service account it describes is gone too
-		os.Remove(filepath.Join(ConfigRoot(), CertFileName))   // the web page's self-signed certificate
+		os.Remove(filepath.Join(ConfigRoot(), InstalledByName))
+		os.Remove(filepath.Join(ConfigRoot(), CertFileName)) // the web page's self-signed certificate
 		os.Remove(filepath.Join(ConfigRoot(), KeyFileName))
 		os.Remove(ProfilesRoot(ConfigRoot()))
 		os.Remove(ConfigRoot())

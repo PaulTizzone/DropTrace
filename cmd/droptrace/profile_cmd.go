@@ -97,6 +97,7 @@ func cmdProfile(cfgPath string, opts []string) int {
 		if _, err := system.ProfileNew(name, from); err != nil {
 			return fail(err)
 		}
+		syncAutoUpdate()
 		how := "with the standard settings"
 		if from != "" {
 			how = "with " + from + "'s settings"
@@ -159,6 +160,7 @@ func cmdProfile(cfgPath string, opts []string) int {
 		if err := system.DeleteProfile(p, logs); err != nil {
 			return fail(err)
 		}
+		syncAutoUpdate()
 		if logs {
 			fmt.Printf("Deleted the profile %s and its logs.\n", p)
 		} else {

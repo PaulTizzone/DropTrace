@@ -5,12 +5,14 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/config"
 	"github.com/PaulTizzone/droptrace/cmd/droptrace/logstore"
+	"github.com/PaulTizzone/droptrace/cmd/droptrace/platform"
 )
 
 // systemLog is everything in the system logs, oldest day first: a test that
@@ -193,6 +195,22 @@ func TestUpdateOutcomeLines(t *testing.T) {
 			n.Reported = true
 			return n
 		}()}, ""},
+		{"automatically", "v0.5.0-beta", "v0.5.1-beta", []config.ChangeNote{update(config.UpdateFromAuto, "v0.5.1-beta"), inner},
+			"UPDATED DropTrace v0.5.0-beta → v0.5.1-beta (automatically by paul at 2026-12-11 09:58)"},
+		{"automatically, and the service was down after it", "v0.5.0-beta", "v0.5.1-beta", []config.ChangeNote{func() config.ChangeNote {
+			n := update(config.UpdateFromAuto, "v0.5.1-beta")
+			n.Failed = "not-running"
+			return n
+		}()},
+			"UPDATE FAILED DropTrace v0.5.0-beta → v0.5.1-beta (automatically by paul at 2026-12-11 09:58): the new version was installed, but the service wasn't running after it\n" +
+				"UPDATED DropTrace v0.5.0-beta → v0.5.1-beta (automatically by paul at 2026-12-11 09:58)"},
+		{"automatically, by the release after one that failed", "v0.5.0-beta", "v0.5.2-beta", []config.ChangeNote{func() config.ChangeNote {
+			n := update(config.UpdateFromAuto, "v0.5.1-beta")
+			n.Failed = "not-running"
+			return n
+		}(), update(config.UpdateFromAuto, "v0.5.2-beta")},
+			"UPDATE FAILED DropTrace v0.5.0-beta → v0.5.1-beta (automatically by paul at 2026-12-11 09:58): the new version was installed, but the service wasn't running after it\n" +
+				"UPDATED DropTrace v0.5.0-beta → v0.5.2-beta (automatically by paul at 2026-12-11 09:58)"},
 		{"a plain restart", "v0.5.0-beta", "v0.5.0-beta", nil, ""},
 	} {
 		got := strings.Join(changeLines(rec(tc.prev), rec(tc.cur), tc.notes), "\n")
@@ -218,6 +236,12 @@ func TestUpdateStepRequests(t *testing.T) {
 		{`{"update_step":{"step":"hacked","from":"app","to":"v0.5.1-beta"}}`, false},
 		{`{"test":"quick","update_step":{"step":"started","from":"app","to":"v0.5.1-beta"}}`, false},
 		{`{"update":{"result":"failed"},"update_step":{"step":"started","from":"app","to":"v0.5.1-beta"}}`, false},
+		{`{"update_step":{"step":"started","from":"auto","to":"v0.5.1-beta"}}`, true},
+		{`{"update_step":{"step":"waiting","from":"auto","to":"v0.5.1-beta","reason":"incident"}}`, true},
+		{`{"update_step":{"step":"held","from":"auto","to":"v0.5.1-beta","reason":"format"}}`, true},
+		{`{"update_step":{"step":"waiting","from":"auto","to":"v0.5.1-beta","reason":"format"}}`, false},
+		{`{"update_step":{"step":"waiting","from":"auto","to":"v0.5.1-beta"}}`, false},
+		{`{"update_step":{"step":"held","from":"app","to":"v0.5.1-beta","reason":"format"}}`, false},
 	} {
 		_, err := ParseSpeedRequest([]byte(tc.body))
 		if (err == nil) != tc.ok {
@@ -225,10 +249,12 @@ func TestUpdateStepRequests(t *testing.T) {
 		}
 	}
 	for u, want := range map[UpdateStep]string{
-		{Step: UpdateStarted, From: UpdateFromApp, To: "v0.5.1-beta"}:                     "UPDATE STARTED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update)",
-		{Step: UpdateStarted, From: UpdateFromCommand, To: "v0.5.0-beta"}:                 "UPDATE STARTED reinstalling DropTrace v0.5.0-beta (from the command line)",
-		{Step: UpdateCancelled, From: UpdateFromApp, To: "v0.5.1-beta"}:                   "UPDATE CANCELLED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update): the administrator prompt was cancelled; nothing was changed",
-		{Step: UpdateFailed, From: UpdateFromCommand, To: "v0.5.1-beta", Reason: "check"}: "UPDATE FAILED DropTrace v0.5.0-beta → v0.5.1-beta (from the command line): the download didn't pass its check against the release's signed SHA256SUMS; nothing was changed",
+		{Step: UpdateWaiting, From: UpdateFromAuto, To: "v0.5.1-beta", Reason: "incident"}: "UPDATE WAITING DropTrace v0.5.0-beta → v0.5.1-beta (automatically): an incident is open",
+		{Step: UpdateHeld, From: UpdateFromAuto, To: "v0.5.1-beta", Reason: "format"}:      "UPDATE HELD DropTrace v0.5.0-beta → v0.5.1-beta (automatically): it changes a file format with no upgrade from this version's. Read its release notes, then install it by hand",
+		{Step: UpdateStarted, From: UpdateFromApp, To: "v0.5.1-beta"}:                      "UPDATE STARTED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update)",
+		{Step: UpdateStarted, From: UpdateFromCommand, To: "v0.5.0-beta"}:                  "UPDATE STARTED reinstalling DropTrace v0.5.0-beta (from the command line)",
+		{Step: UpdateCancelled, From: UpdateFromApp, To: "v0.5.1-beta"}:                    "UPDATE CANCELLED DropTrace v0.5.0-beta → v0.5.1-beta (from the desktop app's Install update): the administrator prompt was cancelled; nothing was changed",
+		{Step: UpdateFailed, From: UpdateFromCommand, To: "v0.5.1-beta", Reason: "check"}:  "UPDATE FAILED DropTrace v0.5.0-beta → v0.5.1-beta (from the command line): the download didn't pass its check against the release's signed SHA256SUMS; nothing was changed",
 	} {
 		if got := UpdateStepLine(u, "v0.5.0-beta"); got != want {
 			t.Errorf("got %q, want %q", got, want)
@@ -335,5 +361,109 @@ func TestLogChangesLogDirMoved(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(newDir, config.SettingsRecordFile)); err != nil {
 		t.Error("no .settings.json in the new folder:", err)
+	}
+}
+
+// Automatic updates (#148) raise events of their own: installed or failed
+// when the monitor starts after one, failed or held back when the updater
+// says so. Anyone else's update raises none.
+func TestAutoUpdateEvents(t *testing.T) {
+	up := func(from string) *config.ChangeNote {
+		return &config.ChangeNote{How: config.ChangeUpdate, Version: "v0.5.0", From: from, To: "v0.5.1"}
+	}
+	told := up(config.UpdateFromAuto)
+	told.Reported = true
+	down := up(config.UpdateFromAuto)
+	down.Failed = "not-running"
+	for _, tc := range []struct {
+		name, was, is string
+		note          *config.ChangeNote
+		want          string
+	}{
+		{"installed", "v0.5.0", "v0.5.1", up(config.UpdateFromAuto), config.CondUpdateInstalled},
+		{"still the old version", "v0.5.0", "v0.5.0", up(config.UpdateFromAuto), config.CondUpdateFailed},
+		{"told already", "v0.5.0", "v0.5.0", told, ""},
+		{"alerted by the updater", "v0.5.0", "v0.5.1", down, ""},
+		{"by hand", "v0.5.0", "v0.5.1", up(config.UpdateFromCommand), ""},
+		{"a plain restart", "v0.5.0", "v0.5.0", nil, ""},
+	} {
+		if cond, _ := autoUpdateEnded(tc.was, tc.is, tc.note); cond != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, cond, tc.want)
+		}
+	}
+
+	profileEnv(t)
+	path := config.ProfileConfigPath(config.DefaultProfile)
+	config.SaveConfigSet(path, nil, true)
+	m := startMonitor(t, path, time.Now())
+	var got []string
+	m.Signal = func(_ time.Time, _, cond string, _, _ bool, _ string) { got = append(got, cond) }
+	now := time.Now()
+	m.UpdateStepped(now, UpdateStep{Step: UpdateFailed, From: UpdateFromCommand, To: "v9.0.0", Reason: "check"})
+	m.UpdateStepped(now, UpdateStep{Step: UpdateStarted, From: UpdateFromAuto, To: "v9.0.0"})
+	m.UpdateStepped(now, UpdateStep{Step: UpdateWaiting, From: UpdateFromAuto, To: "v9.0.0", Reason: "incident"})
+	m.UpdateStepped(now, UpdateStep{Step: UpdateFailed, From: UpdateFromAuto, To: "v9.0.0", Reason: "check"})
+	m.UpdateStepped(now, UpdateStep{Step: UpdateHeld, From: UpdateFromAuto, To: "v9.0.0", Reason: "format"})
+	if strings.Join(got, ",") != config.CondUpdateFailed+","+config.CondUpdateHeld {
+		t.Errorf("events: %v", got)
+	}
+}
+
+// Only root's (an administrator's) process is taken at its word about
+// automatic updates: its request raises alerts.
+func TestAutoStepNeedsAdmin(t *testing.T) {
+	dir := t.TempDir()
+	if err := ReportUpdateStep(dir, UpdateStep{Step: UpdateFailed, From: UpdateFromAuto, To: "v9.0.0", Reason: "check"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReportUpdateStep(dir, UpdateStep{Step: UpdateFailed, From: UpdateFromCommand, To: "v9.0.0", Reason: "check"}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.CreateTemp(t.TempDir(), "mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	want := 1
+	if platform.MadeByAdmin(f) { // the tests run as root, or as an administrator
+		want = 2
+	}
+	if got := takeRequests(dir, time.Now(), map[string]bool{}); len(got) != want {
+		t.Errorf("%d requests taken, want %d", len(got), want)
+	}
+}
+
+// Requests are taken in the order they were made, whatever their names.
+func TestRequestsOldestFirst(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for i := 0; i < 8; i++ {
+		step := UpdateStep{Step: UpdateStarted, From: UpdateFromCommand, To: "v9.0." + strconv.Itoa(i)}
+		before, _ := os.ReadDir(dir)
+		if err := ReportUpdateStep(dir, step); err != nil {
+			t.Fatal(err)
+		}
+		had := map[string]bool{}
+		for _, e := range before {
+			had[e.Name()] = true
+		}
+		after, _ := os.ReadDir(dir)
+		for _, e := range after {
+			if !had[e.Name()] {
+				at := now.Add(time.Duration(i-8) * time.Second)
+				if err := os.Chtimes(filepath.Join(dir, e.Name()), at, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	got := takeRequests(dir, now, map[string]bool{})
+	if len(got) != 8 {
+		t.Fatalf("%d requests taken, want 8", len(got))
+	}
+	for i, r := range got {
+		if r.Step.To != "v9.0."+strconv.Itoa(i) {
+			t.Errorf("request %d is %s's", i, r.Step.To)
+		}
 	}
 }

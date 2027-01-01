@@ -11,20 +11,24 @@ Every edition is released together, from one tag, with one version number. Updat
 | Edition | How |
 |---|---|
 | **Linux CLI, server, desktop app** | `sudo droptrace update`: downloads the latest release, checks it against the signed `SHA256SUMS`, replaces the program and restarts the service. `--check` only reports; `--yes` doesn't ask; `--reinstall` repairs. Or run the installer again with the same option. |
-| **Docker** | `docker compose pull && docker compose up -d`. To update automatically, run [Watchtower](https://containrrr.dev/watchtower/) or similar, or pin a minor version tag (`:1.0`) to take only bug fixes. |
+| **Docker** | `docker compose pull && docker compose up -d`. To do that by itself, [put it on a timer on the host](automatic-updates.md#docker). Pin a minor version tag (`:1.0`) to take only bug fixes. |
 | **TrueNAS SCALE** | Select the app, then **⋮ → Update** on its **Application Info** card ([more](truenas.md#changing-updating-and-removing-it)). |
 | **Windows desktop app** | `droptrace update` as administrator (same options as Linux), or run the newer MSI, or turn on **update checks** (Settings → Updates): the tray menu then offers **Install update**, which checks the MSI against the signed `SHA256SUMS` and runs it through UAC. |
 | **Linux desktop app** | `sudo droptrace update`, or the tray menu's **Update available** / **Install update** (administrator's password), which then reopens DropTrace on the new version. After `sudo droptrace update` or `install.sh`, quit it from the tray menu and open it again: until then its window is still the old version. |
 | **Windows CLI** | `droptrace update` as administrator, as above: it checks and installs the new `droptrace-windows-*.exe` (with the tray app, the portable ZIP's files). Or download the new `.exe` and run its `install` again as administrator. |
 | **[Viewer](viewer.md)** (portable) | Download the new `droptrace-viewer-windows-*.exe` or AppImage in place of the old one. A newer Viewer opens every older export. |
 | **[Viewer](viewer.md)** (installed) | Install the new release's MSI or package over it (Windows: the same way, just for you or `ALLUSERS=1`; `sudo apt install ./…deb`, `sudo dnf install ./…rpm`, `sudo pacman -U …pkg.tar.zst`, `flatpak install --user ….flatpak`). It never checks for updates itself. |
-| **Many Windows machines** | Run `droptrace update --yes` from your RMM, or deploy the new MSI with its software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`). Either upgrades in place and keeps the settings. |
+| **Many Windows machines** | Run `droptrace update --yes` from your RMM, or deploy the new MSI with its software deployment (`msiexec /i DropTrace-...-x64.msi /qn TRAY=0`), or turn on [automatic updates](automatic-updates.md#many-computers). Each upgrades in place and keeps the settings. |
 
 `droptrace update` doesn't update Docker or the Flatpak: it says how to. `droptrace version` shows what's installed.
 
+### Automatic updates
+
+Off unless you turn them on (`UPDATE_AUTO`, or Settings → Updates). DropTrace then installs security updates, or every release, by itself at a time you choose, where it was installed with `install.sh` on systemd or with the Windows MSI. For those, and for putting any other kind of install on a timer: **[Automatic updates](automatic-updates.md)**.
+
 ### Update checks
 
-`UPDATE_CHECK` is **off** unless you turn it on; setting up a new install asks (Enter is yes), and a silent one leaves it off (in Docker, `DT_UPDATE_CHECK=on`). When it's on, the service asks GitHub for the latest release every six hours, whether or not its web page is on, and so does the desktop app. Nothing is installed.
+`UPDATE_CHECK` is **off** unless you turn it on; setting up a new install asks (Enter is yes), and a silent one leaves it off (in Docker, `DT_UPDATE_CHECK=on`). When it's on, the service asks GitHub for the latest release every six hours, whether or not its web page is on, and so does the desktop app. Checking installs nothing: that's [automatic updates](automatic-updates.md), a setting of its own.
 
 - **A release that fixes a security issue** raises one alert, `EVENT_SECURITY_UPDATE` (critical): a desktop notification, your [alert channels](dashboard.md#alerts), and a red banner on the dashboard saying what it fixes. It alerts only when the fix is newer than the version you run and is for your platform, and counts the releases you skipped. It's never an incident, and isn't in the fault report.
 - **Any other newer release** shows on the [banner](dashboard.md) and in the desktop app's tray menu.
@@ -42,7 +46,7 @@ Before v1.0, the formats of DropTrace's files can change from one version to the
 
 - **Config files** carry a `CONFIG_VERSION` line. A file in another format isn't read or written: the error names the file and what to do (use the version that wrote it, or start again from `droptrace default-config`).
 - **State files** beside the logs carry a format number. A `speedtests.json` in another format isn't read or written over; a `diagnostics.json` from any earlier version is read, and its entries stay in their old layout until you [upgrade them](dashboard.md#diagnostics), but one from a newer version isn't read or written over; a `.settings.json` or `.changes.json` in another format isn't compared with (the system log says so) and is replaced; a `baseline.json` in another format isn't used, and the monitor measures the connection again.
-- **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`). The installers refuse an install laid out by another version.
+- **The install itself** (service account, groups, folder permissions) has a layout number in the config folder (`layout`). The installers refuse an install laid out by another version. Beside it, `installed-by` says what installed DropTrace, which decides whether it may [update itself](automatic-updates.md).
 - **Logs are never rewritten**: they're the evidence. Each log file says which [log format](log-format.md#log-format-versions) it uses, and this version reads only its own: days in an older format stay on disk but aren't shown or reported. The dashboard, reports and `status` say which stretch they left out, from when to when, and its format.
 
 From v1.0, updates will upgrade older files themselves, and every version will read the formats before it.

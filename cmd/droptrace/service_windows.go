@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -299,6 +300,11 @@ func cmdInstall(cfgPath string, opts []string) int {
 		}
 		overrides[k] = v
 	}
+	// Only the MSI's installs update themselves (#148).
+	if v := strings.TrimSpace(overrides["UPDATE_AUTO"]); v != "" && !strings.EqualFold(v, config.AutoOff) {
+		fmt.Fprintf(os.Stderr, "%s: automatic updates need the Windows installer (the MSI), so UPDATE_AUTO can't be set here\n", about.Name)
+		return 1
+	}
 	self, _ := os.Executable()
 	dir := platform.ProgramDir()
 	fmt.Println("Installing to", dir)
@@ -345,6 +351,13 @@ func cmdInstall(cfgPath string, opts []string) int {
 	}
 	if code := configure(cfgPath, overrides, "", how); code != 0 {
 		return code
+	}
+	record := config.WriteInstalledBy
+	if updating {
+		record = config.KeepInstalledBy
+	}
+	if err := record(config.ByExe); err != nil {
+		fmt.Fprintln(os.Stderr, "warning: couldn't note how DropTrace was installed:", err)
 	}
 	if cfg, _, err := config.LoadConfig(cfgPath); err == nil {
 		if err := system.SyncFirewall(cfg); err != nil {
@@ -483,6 +496,7 @@ func cmdUninstall(cfgPath string, opts []string) int {
 		fmt.Fprintln(os.Stderr, "removing the service failed:", err)
 	}
 	system.RemoveSettingsService()
+	forgetUpdates()
 	killTray()
 	os.Remove(system.StartupShortcut())
 	os.Remove(system.StartMenuShortcut())
@@ -685,7 +699,7 @@ func configure(cfgPath string, overrides map[string]string, copyFrom, how string
 // KEY=value; empty ones were not given.
 func cmdMSIConfigure(cfgPath string, opts []string) int {
 	overrides := map[string]string{}
-	copyFrom, start := "", true
+	copyFrom, start, by := "", true, ""
 	for _, o := range opts {
 		k, v, _ := strings.Cut(o, "=")
 		k = strings.ToUpper(strings.TrimSpace(k))
@@ -697,6 +711,8 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 			copyFrom = v
 		case k == "START_SERVICE":
 			start = v != "0"
+		case k == "INSTALLED_BY": // a package manager that runs the MSI names itself
+			by = strings.ToLower(v)
 		case config.IsSecretKey(k):
 			// Secrets aren't MSI properties any more: a custom action's command
 			// line is recorded by EDR tools and process-creation auditing.
@@ -704,6 +720,20 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 		case config.IsKnownKey(k):
 			overrides[k] = v
 		}
+	}
+	// What installed it says what may update it (#148): the MSI itself
+	// unless something says otherwise, now or when it was installed.
+	if was := config.InstalledBy(); by == "" && (was == "" || was == config.ByExe) {
+		by = config.ByMSI
+	}
+	if by != "" {
+		if err := config.WriteInstalledBy(by); err != nil {
+			platform.LogWarn("DropTrace install: couldn't note how it was installed: " + err.Error())
+		}
+	}
+	if err := autoUpdateRefused(overrides); err != nil {
+		platform.LogWarn("DropTrace install: UPDATE_AUTO was ignored. " + err.Error())
+		delete(overrides, "UPDATE_AUTO")
 	}
 	code := configure(cfgPath, overrides, copyFrom, config.ChangeInstall)
 	if code != 0 {
@@ -732,6 +762,10 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 		}
 	}
 	platform.LogInfo("DropTrace " + about.Version + " installed.")
+	syncAutoUpdate()
+	if update.ReadAutoState().Pending != nil {
+		system.RunUpdateTask() // an automatic update: see that it's recording
+	}
 	return 0
 }
 
@@ -740,7 +774,19 @@ func cmdMSIConfigure(cfgPath string, opts []string) int {
 func cmdMSIRemove(_ string, _ []string) int {
 	system.SyncFirewall(nil)
 	system.RemoveSettingsService() // made by msi-configure, not the MSI's tables
+	forgetUpdates()
 	return 0
+}
+
+// forgetUpdates removes the updater's task and what it knows, and the note
+// of what installed DropTrace: an uninstall, with or without the settings.
+func forgetUpdates() {
+	if _, err := system.SyncAutoUpdate(false, ""); err != nil {
+		platform.LogWarn("automatic updates: " + err.Error())
+	}
+	os.Remove(update.AutoStateFile())
+	os.Remove(config.InstalledByFile())
+	os.RemoveAll(filepath.Join(config.DataDir(), "updates"))
 }
 
 func cmdMSIPurge(_ string, _ []string) int {
@@ -786,6 +832,10 @@ func cmdSet(cfgPath string, opts []string) int {
 	} else if ok && !yes && !okToClear(config.RemovedNotes(cfgPath)) {
 		fmt.Println("Nothing was changed.")
 		return 1
+	}
+	if err := autoUpdateRefused(changes); err != nil {
+		fmt.Fprintf(os.Stderr, "Not saved: %v\n", err)
+		return web.ApplyInvalid
 	}
 	names := config.ChangeNames(changes, config.RemovedSettings(cfgPath))
 	b, _ := json.Marshal(changes)
@@ -849,6 +899,10 @@ func applyConfig(cfgPath string, opts []string, how string) int {
 // administrator (the folders' permissions, the firewall), without
 // restarting the service: apply-config and the web page's helper (#80).
 func saveSettings(cfgPath string, changes map[string]string, how, by string) int {
+	if err := autoUpdateRefused(changes); err != nil {
+		platform.LogError("Settings weren't saved: " + err.Error())
+		return web.ApplyInvalid
+	}
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
 		platform.LogError("Settings weren't saved: " + err.Error())
 		return web.ApplyWriteFailed
@@ -879,6 +933,9 @@ func saveSettings(cfgPath string, changes map[string]string, how, by string) int
 				platform.LogWarn(e.Error())
 			}
 		}
+	}
+	if how != config.ChangeWeb { // the web page can't change them
+		syncAutoUpdate()
 	}
 	return web.ApplyOK
 }
@@ -939,6 +996,14 @@ func cmdInstallUpdate(cfgPath string, opts []string) int {
 	if err != nil {
 		return failed("other", err)
 	}
+	unlock, ok, err := lockUpdates()
+	if !ok {
+		if err == nil {
+			err = errors.New("another update is being installed now: try again in a few minutes")
+		}
+		return failed("other", err)
+	}
+	defer unlock()
 	dir, err := adminUpdatesDir()
 	if err != nil {
 		return failed("other", err)
