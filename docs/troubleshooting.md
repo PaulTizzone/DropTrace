@@ -76,6 +76,14 @@ Or run it as root (comment `user:` out again). More: [Wiki](https://github.com/P
 
 **Fix:** press **Give access** in the app (an administrator's password), or run `sudo droptrace logs-access` from that account. Then log out and back in once (or restart). Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#linux-desktop-app-this-account-cant-read-droptraces-logs-yet).
 
+## Linux desktop app: "no password prompt could be shown"
+
+**You see** it when saving, starting or stopping the service, or updating. In v0.12.0-beta and earlier it says "the administrator prompt was cancelled" at once, though no prompt appeared.
+
+**Cause:** polkit asks for the password through an agent, a small program the desktop starts when you log in. Some minimal desktops and window managers don't start one, and an app started over SSH or from another account's terminal can't use yours.
+
+**Fix:** open DropTrace from the application menu. If it still says so, set up a polkit agent, or run the command in the message in a terminal. Details: [Wiki](https://github.com/PaulTizzone/droptrace/wiki/Troubleshooting#linux-desktop-app-no-password-prompt-could-be-shown).
+
 ## Linux desktop app: Install update says "the downloaded program won't run on this machine"
 
 **You see** it after typing the administrator's password, and DropTrace stays on the old version.

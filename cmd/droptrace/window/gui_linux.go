@@ -145,7 +145,11 @@ func goMenu(id C.int) {
 		}
 		go func() {
 			code, err := gui.d.asAdmin("service-control", action)
-			if err != web.ErrCancelled && (err != nil || code != 0) {
+			switch {
+			case errors.Is(err, web.ErrCancelled):
+			case err != nil:
+				message("The service didn't " + action + ": " + err.Error())
+			case code != 0:
 				message("The service didn't " + action + ". See: journalctl -u droptrace")
 			}
 			refreshTray()
