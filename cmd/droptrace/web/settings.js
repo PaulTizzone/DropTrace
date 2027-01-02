@@ -150,10 +150,10 @@
     { id: "updates", title: "Updates",
       fields: [
         { key: "UPDATE_CHECK", label: "Check for updates and warn about security fixes", type: "toggle", action: "update", note: "Asks GitHub for the latest release every six hours. One that fixes a security issue raises a critical alert (Events, Security update); any newer one shows a banner, and the desktop app offers to install it, with an administrator's OK. Checking installs nothing. Off by default." },
-        { key: "UPDATE_AUTO", label: "Automatic updates", type: "autoupdate", options: [["off", "Off"], ["security", "Security updates only"], ["all", "All updates"]], note: "Installs a release by itself, after the same checks as Install update, and sees that the monitor is recording again. The monitor stops for a few seconds while it does, which the logs show as a gap. The desktop app isn't opened again after one." },
+        { key: "UPDATE_AUTO", label: "Automatic updates", type: "autoupdate", options: [["off", "Off"], ["security", "Security updates only"], ["all", "All updates"]], note: "Works whether or not the check above is on: it asks GitHub itself. Installs a release by itself, after the same checks as Install update, and sees that the monitor is recording again. The monitor stops for a few seconds while it does, which the logs show as a gap. The desktop app isn't opened again after one." },
         { key: "UPDATE_WHEN", label: "Install them", type: "updatewhen", showIf: autoOn, note: "In the logs' time zone, within the hour after the time. An incident or a speed test is never cut short: the update waits for it to end. If the computer is off at the time, soon after it's back." },
         { key: "UPDATE_SECURITY_NOW", label: "Security updates straight away", type: "toggle", showIf: autoOn, note: "Installs a release that fixes a security issue once it's found (GitHub is asked every six hours), not at the time above." },
-        { key: "UPDATE_DELAY", label: "Wait after a release", type: "updatedelay", showIf: v => autoOn(v) && v.UPDATE_AUTO.trim().toLowerCase() === "all", note: "How long a release must have been out first, so a bad one can be noticed and replaced. Never holds back a security update." },
+        { key: "UPDATE_DELAY", label: "Wait after a release", type: "updatedelay", showIf: v => autoOn(v) && v.UPDATE_AUTO.trim().toLowerCase() === "all", note: "How long a release must have been out first, so a bad one can be noticed and replaced. 0 days: no wait, so the next install time takes it. Never holds back a security update." },
       ] },
   ];
 

@@ -238,7 +238,7 @@ var coreDefs = withFile(FileCore, []settingDef{
 	{Key: "UPDATE_SECURITY_NOW", Default: "on", Section: "Updates",
 		Help: "Install security updates once they're found (GitHub is asked every six hours)\ninstead of waiting for UPDATE_WHEN: on or off."},
 	{Key: "UPDATE_DELAY", Default: "3d", Section: "Updates",
-		Help: "How long a release must have been out before it's installed: 0, or days up to\n30d. Never holds back a security update."},
+		Help: "How long a release must have been out before it's installed: 0 for no\nwait, or days up to 30d. Never holds back a security update."},
 })
 
 var eventDefs = withFile(FileEvents, append([]settingDef{
