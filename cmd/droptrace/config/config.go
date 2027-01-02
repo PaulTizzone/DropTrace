@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -822,15 +823,14 @@ func IsKnownKey(k string) bool {
 	if IsRemovedKey(k) {
 		return false // EVENT_WRONG_NETWORK would pass for a rule of the user's own
 	}
-	if IsEventKey(k) || IsAlertKey(k) || k == PlainPasswordKey {
-		return true
-	}
-	for _, d := range SettingDefs {
-		if d.Key == k {
-			return true
-		}
-	}
-	return false
+	return IsEventKey(k) || IsAlertKey(k) || k == PlainPasswordKey || AlwaysHasValue(k)
+}
+
+// AlwaysHasValue says whether every config has the setting, set or not, as
+// its default. Alert channels' settings and event rules of the user's own
+// are only there once they're set.
+func AlwaysHasValue(k string) bool {
+	return slices.ContainsFunc(SettingDefs, func(d settingDef) bool { return d.Key == k })
 }
 
 func SettingDefault(k string) string {
