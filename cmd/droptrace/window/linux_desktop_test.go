@@ -7,6 +7,7 @@ package window
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"os"
@@ -105,5 +106,38 @@ func TestLinuxDesktopSaveImage(t *testing.T) {
 	}
 	if r := ask([]byte("<script>")); r.OK || r.Error == "" {
 		t.Errorf("not a PNG, but saved: %+v", r)
+	}
+}
+
+// pkexec's endings, as polkit 128 gives them (#195): KDE's Cancel and a wrong
+// password are both 127 "Not authorized", as is having no prompt but with
+// another message.
+func TestPkexecError(t *testing.T) {
+	save := []string{"apply-config", "-"}
+	const noTTY = "Error creating textual authentication agent: Error opening current controlling terminal for the process (`/dev/tty'): No such device or address\n"
+	for _, c := range []struct {
+		name string
+		code int
+		out  string
+		args []string
+		want string // "" for none, "cancelled", or part of the message
+	}{
+		{"it ran", 3, "Not authorized", save, ""},
+		{"dismissed", 126, "Error executing command as another user: Request dismissed\n", save, "cancelled"},
+		{"KDE's Cancel", 127, "Error executing command as another user: Not authorized\n\nThis incident has been reported.\n", save, "cancelled"},
+		{"no agent or terminal", 127, noTTY, save, "no polkit agent running. In a terminal: sudo droptrace set KEY=value"},
+		{"no agent", 127, "Error executing command as another user: No authentication agent found.\n", []string{"service-control", "stop"}, "no polkit agent running. In a terminal: sudo droptrace stop"},
+		{"no command for it", 127, noTTY, []string{"keep-baseline", "-"}, "no polkit agent running"},
+		{"something else", 127, "Error getting authority: no bus\n", []string{"update", "--yes"}, "(Error getting authority: no bus). In a terminal: sudo droptrace update"},
+		{"no reason", 127, "", []string{"profile", "use", "Work"}, "(it gave no reason). In a terminal: sudo droptrace profile use Work"},
+	} {
+		err := pkexecError(c.code, c.out, c.args)
+		switch {
+		case c.want == "" && err == nil:
+		case c.want == "cancelled" && errors.Is(err, web.ErrCancelled):
+		case c.want != "" && c.want != "cancelled" && err != nil && !errors.Is(err, web.ErrCancelled) && strings.HasSuffix(err.Error(), c.want):
+		default:
+			t.Errorf("%s: got %v, want %q", c.name, err, c.want)
+		}
 	}
 }

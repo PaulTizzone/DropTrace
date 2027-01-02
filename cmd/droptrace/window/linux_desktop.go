@@ -272,7 +272,8 @@ func (d *linuxDesktop) saveAs(name string, body []byte) (string, error) {
 
 // asAdmin runs this program again as root through pkexec, with the given
 // command (apply-config, service-control or cleanup). It returns the
-// command's exit code, or errCancelled when the password prompt was closed.
+// command's exit code, ErrCancelled when the password prompt was closed or
+// refused, or another error when no prompt could be shown.
 func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
 	code, _, err := d.asAdminOut(args...)
 	return code, err
@@ -283,7 +284,7 @@ func (d *linuxDesktop) asAdmin(args ...string) (int, error) {
 func (d *linuxDesktop) asAdminOut(args ...string) (int, string, error) {
 	pkexec := PkexecPath()
 	if pkexec == "" {
-		return -1, "", errors.New("pkexec isn't installed (it comes with polkit), so settings can't be saved from here. Use: sudo droptrace set KEY=value")
+		return -1, "", errors.New("no password prompt can be shown: pkexec isn't installed (it comes with polkit)" + sudoInstead(args))
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -308,13 +309,52 @@ func (d *linuxDesktop) asAdminOut(args ...string) (int, string, error) {
 	case err == nil:
 		return 0, out.String(), nil
 	case errors.As(err, &ee):
-		// 126: the prompt was dismissed or the password was wrong; 127: not allowed.
-		if c := ee.ExitCode(); c == 126 || c == 127 {
-			return c, out.String(), web.ErrCancelled
-		}
-		return ee.ExitCode(), out.String(), nil
+		return ee.ExitCode(), out.String(), pkexecError(ee.ExitCode(), out.String(), args)
 	}
 	return -1, out.String(), err
+}
+
+// pkexecError tells how pkexec ended without running the command (#195), or
+// nil when it ran it. 126 is a dismissed prompt. 127 is everything else, so
+// its message says which: "Not authorized" is a wrong password or an account
+// that isn't allowed, and also Cancel in KDE's prompt; the rest never got to
+// a prompt. pkexec doesn't translate these messages.
+func pkexecError(code int, out string, args []string) error {
+	switch {
+	case code == 126, code == 127 && strings.Contains(out, "Not authorized"):
+		return web.ErrCancelled
+	case code != 127:
+		return nil
+	case strings.Contains(out, "No authentication agent found"), strings.Contains(out, "textual authentication agent"):
+		return errors.New("no password prompt could be shown: this desktop session has no polkit agent running" + sudoInstead(args))
+	}
+	why := "it gave no reason"
+	if l := LastLines(strings.TrimSpace(out), 1); l != "" {
+		why = l
+	}
+	return fmt.Errorf("pkexec couldn't ask for an administrator's password (%s)%s", why, sudoInstead(args))
+}
+
+// sudoInstead ends a message with the command that does in a terminal what
+// args would have done through pkexec, if there is one. It never holds the
+// values being saved.
+func sudoInstead(args []string) string {
+	what := args[0]
+	switch what {
+	case "apply-config":
+		what = "set KEY=value"
+	case "service-control":
+		what = args[1]
+	case "save-baseline":
+		what = "setup"
+	case "keep-baseline": // only the app and the web page can
+		return ""
+	case "save-diagnostics":
+		what = "diagnostics add, edit or delete"
+	case "profile", "test-alert":
+		what = strings.Join(args, " ")
+	}
+	return ". In a terminal: sudo " + about.Name + " " + what
 }
 
 // tailBuffer keeps the last 64 KB written to it.

@@ -436,7 +436,7 @@
       btn.disabled = false;
       if (r.errors) { toast("Check: " + Object.entries(r.errors).map(([k, e]) => k + " " + e).join("; "), "bad"); return; }
       if (r.error) { toast("Not saved: " + r.error, "bad"); return; }
-      if (r.cancelled) { toast("Not saved: the administrator prompt was closed", ""); return; }
+      if (r.cancelled) { toast("Not saved: the administrator prompt was cancelled or refused", ""); return; }
       toast(r.nothing ? "All set" : "Saved. You're all set.", "good");
       m.close();
       document.dispatchEvent(new CustomEvent("nt-settings-saved"));

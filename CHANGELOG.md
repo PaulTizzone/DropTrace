@@ -25,6 +25,7 @@ The test releases before v0.4.0-beta were withdrawn: they're listed here as hist
 
 - On OpenRC (Alpine, Gentoo, Artix), the service started but never recorded: its output log couldn't be made. Installing this version over an older one repairs it ([Troubleshooting](docs/troubleshooting.md#openrc-alpine-the-service-runs-but-nothing-is-recorded), #189).
 - The system log's `SETTINGS CHANGED` no longer says "new in this version" of a setting that was only set for the first time, like a first alert channel's, or "no longer a setting" of one that was removed: it says `set to …` or `removed (was …)` (#190).
+- Linux desktop app: when no password prompt could be shown, it says so and gives the command to run in a terminal instead. It used to say the prompt was cancelled ([Troubleshooting](docs/troubleshooting.md#linux-desktop-app-no-password-prompt-could-be-shown), #195).
 
 ## v0.12.0-beta - 2027-01-01
 

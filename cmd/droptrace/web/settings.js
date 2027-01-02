@@ -395,9 +395,9 @@
         updateFooter();
         return;
       }
-      if (r.cancelled) toast("Not saved: the administrator prompt was cancelled.", "bad");
+      if (r.cancelled) toast("Not saved: the administrator prompt was cancelled or refused.", "bad");
       else if (r.errors) { S.errors = r.errors; showErrors(); toast("Fix the marked settings first.", "bad"); }
-      else if (r.error) toast(r.error, "bad");
+      else if (r.error) toast(capFirst(r.error), "bad");
       else if (r.nothing) toast("Nothing has changed.");
       else {
         toast(r.warning || (otherProfile() ? "Saved. " + S.data.profile + " uses them once it's the profile being monitored."
@@ -494,8 +494,8 @@
         NT.restarting("restart");
         await waitForService(was);
       }
-      if (r.cancelled) toast("Not removed: the administrator prompt was cancelled.", "bad");
-      else if (r.error) toast(r.error, "bad");
+      if (r.cancelled) toast("Not removed: the administrator prompt was cancelled or refused.", "bad");
+      else if (r.error) toast(capFirst(r.error), "bad");
       else if (r.errors) toast(Object.values(r.errors).join("; "), "bad");
       else toast(r.nothing ? "There was nothing to remove." : "Removed. The service restarted with the same settings.", "good");
     } catch (e) {
@@ -687,7 +687,7 @@
       try {
         const r = await NT.native("test-" + what, args());
         out.className = "test-out small " + (r.ok ? "good" : "bad");
-        out.textContent = r.ok ? (r.ms !== undefined ? "✓ " + r.ms + " ms" : r.ip ? "✓ " + r.ip : "✓ Sent") : r.cancelled ? "Not sent: the administrator prompt was closed" : "✗ " + (r.error || "failed");
+        out.textContent = r.ok ? (r.ms !== undefined ? "✓ " + r.ms + " ms" : r.ip ? "✓ " + r.ip : "✓ Sent") : r.cancelled ? "Not sent: the administrator prompt was cancelled or refused" : "✗ " + (r.error || "failed");
       } catch (e) { out.className = "test-out small bad"; out.textContent = "✗ " + e.message; }
       btn.disabled = false;
     } }, label || "Test");
@@ -996,7 +996,7 @@
       const r = await NT.native("test-alert", same ? { n } : { n, values: vals }).catch(e => ({ error: e.message }));
       testBtn.disabled = false;
       testOut.className = "test-out small " + (r.ok ? "good" : "bad");
-      testOut.textContent = r.ok ? "✓ Sent" : r.cancelled ? "Not sent: the administrator prompt was closed" : "✗ " + (r.error || "failed");
+      testOut.textContent = r.ok ? "✓ Sent" : r.cancelled ? "Not sent: the administrator prompt was cancelled or refused" : "✗ " + (r.error || "failed");
     } }, "Send a test");
     const apply = h("button", { class: "btn primary", onclick: () => { if (Object.keys(problems).length) return; close(); o.onApply(result()); } }, isNew ? "Add" : "Apply");
 
@@ -1580,7 +1580,7 @@
       const usage = S.data.disk_total ? h("div", { class: "small muted", text: `Logs use ${humanBytes(S.data.log_bytes)}. The disk has ${humanBytes(S.data.disk_free)} free of ${humanBytes(S.data.disk_total)}.` }) : null;
       const clean = h("button", { class: "btn", onclick: async () => {
         const r = await NT.native("cleanup", {});
-        if (r.ok) { toast("Cleanup done.", "good"); load(true); } else if (r.cancelled) toast("Cleanup cancelled."); else toast("Cleanup failed.", "bad");
+        if (r.ok) { toast("Cleanup done.", "good"); load(true); } else if (r.cancelled) toast("Cleanup cancelled."); else toast("Cleanup failed" + (r.error ? ": " + r.error : "."), "bad");
       } }, h("span", { class: "shield", html: SHIELD }), "Run cleanup now");
       return h("div", null, h("div", { class: "row" }, i, NT.inApp ? browse : null, NT.inApp ? open : null), usage, NT.inApp ? h("div", { class: "row" }, clean) : null,
         h("div", { class: "small muted", text: WEB() ? "From the web page: empty (the standard place), or a folder of its own directly inside " + WEB().log_root + ", such as " + WEB().log_root + (S.data.os === "windows" ? "\\" : "/") + "Home. Moving the folder doesn't move old logs."
